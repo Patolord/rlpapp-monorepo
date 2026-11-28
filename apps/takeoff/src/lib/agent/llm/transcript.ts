@@ -18,11 +18,18 @@ export interface TranscriptToolItem {
   summary?: string;
 }
 
+export interface TranscriptNotice {
+  kind: "info" | "warning" | "error";
+  text: string;
+  canContinue?: boolean;
+}
+
 export interface TranscriptMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
   tools?: TranscriptToolItem[];
+  notice?: TranscriptNotice;
   createdAt: number;
 }
 
@@ -30,6 +37,13 @@ export interface AgentTranscript {
   version: 1;
   projectId: string;
   lastRunId: string | null;
+  /** LLM-generated summary of earlier messages compacted out of `messages`. */
+  summary?: string;
+  /** Total count of older messages folded into `summary`. */
+  compactedCount?: number;
+  compactedAt?: number;
+  /** Last real prompt token count reported by the model (cleared on compact / new chat). */
+  lastContextTokens?: number;
   messages: TranscriptMessage[];
   updatedAt: number;
 }
@@ -86,19 +100,55 @@ export function parseTranscript(raw: unknown, projectId: string): AgentTranscrip
         tools.push({ id: tid, toolName, label, status, ...(summary ? { summary } : {}) });
       }
     }
+    let notice: TranscriptNotice | undefined;
+    if (m.notice && typeof m.notice === "object") {
+      const n = m.notice as Record<string, unknown>;
+      const kind = n.kind === "error" || n.kind === "warning" || n.kind === "info" ? n.kind : null;
+      const nText = clipText(n.text, 500).trim();
+      if (kind && nText) {
+        notice = {
+          kind,
+          text: nText,
+          ...(n.canContinue === true ? { canContinue: true } : {}),
+        };
+      }
+    }
     messages.push({
       id,
       role: m.role,
       text,
       ...(tools.length > 0 ? { tools } : {}),
+      ...(notice ? { notice } : {}),
       createdAt: typeof m.createdAt === "number" && Number.isFinite(m.createdAt) ? m.createdAt : 0,
     });
   }
+
+  const summary = clipText(obj.summary, MAX_TRANSCRIPT_TEXT_LEN).trim() || undefined;
+  const compactedCount =
+    typeof obj.compactedCount === "number" &&
+    Number.isFinite(obj.compactedCount) &&
+    obj.compactedCount > 0
+      ? Math.floor(obj.compactedCount)
+      : undefined;
+  const compactedAt =
+    typeof obj.compactedAt === "number" && Number.isFinite(obj.compactedAt) && obj.compactedAt > 0
+      ? Math.floor(obj.compactedAt)
+      : undefined;
+  const lastContextTokens =
+    typeof obj.lastContextTokens === "number" &&
+    Number.isFinite(obj.lastContextTokens) &&
+    obj.lastContextTokens > 0
+      ? Math.floor(obj.lastContextTokens)
+      : undefined;
 
   return {
     version: 1,
     projectId,
     lastRunId: typeof obj.lastRunId === "string" && obj.lastRunId ? obj.lastRunId : null,
+    ...(summary ? { summary } : {}),
+    ...(summary && compactedCount ? { compactedCount } : {}),
+    ...(summary && compactedAt ? { compactedAt } : {}),
+    ...(lastContextTokens ? { lastContextTokens } : {}),
     messages: messages.slice(-MAX_TRANSCRIPT_MESSAGES),
     updatedAt:
       typeof obj.updatedAt === "number" && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,

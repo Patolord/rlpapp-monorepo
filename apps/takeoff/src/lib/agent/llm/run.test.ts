@@ -135,4 +135,84 @@ describe("runTakeoffAgentTurn", () => {
 
     expect(res.aborted).toBe(true);
   });
+
+  it("prepends compacted summary and merges adjacent same-role turns in transcriptToModelMessages", () => {
+    const msgs = transcriptToModelMessages(
+      [
+        { id: "1", role: "user", text: "Passo 1", createdAt: 1 },
+        { id: "2", role: "assistant", text: "   ", createdAt: 2 },
+        { id: "3", role: "user", text: "Passo 2", createdAt: 3 },
+      ],
+      "Continue",
+      "- VRF 1 iniciado",
+    );
+    expect(msgs).toHaveLength(3);
+    expect(msgs[0].role).toBe("user");
+    expect(String(msgs[0].content)).toContain("VRF 1 iniciado");
+    expect(msgs[1].role).toBe("assistant");
+    expect(msgs[2]).toEqual({ role: "user", content: "Passo 1\n\nPasso 2\n\nContinue" });
+  });
+
+  it("flags hitTurnLimit when maxTurns ends on tool-calls and hitTokenLimit on length", async () => {
+    const app = fakeApp();
+    const toolOnlyModel = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            {
+              type: "tool-call",
+              toolCallId: "tc-limit",
+              toolName: "get_takeoff",
+              input: "{}",
+            },
+            {
+              type: "finish",
+              finishReason: { unified: "tool-calls", raw: "tool_use" },
+              usage: USAGE,
+            },
+          ],
+        }),
+      }),
+    });
+
+    const turnLimited = await runTakeoffAgentTurn({
+      history: [],
+      prompt: "Faça tudo",
+      ctx: app.ctx,
+      modelId: "claude-opus-5-5",
+      maxTurns: 1,
+      maxTokensPerTurn: 1024,
+      modelOverride: toolOnlyModel,
+    });
+    expect(turnLimited.hitTurnLimit).toBe(true);
+    expect(turnLimited.hitTokenLimit).toBe(false);
+    expect(turnLimited.lastPromptTokens).toBe(100);
+
+    const truncatedModel = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "text-start", id: "t1" },
+            { type: "text-delta", id: "t1", delta: "Parcial..." },
+            { type: "text-end", id: "t1" },
+            {
+              type: "finish",
+              finishReason: { unified: "length", raw: "max_tokens" },
+              usage: USAGE,
+            },
+          ],
+        }),
+      }),
+    });
+    const tokenLimited = await runTakeoffAgentTurn({
+      history: [],
+      prompt: "Detalhe",
+      ctx: app.ctx,
+      modelId: "claude-opus-5-5",
+      maxTurns: 5,
+      maxTokensPerTurn: 1024,
+      modelOverride: truncatedModel,
+    });
+    expect(tokenLimited.hitTokenLimit).toBe(true);
+  });
 });

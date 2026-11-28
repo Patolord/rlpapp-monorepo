@@ -80,4 +80,42 @@ describe("agent transcript persistence", () => {
     expect(parsed.messages).toHaveLength(80);
     expect(parsed.messages[0].id).toBe("m40");
   });
+
+  it("preserves compacted summary, context telemetry, and message notices", () => {
+    const parsed = parseTranscript(
+      {
+        version: 1,
+        projectId: "p1",
+        lastRunId: "r1",
+        summary: "- Escala 1:50 calibrada",
+        compactedCount: 6,
+        compactedAt: 123456,
+        lastContextTokens: 92_000,
+        updatedAt: 2000,
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            text: "",
+            notice: {
+              kind: "warning",
+              text: "Limite de turnos atingido.",
+              canContinue: true,
+            },
+            createdAt: 1000,
+          },
+        ],
+      },
+      "p1",
+    );
+    expect(parsed.summary).toBe("- Escala 1:50 calibrada");
+    expect(parsed.compactedCount).toBe(6);
+    expect(parsed.compactedAt).toBe(123456);
+    expect(parsed.lastContextTokens).toBe(92_000);
+    expect(parsed.messages[0].notice).toEqual({
+      kind: "warning",
+      text: "Limite de turnos atingido.",
+      canContinue: true,
+    });
+  });
 });
