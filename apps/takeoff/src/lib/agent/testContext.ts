@@ -3,10 +3,12 @@
  * whose "PDF" is whatever the test says (text runs, a room outline, symbol hits). No canvas, no
  * pdf.js, so the tools and the protocol run under vitest's node environment.
  */
-import { type CatalogEntry, type CatalogStore, emptyCatalogStore } from "../catalog";
+import { type CatalogEntry, type CatalogStore, emptyCatalogStore, mergeCatalog } from "../catalog";
+import { syncDuctItems } from "../ductItems";
 import type { MagicResult } from "../pdf/magic";
 import type { TextBox } from "../pdf/text";
 import { emptyProject, type Project } from "../types";
+import { syncVrfItems, vrfPricingOf } from "../vrfItems";
 import type { AgentContext, DrawingDoc, PageView, Region, SimilarHit } from "./context";
 import { type AgentMemory, type AgentMemoryInput, addLocalMemory, emptyMemory } from "./memory";
 import { ViewLog } from "./viewLog";
@@ -116,7 +118,16 @@ export function fakeApp(
     commit(mutate) {
       const next = mutate(project);
       if (next === project) return;
-      project = next;
+      project = syncVrfItems(
+        syncDuctItems(
+          next,
+          () => mergeCatalog(catalog),
+          catalog.gaugeWeights,
+          catalog.labor.ductPerKg,
+        ),
+        () => vrfPricingOf(catalog),
+        () => catalog.vrfBrands,
+      );
       app.commits++;
     },
     catalog: () => catalog,

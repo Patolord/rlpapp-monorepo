@@ -6,12 +6,12 @@
  * save the file or send the budget.
  */
 import { mergeCatalog } from "../catalog";
-import { dist, type Pt, polygonArea } from "../geom";
+import { dist, polygonArea } from "../geom";
 import { kitRun } from "../kitRun";
 import { kitMode } from "../kits";
 import { pageScale } from "../quantities";
 import { foldName } from "../text";
-import { DISCIPLINE_SUGGESTIONS, drawingOf, type Project } from "../types";
+import { DISCIPLINE_SUGGESTIONS } from "../types";
 import {
   INPUT_UNITS,
   type InputUnit,
@@ -38,7 +38,6 @@ import {
   stringList,
 } from "./args";
 import { rankCatalog } from "./catalogMatch";
-import type { AgentContext, PageSize } from "./context";
 import {
   addAiMeasurements,
   addAiZone,
@@ -52,47 +51,12 @@ import {
   removeAiSuggestions,
   withPageScale,
 } from "./edits";
-import { resolvePage } from "./target";
+import { assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
 
 const KINDS = ["count", "linear", "area"] as const;
 /** Catalog materials that price a whole system or set rather than one unit. */
 const PACKAGE = /\bconjunto\b|\bsistema\b/;
-
-/**
- * Apply an edit to the takeoff as it is at this moment, provided it still holds the drawing the
- * call resolved. Loading a PDF or tracing a room takes time, and the user may open another
- * takeoff or remove the drawing meanwhile: an edit must never land on a takeoff it was not
- * computed for. Throws (and changes nothing) when the drawing is gone.
- */
-function editOnDrawing<T extends { project: Project }>(
-  ctx: AgentContext,
-  drawingId: string,
-  edit: (project: Project) => T,
-): T {
-  const out: { result?: T } = {};
-  ctx.commit((p) => {
-    if (!drawingOf(p, drawingId)) return p;
-    out.result = edit(p);
-    return out.result.project;
-  });
-  if (!out.result) {
-    throw new ToolError(
-      "The takeoff changed while this call was running: the drawing it was aimed at is no longer part of the open takeoff. Nothing was marked. Call get_takeoff and start again.",
-    );
-  }
-  return out.result;
-}
-
-/** Refuses points outside the page: a marking there counts but cannot be seen or reviewed. */
-function assertOnPage(pts: readonly Pt[], size: PageSize): void {
-  const off = pts.find((p) => p.x < 0 || p.y < 0 || p.x > size.w || p.y > size.h);
-  if (off) {
-    throw new ToolError(
-      `The point (${r1(off.x)}, ${r1(off.y)}) is off the page, which is ${r1(size.w)} × ${r1(size.h)} points.`,
-    );
-  }
-}
 
 const setScale: AgentTool = {
   name: "set_scale",
@@ -380,7 +344,9 @@ const addMarkings: AgentTool = {
     if (!item) throw new ToolError(`No item with id "${itemId}". Call get_takeoff or create_item.`);
     if (item.derived) {
       throw new ToolError(
-        `"${item.name}" is a ${item.derived === "duct" ? "duct network" : "VRF system"} kept by the app from its own runs; it cannot be measured with add_markings.`,
+        item.derived === "duct"
+          ? `"${item.name}" is a duct network kept by the app from its own runs: use add_duct_runs instead of add_markings.`
+          : `"${item.name}" is a VRF system kept by the app from its own runs: use add_vrf_runs instead of add_markings.`,
       );
     }
     let list: { x: number; y: number }[][];
