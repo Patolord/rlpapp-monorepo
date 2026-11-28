@@ -457,6 +457,9 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         void saveAgentTranscript(runTranscript);
 
         const stats = isStillOriginProject() ? aiStats(get().project) : null;
+        if (finalStatus === "completed" && stats !== null && stats.pending > 0) {
+          get().setAiReviewOpen(true);
+        }
         const hasAnyAi =
           stats !== null && stats.pending + stats.accepted + stats.edited + stats.rejected > 0;
         void Promise.all([

@@ -9,6 +9,7 @@ import {
   AlertCircle,
   BookOpen,
   Check,
+  ListChecks,
   Loader2,
   LogIn,
   RefreshCw,
@@ -19,8 +20,9 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TranscriptMessage, TranscriptToolItem } from "../lib/agent/llm/transcript";
+import { buildAiReviewPlan } from "../lib/aiReviewPlan";
 import { useDoc } from "../lib/session";
 import { useStore } from "../store";
 import { Button } from "./ui";
@@ -105,11 +107,20 @@ export function AgentPanel() {
   const proposals = useStore(
     (s) => s.agentMemory.entries.filter((e) => e.status === "proposta").length,
   );
+  const project = useStore((s) => s.project);
+  const catalog = useStore((s) => s.catalog);
+  const aiReviewOpen = useStore((s) => s.aiReviewOpen);
   const numPages = useDoc((s) => s.numPages);
+
+  const reviewPlan = useMemo(
+    () => (open && !running ? buildAiReviewPlan(project, catalog) : null),
+    [open, running, project, catalog],
+  );
 
   const {
     setAgentPanelOpen,
     setAgentDialogOpen,
+    setAiReviewOpen,
     refreshAgentStatus,
     sendAgentMessage,
     stopAgentRun,
@@ -329,6 +340,26 @@ export function AgentPanel() {
           </div>
         )}
       </div>
+
+      {/* Pending suggestions bridge into structured per-location review */}
+      {!running && reviewPlan && reviewPlan.totalPending > 0 && (
+        <div className="flex items-center justify-between gap-2 border-t border-violet-300 bg-violet-500/10 px-3 py-2 text-[11px]">
+          <span className="min-w-0 truncate text-violet-800">
+            <strong>{reviewPlan.totalPending}</strong>{" "}
+            {reviewPlan.totalPending === 1 ? "sugestão" : "sugestões"} em{" "}
+            <strong>{reviewPlan.sections.length}</strong>{" "}
+            {reviewPlan.sections.length === 1 ? "local" : "locais"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setAiReviewOpen(!aiReviewOpen)}
+            className="flex shrink-0 items-center gap-1 rounded bg-violet-600 px-2 py-1 font-medium text-white hover:bg-violet-700"
+          >
+            <ListChecks size={12} />
+            {aiReviewOpen ? "Ocultar revisão" : "Revisar por local"}
+          </button>
+        </div>
+      )}
 
       {/* Composer */}
       <div className="border-t border-neutral-800 p-2.5">

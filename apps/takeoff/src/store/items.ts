@@ -70,6 +70,8 @@ export interface ItemsSlice {
   setPoints(id: string, points: Pt[], joined?: Joined | null): void;
   /** Removes measurements and zones with the given ids. */
   removeMeasurements(ids: string[]): void;
+  /** Reassign non-derived measurements to another existing item of the same kind. */
+  reassignMeasurements(ids: string[], nextItemId: string): void;
   /** Set the vertical length of linear measurements (0 clears it). */
   setVertical(ids: string[], vertical: number): void;
   /** Set how many times the measurements count (1 clears it). */
@@ -389,6 +391,25 @@ export const createItemsSlice: Slice<ItemsSlice> = (set, get) => ({
     set({
       selection: [],
       zoneFilter: zoneFilter && !locationOf(project, zoneFilter) ? null : zoneFilter,
+    });
+  },
+
+  reassignMeasurements: (ids, nextItemId) => {
+    if (ids.length === 0) return;
+    const set_ = new Set(ids);
+    get().commit((p) => {
+      const target = p.items.find((i) => i.id === nextItemId);
+      if (!target || target.derived) return p;
+      const itemsById = new Map(p.items.map((i) => [i.id, i]));
+      let changed = false;
+      const measurements = p.measurements.map((m) => {
+        if (!set_.has(m.id) || m.itemId === nextItemId) return m;
+        const cur = itemsById.get(m.itemId);
+        if (!cur || cur.derived || cur.kind !== target.kind) return m;
+        changed = true;
+        return { ...m, itemId: nextItemId };
+      });
+      return changed ? { ...p, measurements } : p;
     });
   },
 
