@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import clsx from "clsx";
 import { Check, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -25,7 +26,7 @@ function attempt(change: Promise<unknown>, done?: string) {
   const { setStatus } = useStore.getState();
   void change
     .then(() => done && setStatus(done))
-    .catch((e) => setStatus(e instanceof Error ? e.message : String(e)));
+    .catch((e) => setStatus(errorMessage(e, String(e))));
 }
 
 function Entry({ entry, editable }: { entry: MemoryEntry; editable: boolean }) {
@@ -148,7 +149,7 @@ export function AgentMemoryPanel() {
         setTarget("");
         useStore.getState().setStatus("Memória da IA atualizada para toda a empresa");
       })
-      .catch((e) => useStore.getState().setStatus(e instanceof Error ? e.message : String(e)));
+      .catch((e) => useStore.getState().setStatus(errorMessage(e, String(e))));
   };
 
   return (

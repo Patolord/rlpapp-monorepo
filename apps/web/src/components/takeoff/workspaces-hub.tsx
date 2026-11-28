@@ -32,6 +32,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getErrorMessage } from "@/lib/errors";
 
 const DATE_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -112,7 +113,7 @@ export function TakeoffWorkspacesHub() {
       });
     } catch (err) {
       toast.error(
-        `Não foi possível criar o takeoff: ${err instanceof Error ? err.message : String(err)}`
+        `Não foi possível criar o takeoff: ${getErrorMessage(err, String(err))}`
       );
     } finally {
       setCreating(false);
@@ -169,7 +170,7 @@ export function TakeoffWorkspacesHub() {
       });
     } catch (err) {
       toast.error(
-        `Não foi possível importar o arquivo: ${err instanceof Error ? err.message : String(err)}`
+        `Não foi possível importar o arquivo: ${getErrorMessage(err, String(err))}`
       );
     } finally {
       setImporting(false);
@@ -186,7 +187,7 @@ export function TakeoffWorkspacesHub() {
       await setArchived({ id, archived });
       toast.success(archived ? `"${label}" arquivado.` : `"${label}" restaurado.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao atualizar takeoff");
+      toast.error(getErrorMessage(err, "Erro ao atualizar takeoff"));
     }
   };
 
@@ -198,7 +199,7 @@ export function TakeoffWorkspacesHub() {
       toast.success(`"${deleteTarget.name}" excluído.`);
       setDeleteTarget(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao excluir takeoff");
+      toast.error(getErrorMessage(err, "Erro ao excluir takeoff"));
     } finally {
       setDeleting(false);
     }

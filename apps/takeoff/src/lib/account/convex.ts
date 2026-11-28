@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { errorMessage } from "@rlpapp/shared/errors";
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -111,7 +112,7 @@ export function proposalFailure(e: unknown): Exclude<SendOutcome, { kind: "sent"
       typeof data?.message === "string" ? data.message : String(data?.code ?? "recusado");
     return { kind: "rejected", message };
   }
-  return { kind: "retry", message: e instanceof Error ? e.message : String(e) };
+  return { kind: "retry", message: errorMessage(e, String(e)) };
 }
 
 /**
@@ -363,5 +364,5 @@ export function refusalMessage(e: unknown): string {
     if (typeof data?.message === "string") return data.message;
     return String(data?.code ?? "recusado");
   }
-  return e instanceof Error ? e.message : String(e);
+  return errorMessage(e, String(e));
 }

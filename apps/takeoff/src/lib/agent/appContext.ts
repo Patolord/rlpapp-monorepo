@@ -2,6 +2,8 @@
  * The agent tools' view of the running app: the store's takeoff and catalog, and the drawings'
  * PDFs opened through the session (any drawing of the takeoff, not only the one in view).
  */
+
+import { errorMessage } from "@rlpapp/shared/errors";
 import { useStore } from "../../store";
 import { magicArea } from "../pdf/magic";
 import { crop, type Gray } from "../pdf/visual";
@@ -84,7 +86,7 @@ export const appContext: AgentContext = {
       return drawingDoc(await loadPdf(drawing.path), drawing);
     } catch (e) {
       throw new ToolError(
-        `Could not open the PDF of "${drawing.name}": ${e instanceof Error ? e.message : String(e)}`,
+        `Could not open the PDF of "${drawing.name}": ${errorMessage(e, String(e))}`,
       );
     }
   },

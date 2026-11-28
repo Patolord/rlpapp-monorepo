@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import { invoke } from "@tauri-apps/api/core";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
@@ -304,7 +305,7 @@ export async function openPdfBytes(
   try {
     activate(await preloadPdfBytes(data, name, path, key));
   } catch (e) {
-    useDoc.setState({ loading: false, error: e instanceof Error ? e.message : String(e) });
+    useDoc.setState({ loading: false, error: errorMessage(e, String(e)) });
     throw e;
   }
 }

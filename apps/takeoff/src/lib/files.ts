@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import { invoke } from "@tauri-apps/api/core";
 import { downloadDir, tempDir } from "@tauri-apps/api/path";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -81,7 +82,7 @@ export async function newProject(
       await ensureWebWorkspace();
     } catch (e) {
       store.setStatus(
-        `Takeoff criado localmente (falha ao criar na nuvem: ${e instanceof Error ? e.message : String(e)})`,
+        `Takeoff criado localmente (falha ao criar na nuvem: ${errorMessage(e, String(e))})`,
       );
     }
     if (webFiles.length > 0) {
@@ -158,7 +159,7 @@ export async function openWebPdfFiles(files: readonly File[]): Promise<void> {
   } catch (e) {
     useStore
       .getState()
-      .setStatus(`Não foi possível enviar a planta: ${e instanceof Error ? e.message : String(e)}`);
+      .setStatus(`Não foi possível enviar a planta: ${errorMessage(e, String(e))}`);
   }
 }
 
@@ -321,7 +322,7 @@ async function showDrawing(id: string): Promise<void> {
     useStore.getState().setStatus(null);
     scheduleWarm();
   } catch (e) {
-    store.setStatus(`Não foi possível abrir o PDF: ${e instanceof Error ? e.message : String(e)}`);
+    store.setStatus(`Não foi possível abrir o PDF: ${errorMessage(e, String(e))}`);
   }
 }
 
@@ -370,7 +371,7 @@ export async function replaceDrawingWith(
   }
 }
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const errorText = (e: unknown): string => errorMessage(e, String(e));
 
 async function replaceWith(id: string, path: string, displayName?: string): Promise<void> {
   // the drawing being replaced is shown: its document and page sizes are the dialog's old side
@@ -596,9 +597,7 @@ async function loadProjectFile(path: string): Promise<boolean> {
   try {
     text = await invoke<string>("read_text", { path });
   } catch (e) {
-    store.setStatus(
-      `Não foi possível abrir o takeoff: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    store.setStatus(`Não foi possível abrir o takeoff: ${errorMessage(e, String(e))}`);
     useStore.setState({ recentProjects: store.recentProjects.filter((r) => r.path !== path) });
     return false;
   }
@@ -672,7 +671,7 @@ export async function exportDuctSheet(networkId: string): Promise<void> {
     const name = `Levantamento Dutos - ${network?.name ?? "Rede"}${project.site ? ` - ${project.site}` : ""}.xlsx`;
     await saveXlsxBytes(name, bytes);
   } catch (e) {
-    store.setStatus(`Falha na planilha de dutos: ${e instanceof Error ? e.message : String(e)}`);
+    store.setStatus(`Falha na planilha de dutos: ${errorMessage(e, String(e))}`);
   }
 }
 
@@ -717,7 +716,7 @@ export async function exportVrfSheet(systemIds?: string[]): Promise<void> {
     const name = `Levantamento VRF - ${one?.name ?? "Sistemas"}${project.site ? ` - ${project.site}` : ""}.xlsx`;
     await saveXlsxBytes(name, bytes);
   } catch (e) {
-    store.setStatus(`Falha na planilha VRF: ${e instanceof Error ? e.message : String(e)}`);
+    store.setStatus(`Falha na planilha VRF: ${errorMessage(e, String(e))}`);
   }
 }
 
@@ -735,7 +734,7 @@ export async function exportXlsx(options?: XlsxExportOptions): Promise<boolean> 
       await saveXlsxBytes(xlsxFileName(project, sheet), bytes);
       return true;
     } catch (e) {
-      store.setStatus(`Falha na exportação: ${e instanceof Error ? e.message : String(e)}`);
+      store.setStatus(`Falha na exportação: ${errorMessage(e, String(e))}`);
       return false;
     }
   }
@@ -749,7 +748,7 @@ export async function exportXlsx(options?: XlsxExportOptions): Promise<boolean> 
     store.setStatus(`Exportado: ${basename(path)}`);
     return true;
   } catch (e) {
-    store.setStatus(`Falha na exportação: ${e instanceof Error ? e.message : String(e)}`);
+    store.setStatus(`Falha na exportação: ${errorMessage(e, String(e))}`);
     return false;
   }
 }

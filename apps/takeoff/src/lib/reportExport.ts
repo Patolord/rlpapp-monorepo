@@ -6,6 +6,8 @@
  * xlsx exports. Progress goes to the status bar. `prepareReport` is shared with the dialog's live
  * preview, so the preview writes exactly what the export writes.
  */
+
+import { errorMessage } from "@rlpapp/shared/errors";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useStore } from "../store";
@@ -330,9 +332,7 @@ export async function exportReport(
       );
     return missing;
   } catch (e) {
-    useStore
-      .getState()
-      .setStatus(`Falha no relatório: ${e instanceof Error ? e.message : String(e)}`);
+    useStore.getState().setStatus(`Falha no relatório: ${errorMessage(e, String(e))}`);
     throw e;
   }
 }

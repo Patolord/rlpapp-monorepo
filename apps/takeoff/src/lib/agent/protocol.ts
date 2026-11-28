@@ -5,6 +5,8 @@
  * transport itself (the loopback HTTP listener in Rust, or the Vite bridge in browser dev mode)
  * only carries the bytes; this file is the whole protocol and is pure given the tools.
  */
+
+import { errorMessage } from "@rlpapp/shared/errors";
 import type { AgentContext } from "./context";
 import { type AgentTool, ToolError, type ToolResult } from "./toolTypes";
 
@@ -64,7 +66,7 @@ async function callTool(server: McpServer, params: unknown): Promise<ToolResult 
   try {
     return await tool.run(args, server.context);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e, String(e));
     if (!(e instanceof ToolError)) console.warn(`agent tool ${tool.name} failed`, e);
     return { content: [{ type: "text", text: message }], isError: true };
   }
@@ -113,7 +115,7 @@ async function answer(server: McpServer, msg: unknown): Promise<object | undefin
           ? rpcResult(id, result)
           : rpcError(id, INVALID_PARAMS, "Unknown tool, or malformed tool call");
       } catch (e) {
-        return rpcError(id, INTERNAL_ERROR, e instanceof Error ? e.message : String(e));
+        return rpcError(id, INTERNAL_ERROR, errorMessage(e, String(e)));
       }
     }
     // offered by some clients on connect; this server has none of them

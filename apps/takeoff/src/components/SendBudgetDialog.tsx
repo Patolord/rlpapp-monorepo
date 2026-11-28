@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   CheckCircle2,
@@ -149,7 +150,7 @@ function SendBudgetPanel() {
     try {
       return now.filePath && (await saveProject(false)) ? null : "";
     } catch (e) {
-      return e instanceof Error ? e.message : String(e);
+      return errorMessage(e, String(e));
     }
   };
 

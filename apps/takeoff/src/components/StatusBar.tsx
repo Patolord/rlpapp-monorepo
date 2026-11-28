@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import clsx from "clsx";
 import {
   ChevronLeft,
@@ -136,9 +137,7 @@ function CatalogSyncChip() {
         const { refreshCatalog, setStatus } = useStore.getState();
         void refreshCatalog()
           .then((n) => setStatus(`Catálogo atualizado: ${n} materiais`))
-          .catch((e) =>
-            setStatus(`Catálogo não atualizado: ${e instanceof Error ? e.message : e}`),
-          );
+          .catch((e) => setStatus(`Catálogo não atualizado: ${errorMessage(e, String(e))}`));
       }}
       className={clsx(
         "flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-neutral-700 disabled:opacity-60",
