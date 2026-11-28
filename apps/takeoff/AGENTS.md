@@ -16,8 +16,9 @@ pnpm dev:takeoff                   # native window (needs Rust; Windows also MSV
 pnpm -F takeoff dev                # browser only, http://localhost:1420 (file dialogs disabled)
 ```
 
-Browser mode accepts `?pdf=<absolute path>` to load a drawing. `.claude/launch.json` here
-starts that Vite server on 1420 (or 1425). The app needs no Doppler secrets.
+Browser mode accepts `?pdf=<absolute path>` to load a drawing, or `?takeoff=<absolute path>` to
+open a saved `.takeoff.json` with its drawings (the browser has no file dialog). `.claude/launch.json`
+here starts that Vite server on 1420 (or 1425). The app needs no Doppler secrets.
 
 To drive the AI agent yourself (no native window, no one turning it on): open browser mode with
 `?pdf=` and call the tools with `POST http://localhost:1420/mcp` (no token; one tab only). Vite

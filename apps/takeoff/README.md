@@ -412,7 +412,12 @@ cost — making it straightforward to compare `claude-opus-5-5` (`high` vs `medi
 `claude-sonnet-5-5` (`medium`) on the same sheets. `--save-transcript` writes what the agent said
 and called on each turn, to read why a run went the way it did; a run that reaches `--max-turns`
 (default 60) with the agent still working is reported as stopped at the limit, an unfinished
-takeoff rather than a bad one. A large sheet needs more than the default: a full first pass of
+takeoff rather than a bad one. To look at a result in the browser, where there is no file
+dialog, open `http://localhost:1420/?takeoff=<absolute path>` with the file `--save` or `--diff`
+wrote: a drawing whose own path is outside the repository (as in a reference saved by the
+installed app) is looked for by name beside that file. Editing the app's code reloads the tab
+and empties the takeoff in it; the saved file is how to get it back. A large sheet needs more
+than the default: a full first pass of
 one 1300 x 900 mm floor plan took 100 turns and 76 looks at the page, region by region, so pass
 `--max-turns 150` for sheets that size.
 

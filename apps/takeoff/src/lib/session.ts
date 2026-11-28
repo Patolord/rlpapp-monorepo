@@ -3,14 +3,14 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { create } from "zustand";
-import { basename } from "./paths";
+import { basename, dirname } from "./paths";
 import { PageRenderer } from "./pdf/render";
 import { extractText, type TextBox } from "./pdf/text";
 import { collectThenIndex, type VectorIndex } from "./pdf/vectors";
 import type { Gray } from "./pdf/visual";
 import { isTauri } from "./platform";
 import type { ViewportTransform } from "./report/coords";
-import type { DrawingRevision } from "./types";
+import { type DrawingRevision, migrateProject } from "./types";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -386,13 +386,17 @@ export function closePdf(): void {
  * Dev only: outside Tauri, `?pdf=<absolute path>` loads a drawing through Vite's /@fs/ endpoint,
  * and `?catalog=<absolute path>` a copy of the catalog the installed app caches (its
  * catalog.json, with the company catalog it got signed in). The browser cannot sign in, so this
- * is how an agent or a test run in the browser gets the real catalog.
+ * is how an agent or a test run in the browser gets the real catalog. `?takeoff=<absolute path>`
+ * shows a saved takeoff with its drawings instead of a bare PDF: the browser has no file dialog,
+ * and this is how to look at what `pnpm eval --run` saved (`--save`, `--diff`).
  */
 export async function devAutoOpen(): Promise<void> {
   if (isTauri() || !import.meta.env.DEV) return;
   const params = new URLSearchParams(window.location.search);
   const catalog = params.get("catalog");
   if (catalog && (await devLoadCatalog(catalog))) return;
+  const takeoff = params.get("takeoff");
+  if (takeoff) return devOpenTakeoff(takeoff);
   const p = params.get("pdf");
   if (!p) return;
   const res = await fetch(`/@fs/${p.replace(/\\/g, "/")}`);
@@ -404,6 +408,56 @@ export async function devAutoOpen(): Promise<void> {
   const id = store.addDrawing(p, basename(p));
   store.setActiveDrawing(id);
   useStore.getState().ensurePages(useDoc.getState().numPages);
+}
+
+const fsUrl = (path: string): string => `/@fs/${path.replace(/\\/g, "/")}`;
+
+/** Can Vite serve this file? It refuses what is outside the repository. */
+async function devCanServe(path: string): Promise<boolean> {
+  const res = await fetch(fsUrl(path), { method: "HEAD" }).catch(() => null);
+  // a missing file may come back as the app's own page
+  return !!res?.ok && !res.headers.get("content-type")?.includes("text/html");
+}
+
+/**
+ * Dev only: open a saved takeoff file. A drawing whose own path Vite cannot serve (a takeoff
+ * saved by the installed app points into the user's folders) is looked for by file name beside
+ * the takeoff file, where a copy for testing is kept.
+ */
+async function devOpenTakeoff(path: string): Promise<void> {
+  const res = await fetch(fsUrl(path));
+  if (!res.ok) throw new Error(`${res.status} loading ${path}`);
+  const saved = migrateProject(await res.json());
+  const dir = dirname(path);
+  const drawings = [];
+  for (const d of saved.drawings) {
+    const beside = `${dir}/${basename(d.path ?? d.name)}`;
+    const here = d.path && (await devCanServe(d.path)) ? d.path : beside;
+    drawings.push({ ...d, path: (await devCanServe(here)) ? here : d.path });
+  }
+  const project = { ...saved, drawings };
+  const { useStore } = await import("../store");
+  closePdf();
+  useStore.getState().resetProject(project, null);
+  // parse every drawing, the active one last so it is the one shown
+  const active = drawings.find((d) => d.id === project.activeDrawingId) ?? drawings[0];
+  const missing: string[] = [];
+  for (const d of [...drawings.filter((x) => x !== active), ...(active ? [active] : [])]) {
+    if (!d.path || !(await devCanServe(d.path))) {
+      missing.push(d.name);
+      continue;
+    }
+    await openPdfBytes(await readPdfBytes(d.path), basename(d.path), d.path);
+  }
+  if (active) useStore.getState().setActiveDrawing(active.id);
+  useStore.getState().ensurePages(useDoc.getState().numPages);
+  if (missing.length > 0) {
+    useStore
+      .getState()
+      .setStatus(
+        `PDF não encontrado: ${missing.join(", ")}. Copie-o para a pasta do arquivo do takeoff.`,
+      );
+  }
 }
 
 /** Which catalog file the browser store was last seeded from (path and size). */
