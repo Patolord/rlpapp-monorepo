@@ -12,9 +12,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { aiStats } from "../lib/aiReview";
 import { type AiReviewSection, buildAiReviewPlan } from "../lib/aiReviewPlan";
+import { itemSheets } from "../lib/quantities";
+import { DISCIPLINE_SUGGESTIONS } from "../lib/types";
 import { useStore } from "../store";
 import { focusAiTarget } from "./AiReviewFocus";
 import { AiReviewPartCard } from "./AiReviewPartCard";
@@ -42,23 +44,39 @@ export function AiReviewPanel() {
     updateLocation,
   } = useStore.getState();
 
-  const plan = useMemo(() => buildAiReviewPlan(project, catalog), [project, catalog]);
-  const stats = useMemo(() => aiStats(project), [project]);
+  const plan = useMemo(
+    () => (open && !similarPreview ? buildAiReviewPlan(project, catalog) : null),
+    [open, similarPreview, project, catalog],
+  );
+  const stats = useMemo(
+    () => (open && !similarPreview ? aiStats(project) : null),
+    [open, similarPreview, project],
+  );
+  const disciplineOptions = useMemo(
+    () =>
+      open && !similarPreview
+        ? Array.from(
+            new Set([...[...itemSheets(project).values()].flat(), ...DISCIPLINE_SUGGESTIONS]),
+          )
+        : [],
+    [open, similarPreview, project],
+  );
 
   const activeIndex = useMemo(() => {
-    if (plan.sections.length === 0) return -1;
+    if (!plan || plan.sections.length === 0) return -1;
     if (sectionKey !== null) {
       const idx = plan.sections.findIndex((s) => s.key === sectionKey);
       if (idx >= 0) return idx;
     }
     return 0;
-  }, [plan.sections, sectionKey]);
+  }, [plan, sectionKey]);
 
   const activeSection: AiReviewSection | null =
-    activeIndex >= 0 ? plan.sections[activeIndex] : null;
+    plan && activeIndex >= 0 ? plan.sections[activeIndex] : null;
 
   const [renamingLocationId, setRenamingLocationId] = useState<string | null>(null);
   const [locationDraft, setLocationDraft] = useState("");
+  const skipHeaderRenameRef = useRef(false);
 
   // Keep the store's active section key (and optional canvas isolation) synced to a valid section.
   useEffect(() => {
@@ -72,7 +90,9 @@ export function AiReviewPanel() {
     }
   }, [open, similarPreview, activeSection, sectionKey, setAiReviewSectionKey]);
 
-  if (!open || similarPreview || plan.totalPending === 0 || !activeSection) return null;
+  if (!open || similarPreview || !plan || !stats || plan.totalPending === 0 || !activeSection) {
+    return null;
+  }
 
   const reviewed = stats.accepted + stats.edited + stats.rejected;
   const totalAll = reviewed + stats.pending;
@@ -97,6 +117,11 @@ export function AiReviewPanel() {
   };
 
   const commitRenameLocation = () => {
+    if (skipHeaderRenameRef.current) {
+      skipHeaderRenameRef.current = false;
+      setRenamingLocationId(null);
+      return;
+    }
     if (!renamingLocationId) return;
     const clean = locationDraft.trim();
     if (clean && clean !== activeSection.name) {
@@ -219,8 +244,11 @@ export function AiReviewPanel() {
                 onChange={(e) => setLocationDraft(e.target.value)}
                 onBlur={commitRenameLocation}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") commitRenameLocation();
-                  if (e.key === "Escape") setRenamingLocationId(null);
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") {
+                    skipHeaderRenameRef.current = true;
+                    setRenamingLocationId(null);
+                  }
                   e.stopPropagation();
                 }}
                 className="h-6 min-w-0 flex-1 rounded bg-neutral-950 px-1.5 text-xs font-medium text-neutral-100 outline-none ring-1 ring-violet-500"
@@ -280,7 +308,11 @@ export function AiReviewPanel() {
       {/* Parts breakdown */}
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-neutral-800/40 p-2.5">
         {activeSection.parts.map((part) => (
-          <AiReviewPartCard key={`${activeSection.key}:${part.key}`} part={part} />
+          <AiReviewPartCard
+            key={`${activeSection.key}:${part.key}`}
+            part={part}
+            disciplineOptions={disciplineOptions}
+          />
         ))}
       </div>
 

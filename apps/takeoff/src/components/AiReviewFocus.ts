@@ -17,6 +17,9 @@ export function focusAiTarget(
     if (opts?.selectTool) s.setTool("select");
     if (target) s.setPage(target.page);
     if (opts?.selectIds) s.setSelection(opts.selectIds);
+    if (s.aiReviewOpen && s.aiReviewIsolate && s.aiReviewSectionKey !== null) {
+      s.setZoneFilter(s.aiReviewSectionKey);
+    }
     if (target) viewerApi.current?.focusBox(target.box);
   };
   const activeDrawingId = useStore.getState().project.activeDrawingId;

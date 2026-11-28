@@ -17,12 +17,17 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiReviewPart } from "../lib/aiReviewPlan";
-import { itemSheets } from "../lib/quantities";
-import { DISCIPLINE_SUGGESTIONS } from "../lib/types";
+import type { Item } from "../lib/types";
 import { useStore } from "../store";
 import { focusAiTarget } from "./AiReviewFocus";
+
+const ITEM_KIND_LABEL: Record<Item["kind"], string> = {
+  count: "Contagem",
+  linear: "Linear",
+  area: "Área",
+};
 
 function PartKindBadge({ part }: { part: AiReviewPart }) {
   if (part.kind === "zone") {
@@ -51,7 +56,13 @@ function PartKindBadge({ part }: { part: AiReviewPart }) {
  * repeat, vertical, label, discipline, duct/VRF dialog, or edit directly on the PDF), expand
  * individual markings, and accept or discard just this part.
  */
-export function AiReviewPartCard({ part }: { part: AiReviewPart }) {
+export function AiReviewPartCard({
+  part,
+  disciplineOptions,
+}: {
+  part: AiReviewPart;
+  disciplineOptions: readonly string[];
+}) {
   const project = useStore((s) => s.project);
   const {
     acceptAiSuggestions,
@@ -78,12 +89,6 @@ export function AiReviewPartCard({ part }: { part: AiReviewPart }) {
     part.kind === "kit"
       ? part.runs.length > 0
       : part.entries.length > 1 || part.kind === "duct" || part.kind === "vrf";
-
-  const disciplineOptions = useMemo(
-    () =>
-      Array.from(new Set([...[...itemSheets(project).values()].flat(), ...DISCIPLINE_SUGGESTIONS])),
-    [project],
-  );
 
   const compatibleItems = useMemo(() => {
     if (part.kind !== "item") return [];
@@ -127,6 +132,14 @@ export function AiReviewPartCard({ part }: { part: AiReviewPart }) {
   }, [part, project.measurements]);
 
   const [itemNameDraft, setItemNameDraft] = useState(partItem?.name ?? part.title);
+  const itemNameDirtyRef = useRef(false);
+  const skipItemRenameRef = useRef(false);
+  useEffect(() => {
+    if (!itemNameDirtyRef.current && partItem) {
+      setItemNameDraft(partItem.name);
+    }
+  }, [partItem]);
+
   const [labelDraft, setLabelDraft] = useState(() => {
     if (part.kind === "kit" && part.runs.length === 1) return part.runs[0].label ?? "";
     if (
@@ -141,6 +154,8 @@ export function AiReviewPartCard({ part }: { part: AiReviewPart }) {
   const openAdjust = () => {
     const next = !adjusting;
     if (next) {
+      itemNameDirtyRef.current = false;
+      skipItemRenameRef.current = false;
       if (partItem) setItemNameDraft(partItem.name);
       if (part.kind === "kit" && part.runs.length === 1) {
         setLabelDraft(part.runs[0].label ?? "");
@@ -155,7 +170,18 @@ export function AiReviewPartCard({ part }: { part: AiReviewPart }) {
   };
 
   const commitItemRename = () => {
+    if (skipItemRenameRef.current) {
+      skipItemRenameRef.current = false;
+      itemNameDirtyRef.current = false;
+      if (partItem) setItemNameDraft(partItem.name);
+      return;
+    }
     if (!partItem) return;
+    if (!itemNameDirtyRef.current) {
+      setItemNameDraft(partItem.name);
+      return;
+    }
+    itemNameDirtyRef.current = false;
     const clean = itemNameDraft.trim();
     if (!clean || clean === partItem.name) {
       setItemNameDraft(partItem.name);
@@ -284,11 +310,16 @@ export function AiReviewPartCard({ part }: { part: AiReviewPart }) {
                 <span>Nome do item</span>
                 <input
                   value={itemNameDraft}
-                  onChange={(e) => setItemNameDraft(e.target.value)}
+                  onChange={(e) => {
+                    itemNameDirtyRef.current = true;
+                    setItemNameDraft(e.target.value);
+                  }}
                   onBlur={commitItemRename}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") e.currentTarget.blur();
                     if (e.key === "Escape") {
+                      skipItemRenameRef.current = true;
+                      itemNameDirtyRef.current = false;
                       setItemNameDraft(partItem.name);
                       e.currentTarget.blur();
                     }
@@ -300,7 +331,7 @@ export function AiReviewPartCard({ part }: { part: AiReviewPart }) {
 
               {compatibleItems.length > 1 && (
                 <label className="flex flex-col gap-0.5 text-neutral-400">
-                  <span>Trocar marcações para outro item ({part.itemKind})</span>
+                  <span>Trocar marcações para outro item ({ITEM_KIND_LABEL[part.itemKind]})</span>
                   <select
                     value={part.itemId}
                     onChange={(e) => {
@@ -642,11 +673,32 @@ function ZoneRenameRow({
   onRename: (name: string) => void;
 }) {
   const loc = useStore((s) => s.project.locations.find((l) => l.id === locationId));
-  const [draft, setDraft] = useState(loc?.name ?? "");
+  const locName = loc?.name ?? "";
+  const [draft, setDraft] = useState(locName);
+  const dirtyRef = useRef(false);
+  const skipCommitRef = useRef(false);
+
+  useEffect(() => {
+    if (!dirtyRef.current) {
+      setDraft(locName);
+    }
+  }, [locName]);
+
   const commit = () => {
+    if (skipCommitRef.current) {
+      skipCommitRef.current = false;
+      dirtyRef.current = false;
+      setDraft(locName);
+      return;
+    }
+    if (!dirtyRef.current) {
+      setDraft(locName);
+      return;
+    }
+    dirtyRef.current = false;
     const clean = draft.trim();
-    if (!clean || clean === loc?.name) {
-      setDraft(loc?.name ?? "");
+    if (!clean || clean === locName) {
+      setDraft(locName);
       return;
     }
     onRename(clean);
@@ -656,12 +708,17 @@ function ZoneRenameRow({
       <span>Nome do local</span>
       <input
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          dirtyRef.current = true;
+          setDraft(e.target.value);
+        }}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
           if (e.key === "Escape") {
-            setDraft(loc?.name ?? "");
+            skipCommitRef.current = true;
+            dirtyRef.current = false;
+            setDraft(locName);
             e.currentTarget.blur();
           }
           e.stopPropagation();

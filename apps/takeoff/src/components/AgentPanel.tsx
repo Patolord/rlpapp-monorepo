@@ -112,7 +112,10 @@ export function AgentPanel() {
   const aiReviewOpen = useStore((s) => s.aiReviewOpen);
   const numPages = useDoc((s) => s.numPages);
 
-  const reviewPlan = useMemo(() => buildAiReviewPlan(project, catalog), [project, catalog]);
+  const reviewPlan = useMemo(
+    () => (open && !running ? buildAiReviewPlan(project, catalog) : null),
+    [open, running, project, catalog],
+  );
 
   const {
     setAgentPanelOpen,
@@ -339,7 +342,7 @@ export function AgentPanel() {
       </div>
 
       {/* Pending suggestions bridge into structured per-location review */}
-      {!running && reviewPlan.totalPending > 0 && (
+      {!running && reviewPlan && reviewPlan.totalPending > 0 && (
         <div className="flex items-center justify-between gap-2 border-t border-violet-300 bg-violet-500/10 px-3 py-2 text-[11px]">
           <span className="min-w-0 truncate text-violet-800">
             <strong>{reviewPlan.totalPending}</strong>{" "}
