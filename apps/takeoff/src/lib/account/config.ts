@@ -6,6 +6,8 @@
  * it must not redirect a desktop build.
  */
 
+import { getWebHost } from "../webHost";
+
 /** `https://x.convex.cloud` → `https://x.convex.site` (local backend: port 3210 → 3211). */
 export function siteUrlFromCloud(cloud: string): string {
   const url = new URL(cloud);
@@ -25,3 +27,20 @@ export const CONVEX_URL: string =
 export const CONVEX_SITE_URL: string = siteUrlFromCloud(CONVEX_URL);
 
 export const WEB_URL: string = trimmed(env.VITE_TAKEOFF_WEB_URL) ?? "https://app.rlpeng.com.br";
+
+/** Active Convex deployment URL (uses the embedded web host's deployment when hosted in `apps/web`). */
+export function getConvexUrl(): string {
+  const hostUrl = trimmed(getWebHost()?.convexUrl);
+  return hostUrl ?? CONVEX_URL;
+}
+
+/** Active Convex HTTP actions origin for the current runtime (desktop or web host). */
+export function getConvexSiteUrl(): string {
+  return siteUrlFromCloud(getConvexUrl());
+}
+
+/** Active dashboard origin for external links (desktop or web host). */
+export function getWebUrl(): string {
+  const hostUrl = trimmed(getWebHost()?.webUrl);
+  return hostUrl ?? WEB_URL;
+}

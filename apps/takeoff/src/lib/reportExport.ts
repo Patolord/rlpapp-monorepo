@@ -15,8 +15,10 @@ import { pageKeys, skippedIndices, withoutPages } from "./report/pages";
 import { planReport, type ReportOptions, type ReportPlan, type Size } from "./report/plan";
 import type { ReportSettings } from "./report/settings";
 import type { LoadedSource, LoadedSources, ReportFonts, WriteOptions } from "./report/write";
-import { basename, ensureDocText, pageTransforms, session } from "./session";
+import { basename, ensureDocText, pageTransforms, readPdfBytes, session } from "./session";
 import { drawingOf, type Project } from "./types";
+import { assetUrl } from "./webHost";
+import { isCloudPdfPath } from "./webPdfCache";
 
 export { DEFAULT_REPORT_SETTINGS, type ReportSettings } from "./report/settings";
 
@@ -78,9 +80,11 @@ export async function missingDrawings(project: Project, ids: readonly string[]):
       // Vite answers a missing /@fs/ file with the app's own page
       const ok = isTauri()
         ? await invoke<boolean>("file_exists", { path })
-        : await fetch(devUrl(path), { method: "HEAD" }).then(
-            (r) => r.ok && !r.headers.get("content-type")?.includes("text/html"),
-          );
+        : isCloudPdfPath(path)
+          ? true
+          : await fetch(devUrl(path), { method: "HEAD" }).then(
+              (r) => r.ok && !r.headers.get("content-type")?.includes("text/html"),
+            );
       if (!ok) out.push(id);
     } catch {
       out.push(id);
@@ -90,10 +94,7 @@ export async function missingDrawings(project: Project, ids: readonly string[]):
 }
 
 async function readPdf(path: string): Promise<Uint8Array> {
-  if (isTauri()) return new Uint8Array(await invoke<ArrayBuffer>("read_file", { path }));
-  const res = await fetch(devUrl(path));
-  if (!res.ok) throw new Error(`${res.status} ${path}`);
-  return new Uint8Array(await res.arrayBuffer());
+  return readPdfBytes(path);
 }
 
 let fonts: Promise<ReportFonts> | null = null;
@@ -101,7 +102,7 @@ let fonts: Promise<ReportFonts> | null = null;
 /** The report's fonts, fetched once per run of the app. */
 function loadFonts(): Promise<ReportFonts> {
   const get = async (name: string) => {
-    const res = await fetch(`/fonts/${name}`);
+    const res = await fetch(assetUrl(`/fonts/${name}`));
     if (!res.ok) throw new Error(`fonte ${name} não encontrada (${res.status})`);
     return new Uint8Array(await res.arrayBuffer());
   };

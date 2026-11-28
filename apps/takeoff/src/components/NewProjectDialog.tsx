@@ -4,6 +4,8 @@ import { newProject, pickPdfs } from "../lib/files";
 import { MOD } from "../lib/platform";
 import { basename } from "../lib/session";
 import { DISCIPLINE_SUGGESTIONS, UNTITLED } from "../lib/types";
+import { isWebMode } from "../lib/webHost";
+import { pickBrowserFiles } from "../lib/webWorkspace";
 import { useStore } from "../store";
 import { Dialog } from "./Dialog";
 import { Button, Kbd } from "./ui";
@@ -20,6 +22,7 @@ export function NewProjectDialog() {
   const [site, setSite] = useState("");
   const [system, setSystem] = useState("");
   const [pdfs, setPdfs] = useState<string[]>([]);
+  const [webFiles, setWebFiles] = useState<File[]>([]);
   useEffect(() => {
     if (open) {
       setName("");
@@ -27,11 +30,24 @@ export function NewProjectDialog() {
       setSite("");
       setSystem("");
       setPdfs([]);
+      setWebFiles([]);
     }
   }, [open]);
   if (!open) return null;
 
+  const webMode = isWebMode();
+
   const addPdfs = async () => {
+    if (webMode) {
+      const picked = await pickBrowserFiles(".pdf,application/pdf", true);
+      if (picked.length > 0) {
+        setWebFiles((prev) => [
+          ...prev,
+          ...picked.filter((f) => !prev.some((p) => p.name === f.name && p.size === f.size)),
+        ]);
+      }
+      return;
+    }
     const picked = await pickPdfs("Plantas do takeoff");
     if (picked.length > 0) setPdfs((prev) => [...new Set([...prev, ...picked])]);
   };
@@ -45,9 +61,12 @@ export function NewProjectDialog() {
         system: system.trim(),
       },
       pdfs,
+      webFiles,
     );
     if (ok) setOpen(false);
   };
+
+  const selectedCount = webMode ? webFiles.length : pdfs.length;
 
   const input = (
     value: string,
@@ -107,10 +126,31 @@ export function NewProjectDialog() {
           <div className="mb-1 flex items-center">
             <span>Plantas (PDF) · selecione várias de uma vez</span>
             <Button onClick={() => void addPdfs()} className="ml-auto h-7 gap-1 px-2 text-xs">
-              <Plus size={14} /> {pdfs.length ? "Adicionar" : "Escolher plantas…"}
+              <Plus size={14} /> {selectedCount ? "Adicionar" : "Escolher plantas…"}
             </Button>
           </div>
-          {pdfs.length > 0 && (
+          {webMode && webFiles.length > 0 && (
+            <ul className="max-h-32 divide-y divide-neutral-800 overflow-y-auto rounded border border-neutral-800">
+              {webFiles.map((f, idx) => (
+                <li
+                  key={`${f.name}-${f.size}-${idx}`}
+                  className="flex items-center gap-2 px-2 py-1"
+                >
+                  <FileText size={14} className="shrink-0 text-neutral-500" />
+                  <span className="min-w-0 flex-1 truncate text-neutral-200">{f.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`Tirar ${f.name}`}
+                    onClick={() => setWebFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    className="shrink-0 rounded p-0.5 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-100"
+                  >
+                    <X size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!webMode && pdfs.length > 0 && (
             <ul className="max-h-32 divide-y divide-neutral-800 overflow-y-auto rounded border border-neutral-800">
               {pdfs.map((p) => (
                 <li key={p} className="flex items-center gap-2 px-2 py-1" title={p}>
@@ -132,8 +172,8 @@ export function NewProjectDialog() {
       </div>
       <div className="mt-4 flex items-center justify-end gap-2">
         <span className="mr-auto text-[12px] text-neutral-500">
-          {pdfs.length
-            ? `${pdfs.length} planta${pdfs.length > 1 ? "s" : ""}; outras com `
+          {selectedCount
+            ? `${selectedCount} planta${selectedCount > 1 ? "s" : ""}; outras com `
             : "As plantas também podem vir depois, com "}
           <Kbd>{MOD}</Kbd>+<Kbd>O</Kbd>.
         </span>

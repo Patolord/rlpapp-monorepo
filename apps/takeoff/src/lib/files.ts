@@ -22,6 +22,7 @@ import {
   loadPdf,
   type OpenDoc,
   openPdfPath,
+  preloadPdfBytes,
   preloadPdfPath,
   retireDoc,
   revisionDocKey,
@@ -30,6 +31,20 @@ import {
 } from "./session";
 import { drawingOf, emptyProject, migrateProject, type Project, UNTITLED } from "./types";
 import { buildVrfWorkbook } from "./vrfSheet";
+import { assetUrl, getWebHost, isWebMode } from "./webHost";
+import { isCloudPdfPath } from "./webPdfCache";
+import {
+  downloadProjectJson,
+  ensureWebWorkspace,
+  getActiveWebWorkspace,
+  importProjectJsonFile,
+  loadWebWorkspace,
+  pickBrowserFiles,
+  resetWebWorkspaceSession,
+  saveWebWorkspace,
+  uploadWebPdfFiles,
+} from "./webWorkspace";
+import { buildBudgetWorkbook } from "./xlsxBudgetWriter";
 import {
   buildSheetExport,
   defaultXlsxOptions,
@@ -51,14 +66,34 @@ export async function confirmDiscard(): Promise<boolean> {
 export async function newProject(
   meta: { name: string; client: string; site: string; system: string },
   pdfs: string[] = [],
+  webFiles: readonly File[] = [],
 ): Promise<boolean> {
   if (!(await confirmDiscard())) return false;
   const store = useStore.getState();
   const project = { ...emptyProject(), ...meta };
   closePdf();
   fileStamp = null;
+  if (isWebMode()) resetWebWorkspaceSession();
   store.resetProject(project, null);
   useStore.setState({ dirty: true });
+  if (isWebMode()) {
+    try {
+      await ensureWebWorkspace();
+    } catch (e) {
+      store.setStatus(
+        `Takeoff criado localmente (falha ao criar na nuvem: ${e instanceof Error ? e.message : String(e)})`,
+      );
+    }
+    if (webFiles.length > 0) {
+      await openWebPdfFiles(webFiles);
+      return true;
+    }
+    await saveWebWorkspace({ silent: true });
+    store.setStatus(
+      `Takeoff "${project.name}" criado na nuvem. Use as calculadoras de estimativa (E) ou adicione plantas (PDF) com ${mod("O")}.`,
+    );
+    return true;
+  }
   if (pdfs.length > 0) {
     await openPdfFiles(pdfs);
     return true;
@@ -69,11 +104,17 @@ export async function newProject(
   return true;
 }
 
-/** Close the current project and return to the welcome screen. */
+/** Close the current project and return to the welcome screen (or projects list on web). */
 export async function closeProject(): Promise<boolean> {
   if (!(await confirmDiscard())) return false;
   closePdf();
   fileStamp = null;
+  if (isWebMode()) {
+    resetWebWorkspaceSession();
+    useStore.getState().resetProject(emptyProject(), null);
+    getWebHost()?.onBackToProjects?.();
+    return true;
+  }
   useStore.getState().resetProject(emptyProject(), null);
   return true;
 }
@@ -87,7 +128,63 @@ export async function pickPdfs(title?: string): Promise<string[]> {
   return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
 }
 
+/** Upload browser-selected or dropped PDFs to Convex Storage and add them to the open takeoff. */
+export async function openWebPdfFiles(files: readonly File[]): Promise<void> {
+  const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  if (pdfs.length === 0) return;
+  const store = useStore.getState();
+  store.setStatus(
+    pdfs.length === 1
+      ? `Enviando ${pdfs[0].name} para a nuvem…`
+      : `Enviando ${pdfs.length} plantas para a nuvem…`,
+  );
+  try {
+    const uploaded = await uploadWebPdfFiles(pdfs);
+    if (uploaded.length === 0) return;
+    for (const item of uploaded) {
+      await preloadPdfBytes(item.bytes, item.name, item.path);
+    }
+    const current = useStore.getState();
+    const { project } = current;
+    const ids = current.addDrawings(uploaded.map((u) => ({ path: u.path, name: u.name })));
+    if (project.name === UNTITLED && project.drawings.length === 0) {
+      current.setProjectMeta({ name: uploaded[0].name.replace(/\.pdf$/i, "") });
+    }
+    const firstId = ids[0];
+    if (firstId) await switchDrawing(firstId);
+    await saveWebWorkspace({ silent: true });
+    if (ids.length > 1)
+      useStore.getState().setStatus(`${ids.length} plantas adicionadas na nuvem.`);
+  } catch (e) {
+    useStore
+      .getState()
+      .setStatus(`Não foi possível enviar a planta: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Handle browser drag-and-drop of `.pdf` or `.takeoff.json` files in web mode. */
+export async function openDroppedWebFiles(files: readonly File[]): Promise<void> {
+  const proj = files.find((f) => /\.takeoff\.json$/i.test(f.name));
+  if (proj) {
+    if (!(await confirmDiscard())) return;
+    await importProjectJsonFile(proj, closePdf);
+    return;
+  }
+  const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  if (pdfs.length > 0) await openWebPdfFiles(pdfs);
+}
+
+/** Open a cloud workspace by Convex ID (used when mounting `/takeoff/app/$workspaceId`). */
+export async function openWebWorkspaceById(workspaceId: string): Promise<boolean> {
+  return loadWebWorkspace(workspaceId, switchDrawing, closePdf);
+}
+
 export async function pickAndOpenPdf(): Promise<void> {
+  if (isWebMode()) {
+    const files = await pickBrowserFiles(".pdf,application/pdf", true);
+    if (files.length > 0) await openWebPdfFiles(files);
+    return;
+  }
   const paths = await pickPdfs();
   if (paths.length > 0) await openPdfFiles(paths);
 }
@@ -124,7 +221,7 @@ let warmTimer = 0;
  * so switching tabs never waits. Starts a moment after the active one is ready.
  */
 export function scheduleWarm(): void {
-  if (!isTauri()) return;
+  if (!isTauri() && !isWebMode()) return;
   window.clearTimeout(warmTimer);
   warmTimer = window.setTimeout(() => void warmDrawings(), 1500);
 }
@@ -134,8 +231,12 @@ async function warmDrawings(): Promise<void> {
   for (const d of project.drawings) {
     if (!d.path || d.id === project.activeDrawingId || isDocOpen(d.path)) continue;
     try {
-      if (!(await invoke<boolean>("file_exists", { path: d.path }))) continue;
-      await preloadPdfPath(d.path);
+      if (isTauri()) {
+        if (!(await invoke<boolean>("file_exists", { path: d.path }))) continue;
+      } else if (!isCloudPdfPath(d.path)) {
+        continue;
+      }
+      await preloadPdfPath(d.path, d.name);
     } catch (e) {
       console.warn("preload failed", d.name, e);
     }
@@ -178,13 +279,29 @@ async function showDrawing(id: string): Promise<void> {
   const drawing = drawingOf(store.project, id);
   if (!drawing) return;
   let path = drawing.path;
+  let displayName = drawing.name;
   if (path && isDocOpen(path)) {
-    await openPdfPath(path);
+    await openPdfPath(path, displayName);
     useStore.getState().setActiveDrawing(id);
     useStore.getState().ensurePages(useDoc.getState().numPages);
     return;
   }
-  if (!path || !(await invoke<boolean>("file_exists", { path }))) {
+  if (isWebMode()) {
+    if (!path || !isCloudPdfPath(path)) {
+      store.setStatus(
+        `A planta "${drawing.name}" veio de um caminho local. Selecione o PDF para anexar na nuvem.`,
+      );
+      const picked = await pickBrowserFiles(".pdf,application/pdf", false);
+      if (picked.length === 0) return;
+      const [uploaded] = await uploadWebPdfFiles([picked[0]]);
+      if (!uploaded) return;
+      await preloadPdfBytes(uploaded.bytes, uploaded.name, uploaded.path);
+      path = uploaded.path;
+      displayName = uploaded.name;
+      store.updateDrawing(id, { path, name: displayName });
+      await saveWebWorkspace({ silent: true });
+    }
+  } else if (!path || !(await invoke<boolean>("file_exists", { path }))) {
     store.setStatus(`PDF não encontrado: ${path ?? drawing.name}. Localize-o para religar.`);
     const picked = await open({
       multiple: false,
@@ -193,11 +310,12 @@ async function showDrawing(id: string): Promise<void> {
     });
     if (typeof picked !== "string") return;
     path = picked;
-    store.updateDrawing(id, { path, name: basename(path) });
+    displayName = basename(path);
+    store.updateDrawing(id, { path, name: displayName });
   }
-  store.setStatus(`Abrindo ${basename(path)}…`);
+  store.setStatus(`Abrindo ${displayName || basename(path)}…`);
   try {
-    await openPdfPath(path);
+    await openPdfPath(path, displayName);
     useStore.getState().setActiveDrawing(id);
     useStore.getState().ensurePages(useDoc.getState().numPages);
     useStore.getState().setStatus(null);
@@ -214,6 +332,20 @@ async function showDrawing(id: string): Promise<void> {
 export async function replaceDrawingPdf(id: string): Promise<void> {
   const drawing = drawingOf(useStore.getState().project, id);
   if (!drawing || useStore.getState().revisionRequest) return;
+  if (isWebMode()) {
+    const picked = await pickBrowserFiles(".pdf,application/pdf", false);
+    if (picked.length === 0) return;
+    useStore.getState().setStatus(`Enviando nova revisão ${picked[0].name}…`);
+    try {
+      const [uploaded] = await uploadWebPdfFiles([picked[0]]);
+      if (!uploaded) return;
+      await preloadPdfBytes(uploaded.bytes, uploaded.name, uploaded.path);
+      await replaceDrawingWith(id, uploaded.path, uploaded.name);
+    } catch (e) {
+      useStore.getState().setStatus(`Não foi possível enviar a revisão: ${errorText(e)}`);
+    }
+    return;
+  }
   const picked = await open({
     multiple: false,
     filters: PDF_FILTER,
@@ -223,10 +355,14 @@ export async function replaceDrawingPdf(id: string): Promise<void> {
 }
 
 /** Replace a drawing's PDF with the one at `path` (after the file pick; dev console in browser). */
-export async function replaceDrawingWith(id: string, path: string): Promise<void> {
+export async function replaceDrawingWith(
+  id: string,
+  path: string,
+  displayName?: string,
+): Promise<void> {
   switching++;
   try {
-    await replaceWith(id, path);
+    await replaceWith(id, path, displayName);
   } catch (e) {
     useStore.getState().setStatus(`Não foi possível substituir a planta: ${errorText(e)}`);
   } finally {
@@ -236,7 +372,7 @@ export async function replaceDrawingWith(id: string, path: string): Promise<void
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-async function replaceWith(id: string, path: string): Promise<void> {
+async function replaceWith(id: string, path: string, displayName?: string): Promise<void> {
   // the drawing being replaced is shown: its document and page sizes are the dialog's old side
   const before = drawingOf(useStore.getState().project, id);
   if (useStore.getState().project.activeDrawingId !== id || session.activeKey !== before?.path) {
@@ -251,15 +387,16 @@ async function replaceWith(id: string, path: string): Promise<void> {
   const samePath = drawing.path === path;
   const parked = `${path}#substituindo`;
   if (samePath) retireDoc(path, parked);
+  const newLabel = displayName ?? basename(path);
   let next: OpenDoc;
   try {
-    store.setStatus(`Abrindo ${basename(path)}…`);
-    next = await loadPdf(path);
+    store.setStatus(`Abrindo ${newLabel}…`);
+    next = await loadPdf(path, newLabel);
   } catch (e) {
     if (samePath) retireDoc(parked, path);
     throw e;
   }
-  store.setStatus(`${basename(path)} aberto: confira a correspondência das páginas`);
+  store.setStatus(`${newLabel} aberto: confira a correspondência das páginas`);
   const counts = oldSizes.map(() => 0);
   for (const m of [...store.project.measurements, ...store.project.zones]) {
     if (m.drawingId === id && m.page < counts.length) counts[m.page]++;
@@ -268,7 +405,7 @@ async function replaceWith(id: string, path: string): Promise<void> {
     store.setRevisionRequest({
       drawingId: id,
       oldName: drawing.name,
-      newName: basename(path),
+      newName: newLabel,
       oldKey: samePath ? parked : (drawing.path ?? path),
       newKey: next.key,
       oldSizes,
@@ -294,6 +431,9 @@ async function replaceWith(id: string, path: string): Promise<void> {
   useStore
     .getState()
     .replaceDrawing(id, path, choice.pageMap, choice.transforms, next.sizes.length);
+  if (displayName) {
+    useStore.getState().updateDrawing(id, { name: displayName });
+  }
   const after = useStore.getState().project;
   const rev = drawingOf(after, id)?.revisions?.at(-1);
   if (samePath) retireDoc(parked, rev ? revisionDocKey(path, rev) : `${path}#anterior`);
@@ -302,7 +442,7 @@ async function replaceWith(id: string, path: string): Promise<void> {
   useStore
     .getState()
     .setStatus(
-      `${drawing.name} substituída por ${basename(path)}${dropped ? ` · ${dropped} marcações descartadas` : ""} · ${mod("Z")} desfaz`,
+      `${drawing.name} substituída por ${newLabel}${dropped ? ` · ${dropped} marcações descartadas` : ""} · ${mod("Z")} desfaz`,
     );
 }
 
@@ -373,6 +513,17 @@ export async function saveProject(
   conflictCopy = false,
 ): Promise<boolean> {
   const store = useStore.getState();
+  if (isWebMode()) {
+    if (as) {
+      downloadProjectJson(store.project);
+      return true;
+    }
+    return saveWebWorkspace();
+  }
+  if (!isTauri()) {
+    downloadProjectJson(store.project);
+    return true;
+  }
   let path = store.filePath;
   if (!path || as) {
     const suggested = suggestedPath ?? `${store.project.name || "takeoff"}.takeoff.json`;
@@ -492,6 +643,12 @@ export async function noticeExternalChange(): Promise<void> {
 }
 
 export async function pickAndOpenProject(): Promise<void> {
+  if (isWebMode()) {
+    if (!(await confirmDiscard())) return;
+    const files = await pickBrowserFiles(".takeoff.json,.json,application/json", false);
+    if (files.length > 0) await importProjectJsonFile(files[0], closePdf);
+    return;
+  }
   const path = await open({ multiple: false, filters: PROJECT_FILTER });
   if (typeof path === "string") await openProjectFile(path);
 }
@@ -502,7 +659,7 @@ export async function exportDuctSheet(networkId: string): Promise<void> {
   const { project } = store;
   const network = project.items.find((i) => i.id === networkId);
   try {
-    const res = await fetch(DUCT_TEMPLATE_URL);
+    const res = await fetch(assetUrl(DUCT_TEMPLATE_URL));
     if (!res.ok) throw new Error(`modelo não encontrado (${res.status})`);
     const input = ductSheetInput(
       project,
@@ -572,6 +729,16 @@ export async function exportXlsx(options?: XlsxExportOptions): Promise<boolean> 
   const store = useStore.getState();
   const { project } = store;
   const sheet = buildSheetExport(project, options ?? defaultXlsxOptions(project));
+  if (!isTauri()) {
+    try {
+      const bytes = await buildBudgetWorkbook(sheet);
+      await saveXlsxBytes(xlsxFileName(project, sheet), bytes);
+      return true;
+    } catch (e) {
+      store.setStatus(`Falha na exportação: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+  }
   const path = await save({
     defaultPath: xlsxFileName(project, sheet),
     filters: [{ name: "Planilha Excel", extensions: ["xlsx"] }],
@@ -592,11 +759,17 @@ let autosavePath: string | null = null;
 export async function autosave(): Promise<void> {
   const store = useStore.getState();
   if (!store.dirty) return;
+  if (isWebMode()) {
+    if (getActiveWebWorkspace()) await saveWebWorkspace({ silent: true });
+    return;
+  }
+  if (!isTauri()) return;
   autosavePath ??= await invoke<string>("autosave_path");
   await invoke("write_text", { path: autosavePath, contents: JSON.stringify(store.project) });
 }
 
 export async function restoreAutosave(): Promise<boolean> {
+  if (!isTauri()) return false;
   autosavePath ??= await invoke<string>("autosave_path");
   const exists = await invoke<boolean>("file_exists", { path: autosavePath });
   if (!exists) return false;
@@ -613,6 +786,7 @@ export async function restoreAutosave(): Promise<boolean> {
 }
 
 export async function hasAutosave(): Promise<boolean> {
+  if (!isTauri()) return false;
   try {
     autosavePath ??= await invoke<string>("autosave_path");
     return await invoke<boolean>("file_exists", { path: autosavePath });

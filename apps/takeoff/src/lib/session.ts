@@ -11,6 +11,8 @@ import type { Gray } from "./pdf/visual";
 import { isTauri } from "./platform";
 import type { ViewportTransform } from "./report/coords";
 import { type DrawingRevision, migrateProject } from "./types";
+import { cloudPdfStorageId, getRememberedCloudPdfName, isCloudPdfPath } from "./webPdfCache";
+import { readCloudPdfBytes } from "./webWorkspace";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -307,21 +309,28 @@ export async function openPdfBytes(
   }
 }
 
-export async function openPdfPath(path: string): Promise<void> {
+function pdfDisplayName(path: string, displayName?: string): string {
+  if (displayName) return displayName;
+  const storageId = cloudPdfStorageId(path);
+  if (storageId) return getRememberedCloudPdfName(storageId) ?? "planta.pdf";
+  return basename(path);
+}
+
+export async function openPdfPath(path: string, displayName?: string): Promise<void> {
   const cached = openDocs.get(path);
   if (cached) {
     activate(cached);
     return;
   }
-  const buf = await invoke<ArrayBuffer>("read_file", { path });
-  await openPdfBytes(new Uint8Array(buf), basename(path), path);
+  const data = await readPdfBytes(path);
+  await openPdfBytes(data, pdfDisplayName(path, displayName), path);
 }
 
 /** Parse (and pre-render the first page of) a PDF in the background. */
-export async function preloadPdfPath(path: string): Promise<void> {
+export async function preloadPdfPath(path: string, displayName?: string): Promise<void> {
   if (openDocs.has(path)) return;
-  const buf = await invoke<ArrayBuffer>("read_file", { path });
-  const entry = await preloadPdfBytes(new Uint8Array(buf), basename(path), path);
+  const data = await readPdfBytes(path);
+  const entry = await preloadPdfBytes(data, pdfDisplayName(path, displayName), path);
   await entry.renderer.renderBase(0).catch(() => {});
 }
 
@@ -353,17 +362,21 @@ export function retireDoc(key: string, asKey: string): void {
 export const revisionDocKey = (currentPath: string | null, rev: DrawingRevision): string =>
   rev.path === currentPath ? `${rev.path}#${rev.replacedAt}` : rev.path;
 
-/** Bytes of a PDF on disk: through Rust in the app, through Vite's /@fs/ in browser dev mode. */
+/** Bytes of a PDF: through Rust in Tauri, Convex Storage + IndexedDB in web mode, or Vite /@fs/ in dev. */
 export async function readPdfBytes(path: string): Promise<Uint8Array> {
   if (isTauri()) return new Uint8Array(await invoke<ArrayBuffer>("read_file", { path }));
+  if (isCloudPdfPath(path)) return readCloudPdfBytes(path);
   const res = await fetch(`/@fs/${path.replace(/\\/g, "/")}`);
   if (!res.ok) throw new Error(`${res.status} loading ${path}`);
   return new Uint8Array(await res.arrayBuffer());
 }
 
 /** Parse a PDF without showing it (instant when it is already open) and return it. */
-export async function loadPdf(path: string): Promise<OpenDoc> {
-  return openDocs.get(path) ?? preloadPdfBytes(await readPdfBytes(path), basename(path), path);
+export async function loadPdf(path: string, displayName?: string): Promise<OpenDoc> {
+  return (
+    openDocs.get(path) ??
+    preloadPdfBytes(await readPdfBytes(path), pdfDisplayName(path, displayName), path)
+  );
 }
 
 /** Forget one PDF (its planta was removed from the takeoff). */

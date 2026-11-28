@@ -3,6 +3,10 @@
   "private": true,
   "version": "0.9.1",
   "type": "module",
+  "exports": {
+    "./web": "./src/web.tsx",
+    "./web.css": "./src/web.css"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

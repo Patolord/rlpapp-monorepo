@@ -103,7 +103,7 @@ describe("xlsxBudgetWriter", () => {
     expect(bytes.byteLength).toBeGreaterThan(2000);
 
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    await wb.xlsx.load(bytes as unknown as ArrayBuffer);
 
     expect(wb.worksheets.map((w) => w.name)).toEqual(["Resumo", "Pressurização", "Detecção"]);
 
@@ -215,7 +215,7 @@ describe("xlsxBudgetWriter", () => {
       ],
     });
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    await wb.xlsx.load(bytes as unknown as ArrayBuffer);
     expect(wb.worksheets.map((w) => w.name)).toEqual(["VRF"]);
   });
 });
