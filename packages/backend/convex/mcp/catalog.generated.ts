@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 51 módulos, 387 funções públicas.
+// 55 módulos, 421 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -18,42 +18,46 @@ import * as m11 from "../employees";
 import * as m12 from "../environments";
 import * as m13 from "../equipment";
 import * as m14 from "../equipmentHistory";
-import * as m15 from "../floors";
-import * as m16 from "../healthCheck";
-import * as m17 from "../inventory";
-import * as m18 from "../inventoryRequests";
-import * as m19 from "../inventoryStockPolicies";
-import * as m20 from "../maintenanceLogs";
-import * as m21 from "../materialCaptures";
-import * as m22 from "../materials";
-import * as m23 from "../medicoes";
-import * as m24 from "../notifications";
-import * as m25 from "../payroll";
-import * as m26 from "../portal";
-import * as m27 from "../priceEvents";
-import * as m28 from "../projectDocuments";
-import * as m29 from "../projectEquipment";
-import * as m30 from "../projectUnits";
-import * as m31 from "../projects";
-import * as m32 from "../qrCodes";
-import * as m33 from "../quoteProposals";
-import * as m34 from "../reports";
-import * as m35 from "../sharepoint";
-import * as m36 from "../suppliers";
-import * as m37 from "../systems";
-import * as m38 from "../takeoffAuth";
-import * as m39 from "../takeoffCatalog";
-import * as m40 from "../takeoffEstimates";
-import * as m41 from "../takeoffKits";
-import * as m42 from "../takeoffMaterials";
-import * as m43 from "../takeoffSettings";
-import * as m44 from "../takeoffs";
-import * as m45 from "../technicianActivity";
-import * as m46 from "../technicianPortal";
-import * as m47 from "../timeClock";
-import * as m48 from "../timeClockPunch";
-import * as m49 from "../towers";
-import * as m50 from "../users";
+import * as m15 from "../fieldServices";
+import * as m16 from "../floors";
+import * as m17 from "../healthCheck";
+import * as m18 from "../inventory";
+import * as m19 from "../inventoryRequests";
+import * as m20 from "../inventoryStockPolicies";
+import * as m21 from "../maintenanceLogs";
+import * as m22 from "../materialCaptures";
+import * as m23 from "../materials";
+import * as m24 from "../medicoes";
+import * as m25 from "../notifications";
+import * as m26 from "../payroll";
+import * as m27 from "../portal";
+import * as m28 from "../priceEvents";
+import * as m29 from "../projectDocuments";
+import * as m30 from "../projectEquipment";
+import * as m31 from "../projectUnits";
+import * as m32 from "../projects";
+import * as m33 from "../qrCodes";
+import * as m34 from "../quoteProposals";
+import * as m35 from "../reports";
+import * as m36 from "../sharepoint";
+import * as m37 from "../suppliers";
+import * as m38 from "../systems";
+import * as m39 from "../takeoffAgent";
+import * as m40 from "../takeoffAgentMemory";
+import * as m41 from "../takeoffAuth";
+import * as m42 from "../takeoffCatalog";
+import * as m43 from "../takeoffEstimates";
+import * as m44 from "../takeoffKits";
+import * as m45 from "../takeoffMaterials";
+import * as m46 from "../takeoffSettings";
+import * as m47 from "../takeoffWorkspaces";
+import * as m48 from "../takeoffs";
+import * as m49 from "../technicianActivity";
+import * as m50 from "../technicianPortal";
+import * as m51 from "../timeClock";
+import * as m52 from "../timeClockPunch";
+import * as m53 from "../towers";
+import * as m54 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -79,42 +83,46 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   environments: m12,
   equipment: m13,
   equipmentHistory: m14,
-  floors: m15,
-  healthCheck: m16,
-  inventory: m17,
-  inventoryRequests: m18,
-  inventoryStockPolicies: m19,
-  maintenanceLogs: m20,
-  materialCaptures: m21,
-  materials: m22,
-  medicoes: m23,
-  notifications: m24,
-  payroll: m25,
-  portal: m26,
-  priceEvents: m27,
-  projectDocuments: m28,
-  projectEquipment: m29,
-  projectUnits: m30,
-  projects: m31,
-  qrCodes: m32,
-  quoteProposals: m33,
-  reports: m34,
-  sharepoint: m35,
-  suppliers: m36,
-  systems: m37,
-  takeoffAuth: m38,
-  takeoffCatalog: m39,
-  takeoffEstimates: m40,
-  takeoffKits: m41,
-  takeoffMaterials: m42,
-  takeoffSettings: m43,
-  takeoffs: m44,
-  technicianActivity: m45,
-  technicianPortal: m46,
-  timeClock: m47,
-  timeClockPunch: m48,
-  towers: m49,
-  users: m50,
+  fieldServices: m15,
+  floors: m16,
+  healthCheck: m17,
+  inventory: m18,
+  inventoryRequests: m19,
+  inventoryStockPolicies: m20,
+  maintenanceLogs: m21,
+  materialCaptures: m22,
+  materials: m23,
+  medicoes: m24,
+  notifications: m25,
+  payroll: m26,
+  portal: m27,
+  priceEvents: m28,
+  projectDocuments: m29,
+  projectEquipment: m30,
+  projectUnits: m31,
+  projects: m32,
+  qrCodes: m33,
+  quoteProposals: m34,
+  reports: m35,
+  sharepoint: m36,
+  suppliers: m37,
+  systems: m38,
+  takeoffAgent: m39,
+  takeoffAgentMemory: m40,
+  takeoffAuth: m41,
+  takeoffCatalog: m42,
+  takeoffEstimates: m43,
+  takeoffKits: m44,
+  takeoffMaterials: m45,
+  takeoffSettings: m46,
+  takeoffWorkspaces: m47,
+  takeoffs: m48,
+  technicianActivity: m49,
+  technicianPortal: m50,
+  timeClock: m51,
+  timeClockPunch: m52,
+  towers: m53,
+  users: m54,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -214,6 +222,21 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "equipment:update": { kind: "authenticated" },
   "equipmentHistory:listForEquipment": { kind: "authenticated" },
   "equipmentHistory:record": { kind: "authenticated" },
+  "fieldServices:archiveProjectDiscipline": { kind: "permission", permission: "servicos.write" },
+  "fieldServices:createProjectDiscipline": { kind: "permission", permission: "servicos.write" },
+  "fieldServices:disciplineSuggestions": { kind: "permission", permission: "servicos.read" },
+  "fieldServices:generateUploadUrl": { kind: "authenticated" },
+  "fieldServices:getDiscipline": { kind: "authenticated" },
+  "fieldServices:getService": { kind: "authenticated" },
+  "fieldServices:listDisciplines": { kind: "authenticated" },
+  "fieldServices:listMine": { kind: "authenticated" },
+  "fieldServices:listOfficeDisciplinesByProject": { kind: "permission", permission: "servicos.read" },
+  "fieldServices:listOfficeStagesByProject": { kind: "permission", permission: "servicos.read" },
+  "fieldServices:listTeam": { kind: "authenticated" },
+  "fieldServices:registerServiceStage": { kind: "authenticated" },
+  "fieldServices:removeStage": { kind: "authenticated" },
+  "fieldServices:reviewStage": { kind: "permission", permission: "servicos.write" },
+  "fieldServices:updateProjectDiscipline": { kind: "permission", permission: "servicos.write" },
   "floors:create": { kind: "permission", permission: "obras.write" },
   "floors:listByTower": { kind: "permission", permission: "obras.read" },
   "floors:remove": { kind: "permission", permission: "obras.write" },
@@ -421,6 +444,16 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "systems:listSystemsByProject": { kind: "permission", permission: "obras.read" },
   "systems:removeSystemFromProject": { kind: "permission", permission: "obras.write" },
   "systems:updateSystemDetails": { kind: "permission", permission: "obras.write" },
+  "takeoffAgent:finishRun": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgent:getDashboard": { kind: "permission", permission: "suprimentos.read" },
+  "takeoffAgent:getStatus": { kind: "permission", permission: "takeoff.use" },
+  "takeoffAgent:reportReviewStats": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgent:saveSettings": { kind: "permission", permission: "takeoff.config" },
+  "takeoffAgent:startRun": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentMemory:add": { kind: "permission", permission: "takeoff.use" },
+  "takeoffAgentMemory:approve": { kind: "permission", permission: "takeoff.use" },
+  "takeoffAgentMemory:list": { kind: "permission", permission: "takeoff.use" },
+  "takeoffAgentMemory:remove": { kind: "permission", permission: "takeoff.use" },
   "takeoffAuth:createCode": { kind: "public" },
   "takeoffCatalog:current": { kind: "permission", permission: "suprimentos.read" },
   "takeoffEstimates:bathroomExhaust": { kind: "permission", permission: "suprimentos.read" },
@@ -453,6 +486,15 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "takeoffSettings:saveVrfBrands": { kind: "permission", permission: "takeoff.config" },
   "takeoffSettings:saveWeights": { kind: "permission", permission: "takeoff.config" },
   "takeoffSettings:seedDefaults": { kind: "permission", permission: "takeoff.config" },
+  "takeoffWorkspaces:create": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:generateUploadUrl": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:get": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:getFileUrl": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:list": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:registerPdf": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:remove": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:save": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:setArchived": { kind: "permission", permission: "takeoff.use" },
   "technicianActivity:listActivityUsers": { kind: "authenticated" },
   "technicianActivity:listMineForProject": { kind: "authenticated" },
   "technicianActivity:listMineProjects": { kind: "authenticated" },

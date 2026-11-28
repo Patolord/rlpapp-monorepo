@@ -114,6 +114,8 @@ export const PERMISSIONS = [
   "medicoes.aprovar",
   "documentos.read",
   "documentos.write",
+  "servicos.read",
+  "servicos.write",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",
@@ -130,6 +132,7 @@ export const PERMISSIONS = [
   // App desktop RLP Takeoff
   "takeoff.use",
   "takeoff.config",
+  "takeoff.agente",
   // Arquivos da empresa no SharePoint (sites Projetos e Publico)
   "arquivos.read",
   "arquivos.write",
@@ -171,6 +174,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "medicoes.aprovar": "Aprovar medições",
   "documentos.read": "Ver documentos das obras",
   "documentos.write": "Gerenciar documentos das obras",
+  "servicos.read": "Ver serviços de campo",
+  "servicos.write": "Gerenciar serviços de campo",
   "orcamentos.write": "Editar orçamentos (takeoffs)",
   "orcamentos.quadro.read": "Ver quadro de orçamentos",
   "orcamentos.quadro.write": "Editar quadro de orçamentos",
@@ -184,6 +189,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "precos.write": "Registrar e revisar preços",
   "takeoff.use": "Usar o app RLP Takeoff",
   "takeoff.config": "Configurar o App Takeoff",
+  "takeoff.agente": "Usar a IA integrada do App Takeoff",
   "arquivos.read": "Ver arquivos do SharePoint",
   "arquivos.write": "Salvar arquivos no SharePoint",
   "estoque.read": "Ver estoque",
@@ -220,6 +226,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "medicoes.aprovar": "Aprovar, marcar como paga e reabrir medições.",
   "documentos.read": "Documentos anexados às obras (lado do escritório).",
   "documentos.write": "Enviar, editar e excluir documentos das obras.",
+  "servicos.read":
+    "Disciplinas das obras e as etapas que a equipe de campo registra pelo app.",
+  "servicos.write": "Definir as disciplinas de cada obra e conferir as etapas registradas.",
   "orcamentos.write":
     "Criar e editar takeoffs e publicar orçamentos pelo app desktop.",
   "orcamentos.quadro.read":
@@ -235,9 +244,12 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
     "Cadastrar, editar e mesclar materiais; políticas de reposição.",
   "fornecedores.write": "Cadastrar e editar fornecedores e o que oferecem.",
   "precos.write": "Registrar eventos de preço e revisar a fila.",
-  "takeoff.use": "Login no app desktop e leitura do catálogo de materiais.",
+  "takeoff.use":
+    "Login no app desktop, leitura do catálogo de materiais e a memória do agente de IA (ler, ensinar e aprovar).",
   "takeoff.config":
-    "Kits, pesos, preços base, marcas VRF e mão de obra do app desktop.",
+    "Kits, pesos, preços base, marcas VRF, mão de obra e configurações da IA do app desktop.",
+  "takeoff.agente":
+    "Usar o agente de IA integrado no app desktop RLP Takeoff (pago pelos créditos da empresa).",
   "arquivos.read":
     "Listar, buscar e abrir arquivos das pastas liberadas do SharePoint (Projetos e Publico).",
   "arquivos.write":
@@ -286,6 +298,8 @@ export const PERMISSION_GROUPS: readonly {
       "medicoes.aprovar",
       "documentos.read",
       "documentos.write",
+      "servicos.read",
+      "servicos.write",
       "orcamentos.write",
       "orcamentos.quadro.read",
       "orcamentos.quadro.write",
@@ -321,7 +335,7 @@ export const PERMISSION_GROUPS: readonly {
   {
     key: "takeoff",
     label: "App Takeoff",
-    permissions: ["takeoff.use", "takeoff.config"],
+    permissions: ["takeoff.use", "takeoff.config", "takeoff.agente"],
   },
   {
     key: "arquivos",
@@ -378,6 +392,8 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "medicoes.aprovar": ["medicoes.write"],
   "documentos.read": ["obras.read"],
   "documentos.write": ["documentos.read"],
+  "servicos.read": ["obras.read"],
+  "servicos.write": ["servicos.read"],
   "orcamentos.write": ["obras.read", "suprimentos.read"],
   "orcamentos.quadro.write": ["orcamentos.quadro.read"],
   "assistente.use": ["obras.write"],
@@ -388,6 +404,7 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "precos.write": ["compras.read"],
   "takeoff.use": ["suprimentos.read"],
   "takeoff.config": ["suprimentos.read"],
+  "takeoff.agente": ["takeoff.use"],
   "arquivos.write": ["arquivos.read"],
   "estoque.central.read": ["estoque.read"],
   "estoque.write": ["estoque.read"],
@@ -414,6 +431,8 @@ const ENGINEERING: readonly Permission[] = [
   "medicoes.aprovar",
   "documentos.read",
   "documentos.write",
+  "servicos.read",
+  "servicos.write",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",
@@ -476,6 +495,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
   takeoff: [
     "takeoff.use",
+    "takeoff.agente",
     "suprimentos.read",
     "orcamentos.quadro.read",
     "orcamentos.quadro.write",
@@ -495,6 +515,8 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "medicoes.aprovar": "Seu usuário não pode aprovar medições",
   "documentos.read": "Seu usuário não tem acesso aos documentos das obras",
   "documentos.write": "Seu usuário não pode gerenciar documentos das obras",
+  "servicos.read": "Seu usuário não tem acesso aos serviços de campo",
+  "servicos.write": "Seu usuário não pode gerenciar os serviços de campo",
   "orcamentos.write": "Seu usuário não pode editar orçamentos",
   "orcamentos.quadro.read": "Seu usuário não tem acesso ao quadro de orçamentos",
   "orcamentos.quadro.write": "Seu usuário não pode editar o quadro de orçamentos",
@@ -508,6 +530,7 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "precos.write": "Seu usuário não pode registrar ou revisar preços",
   "takeoff.use": "Seu usuário não tem acesso ao app RLP Takeoff",
   "takeoff.config": "Seu usuário não pode configurar o App Takeoff",
+  "takeoff.agente": "Seu usuário não tem acesso à IA integrada do App Takeoff",
   "arquivos.read": "Seu usuário não tem acesso aos arquivos do SharePoint",
   "arquivos.write": "Seu usuário não pode salvar arquivos no SharePoint",
   "estoque.read": "Acesso restrito às áreas de estoque, compras ou engenharia",

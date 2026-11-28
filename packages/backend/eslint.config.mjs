@@ -24,6 +24,7 @@ export const DOMAIN_DEPENDENCIES = {
   ai: ["engineering"],
   budgetBoard: [],
   sharepoint: [],
+  fieldServices: ["engineering"],
 };
 
 export default [

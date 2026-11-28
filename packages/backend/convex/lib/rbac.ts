@@ -303,6 +303,10 @@ export const medicoesMutation = permissionMutation("medicoes.write");
 export const medicoesAprovarMutation = permissionMutation("medicoes.aprovar");
 export const documentosQuery = permissionQuery("documentos.read");
 export const documentosMutation = permissionMutation("documentos.write");
+/** Serviços de campo: disciplinas da obra e etapas registradas pela equipe. */
+export const servicosQuery = permissionQuery("servicos.read");
+/** Definir as disciplinas da obra e conferir as etapas. */
+export const servicosMutation = permissionMutation("servicos.write");
 export const orcamentosMutation = permissionMutation("orcamentos.write");
 /** Quadro de orçamentos (kanban) e a conferência com as pastas da TRELLO. */
 export const quadroOrcamentosQuery = permissionQuery("orcamentos.quadro.read");
@@ -332,6 +336,15 @@ export const fornecedoresMutation = permissionMutation("fornecedores.write");
 export const precosMutation = permissionMutation("precos.write");
 /** Kits, pesos, preços base, marcas VRF e mão de obra do App Takeoff. */
 export const takeoffConfigMutation = permissionMutation("takeoff.config");
+/**
+ * O que quem usa o app desktop lê e grava como parte do próprio uso (a memória
+ * do agente de IA, compartilhada pela empresa).
+ */
+export const takeoffAppQuery = permissionQuery("takeoff.use");
+export const takeoffAppMutation = permissionMutation("takeoff.use");
+/** Uso do agente de IA integrado no app desktop RLP Takeoff. */
+export const takeoffAgentQuery = permissionQuery("takeoff.agente");
+export const takeoffAgentMutation = permissionMutation("takeoff.agente");
 /**
  * Propor material ao catálogo a partir do RLP Takeoff (vira rascunho que
  * compras avalia; não altera material existente).

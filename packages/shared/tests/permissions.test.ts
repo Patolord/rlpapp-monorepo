@@ -50,6 +50,8 @@ const ENGINEERING: Permission[] = [
   "medicoes.aprovar",
   "documentos.read",
   "documentos.write",
+  "servicos.read",
+  "servicos.write",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",
@@ -93,6 +95,7 @@ const HR: Permission[] = [
 ];
 const TAKEOFF: Permission[] = [
   "takeoff.use",
+  "takeoff.agente",
   "suprimentos.read",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",

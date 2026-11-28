@@ -50,6 +50,7 @@ domain's model functions.
 | `hr` | RH: funcionários, folha de pagamento, ponto e seus lembretes | notifications |
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
+| `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
 
 Every domain may use `kernel`; `kernel` uses none. Cross-cutting
@@ -200,6 +201,25 @@ UI: "Checklist". Code: `checklistTemplates` (a reusable template, per project
 or global), `checklistItems` (its items instantiated on one planned
 equipment).
 
+## Field services
+
+### Project discipline
+UI: "Disciplina" of a project (Infra AC, Exaustão, Pressurização…). Code:
+`projectDisciplines`.
+A kind of service engineering expects on one project, optionally tied to a
+tab of the published budget (its locations and planned materials come from
+there). It may be executed by another team, whose work the field technician
+only follows. Not the takeoff desktop's Discipline tab itself, though one can
+be linked to it.
+
+### Service stage
+UI: "Etapa" ("Etapas registradas"). Code: `serviceStages` (`outcome`:
+`continues` / `concluded`).
+A step of work the team records in the field for a discipline at a location,
+with photos and the people who did it; it either continues later (and says
+what is missing) or concludes the service. Engineering checks it.
+Avoid: confusing it with a budget card's stage.
+
 ## Contracts
 
 ### Customer
@@ -305,6 +325,22 @@ UI: "App Takeoff" → "Gerais e presets". Code: `takeoffKits` (company kits,
 labour, duct norms), `takeoffPriceHistory` (history of base prices per kg).
 Company defaults the takeoff desktop downloads with the catalog and applies
 under each user's local changes.
+
+### Takeoff web project
+UI: RLP Takeoff on the web (`/takeoff/app`), projects saved in the cloud.
+Code: `takeoffWorkspaces` (the project file in storage), `takeoffWorkspaceFiles`
+(its PDF drawings).
+The same project the desktop saves as a `.takeoff.json` file, kept in the
+backend instead, with `externalId` equal to the project id.
+
+### Takeoff AI agent
+UI: "Agente de IA" (in the takeoff app; App Takeoff → IA on the dashboard),
+"Memória", "Execuções". Code: `takeoffAgentMemory` (company conventions the
+agent reads on every takeoff), `takeoffAgentRuns` (one per message sent),
+`takeoffAgentCalls` (model calls within a run), `takeoffAgentMonthlyUsage`
+(cost per user and month, for budgets).
+The AI assistant inside the takeoff app, called through the backend proxy so
+usage and memory are shared and measured.
 
 ## Inventory
 

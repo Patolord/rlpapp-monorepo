@@ -11,7 +11,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { WEB_URL } from "../lib/account/config";
+import { getWebUrl } from "../lib/account/config";
 import {
   fetchPublishOptionsAsUser,
   type PublishOptions,
@@ -47,6 +47,7 @@ import { isTauri } from "../lib/platform";
 import { buildPublishBudget } from "../lib/publishBudget";
 import type { SentToApp } from "../lib/types";
 import { useStore } from "../store";
+import { AiPendingNotice } from "./AiReviewBar";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui";
 
@@ -302,7 +303,7 @@ function SendBudgetPanel() {
         <Notice>
           <p>
             O orçamento vai para o app em nome de quem envia: entre com a conta da empresa (
-            {new URL(WEB_URL).host}) para continuar.
+            {new URL(getWebUrl()).host}) para continuar.
           </p>
           {account.status === "signingIn" ? (
             <p className="flex items-center gap-1.5 text-neutral-400">
@@ -438,7 +439,7 @@ function SendBudgetPanel() {
             A obra ainda não existe? Crie-a no app (Engenharia › Obras) e recarregue a lista.
             <button
               type="button"
-              onClick={() => openExternal(obrasUrl(WEB_URL))}
+              onClick={() => openExternal(obrasUrl(getWebUrl()))}
               className="inline-flex items-center gap-1 text-orange-300 hover:underline"
             >
               Abrir obras no app <ExternalLink size={11} />
@@ -490,6 +491,8 @@ function SendBudgetPanel() {
             )}
           </section>
         )}
+
+        <AiPendingNotice />
 
         <label className="flex items-start gap-2 text-neutral-200">
           <input
@@ -597,7 +600,7 @@ function SentResult({
   onClose: () => void;
 }) {
   const { result, sentToApp } = sent;
-  const url = sentToApp.obraSlug ? obraBudgetUrl(WEB_URL, sentToApp.obraSlug) : null;
+  const url = sentToApp.obraSlug ? obraBudgetUrl(getWebUrl(), sentToApp.obraSlug) : null;
   return (
     <div className="space-y-3">
       <p className="flex items-start gap-2 text-emerald-300">

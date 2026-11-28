@@ -1,0 +1,147 @@
+/*
+ * Scoped RLP Takeoff workspace theme for embedding inside `apps/web`.
+ * Every color remapping and rule is confined to `.takeoff-workspace` so
+ * mounting Takeoff Web never alters Tailwind neutral/orange tokens in the ERP.
+ */
+.takeoff-workspace {
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  --color-neutral-950: #ffffff;
+  --color-neutral-900: #ffffff;
+  --color-neutral-800: #eef3f9;
+  --color-neutral-700: #cfdae8;
+  --color-neutral-600: #a9b8cc;
+  --color-neutral-500: #64748f;
+  --color-neutral-400: #46556f;
+  --color-neutral-300: #2f3b52;
+  --color-neutral-200: #1f2a44;
+  --color-neutral-100: #101a30;
+
+  --color-orange-200: #153a83;
+  --color-orange-300: #1a469d;
+  --color-orange-400: #1a469d;
+  --color-orange-500: #2855ad;
+  --color-orange-600: #1a469d;
+
+  --color-amber-300: #b45309;
+  --color-amber-400: #b45309;
+  --color-amber-500: #d97706;
+  --color-red-300: #b91c1c;
+  --color-red-400: #dc2626;
+
+  --color-brand: #2855ad;
+  --color-brand-dark: #1a469d;
+  --color-brand-tint: #e0ecff;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  overflow: hidden;
+  background: #eef3f9;
+  color: #101a30;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.takeoff-workspace input,
+.takeoff-workspace textarea,
+.takeoff-workspace select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.takeoff-workspace canvas {
+  display: block;
+}
+
+.takeoff-workspace ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.takeoff-workspace ::-webkit-scrollbar-thumb {
+  background: #cfdae8;
+  border-radius: 5px;
+  border: 2px solid #ffffff;
+}
+.takeoff-workspace ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.takeoff-workspace .enter-pop,
+.takeoff-workspace .enter-dialog {
+  transition-property: scale, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+}
+.takeoff-workspace .enter-dialog {
+  transition-duration: 180ms;
+}
+.takeoff-workspace .enter-drop {
+  transition-property: transform, opacity;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-out);
+}
+
+@starting-style {
+  .takeoff-workspace .enter-pop,
+  .takeoff-workspace .enter-dialog,
+  .takeoff-workspace .enter-drop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .takeoff-workspace .enter-pop,
+    .takeoff-workspace .enter-dialog {
+      scale: 0.97;
+    }
+    .takeoff-workspace .enter-drop {
+      transform: translateY(-8px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .takeoff-workspace .enter-pop,
+  .takeoff-workspace .enter-dialog,
+  .takeoff-workspace .enter-drop {
+    transition-duration: 120ms;
+  }
+}
+
+.takeoff-workspace .num-input {
+  width: 5rem;
+  border-radius: 0.25rem;
+  background-color: var(--color-neutral-800);
+  padding: 0.125rem 0.375rem;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--color-neutral-100);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--color-neutral-700);
+}
+.takeoff-workspace .num-input:focus {
+  box-shadow: 0 0 0 1px var(--color-orange-400);
+}
+
+.takeoff-workspace .price-field {
+  background-color: transparent;
+  padding: 0 0.375rem;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--color-neutral-100);
+  outline: none;
+  appearance: textfield;
+}
+.takeoff-workspace .price-field::-webkit-inner-spin-button,
+.takeoff-workspace .price-field::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

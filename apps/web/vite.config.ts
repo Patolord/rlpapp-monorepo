@@ -127,6 +127,9 @@ export default defineConfig({
   server: {
     port: 3001
   },
+  worker: {
+    format: "es"
+  },
   optimizeDeps: {
     include: ["convex", "convex/react", "convex/react-clerk"]
   },

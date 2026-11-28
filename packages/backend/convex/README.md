@@ -38,7 +38,9 @@ convex/
                         mutation that caused the event, and who receives each one;
                         the bell and devices (inbox.ts) and push delivery bookkeeping
                         (delivery.ts)
-    procurement/        Materials, suppliers, prices, takeoffs
+    procurement/        Materials, suppliers, prices, takeoffs, and what the desktop
+                        takeoff app shares company-wide (kits, settings, the AI
+                        agent's memory)
     sharepoint/         Company files on SharePoint via Microsoft Graph: allowed
                         libraries and folders, Graph client, file operations
   lib/                  Cross-cutting infrastructure only: auth, rbac, audit,

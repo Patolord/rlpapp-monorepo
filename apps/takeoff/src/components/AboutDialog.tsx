@@ -2,6 +2,7 @@ import { getTauriVersion, getVersion } from "@tauri-apps/api/app";
 import { useEffect, useState } from "react";
 import { isTauri } from "../lib/platform";
 import { checkForUpdate, installUpdate, useUpdate } from "../lib/updater";
+import { assetUrl, isWebMode } from "../lib/webHost";
 import { useStore } from "../store";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui";
@@ -47,34 +48,47 @@ export function AboutDialog() {
   return (
     <Dialog title="Sobre o RLP Takeoff" onClose={() => setAboutOpen(false)} className="w-[26rem]">
       <div className="flex items-center gap-3">
-        <img src="/logo-rlp.png" alt="RLP Engenharia" className="h-10 w-auto" draggable={false} />
+        <img
+          src={assetUrl("/logo-rlp.png")}
+          alt="RLP Engenharia"
+          className="h-10 w-auto"
+          draggable={false}
+        />
         <div>
           <div className="text-base font-semibold text-neutral-100">RLP Takeoff</div>
           <div className="font-mono text-xs text-neutral-400">
-            versão {version || "—"}
-            {tauri ? ` · Tauri ${tauri}` : ""}
+            {isWebMode() ? (
+              "versão web"
+            ) : (
+              <>
+                versão {version || "—"}
+                {tauri ? ` · Tauri ${tauri}` : ""}
+              </>
+            )}
           </div>
         </div>
       </div>
       <p className="mt-3 text-xs text-neutral-400">
         Takeoff e orçamento a partir de PDF. RLP Engenharia e Instalações Ltda.
       </p>
-      <div className="mt-4 flex items-center gap-2">
-        {update.available ? (
-          <Button
-            variant="primary"
-            onClick={() => void installUpdate()}
-            disabled={update.installing}
-          >
-            Atualizar para {update.available.version}
-          </Button>
-        ) : (
-          <Button onClick={() => void check()} disabled={checking}>
-            {checking ? "Verificando…" : "Verificar atualizações"}
-          </Button>
-        )}
-        <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-500">{status}</span>
-      </div>
+      {isTauri() && (
+        <div className="mt-4 flex items-center gap-2">
+          {update.available ? (
+            <Button
+              variant="primary"
+              onClick={() => void installUpdate()}
+              disabled={update.installing}
+            >
+              Atualizar para {update.available.version}
+            </Button>
+          ) : (
+            <Button onClick={() => void check()} disabled={checking}>
+              {checking ? "Verificando…" : "Verificar atualizações"}
+            </Button>
+          )}
+          <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-500">{status}</span>
+        </div>
+      )}
       <div className="mt-4 flex items-center justify-between text-[12px] text-neutral-500">
         <a
           href={RELEASES_URL}

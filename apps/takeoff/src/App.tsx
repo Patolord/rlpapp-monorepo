@@ -2,6 +2,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { lazy, Suspense, useEffect } from "react";
 import { AboutDialog } from "./components/AboutDialog";
+import { AgentDialog } from "./components/AgentDialog";
+import { AgentPanel } from "./components/AgentPanel";
+import { AiReviewBar } from "./components/AiReviewBar";
 import { CalibrateDialog } from "./components/CalibrateDialog";
 import { CatalogPalette } from "./components/CatalogPalette";
 import { CatalogSettingsDialog } from "./components/CatalogSettingsDialog";
@@ -35,6 +38,7 @@ import {
   autosave,
   confirmDiscard,
   noticeExternalChange,
+  openDroppedWebFiles,
   openPdfFiles,
   openProjectFile,
   syncViewerWithDrawing,
@@ -42,6 +46,7 @@ import {
 import { isTauri } from "./lib/platform";
 import { useDoc } from "./lib/session";
 import { checkForUpdate } from "./lib/updater";
+import { isWebMode } from "./lib/webHost";
 import { selectProjectOpen, useStore } from "./store";
 
 /** The cutout report dialog and its planner load in a chunk of their own. */
@@ -68,24 +73,44 @@ export default function App() {
     return () => window.removeEventListener("focus", onFocus);
   }, []);
 
-  // native file drop (Tauri delivers real paths)
+  // native file drop (Tauri delivers real paths) or HTML5 drag-and-drop in web mode
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    if (!isTauri()) return;
-    getCurrentWebview()
-      .onDragDropEvent((event) => {
-        if (event.payload.type !== "drop") return;
-        const paths = event.payload.paths;
-        const pdfs = paths.filter((p) => /\.pdf$/i.test(p));
-        const proj = paths.find((p) => /\.takeoff\.json$/i.test(p));
-        if (proj) void openProjectFile(proj);
-        else if (pdfs.length > 0) void openPdfFiles(pdfs);
-      })
-      .then((u) => {
-        unlisten = u;
-      })
-      .catch(() => {});
-    return () => unlisten?.();
+    if (isTauri()) {
+      let unlisten: (() => void) | undefined;
+      getCurrentWebview()
+        .onDragDropEvent((event) => {
+          if (event.payload.type !== "drop") return;
+          const paths = event.payload.paths;
+          const pdfs = paths.filter((p) => /\.pdf$/i.test(p));
+          const proj = paths.find((p) => /\.takeoff\.json$/i.test(p));
+          if (proj) void openProjectFile(proj);
+          else if (pdfs.length > 0) void openPdfFiles(pdfs);
+        })
+        .then((u) => {
+          unlisten = u;
+        })
+        .catch(() => {});
+      return () => unlisten?.();
+    }
+    if (!isWebMode()) return;
+    const onDragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }
+    };
+    const onDrop = (e: DragEvent) => {
+      const files = e.dataTransfer?.files;
+      if (!files || files.length === 0) return;
+      e.preventDefault();
+      void openDroppedWebFiles(Array.from(files));
+    };
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
+    };
   }, []);
 
   // material catalog: local cache, then the company app as the signed-in account (offline or
@@ -95,10 +120,24 @@ export default function App() {
     void Promise.all([loadCatalog(), restoreAccount()])
       .then(() => {
         // signed out: wait for the user to sign in (signing in refreshes the catalog)
-        const { account, refreshCatalog } = useStore.getState();
-        return account.status === "signedIn" ? refreshCatalog() : 0;
+        const { account, refreshCatalog, refreshAgentMemory, refreshAgentStatus } =
+          useStore.getState();
+        if (account.status !== "signedIn") return 0;
+        // the AI agent's memory and built-in status follow the account
+        void refreshAgentMemory();
+        void refreshAgentStatus();
+        return refreshCatalog();
       })
       .catch((e) => console.warn("catalog refresh failed", e));
+  }, []);
+
+  // AI agent: the cached copy of its memory, and the local MCP server when it was left on
+  // (see lib/agent); the company's memory arrives with the account, below
+  useEffect(() => {
+    void useStore
+      .getState()
+      .restoreAgent()
+      .catch((e) => console.warn("agent restore failed", e));
   }, []);
 
   // look for a new version once, shortly after launch (no-op outside Tauri)
@@ -107,19 +146,27 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, []);
 
-  // ask before closing the window with unsaved changes
+  // ask before closing the window/tab with unsaved changes
   useEffect(() => {
-    if (!isTauri()) return;
-    let unlisten: (() => void) | undefined;
-    getCurrentWindow()
-      .onCloseRequested(async (event) => {
-        if (!(await confirmDiscard())) event.preventDefault();
-      })
-      .then((u) => {
-        unlisten = u;
-      })
-      .catch(() => {});
-    return () => unlisten?.();
+    if (isTauri()) {
+      let unlisten: (() => void) | undefined;
+      getCurrentWindow()
+        .onCloseRequested(async (event) => {
+          if (!(await confirmDiscard())) event.preventDefault();
+        })
+        .then((u) => {
+          unlisten = u;
+        })
+        .catch(() => {});
+      return () => unlisten?.();
+    }
+    if (!isWebMode()) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!useStore.getState().dirty) return;
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
 
   // crash-safe autosave
@@ -151,6 +198,7 @@ export default function App() {
             <Viewer />
             {!numPages && <Welcome />}
             <SimilarPreviewBar />
+            <AiReviewBar />
             <KitPicker />
             <SelectionBar />
             <CalibrateDialog />
@@ -162,10 +210,12 @@ export default function App() {
         </div>
         {projectOpen && <PanelDivider />}
         {projectOpen && sidebarOpen && <Sidebar />}
+        <AgentPanel />
       </div>
       <StatusBar />
       <CatalogPalette />
       <AboutDialog />
+      <AgentDialog />
       <NewProjectDialog />
       <EstimateDialog />
       <KitsDialog />

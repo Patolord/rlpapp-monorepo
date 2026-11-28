@@ -87,9 +87,12 @@ import { Route as RhPontoIndexRouteImport } from './routes/rh/ponto/index'
 import { Route as RhPontoConfiguracoesRouteImport } from './routes/rh/ponto/configuracoes'
 import { Route as RhPontoDiaRouteImport } from './routes/rh/ponto/dia'
 import { Route as RhPontoMensalRouteImport } from './routes/rh/ponto/mensal'
+import { Route as TakeoffPainelAppRouteImport } from './routes/takeoff/_painel/app'
 import { Route as TakeoffPainelDutosRouteImport } from './routes/takeoff/_painel/dutos'
 import { Route as TakeoffPainelGeraisRouteImport } from './routes/takeoff/_painel/gerais'
+import { Route as TakeoffPainelIaRouteImport } from './routes/takeoff/_painel/ia'
 import { Route as TakeoffPainelVrfRouteImport } from './routes/takeoff/_painel/vrf'
+import { Route as TakeoffAppWorkspaceIdRouteImport } from './routes/takeoff/app.$workspaceId'
 import { Route as EngenhariaObrasObraSlugIndexRouteImport } from './routes/engenharia/obras/$obraSlug.index'
 import { Route as EngenhariaObrasObraSlugAssistenteRouteImport } from './routes/engenharia/obras/$obraSlug.assistente'
 import { Route as EngenhariaObrasObraSlugComprasRouteImport } from './routes/engenharia/obras/$obraSlug.compras'
@@ -102,6 +105,7 @@ import { Route as EngenhariaObrasObraSlugMedicoesRouteImport } from './routes/en
 import { Route as EngenhariaObrasObraSlugOrcamentoRouteImport } from './routes/engenharia/obras/$obraSlug.orcamento'
 import { Route as EngenhariaObrasObraSlugPredioRouteImport } from './routes/engenharia/obras/$obraSlug.predio'
 import { Route as EngenhariaObrasObraSlugQrCodesRouteImport } from './routes/engenharia/obras/$obraSlug.qr-codes'
+import { Route as EngenhariaObrasObraSlugServicosRouteImport } from './routes/engenharia/obras/$obraSlug.servicos'
 import { Route as EngenhariaRelatoriosProjectIdIndexRouteImport } from './routes/engenharia/relatorios/$projectId.index'
 import { Route as EngenhariaRelatoriosProjectIdAssistenteRouteImport } from './routes/engenharia/relatorios/$projectId.assistente'
 import { Route as EngenhariaRelatoriosProjectIdGlobalRouteImport } from './routes/engenharia/relatorios/$projectId.global'
@@ -519,6 +523,11 @@ const RhPontoMensalRoute = RhPontoMensalRouteImport.update({
   path: '/mensal',
   getParentRoute: () => RhPontoRouteRoute,
 } as any)
+const TakeoffPainelAppRoute = TakeoffPainelAppRouteImport.update({
+  id: '/app',
+  path: '/app',
+  getParentRoute: () => TakeoffPainelRoute,
+} as any)
 const TakeoffPainelDutosRoute = TakeoffPainelDutosRouteImport.update({
   id: '/dutos',
   path: '/dutos',
@@ -529,10 +538,20 @@ const TakeoffPainelGeraisRoute = TakeoffPainelGeraisRouteImport.update({
   path: '/gerais',
   getParentRoute: () => TakeoffPainelRoute,
 } as any)
+const TakeoffPainelIaRoute = TakeoffPainelIaRouteImport.update({
+  id: '/ia',
+  path: '/ia',
+  getParentRoute: () => TakeoffPainelRoute,
+} as any)
 const TakeoffPainelVrfRoute = TakeoffPainelVrfRouteImport.update({
   id: '/vrf',
   path: '/vrf',
   getParentRoute: () => TakeoffPainelRoute,
+} as any)
+const TakeoffAppWorkspaceIdRoute = TakeoffAppWorkspaceIdRouteImport.update({
+  id: '/takeoff/app/$workspaceId',
+  path: '/takeoff/app/$workspaceId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const EngenhariaObrasObraSlugIndexRoute =
   EngenhariaObrasObraSlugIndexRouteImport.update({
@@ -604,6 +623,12 @@ const EngenhariaObrasObraSlugQrCodesRoute =
   EngenhariaObrasObraSlugQrCodesRouteImport.update({
     id: '/qr-codes',
     path: '/qr-codes',
+    getParentRoute: () => EngenhariaObrasObraSlugRoute,
+  } as any)
+const EngenhariaObrasObraSlugServicosRoute =
+  EngenhariaObrasObraSlugServicosRouteImport.update({
+    id: '/servicos',
+    path: '/servicos',
     getParentRoute: () => EngenhariaObrasObraSlugRoute,
   } as any)
 const EngenhariaRelatoriosProjectIdIndexRoute =
@@ -756,9 +781,12 @@ export interface FileRoutesByFullPath {
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
+  '/takeoff/app': typeof TakeoffPainelAppRoute
   '/takeoff/dutos': typeof TakeoffPainelDutosRoute
   '/takeoff/gerais': typeof TakeoffPainelGeraisRoute
+  '/takeoff/ia': typeof TakeoffPainelIaRoute
   '/takeoff/vrf': typeof TakeoffPainelVrfRoute
+  '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes/': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros/': typeof BackofficeEmpreiteirosIndexRoute
   '/compras/cotacoes/': typeof ComprasCotacoesIndexRoute
@@ -784,6 +812,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/obras/$obraSlug/orcamento': typeof EngenhariaObrasObraSlugOrcamentoRoute
   '/engenharia/obras/$obraSlug/predio': typeof EngenhariaObrasObraSlugPredioRoute
   '/engenharia/obras/$obraSlug/qr-codes': typeof EngenhariaObrasObraSlugQrCodesRoute
+  '/engenharia/obras/$obraSlug/servicos': typeof EngenhariaObrasObraSlugServicosRoute
   '/engenharia/relatorios/$projectId/assistente': typeof EngenhariaRelatoriosProjectIdAssistenteRoute
   '/engenharia/relatorios/$projectId/global': typeof EngenhariaRelatoriosProjectIdGlobalRoute
   '/engenharia/relatorios/$projectId/imprimir': typeof EngenhariaRelatoriosProjectIdImprimirRoute
@@ -850,9 +879,12 @@ export interface FileRoutesByTo {
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
+  '/takeoff/app': typeof TakeoffPainelAppRoute
   '/takeoff/dutos': typeof TakeoffPainelDutosRoute
   '/takeoff/gerais': typeof TakeoffPainelGeraisRoute
+  '/takeoff/ia': typeof TakeoffPainelIaRoute
   '/takeoff/vrf': typeof TakeoffPainelVrfRoute
+  '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros': typeof BackofficeEmpreiteirosIndexRoute
   '/compras/cotacoes': typeof ComprasCotacoesIndexRoute
@@ -878,6 +910,7 @@ export interface FileRoutesByTo {
   '/engenharia/obras/$obraSlug/orcamento': typeof EngenhariaObrasObraSlugOrcamentoRoute
   '/engenharia/obras/$obraSlug/predio': typeof EngenhariaObrasObraSlugPredioRoute
   '/engenharia/obras/$obraSlug/qr-codes': typeof EngenhariaObrasObraSlugQrCodesRoute
+  '/engenharia/obras/$obraSlug/servicos': typeof EngenhariaObrasObraSlugServicosRoute
   '/engenharia/relatorios/$projectId/assistente': typeof EngenhariaRelatoriosProjectIdAssistenteRoute
   '/engenharia/relatorios/$projectId/global': typeof EngenhariaRelatoriosProjectIdGlobalRoute
   '/engenharia/relatorios/$projectId/imprimir': typeof EngenhariaRelatoriosProjectIdImprimirRoute
@@ -960,9 +993,12 @@ export interface FileRoutesById {
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
+  '/takeoff/_painel/app': typeof TakeoffPainelAppRoute
   '/takeoff/_painel/dutos': typeof TakeoffPainelDutosRoute
   '/takeoff/_painel/gerais': typeof TakeoffPainelGeraisRoute
+  '/takeoff/_painel/ia': typeof TakeoffPainelIaRoute
   '/takeoff/_painel/vrf': typeof TakeoffPainelVrfRoute
+  '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes/': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros/': typeof BackofficeEmpreiteirosIndexRoute
   '/compras/cotacoes/': typeof ComprasCotacoesIndexRoute
@@ -988,6 +1024,7 @@ export interface FileRoutesById {
   '/engenharia/obras/$obraSlug/orcamento': typeof EngenhariaObrasObraSlugOrcamentoRoute
   '/engenharia/obras/$obraSlug/predio': typeof EngenhariaObrasObraSlugPredioRoute
   '/engenharia/obras/$obraSlug/qr-codes': typeof EngenhariaObrasObraSlugQrCodesRoute
+  '/engenharia/obras/$obraSlug/servicos': typeof EngenhariaObrasObraSlugServicosRoute
   '/engenharia/relatorios/$projectId/assistente': typeof EngenhariaRelatoriosProjectIdAssistenteRoute
   '/engenharia/relatorios/$projectId/global': typeof EngenhariaRelatoriosProjectIdGlobalRoute
   '/engenharia/relatorios/$projectId/imprimir': typeof EngenhariaRelatoriosProjectIdImprimirRoute
@@ -1071,9 +1108,12 @@ export interface FileRouteTypes {
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
     | '/rh/ponto/mensal'
+    | '/takeoff/app'
     | '/takeoff/dutos'
     | '/takeoff/gerais'
+    | '/takeoff/ia'
     | '/takeoff/vrf'
+    | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes/'
     | '/backoffice/empreiteiros/'
     | '/compras/cotacoes/'
@@ -1099,6 +1139,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/$obraSlug/orcamento'
     | '/engenharia/obras/$obraSlug/predio'
     | '/engenharia/obras/$obraSlug/qr-codes'
+    | '/engenharia/obras/$obraSlug/servicos'
     | '/engenharia/relatorios/$projectId/assistente'
     | '/engenharia/relatorios/$projectId/global'
     | '/engenharia/relatorios/$projectId/imprimir'
@@ -1165,9 +1206,12 @@ export interface FileRouteTypes {
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
     | '/rh/ponto/mensal'
+    | '/takeoff/app'
     | '/takeoff/dutos'
     | '/takeoff/gerais'
+    | '/takeoff/ia'
     | '/takeoff/vrf'
+    | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes'
     | '/backoffice/empreiteiros'
     | '/compras/cotacoes'
@@ -1193,6 +1237,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/$obraSlug/orcamento'
     | '/engenharia/obras/$obraSlug/predio'
     | '/engenharia/obras/$obraSlug/qr-codes'
+    | '/engenharia/obras/$obraSlug/servicos'
     | '/engenharia/relatorios/$projectId/assistente'
     | '/engenharia/relatorios/$projectId/global'
     | '/engenharia/relatorios/$projectId/imprimir'
@@ -1274,9 +1319,12 @@ export interface FileRouteTypes {
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
     | '/rh/ponto/mensal'
+    | '/takeoff/_painel/app'
     | '/takeoff/_painel/dutos'
     | '/takeoff/_painel/gerais'
+    | '/takeoff/_painel/ia'
     | '/takeoff/_painel/vrf'
+    | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes/'
     | '/backoffice/empreiteiros/'
     | '/compras/cotacoes/'
@@ -1302,6 +1350,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/$obraSlug/orcamento'
     | '/engenharia/obras/$obraSlug/predio'
     | '/engenharia/obras/$obraSlug/qr-codes'
+    | '/engenharia/obras/$obraSlug/servicos'
     | '/engenharia/relatorios/$projectId/assistente'
     | '/engenharia/relatorios/$projectId/global'
     | '/engenharia/relatorios/$projectId/imprimir'
@@ -1351,6 +1400,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthProtectedResourceMcpRoute: typeof DotwellKnownOauthProtectedResourceMcpRoute
   QrOperadorEstoqueObraSlugRoute: typeof QrOperadorEstoqueObraSlugRoute
   QrOperadorObrasObraSlugRoute: typeof QrOperadorObrasObraSlugRouteWithChildren
+  TakeoffAppWorkspaceIdRoute: typeof TakeoffAppWorkspaceIdRoute
   QrOperadorEstoqueIndexRoute: typeof QrOperadorEstoqueIndexRoute
 }
 
@@ -1902,6 +1952,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RhPontoMensalRouteImport
       parentRoute: typeof RhPontoRouteRoute
     }
+    '/takeoff/_painel/app': {
+      id: '/takeoff/_painel/app'
+      path: '/app'
+      fullPath: '/takeoff/app'
+      preLoaderRoute: typeof TakeoffPainelAppRouteImport
+      parentRoute: typeof TakeoffPainelRoute
+    }
     '/takeoff/_painel/dutos': {
       id: '/takeoff/_painel/dutos'
       path: '/dutos'
@@ -1916,12 +1973,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TakeoffPainelGeraisRouteImport
       parentRoute: typeof TakeoffPainelRoute
     }
+    '/takeoff/_painel/ia': {
+      id: '/takeoff/_painel/ia'
+      path: '/ia'
+      fullPath: '/takeoff/ia'
+      preLoaderRoute: typeof TakeoffPainelIaRouteImport
+      parentRoute: typeof TakeoffPainelRoute
+    }
     '/takeoff/_painel/vrf': {
       id: '/takeoff/_painel/vrf'
       path: '/vrf'
       fullPath: '/takeoff/vrf'
       preLoaderRoute: typeof TakeoffPainelVrfRouteImport
       parentRoute: typeof TakeoffPainelRoute
+    }
+    '/takeoff/app/$workspaceId': {
+      id: '/takeoff/app/$workspaceId'
+      path: '/takeoff/app/$workspaceId'
+      fullPath: '/takeoff/app/$workspaceId'
+      preLoaderRoute: typeof TakeoffAppWorkspaceIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/engenharia/obras/$obraSlug/': {
       id: '/engenharia/obras/$obraSlug/'
@@ -2005,6 +2076,13 @@ declare module '@tanstack/react-router' {
       path: '/qr-codes'
       fullPath: '/engenharia/obras/$obraSlug/qr-codes'
       preLoaderRoute: typeof EngenhariaObrasObraSlugQrCodesRouteImport
+      parentRoute: typeof EngenhariaObrasObraSlugRoute
+    }
+    '/engenharia/obras/$obraSlug/servicos': {
+      id: '/engenharia/obras/$obraSlug/servicos'
+      path: '/servicos'
+      fullPath: '/engenharia/obras/$obraSlug/servicos'
+      preLoaderRoute: typeof EngenhariaObrasObraSlugServicosRouteImport
       parentRoute: typeof EngenhariaObrasObraSlugRoute
     }
     '/engenharia/relatorios/$projectId/': {
@@ -2205,6 +2283,7 @@ interface EngenhariaObrasObraSlugRouteChildren {
   EngenhariaObrasObraSlugOrcamentoRoute: typeof EngenhariaObrasObraSlugOrcamentoRoute
   EngenhariaObrasObraSlugPredioRoute: typeof EngenhariaObrasObraSlugPredioRoute
   EngenhariaObrasObraSlugQrCodesRoute: typeof EngenhariaObrasObraSlugQrCodesRoute
+  EngenhariaObrasObraSlugServicosRoute: typeof EngenhariaObrasObraSlugServicosRoute
   EngenhariaObrasObraSlugIndexRoute: typeof EngenhariaObrasObraSlugIndexRoute
 }
 
@@ -2225,6 +2304,7 @@ const EngenhariaObrasObraSlugRouteChildren: EngenhariaObrasObraSlugRouteChildren
       EngenhariaObrasObraSlugOrcamentoRoute,
     EngenhariaObrasObraSlugPredioRoute: EngenhariaObrasObraSlugPredioRoute,
     EngenhariaObrasObraSlugQrCodesRoute: EngenhariaObrasObraSlugQrCodesRoute,
+    EngenhariaObrasObraSlugServicosRoute: EngenhariaObrasObraSlugServicosRoute,
     EngenhariaObrasObraSlugIndexRoute: EngenhariaObrasObraSlugIndexRoute,
   }
 
@@ -2394,14 +2474,18 @@ const RhRouteRouteWithChildren =
   RhRouteRoute._addFileChildren(RhRouteRouteChildren)
 
 interface TakeoffPainelRouteChildren {
+  TakeoffPainelAppRoute: typeof TakeoffPainelAppRoute
   TakeoffPainelDutosRoute: typeof TakeoffPainelDutosRoute
   TakeoffPainelGeraisRoute: typeof TakeoffPainelGeraisRoute
+  TakeoffPainelIaRoute: typeof TakeoffPainelIaRoute
   TakeoffPainelVrfRoute: typeof TakeoffPainelVrfRoute
 }
 
 const TakeoffPainelRouteChildren: TakeoffPainelRouteChildren = {
+  TakeoffPainelAppRoute: TakeoffPainelAppRoute,
   TakeoffPainelDutosRoute: TakeoffPainelDutosRoute,
   TakeoffPainelGeraisRoute: TakeoffPainelGeraisRoute,
+  TakeoffPainelIaRoute: TakeoffPainelIaRoute,
   TakeoffPainelVrfRoute: TakeoffPainelVrfRoute,
 }
 
@@ -2473,6 +2557,7 @@ const rootRouteChildren: RootRouteChildren = {
     DotwellKnownOauthProtectedResourceMcpRoute,
   QrOperadorEstoqueObraSlugRoute: QrOperadorEstoqueObraSlugRoute,
   QrOperadorObrasObraSlugRoute: QrOperadorObrasObraSlugRouteWithChildren,
+  TakeoffAppWorkspaceIdRoute: TakeoffAppWorkspaceIdRoute,
   QrOperadorEstoqueIndexRoute: QrOperadorEstoqueIndexRoute,
 }
 export const routeTree = rootRouteImport

@@ -38,8 +38,10 @@ import {
   Clock,
   House,
   Wind,
+  Compass,
   SlidersHorizontal,
   Snowflake,
+  Sparkles,
   Tags,
   type LucideIcon,
 } from "lucide-react";
@@ -160,9 +162,16 @@ function getNavGroups(): NavGroup[] {
       key: "takeoff",
       label: "App Takeoff",
       items: [
-        { to: "/takeoff/dutos", label: "Dutos", icon: Wind },
-        { to: "/takeoff/vrf", label: "VRF", icon: Snowflake },
-        { to: "/takeoff/gerais", label: "Gerais e presets", icon: SlidersHorizontal },
+        { to: "/takeoff/app", label: "Takeoff Web", icon: Compass, permission: "takeoff.use" },
+        { to: "/takeoff/dutos", label: "Dutos", icon: Wind, permission: "takeoff.config" },
+        { to: "/takeoff/vrf", label: "VRF", icon: Snowflake, permission: "takeoff.config" },
+        {
+          to: "/takeoff/gerais",
+          label: "Gerais e presets",
+          icon: SlidersHorizontal,
+          permission: "takeoff.config",
+        },
+        { to: "/takeoff/ia", label: "IA", icon: Sparkles, permission: "takeoff.config" },
       ],
     },
     {

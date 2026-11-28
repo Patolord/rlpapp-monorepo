@@ -6,7 +6,7 @@ import { ConvexError } from "convex/values";
 import type { RemoteCatalog } from "../catalog";
 import { parseRemoteCatalogResponse } from "../catalog";
 import type { ProposalBody, SendOutcome, SignedInProposal } from "../catalogRemote";
-import { CONVEX_URL } from "./config";
+import { getConvexUrl } from "./config";
 import { getJwt, SignedOutError } from "./session";
 
 /**
@@ -16,8 +16,13 @@ import { getJwt, SignedOutError } from "./session";
  */
 
 let client: ConvexHttpClient | null = null;
+let clientUrl: string | null = null;
 const getClient = (): ConvexHttpClient => {
-  client ??= new ConvexHttpClient(CONVEX_URL);
+  const url = getConvexUrl();
+  if (!client || clientUrl !== url) {
+    client = new ConvexHttpClient(url);
+    clientUrl = url;
+  }
   return client;
 };
 
@@ -159,4 +164,204 @@ export type RemoveResult = FunctionReturnType<typeof api.takeoffs.removeFromDesk
  */
 export function removeBudgetAsUser(args: RemoveArgs): Promise<RemoveResult> {
   return asUser((c) => c.mutation(api.takeoffs.removeFromDesktop, args));
+}
+
+// ---------------------------------------------------------------------------
+// Memory of the AI agent, shared by the company (takeoffAgentMemory.*)
+// ---------------------------------------------------------------------------
+
+export type AgentMemoryRows = FunctionReturnType<typeof api.takeoffAgentMemory.list>;
+export type AgentMemoryAddArgs = FunctionArgs<typeof api.takeoffAgentMemory.add>;
+export type AgentMemoryAddResult = FunctionReturnType<typeof api.takeoffAgentMemory.add>;
+
+/** Every entry of the company's memory, in use and proposed. */
+export function fetchAgentMemoryAsUser(): Promise<AgentMemoryRows> {
+  return asUser((c) => c.query(api.takeoffAgentMemory.list, {}));
+}
+
+/**
+ * `takeoffAgentMemory.add`. A retry after a refused JWT (see `asUser`) is safe for notes and
+ * terms (the same lesson is not stored twice); a symbol could be stored twice, which shows in
+ * the list and is removed there.
+ */
+export function addAgentMemoryAsUser(args: AgentMemoryAddArgs): Promise<AgentMemoryAddResult> {
+  return asUser((c) => c.mutation(api.takeoffAgentMemory.add, args));
+}
+
+export function approveAgentMemoryAsUser(id: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentMemory.approve, { id: id as Id<"takeoffAgentMemory"> }),
+  );
+}
+
+export function removeAgentMemoryAsUser(id: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentMemory.remove, { id: id as Id<"takeoffAgentMemory"> }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Built-in AI agent (takeoffAgent.*)
+// ---------------------------------------------------------------------------
+
+export type AgentStatus = FunctionReturnType<typeof api.takeoffAgent.getStatus>;
+export type AgentRunStartResult = FunctionReturnType<typeof api.takeoffAgent.startRun>;
+export type AgentReviewStatsInput = {
+  pending: number;
+  accepted: number;
+  edited: number;
+  rejected: number;
+};
+
+/** Company AI settings, user permission, and current-month budget meters. */
+export function fetchAgentStatusAsUser(): Promise<AgentStatus> {
+  return asUser((c) => c.query(api.takeoffAgent.getStatus, { now: Date.now() }));
+}
+
+export function startAgentRunAsUser(args: {
+  takeoffName?: string;
+  takeoffExternalId?: string;
+}): Promise<AgentRunStartResult> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgent.startRun, {
+      takeoffName: args.takeoffName,
+      takeoffExternalId: args.takeoffExternalId,
+    }),
+  );
+}
+
+export function finishAgentRunAsUser(args: {
+  runId: string;
+  status: "completed" | "aborted" | "error";
+  errorMessage?: string;
+}): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgent.finishRun, {
+      runId: args.runId as Id<"takeoffAgentRuns">,
+      status: args.status,
+      errorMessage: args.errorMessage,
+    }),
+  );
+}
+
+export function reportAgentReviewStatsAsUser(args: {
+  runId: string;
+  reviewStats: AgentReviewStatsInput;
+}): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgent.reportReviewStats, {
+      runId: args.runId as Id<"takeoffAgentRuns">,
+      ...args.reviewStats,
+    }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Cloud takeoff workspaces for the web app (`takeoffWorkspaces.*`)
+// ---------------------------------------------------------------------------
+
+export type WorkspaceSummary = FunctionReturnType<typeof api.takeoffWorkspaces.list>[number];
+export type WorkspaceDetail = FunctionReturnType<typeof api.takeoffWorkspaces.get>;
+export type WorkspaceCreateArgs = FunctionArgs<typeof api.takeoffWorkspaces.create>;
+export type WorkspaceSaveArgs = FunctionArgs<typeof api.takeoffWorkspaces.save>;
+export type WorkspaceRegisterPdfArgs = FunctionArgs<typeof api.takeoffWorkspaces.registerPdf>;
+
+export function listWorkspacesAsUser(includeArchived = false): Promise<WorkspaceSummary[]> {
+  return asUser((c) => c.query(api.takeoffWorkspaces.list, { includeArchived }));
+}
+
+export function getWorkspaceAsUser(id: string): Promise<WorkspaceDetail> {
+  return asUser((c) => c.query(api.takeoffWorkspaces.get, { id: id as Id<"takeoffWorkspaces"> }));
+}
+
+export function createWorkspaceAsUser(
+  args: WorkspaceCreateArgs,
+): Promise<{ id: Id<"takeoffWorkspaces">; revision: number }> {
+  return asUser((c) => c.mutation(api.takeoffWorkspaces.create, args));
+}
+
+export function generateWorkspaceUploadUrlAsUser(): Promise<string> {
+  return asUser((c) => c.mutation(api.takeoffWorkspaces.generateUploadUrl, {}));
+}
+
+export function registerWorkspacePdfAsUser(args: {
+  workspaceId: string;
+  storageId: string;
+  fileName: string;
+  contentType?: string;
+}): Promise<{
+  storageId: Id<"_storage">;
+  fileName: string;
+  sizeBytes: number;
+  url: string | null;
+}> {
+  return asUser((c) =>
+    c.mutation(api.takeoffWorkspaces.registerPdf, {
+      workspaceId: args.workspaceId as Id<"takeoffWorkspaces">,
+      storageId: args.storageId as Id<"_storage">,
+      fileName: args.fileName,
+      contentType: args.contentType,
+    }),
+  );
+}
+
+export function getWorkspaceFileUrlAsUser(
+  workspaceId: string,
+  storageId: string,
+): Promise<string | null> {
+  return asUser((c) =>
+    c.query(api.takeoffWorkspaces.getFileUrl, {
+      workspaceId: workspaceId as Id<"takeoffWorkspaces">,
+      storageId: storageId as Id<"_storage">,
+    }),
+  );
+}
+
+export function saveWorkspaceAsUser(args: {
+  id: string;
+  projectStorageId: string;
+  expectedRevision?: number;
+  name: string;
+  client: string;
+  site: string;
+  proposalNumber: string;
+  estimator: string;
+  system: string;
+  externalId: string;
+  drawingCount: number;
+  itemCount: number;
+}): Promise<{ revision: number; updatedAt: number }> {
+  return asUser((c) =>
+    c.mutation(api.takeoffWorkspaces.save, {
+      ...args,
+      id: args.id as Id<"takeoffWorkspaces">,
+      projectStorageId: args.projectStorageId as Id<"_storage">,
+    }),
+  );
+}
+
+export function setWorkspaceArchivedAsUser(id: string, archived: boolean): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffWorkspaces.setArchived, {
+      id: id as Id<"takeoffWorkspaces">,
+      archived,
+    }),
+  );
+}
+
+export function deleteWorkspaceAsUser(id: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffWorkspaces.remove, { id: id as Id<"takeoffWorkspaces"> }),
+  );
+}
+
+/** The reason the backend gave for refusing a call (`ConvexError` data), else the error's own. */
+export function refusalMessage(e: unknown): string {
+  if (e instanceof ConvexError) {
+    const data = e.data as { code?: unknown; message?: unknown } | string;
+    if (typeof data === "string") return data;
+    if (typeof data?.message === "string") return data.message;
+    return String(data?.code ?? "recusado");
+  }
+  return e instanceof Error ? e.message : String(e);
 }

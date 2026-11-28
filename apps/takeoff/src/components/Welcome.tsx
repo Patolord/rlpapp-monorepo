@@ -9,6 +9,7 @@ import {
 } from "../lib/files";
 import { MOD } from "../lib/platform";
 import { basename, useDoc } from "../lib/session";
+import { assetUrl, isWebMode } from "../lib/webHost";
 import { selectProjectOpen, useStore } from "../store";
 import { Button, Kbd } from "./ui";
 
@@ -30,7 +31,12 @@ export function Welcome() {
     <div className="absolute inset-0 flex items-center justify-center overflow-auto bg-neutral-800 p-6">
       <div className="w-full max-w-2xl rounded-xl border border-neutral-700 bg-neutral-900 p-8 shadow-xl">
         <div className="flex items-center gap-3">
-          <img src="/logo-rlp.png" alt="RLP Engenharia" className="h-9 w-auto" draggable={false} />
+          <img
+            src={assetUrl("/logo-rlp.png")}
+            alt="RLP Engenharia"
+            className="h-9 w-auto"
+            draggable={false}
+          />
           <div>
             <h1 className="text-lg font-semibold text-neutral-100">
               {hasProject ? project.name : "RLP Takeoff"}
@@ -86,7 +92,7 @@ export function Welcome() {
             />
             <Action
               icon={<FolderOpen size={20} />}
-              title="Abrir takeoff"
+              title={isWebMode() ? "Importar takeoff" : "Abrir takeoff"}
               hint="arquivo .takeoff.json"
               onClick={() => void pickAndOpenProject()}
             />

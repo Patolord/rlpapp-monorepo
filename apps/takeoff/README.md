@@ -307,6 +307,143 @@ copy is the same approved budget (keeps the link) or another one (new id, unlink
 copy and the conflict copy ("Salvar como cópia") always get a new id, so two files never
 overwrite each other's budget in the app.
 
+## Agente de IA
+
+RLP Takeoff includes a **built-in AI agent** (Claude, paid by the company's Anthropic API account
+through Convex) that can do the first pass of a takeoff directly from the side panel: read the
+drawings, calibrate scales, mark locations, counts and runs. The user then reviews. Everything
+the agent creates is a **suggestion**: tagged "IA" on the drawing (outlines and runs are dashed
+too; a count keeps its symbol), counted in the quantities, and waiting in the review bar over the
+drawing to be accepted, corrected (moving or reshaping a suggestion accepts it as corrected) or
+discarded. The agent cannot change what a person drew, set prices, save the file or send the
+budget.
+
+**Using the built-in agent.** Sign in with the company account (**Entrar** in the top bar) with
+the `takeoff.agente` permission, then open the **Agente de IA** panel from the sparkles button on
+the tool rail. The agent loop runs inside the app (`src/lib/agent/llm/` on Vercel AI SDK v7) over
+the same 18 local tools (`AGENT_TOOLS`), encodes page crops as WebP (with PNG fallback), keeps a
+rolling image window that trims old page images a batch at a time and puts prompt-cache points
+on the conversation (`llm/promptCache.ts`), so each turn reads the history from Anthropic's cache
+instead of paying for it again, saves the text transcript
+locally per takeoff (outside `.takeoff.json`, never embedding images), and routes model calls
+through the company's Convex streaming proxy (`POST /takeoff/agent/messages`). Model, reasoning
+effort, global kill switch, company/user monthly USD budgets, prompt version and extra company
+instructions are configured in the dashboard under **App Takeoff → IA** (`/takeoff/ia`), which
+also tracks monthly spend, per-user usage and human review acceptance rates.
+
+**Advanced: local MCP server.** Menu "⋯" → **Agente de IA…** → **MCP externo** → *Ligar o agente*
+keeps the local MCP endpoint (`http://127.0.0.1:47800/mcp`) available for external clients
+(Claude Code, Claude Desktop, eval tooling) on the same computer. The listener
+(`src-tauri/src/agent.rs`) binds the loopback interface only, requires a bearer token kept in the
+OS credential store, and refuses requests carrying an `Origin` header or a non-loopback `Host`.
+Turning the agent off or renewing the token retires the listener immediately. Rust only guards the
+door and moves bytes: the protocol and the tools are in the frontend (`src/lib/agent/`).
+
+**How the agent sees and points.** Drawings arrive exploded, mis-layered, with text as outlines
+or scanned, so nothing depends on PDF structure: the tools work on the rendered page.
+`view_page` returns a picture of a page or region with a coordinate grid labelled in page
+points, so a position read off the picture is already the coordinate the other tools take;
+`create_location` with a point traces the room from the drawn walls (the magic-area fill) and
+refuses a space that does not close, asking for a polygon instead; `find_similar` finds every
+instance of a boxed symbol by image comparison. `read_text` is offered as a hint only. The scale
+in a title block is treated as a claim: `measure` checks it against a written dimension.
+
+| Tool | What it does |
+| --- | --- |
+| `get_memory`, `propose_memory` | Read the company's conventions; propose a new one (waits for approval) |
+| `get_takeoff`, `list_markings` | The takeoff as it stands: drawings, page sizes and scales, items, locations, markings |
+| `view_page`, `read_text` | Picture of a page or region with the grid; selectable text with positions |
+| `detect_room`, `find_similar`, `measure` | Room outline at a point (`ignore_hatch`: hairlines such as ceiling hatch, text and axes are not walls); symbol matches; a length or area in real units |
+| `search_catalog`, `list_kits` | Company catalog (exact matches, then materials sharing some words) and kit presets, each with the company's "quando usar" (`when_to_use`) |
+| `review_takeoff` | What a first pass usually misses: the agent's inventory of schedules and callouts (`expected`) against its marks, parts of a page never seen at a readable zoom, equipment with no run of its own system near it, markings outside every location, off-catalog lines with similar catalog materials, lines on no discipline, lengths on unscaled pages |
+| `set_scale` | 1:N or calibration on two points |
+| `create_item`, `create_location`, `add_markings`, `add_kit_run` | Budget lines, locations, counts / runs / areas, kit runs: all as suggestions |
+| `remove_suggestions` | Take back its own pending suggestions |
+
+`create_item` refuses a line with no discipline tab when the takeoff has no system of its own
+(each system on the drawing is its own tab), and an off-catalog line while the catalog has
+similar materials until the agent says why none of them fits (`why_not_catalog`, kept on the
+line): for materials the brand on a drawing is usually a reference, while equipment follows its
+schedule. A catalog material that prices a whole system ("conjunto", "sistema") needs
+`package_ok`, so a schedule's units are not swapped for another maker's package. The
+working method handed to the agent on connect is `src/lib/agent/instructions.ts`. Not in this
+version: duct and VRF runs (the specialty tools), tracing a line along the drawing's vectors, OCR.
+
+**Memory.** The model learns nothing between takeoffs; "memory" is data kept and handed back
+(`src/lib/agent/memory.ts`). It is **the company's**: the backend stores it (table
+`takeoffAgentMemory`, functions `takeoffAgentMemory.list / add / approve / remove`, for whoever
+has the App Takeoff access) and every user of the app reads and teaches the same memory, as the
+signed-in account. Three kinds, each for every takeoff or for one client or designer: *anotação*
+(a convention in free text), *termo* (a text found on drawings and the item it stands for) and
+*símbolo* (a crop of a drawing as a visual example: select a count mark and use **Lembrar
+símbolo**). They are edited in **Agente de IA… → Memória**, which shows who taught each one; what
+an agent proposes stays a proposal until a person approves it there, for everyone. The agent
+fetches the memory when it starts a takeoff; the last copy received is cached on the machine
+(`agent-memory.json` in the app data folder), so offline or signed out the agent still reads it,
+but changing it needs the account. The kinds, the size limits (400 entries, 100 symbols) and the
+validation are shared by the app and the backend in `@rlpapp/shared/takeoff/agentMemory`. In
+browser dev mode, where there is no account, the memory is local to the browser.
+
+**Browser dev mode.** `pnpm -F takeoff dev` exposes the same endpoint at
+`http://localhost:1420/mcp` through the Vite dev server (`scripts/vite-agent-bridge.ts`), so the
+tools can be driven without building the native window. There is no token there: it answers
+only a client on the same machine, never a browser, and only while exactly one tab has the app
+open (with two it refuses, rather than run a call in both).
+
+### Avaliação (quanto o agente acerta e quanto custa)
+
+`src/lib/eval/` scores a takeoff made by the agent (the candidate) against the one a person closed
+for the same PDFs (the reference), and can also drive the built-in AI SDK v7 loop directly in
+browser dev mode (`pnpm -F takeoff dev`) to measure accuracy **and USD cost per takeoff**:
+
+```bash
+pnpm -F takeoff eval <referencia.takeoff.json> <candidato.takeoff.json> [--metrics custo.json] [--diff diferencas.takeoff.json]
+pnpm -F takeoff eval --set <casos.json>      # a set of cases, accuracy & cost totals overall and per tag
+ANTHROPIC_API_KEY=... pnpm -F takeoff eval --run <referencia.takeoff.json> \
+  --model claude-opus-5-5 --effort high \
+  --save candidato.takeoff.json --save-metrics custo.json --diff diferencas.takeoff.json \
+  --save-transcript transcricao.md
+```
+
+With `--run`, open the case's PDFs in a single browser-dev tab (`http://localhost:1420/?pdf=…`)
+and let the runner drive the built-in loop over `/mcp`, fetch the resulting takeoff from
+`/__eval/project`, and report accuracy alongside turns, tokens, cache reads and estimated USD
+cost — making it straightforward to compare `claude-opus-5-5` (`high` vs `medium`) and
+`claude-sonnet-5-5` (`medium`) on the same sheets. `--save-transcript` writes what the agent said
+and called on each turn, to read why a run went the way it did; a run that reaches `--max-turns`
+(default 60) with the agent still working is reported as stopped at the limit, an unfinished
+takeoff rather than a bad one. To look at a result in the browser, where there is no file
+dialog, open `http://localhost:1420/?takeoff=<absolute path>` with the file `--save` or `--diff`
+wrote: a drawing whose own path is outside the repository (as in a reference saved by the
+installed app) is looked for by name beside that file. Editing the app's code reloads the tab
+and empties the takeoff in it; the saved file is how to get it back. A large sheet needs more
+than the default: a full first pass of
+one 1300 x 900 mm floor plan took 100 turns and 76 looks at the page, region by region, so pass
+`--max-turns 150` for sheets that size.
+
+It reports, separately: locations found, missed and extra (outlines matched by overlap) and
+whether their names are right; count marks in the right place on the right item, per item, with
+"right place, wrong item" told apart; quantities per budget line and the error weighed by price;
+and each page's scale. `--diff` writes a takeoff to open in the app that shows right / missed /
+extra on the drawings. Only what can be read on the drawing is compared: typed quantities,
+vertical lengths and the derived duct and VRF lines are left out, and equivalent ways of drawing
+(one region with repeat 20, twenty regions) score the same. Run from `apps/takeoff`, the file
+header of `scripts/eval.ts` has the options and the set file's format. Tag each case with what is
+hard about its PDF (`escaneado`, `texto-explodido`, `escala-errada`…) so the totals show the
+real cases, not only the clean files.
+
+Rules that keep the number honest: the agent gets only the PDFs (the reference file usually sits
+in the same folder: keep it out of reach, and mind that the company's memory may already hold
+lessons learned on that very project); a few cases are held out and never used to tune the instructions or
+the memory; a new comparison is trusted only after the reference scores 100 % against itself and
+an empty takeoff scores zero (both are in `compare.test.ts`).
+
+A run today is manual: open the PDFs in a new takeoff, let the agent work, save the result as the
+candidate and compare. `pnpm -F takeoff sample-plan` writes a made-up plan and its reference
+takeoff to `samples/` to try the whole loop on. In everyday use the review itself is the second
+measure: the file keeps how many suggestions were accepted, corrected and discarded
+(`lib/aiReview.ts`), and the report prints it.
+
 ## How it stays fast
 
 - **Rendering**: one low-resolution base render per page (shown instantly, CSS-scaled while
@@ -349,9 +486,13 @@ src/
                 reportExport.ts (shared with the preview), reportPreview.ts (pdf.js preview)
   lib/pdf/      render.ts (page renderer), vectors*.ts (snap index + worker), magic.ts,
                 text.ts (positioned text), visual*.ts (image symbol search), similar.ts
+  lib/agent/    AI agent over MCP: protocol.ts, the tools (read / write / memory), edits.ts (pure
+                project edits), memory.ts, bridge.ts (transport), appContext.ts (the running app)
+  lib/aiReview.ts  review state of AI suggestions · lib/eval/  takeoff comparison (the eval)
   viewport.ts   zoom/pan state
-src-tauri/      Rust: file IO, autosave path, HTTP to the company app, Excel export (rust_xlsxwriter)
-scripts/        inspect-pdf, bench-vectors, release
+src-tauri/      Rust: file IO, autosave path, HTTP to the company app, Excel export
+                (rust_xlsxwriter), the local agent endpoint (agent.rs)
+scripts/        inspect-pdf, bench-vectors, release, eval, sample-plan, vite-agent-bridge
 samples/        client drawings and budget sheets (confidential, git-ignored)
 ```
 
