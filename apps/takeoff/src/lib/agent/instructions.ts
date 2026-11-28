@@ -35,3 +35,10 @@ Judgement
 - When the user corrects you in a way that would apply to future drawings, offer the lesson with propose_memory.
 
 When you finish, report in Portuguese: per drawing and page, what you marked (locations, items with their discipline, counts and lengths), each scale and how you verified it, every off-catalog line and why, and the list of doubts and things left for the user.`;
+
+/** The system prompt: the instructions above plus the company's own, when it has any. */
+export function buildAgentSystemPrompt(instructionsExtra?: string): string {
+  const extra = instructionsExtra?.trim();
+  if (!extra) return AGENT_INSTRUCTIONS;
+  return `${AGENT_INSTRUCTIONS}\n\nInstruções adicionais da empresa:\n${extra}`;
+}

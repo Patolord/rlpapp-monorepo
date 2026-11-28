@@ -7,7 +7,7 @@
  *   pnpm eval --run <referencia.takeoff.json> [--model claude-opus-5-5] [--effort high] [--save candidato.takeoff.json]
  *
  * `--run` drives the built-in AI SDK v7 agent loop against the app open in browser dev mode
- * (`pnpm -F takeoff dev`, default `http://127.0.0.1:1420`), fetches the resulting takeoff via
+ * (`pnpm -F takeoff dev`, default `http://localhost:1420`), fetches the resulting takeoff via
  * `/__eval/project`, compares it against the reference, and reports both accuracy and USD cost.
  * Uses `ANTHROPIC_API_KEY` from the environment (or `--base-url` + `--token` for the Convex proxy).
  *
@@ -118,7 +118,7 @@ const setPath = flags.get("set");
 
 if (runRefPath) {
   const reference = loadProject(runRefPath);
-  const devUrl = (flags.get("dev-url") ?? "http://127.0.0.1:1420").replace(/\/+$/, "");
+  const devUrl = (flags.get("dev-url") ?? "http://localhost:1420").replace(/\/+$/, "");
   const model = flags.get("model") ?? DEFAULT_TAKEOFF_AGENT_MODEL;
   const rawEffort = flags.get("effort") ?? DEFAULT_TAKEOFF_AGENT_EFFORT;
   if (!isTakeoffAgentEffort(rawEffort)) {

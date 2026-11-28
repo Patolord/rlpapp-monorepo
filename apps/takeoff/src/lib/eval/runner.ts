@@ -24,9 +24,8 @@ import {
   tool,
 } from "ai";
 import type { AgentContext } from "../agent/context";
-import { AGENT_INSTRUCTIONS } from "../agent/instructions";
+import { AGENT_INSTRUCTIONS, buildAgentSystemPrompt } from "../agent/instructions";
 import { trimHistoryImages } from "../agent/llm/images";
-import { buildAgentSystemPrompt } from "../agent/llm/run";
 import { buildAiSdkTools, toolResultToModelOutput } from "../agent/llm/tools";
 import { AGENT_TOOLS } from "../agent/tools";
 import type { ToolContent, ToolResult } from "../agent/toolTypes";
@@ -59,7 +58,7 @@ export interface EvalAgentOptions {
   modelOverride?: LanguageModel;
   /** Provide either a local `AgentContext` (tests) or a remote MCP endpoint (`mcpUrl`). */
   ctx?: AgentContext;
-  /** Browser-dev Vite bridge endpoint (defaults to `http://127.0.0.1:1420/mcp`). */
+  /** Browser-dev Vite bridge endpoint (defaults to `http://localhost:1420/mcp`). */
   mcpUrl?: string;
   /** Progress callback for CLI logging. */
   onProgress?: (line: string) => void;
@@ -193,7 +192,7 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
       },
     });
   } else {
-    const mcpUrl = options.mcpUrl ?? "http://127.0.0.1:1420/mcp";
+    const mcpUrl = options.mcpUrl ?? "http://localhost:1420/mcp";
     tools = buildMcpProxyTools(mcpUrl, (toolName, result) => {
       trackTool(toolName, result);
       options.onProgress?.(`[tool] ${toolName}${result.isError ? " (erro)" : ""}`);

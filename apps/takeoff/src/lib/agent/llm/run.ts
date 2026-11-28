@@ -12,7 +12,7 @@ import { type LanguageModel, type ModelMessage, stepCountIs, streamText } from "
 import { CONVEX_SITE_URL } from "../../account/config";
 import { getJwt } from "../../account/session";
 import type { AgentContext } from "../context";
-import { AGENT_INSTRUCTIONS } from "../instructions";
+import { buildAgentSystemPrompt } from "../instructions";
 import { trimHistoryImages } from "./images";
 import { buildAiSdkTools, type ToolActivityHooks } from "./tools";
 import type { TranscriptMessage } from "./transcript";
@@ -51,12 +51,7 @@ export interface RunTakeoffAgentResult {
   aborted: boolean;
 }
 
-/** Build the effective system prompt combining bundled instructions and optional company additions. */
-export function buildAgentSystemPrompt(instructionsExtra?: string): string {
-  const extra = instructionsExtra?.trim();
-  if (!extra) return AGENT_INSTRUCTIONS;
-  return `${AGENT_INSTRUCTIONS}\n\nInstruções adicionais da empresa:\n${extra}`;
-}
+export { buildAgentSystemPrompt };
 
 /** Convert persisted text transcript turns into AI SDK `ModelMessage[]`. */
 export function transcriptToModelMessages(
