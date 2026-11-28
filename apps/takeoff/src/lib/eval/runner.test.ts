@@ -5,7 +5,7 @@ import { fakeApp } from "../agent/testContext";
 import { emptyProject } from "../types";
 import { compareTakeoffs } from "./compare";
 import { type EvalRunMetrics, formatReport, formatSet, totalsOf } from "./report";
-import { buildMcpProxyTools, fetchDevProject, runEvalAgent } from "./runner";
+import { buildMcpProxyTools, fetchDevProject, formatTranscript, runEvalAgent } from "./runner";
 
 describe("built-in agent eval runner & cost reporting", () => {
   it("runs the built-in AI SDK v7 loop and accumulates tokens, cache hits, cost, and tools", async () => {
@@ -85,6 +85,60 @@ describe("built-in agent eval runner & cost reporting", () => {
       }),
     );
     expect(progress.length).toBeGreaterThanOrEqual(3);
+    expect(progress).toContain("[agente] Levantamento concluído.");
+
+    // what the agent said and called, turn by turn
+    expect(res.transcript).toEqual([
+      { turn: 1, text: "", tools: [{ name: "get_takeoff", input: {} }] },
+      { turn: 2, text: "Levantamento concluído.", tools: [] },
+    ]);
+    expect(res.metrics.stoppedAtTurnLimit).toBeUndefined();
+    const md = formatTranscript(res.transcript, res.metrics);
+    expect(md).toContain("## Turno 1");
+    expect(md).toContain("- `get_takeoff` {}");
+    expect(md).toContain("Levantamento concluído.");
+
+    // the second turn's history goes out with a cache point on its last message
+    const sent = mockModel.doStreamCalls[1].prompt;
+    expect(sent[sent.length - 1].providerOptions?.anthropic?.cacheControl).toEqual({
+      type: "ephemeral",
+    });
+  });
+
+  it("flags a run cut off at the turn limit and records failed tool calls", async () => {
+    const app = fakeApp();
+    const mockModel = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            {
+              type: "tool-call",
+              toolCallId: "tc",
+              toolName: "add_markings",
+              input: JSON.stringify({ item_id: "nao-existe", points: [{ x: 1, y: 1 }] }),
+            },
+            {
+              type: "finish",
+              finishReason: { unified: "tool-calls", raw: "tool_use" },
+              usage: {
+                inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 10, text: 10, reasoning: 0 },
+              },
+            },
+          ],
+        }),
+      }),
+    });
+
+    const res = await runEvalAgent({ maxTurns: 2, ctx: app.ctx, modelOverride: mockModel });
+
+    expect(res.metrics.turns).toBe(2);
+    expect(res.metrics.stoppedAtTurnLimit).toBe(true);
+    expect(res.transcript[0].tools[0].name).toBe("add_markings");
+    expect(res.transcript[0].tools[0].error).toBeTruthy();
+    expect(formatTranscript(res.transcript, res.metrics)).toContain("Parou no limite de 2 turnos");
+    const report = formatReport(compareTakeoffs(emptyProject(), emptyProject()), res.metrics);
+    expect(report).toContain("parou no limite, sem terminar");
   });
 
   it("proxies tool calls over JSON-RPC /mcp and fetches project JSON from /__eval/project", async () => {

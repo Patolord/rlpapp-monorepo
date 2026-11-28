@@ -27,7 +27,7 @@ import {
 } from "ai";
 import type { AgentContext } from "../agent/context";
 import { AGENT_INSTRUCTIONS, buildAgentSystemPrompt } from "../agent/instructions";
-import { trimHistoryImages } from "../agent/llm/images";
+import { prepareStepMessages } from "../agent/llm/promptCache";
 import { buildAiSdkTools, toolResultToModelOutput } from "../agent/llm/tools";
 import { AGENT_TOOLS } from "../agent/tools";
 import type { ToolContent, ToolResult } from "../agent/toolTypes";
@@ -68,9 +68,54 @@ export interface EvalAgentOptions {
   onProgress?: (line: string) => void;
 }
 
+/** One model turn of an eval run: what the agent wrote and the tools it called. */
+export interface EvalTranscriptTurn {
+  turn: number;
+  text: string;
+  reasoning?: string;
+  tools: { name: string; input: unknown; error?: string }[];
+}
+
 export interface EvalAgentRunResult {
   text: string;
   metrics: EvalRunMetrics;
+  /** Turn by turn, to read why a run went the way it did. */
+  transcript: EvalTranscriptTurn[];
+}
+
+/** The text of a failed tool result, or undefined when the call worked. */
+function toolErrorText(output: unknown): string | undefined {
+  const result = output as Partial<ToolResult> | undefined;
+  if (!result?.isError) return undefined;
+  const texts = (result.content ?? []).flatMap((item) => (item.type === "text" ? [item.text] : []));
+  return texts.join(" ").trim() || "erro";
+}
+
+/** The transcript as Markdown, one section per turn. */
+export function formatTranscript(
+  transcript: EvalTranscriptTurn[],
+  metrics: EvalRunMetrics,
+): string {
+  const effort = metrics.effort ? `, effort ${metrics.effort}` : "";
+  const out = [`# Transcrição do agente (${metrics.model}${effort})`, ""];
+  for (const turn of transcript) {
+    out.push(`## Turno ${turn.turn}`, "");
+    if (turn.reasoning?.trim())
+      out.push(`> Raciocínio: ${turn.reasoning.trim().replace(/\n+/g, "\n> ")}`, "");
+    if (turn.text.trim()) out.push(turn.text.trim(), "");
+    for (const call of turn.tools) {
+      const failed = call.error ? ` → erro: ${call.error}` : "";
+      out.push(`- \`${call.name}\` ${JSON.stringify(call.input ?? {})}${failed}`);
+    }
+    if (turn.tools.length > 0) out.push("");
+  }
+  if (metrics.stoppedAtTurnLimit) {
+    out.push(
+      `Parou no limite de ${metrics.turns} turnos, com o agente ainda chamando ferramentas.`,
+      "",
+    );
+  }
+  return out.join("\n");
 }
 
 /** Build a `ToolSet` that proxies each `AGENT_TOOLS` call over JSON-RPC to `/mcp`. */
@@ -260,6 +305,7 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
   let cacheReadTokens = 0;
   let cacheCreationTokens = 0;
   let costMicroUsd = 0;
+  const transcript: EvalTranscriptTurn[] = [];
 
   const result = streamText({
     model,
@@ -277,15 +323,28 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
     providerOptions: {
       anthropic: { effort: requestedEffort },
     },
-    prepareStep: ({ messages: stepMessages }) => {
-      const { messages: trimmed } = trimHistoryImages(stepMessages);
-      return { messages: trimmed };
-    },
-    onStepFinish: ({ usage, response }) => {
+    prepareStep: ({ messages: stepMessages }) => ({
+      messages: prepareStepMessages(stepMessages),
+    }),
+    onStepFinish: ({ usage, response, text: stepText, reasoningText, toolCalls, toolResults }) => {
       turns += 1;
       if (!sawPolicyHeaderModel && response?.modelId && isTakeoffAgentModelId(response.modelId)) {
         effectiveModelId = response.modelId;
       }
+      const outputs = new Map(toolResults.map((r) => [r.toolCallId, r.output as unknown]));
+      transcript.push({
+        turn: turns,
+        text: stepText,
+        ...(reasoningText ? { reasoning: reasoningText } : {}),
+        tools: toolCalls.map((call) => {
+          const error = toolErrorText(outputs.get(call.toolCallId));
+          return { name: call.toolName, input: call.input as unknown, ...(error ? { error } : {}) };
+        }),
+      });
+      const said = stepText.replace(/\s+/g, " ").trim();
+      if (said)
+        options.onProgress?.(`[agente] ${said.length > 300 ? `${said.slice(0, 300)}…` : said}`);
+
       const inNoCache = usage.inputTokenDetails?.noCacheTokens;
       const inCacheRead = usage.inputTokenDetails?.cacheReadTokens ?? 0;
       const inCacheWrite = usage.inputTokenDetails?.cacheWriteTokens ?? 0;
@@ -317,6 +376,11 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
     text += delta;
   }
 
+  const stoppedAtTurnLimit = turns >= maxTurns && (await result.finishReason) === "tool-calls";
+  if (stoppedAtTurnLimit) {
+    options.onProgress?.(`Parou no limite de ${maxTurns} turnos, com o agente ainda trabalhando.`);
+  }
+
   const durationMs = Math.max(0, Date.now() - startedAt);
 
   return {
@@ -333,6 +397,8 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
       durationMs,
       toolsCalled,
       imagesSent,
+      ...(stoppedAtTurnLimit ? { stoppedAtTurnLimit } : {}),
     },
+    transcript,
   };
 }

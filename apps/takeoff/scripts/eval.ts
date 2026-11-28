@@ -23,7 +23,8 @@
  * marks may be and still match (default 15 page points); --iou <0..1> the least overlap for two
  * outlines to be the same location (default 0.5); --out <file> writes the report instead of
  * printing it; --diff <file> (one pair / --run) writes a takeoff that shows right / missed / extra
- * on the reference's drawings, to open in the app.
+ * on the reference's drawings, to open in the app; --save-transcript <file> (--run) writes what
+ * the agent said and called on each turn, as Markdown.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -41,7 +42,7 @@ import {
   formatReport,
   formatSet,
 } from "../src/lib/eval/report";
-import { fetchDevProject, runEvalAgent } from "../src/lib/eval/runner";
+import { fetchDevProject, formatTranscript, runEvalAgent } from "../src/lib/eval/runner";
 import { migrateProject, type Project } from "../src/lib/types";
 
 interface SetFile {
@@ -139,7 +140,7 @@ if (runRefPath) {
   console.error(
     `Rodando agente embutido (${model}, effort=${effort}, maxTurns=${maxTurns}) em ${devUrl}…`,
   );
-  const { metrics } = await runEvalAgent({
+  const { metrics, transcript } = await runEvalAgent({
     model,
     effort,
     maxTurns,
@@ -162,6 +163,12 @@ if (runRefPath) {
   if (saveMetricsPath) {
     writeFileSync(saveMetricsPath, JSON.stringify(metrics, null, 2));
     console.log(`Métricas salvas: ${saveMetricsPath}`);
+  }
+
+  const saveTranscriptPath = flags.get("save-transcript");
+  if (saveTranscriptPath) {
+    writeFileSync(saveTranscriptPath, formatTranscript(transcript, metrics));
+    console.log(`Transcrição salva: ${saveTranscriptPath}`);
   }
 
   const report = compareTakeoffs(reference, candidate, options);
@@ -214,6 +221,6 @@ if (runRefPath) {
     "Uso: pnpm eval <referencia.takeoff.json> <candidato.takeoff.json> [--metrics custo.json] [--diff saida.takeoff.json]\n" +
       "     pnpm eval --set <casos.json>\n" +
       "     pnpm eval --run <referencia.takeoff.json> [--model claude-opus-5-5] [--effort high] [--save candidato.takeoff.json]\n" +
-      "Opções: --tol <pt>  --iou <0..1>  --json <arquivo>  --out <arquivo>  --dev-url <url>  --max-turns <n>",
+      "Opções: --tol <pt>  --iou <0..1>  --json <arquivo>  --out <arquivo>  --dev-url <url>  --max-turns <n>  --save-transcript <arquivo>",
   );
 }

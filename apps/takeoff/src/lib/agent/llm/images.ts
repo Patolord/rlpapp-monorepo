@@ -7,6 +7,8 @@
  * cache prefix on every turn, so we trim in batches: once more than
  * `keepLatest + batchTrim` images accumulate in tool results, we replace the
  * oldest ones with a concise Portuguese stub so only `keepLatest` remain.
+ * The AI SDK carries the messages `prepareStep` returns into the next turn, so
+ * a trimmed image stays trimmed and the next batch counts from what is live.
  */
 
 import type { ModelMessage } from "ai";
@@ -22,6 +24,19 @@ export interface TrimImagesOptions {
   keepLatest?: number;
   /** Extra images tolerated before triggering a batch trim (preserves prompt cache). */
   batchTrim?: number;
+}
+
+export interface TrimImagesResult {
+  messages: ModelMessage[];
+  trimmed: number;
+  remaining: number;
+  /**
+   * Message indexes where the live image window starts: where it started before this call
+   * and, when this call trimmed a batch, where it starts now. The history before the first
+   * is what the previous turn sent, and before the last is what stays until the next batch:
+   * the places for prompt cache points (`promptCache.ts`).
+   */
+  windowStarts: number[];
 }
 
 interface ImageSlot {
@@ -70,16 +85,18 @@ function collectToolImageSlots(messages: readonly ModelMessage[]): ImageSlot[] {
 export function trimHistoryImages(
   messages: ModelMessage[],
   opts: TrimImagesOptions = {},
-): { messages: ModelMessage[]; trimmed: number; remaining: number } {
+): TrimImagesResult {
   const keepLatest = Math.max(1, opts.keepLatest ?? DEFAULT_KEEP_LATEST_IMAGES);
   const batchTrim = Math.max(0, opts.batchTrim ?? DEFAULT_IMAGE_TRIM_BATCH);
   const slots = collectToolImageSlots(messages);
 
   if (slots.length <= keepLatest + batchTrim) {
-    return { messages, trimmed: 0, remaining: slots.length };
+    const windowStarts = slots.length > 0 ? [slots[0].msgIndex] : [];
+    return { messages, trimmed: 0, remaining: slots.length, windowStarts };
   }
 
   const dropCount = slots.length - keepLatest;
+  const windowStarts = [slots[0].msgIndex, slots[dropCount].msgIndex];
   const toDrop = new Set(
     slots.slice(0, dropCount).map((s) => `${s.msgIndex}:${s.partIndex}:${s.contentIndex}`),
   );
@@ -110,5 +127,5 @@ export function trimHistoryImages(
     return msgChanged ? ({ ...msg, content: nextContent } as ModelMessage) : msg;
   });
 
-  return { messages: next, trimmed: dropCount, remaining: keepLatest };
+  return { messages: next, trimmed: dropCount, remaining: keepLatest, windowStarts };
 }

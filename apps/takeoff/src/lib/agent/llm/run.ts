@@ -13,7 +13,7 @@ import { CONVEX_SITE_URL } from "../../account/config";
 import { getJwt } from "../../account/session";
 import type { AgentContext } from "../context";
 import { buildAgentSystemPrompt } from "../instructions";
-import { trimHistoryImages } from "./images";
+import { prepareStepMessages } from "./promptCache";
 import { buildAiSdkTools, type ToolActivityHooks } from "./tools";
 import type { TranscriptMessage } from "./transcript";
 
@@ -120,10 +120,9 @@ export async function runTakeoffAgentTurn(
     maxOutputTokens: options.maxTokensPerTurn,
     stopWhen: stepCountIs(Math.max(1, options.maxTurns)),
     abortSignal: options.abortSignal,
-    prepareStep: ({ messages: stepMessages }) => {
-      const { messages: trimmed } = trimHistoryImages(stepMessages);
-      return { messages: trimmed };
-    },
+    prepareStep: ({ messages: stepMessages }) => ({
+      messages: prepareStepMessages(stepMessages),
+    }),
     onStepFinish: ({ usage }) => {
       stepCount += 1;
       options.onStepFinish?.({

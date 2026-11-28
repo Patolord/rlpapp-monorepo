@@ -56,6 +56,7 @@ describe("trimHistoryImages", () => {
     expect(result.trimmed).toBe(0);
     expect(result.remaining).toBe(10);
     expect(result.messages).toBe(messages);
+    expect(result.windowStarts).toEqual([0]);
   });
 
   it("batch-trims oldest view_page images once threshold is exceeded and keeps latest N", () => {
@@ -67,6 +68,8 @@ describe("trimHistoryImages", () => {
     const result = trimHistoryImages(messages, { keepLatest: 6, batchTrim: 4 });
     expect(result.trimmed).toBe(5);
     expect(result.remaining).toBe(6);
+    // the window started at the first image (message 1) and now starts at the sixth (message 6)
+    expect(result.windowStarts).toEqual([1, 6]);
 
     // get_memory image is preserved untouched
     const memPart = result.messages[0].content[0] as {

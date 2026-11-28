@@ -322,7 +322,9 @@ budget.
 the `takeoff.agente` permission, then open the **Agente de IA** panel from the sparkles button on
 the tool rail. The agent loop runs inside the app (`src/lib/agent/llm/` on Vercel AI SDK v7) over
 the same 18 local tools (`AGENT_TOOLS`), encodes page crops as WebP (with PNG fallback), keeps a
-batch rolling image window so Anthropic prompt caching stays warm, saves the text transcript
+rolling image window that trims old page images a batch at a time and puts prompt-cache points
+on the conversation (`llm/promptCache.ts`), so each turn reads the history from Anthropic's cache
+instead of paying for it again, saves the text transcript
 locally per takeoff (outside `.takeoff.json`, never embedding images), and routes model calls
 through the company's Convex streaming proxy (`POST /takeoff/agent/messages`). Model, reasoning
 effort, global kill switch, company/user monthly USD budgets, prompt version and extra company
@@ -399,14 +401,20 @@ pnpm -F takeoff eval <referencia.takeoff.json> <candidato.takeoff.json> [--metri
 pnpm -F takeoff eval --set <casos.json>      # a set of cases, accuracy & cost totals overall and per tag
 ANTHROPIC_API_KEY=... pnpm -F takeoff eval --run <referencia.takeoff.json> \
   --model claude-opus-5-5 --effort high \
-  --save candidato.takeoff.json --save-metrics custo.json --diff diferencas.takeoff.json
+  --save candidato.takeoff.json --save-metrics custo.json --diff diferencas.takeoff.json \
+  --save-transcript transcricao.md
 ```
 
 With `--run`, open the case's PDFs in a single browser-dev tab (`http://localhost:1420/?pdf=…`)
 and let the runner drive the built-in loop over `/mcp`, fetch the resulting takeoff from
 `/__eval/project`, and report accuracy alongside turns, tokens, cache reads and estimated USD
 cost — making it straightforward to compare `claude-opus-5-5` (`high` vs `medium`) and
-`claude-sonnet-5-5` (`medium`) on the same sheets.
+`claude-sonnet-5-5` (`medium`) on the same sheets. `--save-transcript` writes what the agent said
+and called on each turn, to read why a run went the way it did; a run that reaches `--max-turns`
+(default 60) with the agent still working is reported as stopped at the limit, an unfinished
+takeoff rather than a bad one. A large sheet needs more than the default: a full first pass of
+one 1300 x 900 mm floor plan took 100 turns and 76 looks at the page, region by region, so pass
+`--max-turns 150` for sheets that size.
 
 It reports, separately: locations found, missed and extra (outlines matched by overlap) and
 whether their names are right; count marks in the right place on the right item, per item, with

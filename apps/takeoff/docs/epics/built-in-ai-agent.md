@@ -20,8 +20,9 @@ Status: Phase 1 implemented (steps 1–5) · Builds on PR 199 (`patolord/takeoff
   - WebP encoding (quality 0.85, automatic PNG fallback) in `renderPageView` to cut image payload
     size 5–8× before hitting the Convex 64 MiB HTTP isolate.
   - AI SDK v7 (`ai@7`, `@ai-sdk/anthropic@4`) loop in `src/lib/agent/llm/` (`tools.ts`,
-    `images.ts`, `transcript.ts`, `run.ts`) with batch rolling image window (keep 6, trim when >10
-    to preserve Anthropic prompt cache), per-takeoff local transcripts, and `AgentPanel.tsx`.
+    `images.ts`, `promptCache.ts`, `transcript.ts`, `run.ts`) with batch rolling image window
+    (keep 6, trim when >10) and cache points on the conversation, so each turn reads the history
+    from Anthropic's prompt cache, per-takeoff local transcripts, and `AgentPanel.tsx`.
   - Human review outcomes (`aiStats`) synced back to `takeoffAgent.reportReviewStats` on run finish
     and whenever suggestions are accepted/rejected.
 - **Dashboard (`apps/web`)**: `App Takeoff → IA` (`/takeoff/ia`) with live policy/budget/prompt

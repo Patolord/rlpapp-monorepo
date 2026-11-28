@@ -20,6 +20,8 @@ export interface EvalRunMetrics {
   durationMs: number;
   toolsCalled?: Record<string, number>;
   imagesSent?: number;
+  /** The run ended at `--max-turns` with the agent still calling tools: an unfinished takeoff. */
+  stoppedAtTurnLimit?: boolean;
 }
 
 const pct = (v: number | null): string => (v === null ? "—" : `${(v * 100).toFixed(0)}%`);
@@ -110,7 +112,7 @@ function metricsSection(m: EvalRunMetrics): string[] {
   out.push(
     `- Modelo: \`${m.model}\`${effort}`,
     `- Custo estimado: **${formatUsdFromMicroUsd(m.costMicroUsd)}**`,
-    `- Turnos: ${m.turns} · Duração: ${formatDuration(m.durationMs)}${m.imagesSent !== undefined ? ` · Imagens enviadas: ${m.imagesSent}` : ""}`,
+    `- Turnos: ${m.turns}${m.stoppedAtTurnLimit ? " (parou no limite, sem terminar)" : ""} · Duração: ${formatDuration(m.durationMs)}${m.imagesSent !== undefined ? ` · Imagens enviadas: ${m.imagesSent}` : ""}`,
     `- Tokens: entrada ${m.inputTokens.toLocaleString("pt-BR")} · saída ${m.outputTokens.toLocaleString("pt-BR")} · cache lido ${m.cacheReadTokens.toLocaleString("pt-BR")} · cache gravado ${m.cacheCreationTokens.toLocaleString("pt-BR")}`,
   );
   if (m.toolsCalled && Object.keys(m.toolsCalled).length > 0) {
