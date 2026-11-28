@@ -5,7 +5,7 @@ import { logAudit } from "../../lib/audit";
 import { hasPermission, isStaff } from "../../lib/rbac";
 import { assertTechnicianProjectAccess, isProjectArchived } from "./projects";
 import { forbidden } from "../../lib/accessErrors";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 
 /** Limite por arquivo (PDF). Convex aceita arquivos maiores, mas em campo
  * o download acontece em rede móvel — manter razoável. */
@@ -299,7 +299,7 @@ export async function createProjectDocument(
     .query("projectDocuments")
     .withIndex("by_storage", (q) => q.eq("storageId", input.storageId))
     .first();
-  if (existing) throw ruleViolation("Este arquivo já foi cadastrado");
+  if (existing) throw alreadyExists("Este arquivo já foi cadastrado");
 
   const file = await assertValidPdfUpload(ctx, input.storageId);
   const name = normalizeDocumentName(input.name);

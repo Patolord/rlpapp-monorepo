@@ -1,3 +1,4 @@
+import { errorCode } from "@rlpapp/shared/errors";
 import type { HttpRouter } from "convex/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -62,11 +63,16 @@ const handleProjectDocumentDownload = httpAction(async (ctx, request) => {
       documentId: documentId as Id<"projectDocuments">,
     });
   } catch (error) {
+    const code = errorCode(error);
     const message = error instanceof Error ? error.message : "";
-    if (message.includes("Not authenticated")) {
+    if (code === "UNAUTHENTICATED" || message.includes("Not authenticated")) {
       return new Response("Unauthorized", { status: 401, headers });
     }
-    if (message.includes("Acesso negado") || message.includes("desativado")) {
+    if (
+      code === "FORBIDDEN" ||
+      message.includes("Acesso negado") ||
+      message.includes("desativado")
+    ) {
       return new Response("Forbidden", { status: 403, headers });
     }
     // Id malformado ou documento inexistente.

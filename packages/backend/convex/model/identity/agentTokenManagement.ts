@@ -6,7 +6,8 @@ import {
 } from "../../lib/agentTokens";
 import { isAdmin, requireUser, resolveRoles } from "../../lib/rbac";
 import { insertToken, isActiveToken, MAX_TOKENS_PER_USER, normalizeName } from "./agentTokens";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { forbidden } from "../../lib/accessErrors";
+import { notFound } from "../../lib/domainErrors";
 
 /**
  * Gestão dos tokens de agente (página Agentes, visão administrativa) e a
@@ -51,7 +52,7 @@ async function getManageableToken(
   const token = await ctx.db.get("agentTokens", id);
   if (!token) throw notFound("Token não encontrado");
   if (token.userId !== user._id && !isAdmin(user)) {
-    throw ruleViolation("Você só pode gerenciar os seus próprios tokens");
+    throw forbidden("Você só pode gerenciar os seus próprios tokens");
   }
   return token;
 }

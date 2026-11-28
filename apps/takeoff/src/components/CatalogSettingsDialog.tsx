@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import { CircleUserRound, LogIn, RefreshCw, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { canSignIn } from "../lib/account/session";
@@ -40,7 +41,7 @@ export function CatalogSettingsDialog() {
       const n = await refreshCatalog();
       setBusy(`${n} materiais carregados`);
     } catch (e) {
-      setBusy(`Falha: ${e instanceof Error ? e.message : String(e)}`);
+      setBusy(`Falha: ${errorMessage(e, String(e))}`);
     }
   };
   const resend = async () => {
