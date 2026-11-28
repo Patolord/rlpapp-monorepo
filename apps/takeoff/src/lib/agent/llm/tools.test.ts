@@ -134,5 +134,21 @@ describe("AI SDK tool adapter", () => {
         { content: [{ type: "text", text: JSON.stringify({ removed: ["m1", "m2"] }) }] },
       ),
     ).toBe("2 marcações apagadas");
+    expect(formatToolStartLabel("create_duct_network", { name: "Exaustão" })).toContain("Exaustão");
+    expect(formatToolStartLabel("add_vrf_runs", {})).toContain("VRF");
+    expect(
+      formatToolFinishSummary(
+        "add_duct_runs",
+        {},
+        { content: [{ type: "text", text: JSON.stringify({ created: 3 }) }] },
+      ),
+    ).toBe("3 trechos de duto sugeridos");
+    expect(
+      formatToolFinishSummary(
+        "add_vrf_runs",
+        {},
+        { content: [{ type: "text", text: JSON.stringify({ created: 1 }) }] },
+      ),
+    ).toBe("1 trecho VRF sugerido");
   });
 });

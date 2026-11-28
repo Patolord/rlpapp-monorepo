@@ -2,11 +2,12 @@
  * Which drawing and page a tool call is about. The agent names pages as people do (from 1) and
  * may leave the drawing out to mean the one shown in the app.
  */
-import { activeDrawing, type Drawing, drawingOf } from "../types";
+import type { Pt } from "../geom";
+import { activeDrawing, type Drawing, drawingOf, type Project } from "../types";
 import { optNum, optStr } from "./args";
 import type { AgentContext, DrawingDoc, PageSize } from "./context";
 import type { Target } from "./edits";
-import { ToolError } from "./toolTypes";
+import { r1, ToolError } from "./toolTypes";
 
 export interface ResolvedPage extends Target {
   drawing: Drawing;
@@ -49,4 +50,39 @@ export async function resolvePage(
     );
   }
   return { drawing, drawingId: drawing.id, doc, page, size };
+}
+
+/**
+ * Apply an edit to the takeoff as it is at this moment, provided it still holds the drawing the
+ * call resolved. Loading a PDF or tracing a room takes time, and the user may open another
+ * takeoff or remove the drawing meanwhile: an edit must never land on a takeoff it was not
+ * computed for. Throws (and changes nothing) when the drawing is gone.
+ */
+export function editOnDrawing<T extends { project: Project }>(
+  ctx: AgentContext,
+  drawingId: string,
+  edit: (project: Project) => T,
+): T {
+  const out: { result?: T } = {};
+  ctx.commit((p) => {
+    if (!drawingOf(p, drawingId)) return p;
+    out.result = edit(p);
+    return out.result.project;
+  });
+  if (!out.result) {
+    throw new ToolError(
+      "The takeoff changed while this call was running: the drawing it was aimed at is no longer part of the open takeoff. Nothing was marked. Call get_takeoff and start again.",
+    );
+  }
+  return out.result;
+}
+
+/** Refuses points outside the page: a marking there counts but cannot be seen or reviewed. */
+export function assertOnPage(pts: readonly Pt[], size: PageSize): void {
+  const off = pts.find((p) => p.x < 0 || p.y < 0 || p.x > size.w || p.y > size.h);
+  if (off) {
+    throw new ToolError(
+      `The point (${r1(off.x)}, ${r1(off.y)}) is off the page, which is ${r1(size.w)} × ${r1(size.h)} points.`,
+    );
+  }
 }

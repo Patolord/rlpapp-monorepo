@@ -98,6 +98,9 @@ const getTakeoff: AgentTool = {
           markings: t?.count ?? 0,
           from_catalog: !!i.catalogId,
           ...(i.derived ? { managed_by_app: i.derived } : {}),
+          ...(i.derived === "vrf" && i.vrf
+            ? { vrf: { brand: i.vrf.brand, hp: i.vrf.hp, systems: i.manualQty ?? 1 } }
+            : {}),
         };
       }),
       locations: project.locations.map((l) => ({
@@ -149,6 +152,11 @@ const listMarkings: AgentTool = {
           kind: item?.kind ?? "",
           points: thin(m.points, 24),
           quantity: qty === null ? null : r1(qty),
+          ...(m.vertical ? { vertical: r1(m.vertical) } : {}),
+          ...(m.repeat ? { repeat: m.repeat } : {}),
+          ...(m.label ? { label: m.label } : {}),
+          ...(m.duct ? { duct: m.duct } : {}),
+          ...(m.vrf ? { vrf: m.vrf } : {}),
           ...(m.linkId ? { kit_group: m.linkId } : {}),
           ...(m.ai ? { ai: m.ai } : {}),
         };

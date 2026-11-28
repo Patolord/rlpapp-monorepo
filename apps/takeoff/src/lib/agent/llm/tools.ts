@@ -67,6 +67,28 @@ export function formatToolStartLabel(toolName: string, args: Record<string, unkn
       return "Apagando ambientes…";
     case "delete_markings":
       return "Apagando marcações…";
+    case "get_duct_summary":
+      return "Consultando redes de dutos…";
+    case "create_duct_network":
+      return name ? `Criando rede de dutos "${name}"…` : "Criando rede de dutos…";
+    case "add_duct_runs":
+      return "Marcando dutos retangulares…";
+    case "update_duct_runs":
+      return "Atualizando trechos de dutos…";
+    case "set_duct_settings":
+      return "Configurando parâmetros de dutos…";
+    case "get_vrf_summary":
+      return "Consultando sistemas e regras VRF…";
+    case "create_vrf_system":
+      return name ? `Criando sistema VRF "${name}"…` : "Criando sistema VRF…";
+    case "update_vrf_system":
+      return "Atualizando sistema VRF…";
+    case "add_vrf_runs":
+      return "Marcando trechos de tubulação VRF…";
+    case "update_vrf_runs":
+      return "Atualizando trechos VRF…";
+    case "set_vrf_settings":
+      return "Configurando parâmetros de VRF…";
     case "review_takeoff":
       return "Revisando cobertura e inventário…";
     default:
@@ -176,6 +198,54 @@ export function formatToolFinishSummary(
           ? "Nenhuma marcação encontrada"
           : `${n} ${n === 1 ? "marcação apagada" : "marcações apagadas"}`;
     }
+    case "get_duct_summary":
+      return "Resumo de dutos consultado";
+    case "create_duct_network":
+      return name ? `Rede de dutos "${name}" pronta` : "Rede de dutos pronta";
+    case "add_duct_runs": {
+      const n =
+        typeof data?.created === "number"
+          ? data.created
+          : Array.isArray(args.runs)
+            ? args.runs.length
+            : null;
+      return n
+        ? `${n} ${n === 1 ? "trecho de duto sugerido" : "trechos de duto sugeridos"}`
+        : "Dutos sugeridos";
+    }
+    case "update_duct_runs": {
+      const n = Array.isArray(data?.updated) ? data.updated.length : null;
+      return n !== null
+        ? `${n} ${n === 1 ? "duto atualizado" : "dutos atualizados"}`
+        : "Dutos atualizados";
+    }
+    case "set_duct_settings":
+      return "Parâmetros de dutos atualizados";
+    case "get_vrf_summary":
+      return "Sistemas e marcas VRF consultados";
+    case "create_vrf_system":
+      return name ? `Sistema VRF "${name}" pronto` : "Sistema VRF pronto";
+    case "update_vrf_system":
+      return "Sistema VRF atualizado";
+    case "add_vrf_runs": {
+      const n =
+        typeof data?.created === "number"
+          ? data.created
+          : Array.isArray(args.runs)
+            ? args.runs.length
+            : null;
+      return n
+        ? `${n} ${n === 1 ? "trecho VRF sugerido" : "trechos VRF sugeridos"}`
+        : "Trechos VRF sugeridos";
+    }
+    case "update_vrf_runs": {
+      const n = Array.isArray(data?.updated) ? data.updated.length : null;
+      return n !== null
+        ? `${n} ${n === 1 ? "trecho VRF atualizado" : "trechos VRF atualizados"}`
+        : "Trechos VRF atualizados";
+    }
+    case "set_vrf_settings":
+      return "Parâmetros de VRF atualizados";
     case "find_similar":
       return "Símbolos semelhantes buscados";
     case "search_catalog":
