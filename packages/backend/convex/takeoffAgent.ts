@@ -12,6 +12,7 @@ import {
   finishTakeoffAgentRun,
   getTakeoffAgentClientStatus,
   getTakeoffAgentDashboard,
+  getTakeoffAgentRunDetail,
   recordCallArgsValidator,
   recordTakeoffAgentCall,
   reportTakeoffAgentReviewStats,
@@ -19,6 +20,7 @@ import {
   startTakeoffAgentRun,
   takeoffAgentClientStatusValidator,
   takeoffAgentDashboardValidator,
+  takeoffAgentRunDetailValidator,
   takeoffAgentSettingsValidator,
 } from "./model/procurement/takeoffAgent";
 import { takeoffAgentEffort } from "./schema/procurement";
@@ -101,6 +103,17 @@ export const getDashboard = engineeringOrPurchasingQuery({
   returns: takeoffAgentDashboardValidator,
   handler: async (ctx, { month, now }) =>
     await getTakeoffAgentDashboard(ctx, month, now),
+});
+
+/** Turnos detalhados (`takeoffAgentCalls`) e diagnóstico de uma execução específica. */
+export const getRunDetail = engineeringOrPurchasingQuery({
+  args: {
+    runId: v.id("takeoffAgentRuns"),
+    now: v.number(),
+  },
+  returns: takeoffAgentRunDetailValidator,
+  handler: async (ctx, { runId, now }) =>
+    await getTakeoffAgentRunDetail(ctx, runId, now),
 });
 
 /** Salva as configurações da IA integrada (vale imediatamente no proxy). */

@@ -1,5 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import {
+  diagnoseTakeoffAgentRun,
+  isTakeoffAgentDiagnosticIssue,
+  type TakeoffAgentDiagnosticCode,
+} from "@rlpapp/shared/takeoff/agentDiagnostics";
+import {
   agentMonthKey,
   DEFAULT_TAKEOFF_AGENT_EFFORT,
   DEFAULT_TAKEOFF_AGENT_MODEL,
@@ -39,6 +44,7 @@ import { getTakeoffSetting, saveTakeoffSetting } from "./takeoffSettings";
  */
 
 const MAX_DASHBOARD_RECENT_RUNS = 50;
+const MAX_RUN_DETAIL_CALLS = 250;
 const MAX_TAKEOFF_NAME_LEN = 160;
 const MAX_ERROR_MESSAGE_LEN = 400;
 /**
@@ -75,6 +81,19 @@ export const takeoffAgentClientStatusValidator = v.object({
   userBudgetUsdCents: v.number(),
 });
 
+export const takeoffAgentDiagnosticCodeValidator = v.union(
+  v.literal("normal"),
+  v.literal("turn_limit"),
+  v.literal("max_tokens"),
+  v.literal("error"),
+  v.literal("refusal"),
+  v.literal("stalled"),
+  v.literal("aborted"),
+  v.literal("running"),
+  v.literal("empty_no_calls"),
+  v.literal("unknown")
+);
+
 export const takeoffAgentRunSummaryValidator = v.object({
   id: v.id("takeoffAgentRuns"),
   userId: v.id("users"),
@@ -96,6 +115,69 @@ export const takeoffAgentRunSummaryValidator = v.object({
   errorMessage: v.union(v.string(), v.null()),
   startedAt: v.number(),
   endedAt: v.union(v.number(), v.null()),
+  diagnostic: takeoffAgentDiagnosticCodeValidator,
+  lastStopReason: v.union(v.string(), v.null()),
+  lastCallStatus: v.union(takeoffAgentCallStatus, v.null()),
+  lastCallError: v.union(v.string(), v.null()),
+  lastToolsCalled: v.array(v.string()),
+  lastOutputTokens: v.union(v.number(), v.null()),
+  lastDurationMs: v.union(v.number(), v.null()),
+});
+
+export const takeoffAgentDiagnosticsSummaryValidator = v.object({
+  totalRuns: v.number(),
+  issueRuns: v.number(),
+  normal: v.number(),
+  turnLimit: v.number(),
+  maxTokens: v.number(),
+  error: v.number(),
+  refusal: v.number(),
+  stalled: v.number(),
+  aborted: v.number(),
+  running: v.number(),
+  emptyNoCalls: v.number(),
+  unknown: v.number(),
+  maxTurnsObserved: v.number(),
+  maxOutputTokensObserved: v.number(),
+  nearTurnLimitCount: v.number(),
+  nearTokenLimitCount: v.number(),
+});
+
+export const takeoffAgentCallDetailValidator = v.object({
+  id: v.id("takeoffAgentCalls"),
+  turn: v.number(),
+  model: v.string(),
+  inputTokens: v.number(),
+  outputTokens: v.number(),
+  cacheReadTokens: v.number(),
+  cacheCreationTokens: v.number(),
+  costMicroUsd: v.number(),
+  requestBytes: v.number(),
+  imageCount: v.number(),
+  toolsCalled: v.array(v.string()),
+  durationMs: v.number(),
+  status: takeoffAgentCallStatus,
+  stopReason: v.union(v.string(), v.null()),
+  errorMessage: v.union(v.string(), v.null()),
+  createdAt: v.number(),
+});
+
+export const takeoffAgentRunDetailValidator = v.object({
+  run: takeoffAgentRunSummaryValidator,
+  settings: v.object({
+    maxTurnsPerRun: v.number(),
+    maxTokensPerTurn: v.number(),
+    effort: takeoffAgentEffort,
+  }),
+  metrics: v.object({
+    peakOutputTokens: v.number(),
+    peakRequestBytes: v.number(),
+    totalImages: v.number(),
+    totalDurationMs: v.number(),
+    errorTurns: v.number(),
+    toolCounts: v.array(v.object({ name: v.string(), count: v.number() })),
+  }),
+  calls: v.array(takeoffAgentCallDetailValidator),
 });
 
 export const takeoffAgentUserSummaryValidator = v.object({
@@ -131,6 +213,7 @@ export const takeoffAgentDashboardValidator = v.object({
     editedCount: v.number(),
     rejectedCount: v.number(),
   }),
+  diagnostics: takeoffAgentDiagnosticsSummaryValidator,
   byUser: v.array(takeoffAgentUserSummaryValidator),
   recentRuns: v.array(takeoffAgentRunSummaryValidator),
 });
@@ -995,11 +1078,244 @@ export async function getTakeoffAgentDashboard(
       a.userName.localeCompare(b.userName, "pt-BR")
   );
 
-  const recentRuns = await Promise.all(
-    recentRunDocs.map(async (run) => ({
+  const recentRunEntries = await Promise.all(
+    recentRunDocs.map(async (run) => {
+      const [userName, runCalls] = await Promise.all([
+        resolveUserName(run.userId),
+        ctx.db
+          .query("takeoffAgentCalls")
+          .withIndex("by_run", (q) => q.eq("runId", run._id))
+          .order("desc")
+          .take(MAX_RUN_DETAIL_CALLS),
+      ]);
+      const lastCall = runCalls.length > 0 ? runCalls[0]! : null;
+      let peakOutputTokens: number | null = null;
+      for (const call of runCalls) {
+        if (peakOutputTokens === null || call.outputTokens > peakOutputTokens) {
+          peakOutputTokens = call.outputTokens;
+        }
+      }
+      const diagnostic = diagnoseTakeoffAgentRun({
+        status: run.status,
+        turns: run.turns,
+        updatedAt: run.updatedAt,
+        errorMessage: run.errorMessage ?? null,
+        lastCall: lastCall
+          ? {
+              status: lastCall.status,
+              stopReason: lastCall.stopReason ?? null,
+              errorMessage: lastCall.errorMessage ?? null,
+            }
+          : null,
+        now,
+      });
+      return {
+        peakOutputTokens,
+        summary: {
+          id: run._id,
+          userId: run.userId,
+          userName,
+          month: run.month,
+          takeoffExternalId: run.takeoffExternalId ?? null,
+          takeoffName: run.takeoffName ?? null,
+          model: run.model,
+          effort: run.effort,
+          promptVersion: run.promptVersion,
+          status: run.status,
+          turns: run.turns,
+          inputTokens: run.inputTokens,
+          outputTokens: run.outputTokens,
+          cacheReadTokens: run.cacheReadTokens,
+          cacheCreationTokens: run.cacheCreationTokens,
+          costMicroUsd: run.costMicroUsd,
+          reviewStats: run.reviewStats ?? null,
+          errorMessage: run.errorMessage ?? null,
+          startedAt: run.startedAt,
+          endedAt: run.endedAt ?? null,
+          diagnostic,
+          lastStopReason: lastCall?.stopReason ?? null,
+          lastCallStatus: lastCall?.status ?? null,
+          lastCallError: lastCall?.errorMessage ?? null,
+          lastToolsCalled: lastCall?.toolsCalled ?? [],
+          lastOutputTokens: lastCall ? lastCall.outputTokens : null,
+          lastDurationMs: lastCall ? lastCall.durationMs : null,
+        },
+      };
+    })
+  );
+  const recentRuns = recentRunEntries.map((entry) => entry.summary);
+
+  const diagnostics = {
+    totalRuns: recentRuns.length,
+    issueRuns: 0,
+    normal: 0,
+    turnLimit: 0,
+    maxTokens: 0,
+    error: 0,
+    refusal: 0,
+    stalled: 0,
+    aborted: 0,
+    running: 0,
+    emptyNoCalls: 0,
+    unknown: 0,
+    maxTurnsObserved: 0,
+    maxOutputTokensObserved: 0,
+    nearTurnLimitCount: 0,
+    nearTokenLimitCount: 0,
+  };
+
+  const turnNearThreshold = Math.max(1, Math.ceil(settings.maxTurnsPerRun * 0.85));
+  const tokenNearThreshold = Math.max(1, Math.ceil(settings.maxTokensPerTurn * 0.9));
+
+  const bumpDiagnostic = (code: TakeoffAgentDiagnosticCode) => {
+    if (isTakeoffAgentDiagnosticIssue(code)) diagnostics.issueRuns += 1;
+    switch (code) {
+      case "normal":
+        diagnostics.normal += 1;
+        break;
+      case "turn_limit":
+        diagnostics.turnLimit += 1;
+        break;
+      case "max_tokens":
+        diagnostics.maxTokens += 1;
+        break;
+      case "error":
+        diagnostics.error += 1;
+        break;
+      case "refusal":
+        diagnostics.refusal += 1;
+        break;
+      case "stalled":
+        diagnostics.stalled += 1;
+        break;
+      case "aborted":
+        diagnostics.aborted += 1;
+        break;
+      case "running":
+        diagnostics.running += 1;
+        break;
+      case "empty_no_calls":
+        diagnostics.emptyNoCalls += 1;
+        break;
+      case "unknown":
+        diagnostics.unknown += 1;
+        break;
+    }
+  };
+
+  for (const { summary: run, peakOutputTokens } of recentRunEntries) {
+    bumpDiagnostic(run.diagnostic);
+    if (run.turns > diagnostics.maxTurnsObserved) {
+      diagnostics.maxTurnsObserved = run.turns;
+    }
+    if (run.turns >= turnNearThreshold) {
+      diagnostics.nearTurnLimitCount += 1;
+    }
+    if (peakOutputTokens !== null) {
+      if (peakOutputTokens > diagnostics.maxOutputTokensObserved) {
+        diagnostics.maxOutputTokensObserved = peakOutputTokens;
+      }
+      if (peakOutputTokens >= tokenNearThreshold) {
+        diagnostics.nearTokenLimitCount += 1;
+      }
+    }
+  }
+
+  return {
+    month,
+    settings,
+    meta,
+    totals,
+    diagnostics,
+    byUser,
+    recentRuns,
+  };
+}
+
+export async function getTakeoffAgentRunDetail(
+  ctx: QueryCtx,
+  runId: Id<"takeoffAgentRuns">,
+  now: number
+) {
+  const run = await ctx.db.get("takeoffAgentRuns", runId);
+  if (!run) {
+    throw new ConvexError({
+      code: "RUN_NOT_FOUND",
+      message: "Execução do agente não encontrada.",
+    });
+  }
+
+  const [user, settings, callDocs] = await Promise.all([
+    ctx.db.get("users", run.userId),
+    getTakeoffAgentSettings(ctx),
+    ctx.db
+      .query("takeoffAgentCalls")
+      .withIndex("by_run", (q) => q.eq("runId", run._id))
+      .order("asc")
+      .take(MAX_RUN_DETAIL_CALLS),
+  ]);
+
+  const lastCall = callDocs.length > 0 ? callDocs[callDocs.length - 1] : null;
+  const diagnostic = diagnoseTakeoffAgentRun({
+    status: run.status,
+    turns: run.turns,
+    updatedAt: run.updatedAt,
+    errorMessage: run.errorMessage ?? null,
+    lastCall: lastCall
+      ? {
+          status: lastCall.status,
+          stopReason: lastCall.stopReason ?? null,
+          errorMessage: lastCall.errorMessage ?? null,
+        }
+      : null,
+    now,
+  });
+
+  let peakOutputTokens = 0;
+  let peakRequestBytes = 0;
+  let totalImages = 0;
+  let totalDurationMs = 0;
+  let errorTurns = 0;
+  const toolCountMap = new Map<string, number>();
+
+  const calls = callDocs.map((c) => {
+    if (c.outputTokens > peakOutputTokens) peakOutputTokens = c.outputTokens;
+    if (c.requestBytes > peakRequestBytes) peakRequestBytes = c.requestBytes;
+    totalImages += c.imageCount;
+    totalDurationMs += c.durationMs;
+    if (c.status === "error") errorTurns += 1;
+    for (const tool of c.toolsCalled) {
+      toolCountMap.set(tool, (toolCountMap.get(tool) ?? 0) + 1);
+    }
+    return {
+      id: c._id,
+      turn: c.turn,
+      model: c.model,
+      inputTokens: c.inputTokens,
+      outputTokens: c.outputTokens,
+      cacheReadTokens: c.cacheReadTokens,
+      cacheCreationTokens: c.cacheCreationTokens,
+      costMicroUsd: c.costMicroUsd,
+      requestBytes: c.requestBytes,
+      imageCount: c.imageCount,
+      toolsCalled: c.toolsCalled,
+      durationMs: c.durationMs,
+      status: c.status,
+      stopReason: c.stopReason ?? null,
+      errorMessage: c.errorMessage ?? null,
+      createdAt: c.createdAt,
+    };
+  });
+
+  const toolCounts = [...toolCountMap.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  return {
+    run: {
       id: run._id,
       userId: run.userId,
-      userName: await resolveUserName(run.userId),
+      userName: user?.name ?? "Usuário removido",
       month: run.month,
       takeoffExternalId: run.takeoffExternalId ?? null,
       takeoffName: run.takeoffName ?? null,
@@ -1017,15 +1333,27 @@ export async function getTakeoffAgentDashboard(
       errorMessage: run.errorMessage ?? null,
       startedAt: run.startedAt,
       endedAt: run.endedAt ?? null,
-    }))
-  );
-
-  return {
-    month,
-    settings,
-    meta,
-    totals,
-    byUser,
-    recentRuns,
+      diagnostic,
+      lastStopReason: lastCall?.stopReason ?? null,
+      lastCallStatus: lastCall?.status ?? null,
+      lastCallError: lastCall?.errorMessage ?? null,
+      lastToolsCalled: lastCall?.toolsCalled ?? [],
+      lastOutputTokens: lastCall ? lastCall.outputTokens : null,
+      lastDurationMs: lastCall ? lastCall.durationMs : null,
+    },
+    settings: {
+      maxTurnsPerRun: settings.maxTurnsPerRun,
+      maxTokensPerTurn: settings.maxTokensPerTurn,
+      effort: settings.effort,
+    },
+    metrics: {
+      peakOutputTokens,
+      peakRequestBytes,
+      totalImages,
+      totalDurationMs,
+      errorTurns,
+      toolCounts,
+    },
+    calls,
   };
 }

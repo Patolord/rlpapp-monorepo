@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 55 módulos, 421 funções públicas.
+// 55 módulos, 422 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -446,6 +446,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "systems:updateSystemDetails": { kind: "permission", permission: "obras.write" },
   "takeoffAgent:finishRun": { kind: "permission", permission: "takeoff.agente" },
   "takeoffAgent:getDashboard": { kind: "permission", permission: "suprimentos.read" },
+  "takeoffAgent:getRunDetail": { kind: "permission", permission: "suprimentos.read" },
   "takeoffAgent:getStatus": { kind: "permission", permission: "takeoff.use" },
   "takeoffAgent:reportReviewStats": { kind: "permission", permission: "takeoff.agente" },
   "takeoffAgent:saveSettings": { kind: "permission", permission: "takeoff.config" },

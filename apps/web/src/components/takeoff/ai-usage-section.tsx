@@ -1,13 +1,11 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
 import {
-  findTakeoffAgentModel,
   formatUsdFromCents,
   formatUsdFromMicroUsd,
   usdCentsToMicroUsd,
 } from "@rlpapp/shared/takeoff/agentModels";
 import type { FunctionReturnType } from "convex/server";
 
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -26,26 +24,6 @@ import {
 } from "@/components/ui/table";
 
 export type TakeoffAgentDashboardData = FunctionReturnType<typeof api.takeoffAgent.getDashboard>;
-
-const STATUS_BADGE: Record<
-  string,
-  { label: string; variant: "default" | "secondary" | "destructive" | "outline" }
-> = {
-  running: { label: "Em andamento", variant: "secondary" },
-  completed: { label: "Concluída", variant: "default" },
-  aborted: { label: "Interrompida", variant: "outline" },
-  error: { label: "Erro", variant: "destructive" },
-};
-
-function formatDateTimeBrt(ts: number): string {
-  return new Intl.DateTimeFormat("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "America/Sao_Paulo",
-  }).format(new Date(ts));
-}
 
 function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace(".", ",")}M`;
@@ -87,7 +65,7 @@ export function AiUsageSection({
   monthOptions: string[];
   onSelectMonth: (month: string) => void;
 }) {
-  const { totals, settings, byUser, recentRuns } = data;
+  const { totals, settings, byUser } = data;
   const companyBudgetMicro = usdCentsToMicroUsd(settings.monthlyCompanyBudgetUsdCents);
   const budgetPct =
     companyBudgetMicro > 0 ? Math.min(100, Math.round((totals.costMicroUsd / companyBudgetMicro) * 100)) : 0;
@@ -231,81 +209,6 @@ export function AiUsageSection({
                       </TableCell>
                     </TableRow>
                   ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Recent runs table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Execuções recentes ({data.month})</CardTitle>
-          <CardDescription>Últimas {recentRuns.length} execuções do período.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {recentRuns.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              Nenhuma execução neste mês.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Início (BRT)</TableHead>
-                    <TableHead>Usuário</TableHead>
-                    <TableHead>Takeoff</TableHead>
-                    <TableHead>Modelo</TableHead>
-                    <TableHead className="text-right">Turnos</TableHead>
-                    <TableHead className="text-right">Custo</TableHead>
-                    <TableHead className="text-right">Revisão</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recentRuns.map((run) => {
-                    const badge = STATUS_BADGE[run.status] ?? {
-                      label: run.status,
-                      variant: "outline" as const,
-                    };
-                    const modelLabel = findTakeoffAgentModel(run.model)?.label ?? run.model;
-                    return (
-                      <TableRow key={run.id}>
-                        <TableCell className="whitespace-nowrap font-mono text-xs">
-                          {formatDateTimeBrt(run.startedAt)}
-                        </TableCell>
-                        <TableCell>{run.userName}</TableCell>
-                        <TableCell className="max-w-48 truncate" title={run.takeoffName ?? undefined}>
-                          {run.takeoffName ?? "—"}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs">
-                          {modelLabel}{" "}
-                          <span className="font-mono text-muted-foreground">
-                            ({run.promptVersion})
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right font-mono">{run.turns}</TableCell>
-                        <TableCell className="text-right font-mono">
-                          {formatUsdFromMicroUsd(run.costMicroUsd)}
-                        </TableCell>
-                        <TableCell className="text-right font-mono text-xs text-muted-foreground">
-                          {run.reviewStats
-                            ? `${run.reviewStats.accepted}/${run.reviewStats.edited}/${run.reviewStats.rejected}`
-                            : "—"}
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={badge.variant}
-                            title={run.errorMessage ?? undefined}
-                          >
-                            {badge.label}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
                 </TableBody>
               </Table>
             </div>
