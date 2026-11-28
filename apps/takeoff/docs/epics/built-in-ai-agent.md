@@ -1,6 +1,6 @@
 # Epic: built-in AI agent (company-paid Claude)
 
-Status: Phase 1 implemented (steps 1–4) · Builds on PR 199 (`patolord/takeoff-agente-ia-v0`, the agent over local MCP)
+Status: Phase 1 implemented (steps 1–5) · Builds on PR 199 (`patolord/takeoff-agente-ia-v0`, the agent over local MCP)
 
 ### Implementation notes (Phase 1)
 
@@ -28,9 +28,17 @@ Status: Phase 1 implemented (steps 1–4) · Builds on PR 199 (`patolord/takeoff
   controls (kill switch, model, effort, company & user USD budgets, turn/token caps, prompt version
   and extra company instructions) plus monthly usage, per-user breakdown, recent runs, and
   human acceptance rate.
-- **Remaining (Step 5)**: configure `ANTHROPIC_API_KEY` in Convex env (from Doppler) + Anthropic
-  console hard spend limit, run live eval on sample sheets to compare Opus 5.5 vs Sonnet 5.5, and
-  release minor desktop version.
+- **Eval & Docs (Step 5)**:
+  - `src/lib/eval/runner.ts` + `scripts/eval.ts --run` drives the built-in AI SDK v7 loop against
+    a browser-dev tab (`POST /mcp` + dev-only loopback `GET /__eval/project`) and records tokens,
+    cache reads/writes, turns, tool counts, and USD cost alongside accuracy in `formatReport` and
+    `formatSet` (`--metrics`, `--save-metrics`, per-case `metrics` in `--set`).
+  - `apps/takeoff/README.md` rewritten around the built-in agent with local MCP documented as the
+    advanced option.
+- **Rollout checklist (operator)**: run `pnpm -F takeoff eval --run` on confidential sample sheets
+  to compare `claude-opus-5-5` (`high` / `medium`) vs `claude-sonnet-5-5` (`medium`), set the
+  chosen model/effort and enable the agent in `App Takeoff → IA`, and cut a minor desktop release
+  with `pnpm -F takeoff release <version>`.
 
 Today the takeoff agent is driven by the user's own AI client: Claude Code or Claude Desktop
 connects to the app's local MCP server, and the user's own subscription pays. This epic puts the

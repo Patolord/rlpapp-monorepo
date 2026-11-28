@@ -307,28 +307,35 @@ copy is the same approved budget (keeps the link) or another one (new id, unlink
 copy and the conflict copy ("Salvar como cópia") always get a new id, so two files never
 overwrite each other's budget in the app.
 
-## Agente de IA (MCP local)
+## Agente de IA
 
-An AI assistant running on the same computer (Claude Code, Claude Desktop or any MCP client) can
-do the first pass of a takeoff: read the drawings, mark locations, counts and runs. The user then
-reviews. Everything the agent creates is a **suggestion**: tagged "IA" on the drawing (outlines and runs
-are dashed too; a count keeps its symbol), counted
-in the quantities, and waiting in the review bar over the drawing to be accepted, corrected
-(moving or reshaping a suggestion accepts it as corrected) or discarded. The agent cannot change
-what a person drew, set prices, save the file or send the budget.
+RLP Takeoff includes a **built-in AI agent** (Claude, paid by the company's Anthropic API account
+through Convex) that can do the first pass of a takeoff directly from the side panel: read the
+drawings, calibrate scales, mark locations, counts and runs. The user then reviews. Everything
+the agent creates is a **suggestion**: tagged "IA" on the drawing (outlines and runs are dashed
+too; a count keeps its symbol), counted in the quantities, and waiting in the review bar over the
+drawing to be accepted, corrected (moving or reshaping a suggestion accepts it as corrected) or
+discarded. The agent cannot change what a person drew, set prices, save the file or send the
+budget.
 
-**Turning it on.** Menu "⋯" → **Agente de IA…** → *Ligar o agente*. The app then listens on
-`http://127.0.0.1:47800/mcp` (the port can be changed) and the dialog shows the command that
-registers it in Claude Code and the JSON for other clients. It stays on across restarts until
-turned off; the status bar shows "IA ligada" meanwhile.
+**Using the built-in agent.** Sign in with the company account (**Entrar** in the top bar) with
+the `takeoff.agente` permission, then open the **Agente de IA** panel from the sparkles button on
+the tool rail. The agent loop runs inside the app (`src/lib/agent/llm/` on Vercel AI SDK v7) over
+the same 18 local tools (`AGENT_TOOLS`), encodes page crops as WebP (with PNG fallback), keeps a
+batch rolling image window so Anthropic prompt caching stays warm, saves the text transcript
+locally per takeoff (outside `.takeoff.json`, never embedding images), and routes model calls
+through the company's Convex streaming proxy (`POST /takeoff/agent/messages`). Model, reasoning
+effort, global kill switch, company/user monthly USD budgets, prompt version and extra company
+instructions are configured in the dashboard under **App Takeoff → IA** (`/takeoff/ia`), which
+also tracks monthly spend, per-user usage and human review acceptance rates.
 
-**Security.** The listener (`src-tauri/src/agent.rs`) binds the loopback interface only, asks for
-a bearer token on every request (generated once, kept in the OS credential store, replaceable in
-the dialog) and refuses any request carrying an `Origin` header or a `Host` other than the
-loopback address, so a web page open on the machine cannot reach the takeoff. It serves a
-bounded number of connections, each with a deadline, and turning the agent off (or renewing the
-token, which stops it first) retires the listener: a request still arriving is refused, never
-forwarded. Rust only guards the door and moves bytes: the protocol and the tools are in the frontend (`src/lib/agent/`).
+**Advanced: local MCP server.** Menu "⋯" → **Agente de IA…** → **MCP externo** → *Ligar o agente*
+keeps the local MCP endpoint (`http://127.0.0.1:47800/mcp`) available for external clients
+(Claude Code, Claude Desktop, eval tooling) on the same computer. The listener
+(`src-tauri/src/agent.rs`) binds the loopback interface only, requires a bearer token kept in the
+OS credential store, and refuses requests carrying an `Origin` header or a non-loopback `Host`.
+Turning the agent off or renewing the token retires the listener immediately. Rust only guards the
+door and moves bytes: the protocol and the tools are in the frontend (`src/lib/agent/`).
 
 **How the agent sees and points.** Drawings arrive exploded, mis-layered, with text as outlines
 or scanned, so nothing depends on PDF structure: the tools work on the rendered page.
@@ -381,15 +388,25 @@ tools can be driven without building the native window. There is no token there:
 only a client on the same machine, never a browser, and only while exactly one tab has the app
 open (with two it refuses, rather than run a call in both).
 
-### Avaliação (quanto o agente acerta)
+### Avaliação (quanto o agente acerta e quanto custa)
 
 `src/lib/eval/` scores a takeoff made by the agent (the candidate) against the one a person closed
-for the same PDFs (the reference), from the two files alone:
+for the same PDFs (the reference), and can also drive the built-in AI SDK v7 loop directly in
+browser dev mode (`pnpm -F takeoff dev`) to measure accuracy **and USD cost per takeoff**:
 
 ```bash
-pnpm -F takeoff eval <referencia.takeoff.json> <candidato.takeoff.json> [--diff diferencas.takeoff.json]
-pnpm -F takeoff eval --set <casos.json>      # a set of cases, totals overall and per tag
+pnpm -F takeoff eval <referencia.takeoff.json> <candidato.takeoff.json> [--metrics custo.json] [--diff diferencas.takeoff.json]
+pnpm -F takeoff eval --set <casos.json>      # a set of cases, accuracy & cost totals overall and per tag
+ANTHROPIC_API_KEY=... pnpm -F takeoff eval --run <referencia.takeoff.json> \
+  --model claude-opus-5-5 --effort high \
+  --save candidato.takeoff.json --save-metrics custo.json --diff diferencas.takeoff.json
 ```
+
+With `--run`, open the case's PDFs in a single browser-dev tab (`http://localhost:1420/?pdf=…`)
+and let the runner drive the built-in loop over `/mcp`, fetch the resulting takeoff from
+`/__eval/project`, and report accuracy alongside turns, tokens, cache reads and estimated USD
+cost — making it straightforward to compare `claude-opus-5-5` (`high` vs `medium`) and
+`claude-sonnet-5-5` (`medium`) on the same sheets.
 
 It reports, separately: locations found, missed and extra (outlines matched by overlap) and
 whether their names are right; count marks in the right place on the right item, per item, with
