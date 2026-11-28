@@ -136,4 +136,31 @@ describe("reviewing AI suggestions in the store", () => {
     expect(copies.every((x) => x.ai === undefined)).toBe(true);
     expect(state("a")).toBe("suggested");
   });
+
+  it("cleans up dangling activeItemId, selection and zoneFilter on commit (e.g. AI erase)", () => {
+    const s = useStore.getState();
+    s.setActiveItem("i1");
+    s.setSelection(["a", "z1"]);
+    s.setZoneFilter("l1");
+    s.commit((p) => ({
+      ...p,
+      items: [],
+      measurements: [],
+      locations: [],
+      zones: [],
+    }));
+    expect(useStore.getState().activeItemId).toBeNull();
+    expect(useStore.getState().selection).toEqual([]);
+    expect(useStore.getState().zoneFilter).toBeNull();
+
+    // undo restores everything cleanly
+    useStore.getState().undo();
+    expect(useStore.getState().project.items).toHaveLength(1);
+    expect(useStore.getState().project.locations).toHaveLength(1);
+
+    // "Sem local" filter ("") is preserved when locations are deleted
+    useStore.getState().setZoneFilter("");
+    useStore.getState().commit((p) => ({ ...p, locations: [], zones: [] }));
+    expect(useStore.getState().zoneFilter).toBe("");
+  });
 });

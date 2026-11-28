@@ -81,10 +81,15 @@ describe("reading the takeoff", () => {
 
   it("lists a page's markings with their review state", async () => {
     const app = fakeApp();
-    await call(app, "create_location", { name: "Sala", polygon: square(0, 0, 100) });
+    const loc = (await call(app, "create_location", { name: "Sala", polygon: square(0, 0, 100) }))
+      .data;
     const { data } = await call(app, "list_markings", { page: 1 });
     expect(data.locations).toHaveLength(1);
-    expect(data.locations[0]).toMatchObject({ location: "Sala", ai: "suggested" });
+    expect(data.locations[0]).toMatchObject({
+      location_id: loc.location_id,
+      location: "Sala",
+      ai: "suggested",
+    });
     expect(data.measurements).toEqual([]);
   });
 
@@ -461,6 +466,203 @@ describe("marking", () => {
     expect(app.project().measurements.map((m) => m.id)).toEqual(["humano", "aceita"]);
     // the agent correcting itself is not the user's verdict
     expect(aiStats(app.project()).rejected).toBe(0);
+  });
+
+  it("erases items and all of their measurements (human, accepted and suggested) when asked", async () => {
+    const app = fakeApp({
+      project: {
+        items: [
+          {
+            id: "i1",
+            name: "Grelha",
+            kind: "count",
+            color: "#fff",
+            group: "Bocas de Ar",
+            materialPrice: 100,
+            laborPrice: 20,
+            wastePct: 0,
+          },
+          {
+            id: "i2",
+            name: "Difusor",
+            kind: "count",
+            color: "#0ff",
+            group: "Bocas de Ar",
+            materialPrice: 150,
+            laborPrice: 30,
+            wastePct: 0,
+          },
+        ],
+        measurements: [
+          { id: "m-human", itemId: "i1", drawingId: "d1", page: 0, points: [{ x: 10, y: 10 }] },
+          {
+            id: "m-accepted",
+            itemId: "i1",
+            drawingId: "d1",
+            page: 0,
+            points: [{ x: 20, y: 20 }],
+            ai: "accepted",
+          },
+          {
+            id: "m-suggested",
+            itemId: "i1",
+            drawingId: "d1",
+            page: 0,
+            points: [{ x: 30, y: 30 }],
+            ai: "suggested",
+          },
+          { id: "m-keep", itemId: "i2", drawingId: "d1", page: 0, points: [{ x: 40, y: 40 }] },
+        ],
+      },
+    });
+    const { data } = await call(app, "delete_items", { item_ids: ["i1", "i1", "nope"] });
+    expect(data).toEqual({
+      removed: [{ id: "i1", name: "Grelha", measurements: 3 }],
+      not_found: ["nope"],
+    });
+    expect(app.project().items.map((i) => i.id)).toEqual(["i2"]);
+    expect(app.project().measurements.map((m) => m.id)).toEqual(["m-keep"]);
+    expect(app.commits).toBe(1);
+
+    // unknown ids are a no-op commit
+    const miss = (await call(app, "delete_items", { item_ids: ["missing"] })).data;
+    expect(miss).toEqual({ removed: [], not_found: ["missing"] });
+    expect(app.commits).toBe(1);
+  });
+
+  it("erases whole locations by location_id and single regions by region_id regardless of review state", async () => {
+    const app = fakeApp({
+      project: {
+        locations: [
+          { id: "loc1", name: "Sala 101", color: "#38bdf8" },
+          { id: "loc2", name: "Hall", color: "#fb923c" },
+          { id: "loc3", name: "Copa", color: "#a78bfa" },
+        ],
+        zones: [
+          // human-drawn and accepted regions on loc1
+          { id: "z1a", locationId: "loc1", drawingId: "d1", page: 0, points: square(0, 0, 50) },
+          {
+            id: "z1b",
+            locationId: "loc1",
+            drawingId: "d1",
+            page: 0,
+            points: square(60, 0, 50),
+            ai: "accepted",
+          },
+          // two regions on loc2: deleting one keeps loc2 alive
+          { id: "z2a", locationId: "loc2", drawingId: "d1", page: 0, points: square(0, 60, 50) },
+          {
+            id: "z2b",
+            locationId: "loc2",
+            drawingId: "d1",
+            page: 0,
+            points: square(60, 60, 50),
+            ai: "suggested",
+          },
+          // single region on loc3: deleting it prunes loc3
+          {
+            id: "z3a",
+            locationId: "loc3",
+            drawingId: "d1",
+            page: 0,
+            points: square(120, 0, 50),
+            ai: "edited",
+          },
+        ],
+      },
+    });
+    const { data } = await call(app, "delete_locations", {
+      ids: ["loc1", "z2a", "z3a", "unknown"],
+    });
+    expect(data).toEqual({
+      removed_locations: [
+        { id: "loc1", name: "Sala 101" },
+        { id: "loc3", name: "Copa" },
+      ],
+      removed_regions: ["z1a", "z1b", "z2a", "z3a"],
+      not_found: ["unknown"],
+    });
+    expect(app.project().locations.map((l) => l.id)).toEqual(["loc2"]);
+    expect(app.project().zones.map((z) => z.id)).toEqual(["z2b"]);
+    expect(app.commits).toBe(1);
+
+    // unknown ids do not create an undo step
+    const miss = (await call(app, "delete_locations", { ids: ["nope"] })).data;
+    expect(miss).toEqual({ removed_locations: [], removed_regions: [], not_found: ["nope"] });
+    expect(app.commits).toBe(1);
+  });
+
+  it("erases human-drawn, accepted and kit-grouped markings when asked via delete_markings", async () => {
+    const app = fakeApp({
+      project: {
+        items: [
+          {
+            id: "i1",
+            name: "Tubo 1/4",
+            kind: "linear",
+            color: "#fff",
+            group: "Tubulações",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+          {
+            id: "i2",
+            name: "Isolamento",
+            kind: "linear",
+            color: "#0ff",
+            group: "Isolamento",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+        ],
+        measurements: [
+          {
+            id: "m1",
+            itemId: "i1",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 0, y: 0 },
+              { x: 50, y: 0 },
+            ],
+            linkId: "kit-1",
+          },
+          {
+            id: "m2",
+            itemId: "i2",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 0, y: 0 },
+              { x: 50, y: 0 },
+            ],
+            linkId: "kit-1",
+          },
+          {
+            id: "m3",
+            itemId: "i1",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 10, y: 20 },
+              { x: 40, y: 20 },
+            ],
+            ai: "accepted",
+          },
+        ],
+        locations: [{ id: "l1", name: "Sala", color: "#38bdf8" }],
+        zones: [{ id: "z1", locationId: "l1", drawingId: "d1", page: 0, points: square(0, 0, 50) }],
+      },
+    });
+    // deleting one member of kit-1 removes the whole kit group; deleting z1 prunes l1
+    const { data } = await call(app, "delete_markings", { ids: ["m1", "z1", "missing"] });
+    expect(data).toEqual({ removed: ["m1", "m2", "z1"], not_found: ["missing"] });
+    expect(app.project().measurements.map((m) => m.id)).toEqual(["m3"]);
+    expect(app.project().zones).toEqual([]);
+    expect(app.project().locations).toEqual([]);
+    expect(app.commits).toBe(1);
   });
 });
 

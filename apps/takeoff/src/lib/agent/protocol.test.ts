@@ -16,6 +16,7 @@ const refuse: AgentTool = {
   ...echo,
   name: "refuse",
   readOnly: false,
+  destructive: true,
   run: async () => {
     throw new ToolError("the room does not close");
   },
@@ -109,6 +110,8 @@ describe("handleMcpPost", () => {
       annotations: { readOnlyHint: true },
     });
     expect(body.result.tools[1].annotations.readOnlyHint).toBe(false);
+    expect(body.result.tools[1].annotations.destructiveHint).toBe(true);
+    expect(body.result.tools[0].annotations.destructiveHint).toBeUndefined();
   });
 
   it("runs a tool and returns its content", async () => {
