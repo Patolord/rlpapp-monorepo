@@ -210,7 +210,7 @@ export function AiDiagnosticsSection({
             {diagnostics.turnLimit}
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Pico: {diagnostics.maxTurnsObserved} / {settings.maxTurnsPerRun} turnos
+            Pico: {diagnostics.maxTurnsObserved} / {settings.maxTurnsPerRun} turnos (atual)
           </p>
         </button>
 
@@ -233,7 +233,7 @@ export function AiDiagnosticsSection({
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             Pico saída: {formatTokens(diagnostics.maxOutputTokensObserved)} /{" "}
-            {formatTokens(settings.maxTokensPerTurn)}
+            {formatTokens(settings.maxTokensPerTurn)} (atual)
           </p>
         </button>
 
@@ -298,28 +298,31 @@ export function AiDiagnosticsSection({
                   <li>
                     <strong>{diagnostics.turnLimit}</strong>{" "}
                     {diagnostics.turnLimit === 1
-                      ? "execução encerrou ainda pedindo ferramentas"
-                      : "execuções encerraram ainda pedindo ferramentas"}{" "}
-                    (<code className="font-mono">tool_use</code>) — sinal de que o teto atual de{" "}
-                    <strong>{settings.maxTurnsPerRun} turnos</strong> não bastou para terminar o
-                    sistema.
+                      ? "execução registrada encerrou ainda pedindo ferramentas"
+                      : "execuções registradas encerraram ainda pedindo ferramentas"}{" "}
+                    (<code className="font-mono">tool_use</code>), indicando que o limite de turnos
+                    vigente na ocasião não bastou (configuração atual:{" "}
+                    <strong>{settings.maxTurnsPerRun} turnos</strong>).
                   </li>
                 )}
                 {diagnostics.maxTokens > 0 && (
                   <li>
                     <strong>{diagnostics.maxTokens}</strong>{" "}
-                    {diagnostics.maxTokens === 1 ? "execução bateu" : "execuções bateram"} no teto
-                    de <strong>{settings.maxTokensPerTurn.toLocaleString("pt-BR")} tokens/turno</strong>{" "}
-                    (<code className="font-mono">max_tokens</code>). Em esforço{" "}
-                    <strong>{settings.effort}</strong>, o raciocínio compartilha esse limite e pode
-                    interromper o turno sem resposta final.
+                    {diagnostics.maxTokens === 1
+                      ? "execução registrada atingiu"
+                      : "execuções registradas atingiram"}{" "}
+                    <code className="font-mono">max_tokens</code> — quando o raciocínio compartilha
+                    o teto por turno, a resposta pode ser interrompida antes do texto final
+                    (configuração atual:{" "}
+                    <strong>{settings.maxTokensPerTurn.toLocaleString("pt-BR")} tokens/turno</strong>{" "}
+                    e esforço <strong>{settings.effort}</strong>).
                   </li>
                 )}
                 {diagnostics.turnLimit === 0 && diagnostics.nearTurnLimitCount > 0 && (
                   <li>
                     <strong>{diagnostics.nearTurnLimitCount}</strong>{" "}
                     {diagnostics.nearTurnLimitCount === 1 ? "execução chegou" : "execuções chegaram"}{" "}
-                    a 85%+ do limite de turnos (pico de {diagnostics.maxTurnsObserved} /{" "}
+                    a 85%+ do limite atual de turnos (pico de {diagnostics.maxTurnsObserved} /{" "}
                     {settings.maxTurnsPerRun}).
                   </li>
                 )}
@@ -327,7 +330,7 @@ export function AiDiagnosticsSection({
                   <li>
                     <strong>{diagnostics.nearTokenLimitCount}</strong>{" "}
                     {diagnostics.nearTokenLimitCount === 1 ? "execução chegou" : "execuções chegaram"}{" "}
-                    a 90%+ do limite de tokens por turno (pico de{" "}
+                    a 90%+ do limite atual de tokens por turno (pico de{" "}
                     {formatTokens(diagnostics.maxOutputTokensObserved)} /{" "}
                     {formatTokens(settings.maxTokensPerTurn)}).
                   </li>

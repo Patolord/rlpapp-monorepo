@@ -43,13 +43,14 @@ function formatDateTimeBrt(ts: number): string {
   }).format(new Date(ts));
 }
 
-function formatDurationMs(ms: number): string {
+export function formatDurationMs(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "—";
   if (ms < 1000) return `${Math.round(ms)} ms`;
   const sec = ms / 1000;
-  if (sec < 60) return `${sec.toFixed(1).replace(".", ",")} s`;
-  const mins = Math.floor(sec / 60);
-  const rem = Math.round(sec % 60);
+  if (Math.round(sec * 10) < 600) return `${sec.toFixed(1).replace(".", ",")} s`;
+  const totalSeconds = Math.round(sec);
+  const mins = Math.floor(totalSeconds / 60);
+  const rem = totalSeconds % 60;
   return `${mins}m ${String(rem).padStart(2, "0")}s`;
 }
 
@@ -183,26 +184,28 @@ export function AiRunInspectorSheet({
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-lg border bg-card p-3">
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <Layers className="size-3.5" /> Turnos
+                  <Layers className="size-3.5" /> Turnos (vs. teto atual)
                 </div>
                 <p
                   className={cn(
                     "mt-1 font-mono text-base font-semibold",
                     detail.run.turns >= detail.settings.maxTurnsPerRun && "text-amber-600",
                   )}
+                  title="Comparado ao limite atual configurado (não ao limite histórico da execução)"
                 >
                   {detail.run.turns} / {detail.settings.maxTurnsPerRun}
                 </p>
                 <p className="text-[10px] text-muted-foreground">
                   {detail.metrics.errorTurns > 0
                     ? `${detail.metrics.errorTurns} turno(s) com erro`
-                    : "Sem turnos com erro"}
+                    : "Sem turnos com erro"}{" "}
+                  · limite atual
                 </p>
               </div>
 
               <div className="rounded-lg border bg-card p-3">
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <Cpu className="size-3.5" /> Pico saída/turno
+                  <Cpu className="size-3.5" /> Pico saída/turno (vs. teto atual)
                 </div>
                 <p
                   className={cn(
@@ -210,12 +213,13 @@ export function AiRunInspectorSheet({
                     detail.metrics.peakOutputTokens >= detail.settings.maxTokensPerTurn * 0.9 &&
                       "text-amber-600",
                   )}
+                  title="Comparado ao limite atual de tokens por turno (não ao limite histórico da execução)"
                 >
                   {formatTokens(detail.metrics.peakOutputTokens)} /{" "}
                   {formatTokens(detail.settings.maxTokensPerTurn)}
                 </p>
                 <p className="text-[10px] text-muted-foreground">
-                  Total saída: {formatTokens(detail.run.outputTokens)}
+                  Total saída: {formatTokens(detail.run.outputTokens)} · limite atual
                 </p>
               </div>
 

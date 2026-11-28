@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filterDiagnosticRuns } from "./ai-diagnostics-section";
+import { formatDurationMs } from "./ai-run-inspector-sheet";
 import type { TakeoffAgentDashboardData } from "./ai-usage-section";
 
 type RunRow = TakeoffAgentDashboardData["recentRuns"][number];
@@ -66,5 +67,16 @@ describe("filterDiagnosticRuns", () => {
     expect(filterDiagnosticRuns(runs, "turn_limit").map((r) => r.id)).toEqual(["2"]);
     expect(filterDiagnosticRuns(runs, "max_tokens").map((r) => r.id)).toEqual(["3"]);
     expect(filterDiagnosticRuns(runs, "normal").map((r) => r.id)).toEqual(["1"]);
+  });
+});
+
+describe("formatDurationMs", () => {
+  it("carries rounded seconds into the minute count without producing 60s", () => {
+    expect(formatDurationMs(119_600)).toBe("2m 00s");
+    expect(formatDurationMs(59_950)).toBe("1m 00s");
+    expect(formatDurationMs(65_400)).toBe("1m 05s");
+    expect(formatDurationMs(2_340)).toBe("2,3 s");
+    expect(formatDurationMs(450)).toBe("450 ms");
+    expect(formatDurationMs(0)).toBe("—");
   });
 });

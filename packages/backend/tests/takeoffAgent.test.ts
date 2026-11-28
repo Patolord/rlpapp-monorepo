@@ -774,21 +774,22 @@ describe("takeoffAgent Convex functions & HTTP proxy", () => {
       status: "completed",
     });
 
-    // Run 3: truncated by max_tokens
+    // Run 3: hit max_tokens on turn 1, then a small follow-up turn 2 (100 output tokens)
+    // to confirm diagnostics aggregate peak output across all calls, not just lastOutputTokens.
     const maxTokensRun = await asEstimator.mutation(api.takeoffAgent.startRun, {
       takeoffName: "Torre VRF - Tokens",
     });
-    const mtAuth = await asEstimator.mutation(internal.takeoffAgent.authorizeTurn, {
+    const mtAuth1 = await asEstimator.mutation(internal.takeoffAgent.authorizeTurn, {
       runId: maxTokensRun.runId,
     });
-    expect(mtAuth.ok).toBe(true);
-    if (!mtAuth.ok) return;
+    expect(mtAuth1.ok).toBe(true);
+    if (!mtAuth1.ok) return;
     await t.mutation(internal.takeoffAgent.recordCall, {
       runId: maxTokensRun.runId,
       userId,
-      month: mtAuth.month,
+      month: mtAuth1.month,
       turn: 1,
-      model: mtAuth.settings.model,
+      model: mtAuth1.settings.model,
       inputTokens: 2800,
       outputTokens: 4096,
       cacheReadTokens: 0,
@@ -797,6 +798,28 @@ describe("takeoffAgent Convex functions & HTTP proxy", () => {
       imageCount: 1,
       toolsCalled: ["add_vrf_runs"],
       durationMs: 7_200,
+      status: "ok",
+      stopReason: "max_tokens",
+    });
+    const mtAuth2 = await asEstimator.mutation(internal.takeoffAgent.authorizeTurn, {
+      runId: maxTokensRun.runId,
+    });
+    expect(mtAuth2.ok).toBe(true);
+    if (!mtAuth2.ok) return;
+    await t.mutation(internal.takeoffAgent.recordCall, {
+      runId: maxTokensRun.runId,
+      userId,
+      month: mtAuth2.month,
+      turn: 2,
+      model: mtAuth2.settings.model,
+      inputTokens: 3000,
+      outputTokens: 100,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      requestBytes: 12_000,
+      imageCount: 0,
+      toolsCalled: [],
+      durationMs: 900,
       status: "ok",
       stopReason: "max_tokens",
     });
@@ -821,6 +844,7 @@ describe("takeoffAgent Convex functions & HTTP proxy", () => {
     expect(byName.get("Hospital VRF - Turnos")?.lastStopReason).toBe("tool_use");
     expect(byName.get("Hospital VRF - Turnos")?.lastToolsCalled).toEqual(["add_vrf_runs"]);
     expect(byName.get("Torre VRF - Tokens")?.diagnostic).toBe("max_tokens");
+    expect(byName.get("Torre VRF - Tokens")?.lastOutputTokens).toBe(100);
 
     // Drill-down returns ordered turns and aggregated metrics
     const detail = await asAdmin.query(api.takeoffAgent.getRunDetail, {

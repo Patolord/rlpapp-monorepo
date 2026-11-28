@@ -1078,16 +1078,23 @@ export async function getTakeoffAgentDashboard(
       a.userName.localeCompare(b.userName, "pt-BR")
   );
 
-  const recentRuns = await Promise.all(
+  const recentRunEntries = await Promise.all(
     recentRunDocs.map(async (run) => {
-      const [userName, lastCall] = await Promise.all([
+      const [userName, runCalls] = await Promise.all([
         resolveUserName(run.userId),
         ctx.db
           .query("takeoffAgentCalls")
           .withIndex("by_run", (q) => q.eq("runId", run._id))
           .order("desc")
-          .first(),
+          .take(MAX_RUN_DETAIL_CALLS),
       ]);
+      const lastCall = runCalls.length > 0 ? runCalls[0]! : null;
+      let peakOutputTokens: number | null = null;
+      for (const call of runCalls) {
+        if (peakOutputTokens === null || call.outputTokens > peakOutputTokens) {
+          peakOutputTokens = call.outputTokens;
+        }
+      }
       const diagnostic = diagnoseTakeoffAgentRun({
         status: run.status,
         turns: run.turns,
@@ -1103,36 +1110,40 @@ export async function getTakeoffAgentDashboard(
         now,
       });
       return {
-        id: run._id,
-        userId: run.userId,
-        userName,
-        month: run.month,
-        takeoffExternalId: run.takeoffExternalId ?? null,
-        takeoffName: run.takeoffName ?? null,
-        model: run.model,
-        effort: run.effort,
-        promptVersion: run.promptVersion,
-        status: run.status,
-        turns: run.turns,
-        inputTokens: run.inputTokens,
-        outputTokens: run.outputTokens,
-        cacheReadTokens: run.cacheReadTokens,
-        cacheCreationTokens: run.cacheCreationTokens,
-        costMicroUsd: run.costMicroUsd,
-        reviewStats: run.reviewStats ?? null,
-        errorMessage: run.errorMessage ?? null,
-        startedAt: run.startedAt,
-        endedAt: run.endedAt ?? null,
-        diagnostic,
-        lastStopReason: lastCall?.stopReason ?? null,
-        lastCallStatus: lastCall?.status ?? null,
-        lastCallError: lastCall?.errorMessage ?? null,
-        lastToolsCalled: lastCall?.toolsCalled ?? [],
-        lastOutputTokens: lastCall ? lastCall.outputTokens : null,
-        lastDurationMs: lastCall ? lastCall.durationMs : null,
+        peakOutputTokens,
+        summary: {
+          id: run._id,
+          userId: run.userId,
+          userName,
+          month: run.month,
+          takeoffExternalId: run.takeoffExternalId ?? null,
+          takeoffName: run.takeoffName ?? null,
+          model: run.model,
+          effort: run.effort,
+          promptVersion: run.promptVersion,
+          status: run.status,
+          turns: run.turns,
+          inputTokens: run.inputTokens,
+          outputTokens: run.outputTokens,
+          cacheReadTokens: run.cacheReadTokens,
+          cacheCreationTokens: run.cacheCreationTokens,
+          costMicroUsd: run.costMicroUsd,
+          reviewStats: run.reviewStats ?? null,
+          errorMessage: run.errorMessage ?? null,
+          startedAt: run.startedAt,
+          endedAt: run.endedAt ?? null,
+          diagnostic,
+          lastStopReason: lastCall?.stopReason ?? null,
+          lastCallStatus: lastCall?.status ?? null,
+          lastCallError: lastCall?.errorMessage ?? null,
+          lastToolsCalled: lastCall?.toolsCalled ?? [],
+          lastOutputTokens: lastCall ? lastCall.outputTokens : null,
+          lastDurationMs: lastCall ? lastCall.durationMs : null,
+        },
       };
     })
   );
+  const recentRuns = recentRunEntries.map((entry) => entry.summary);
 
   const diagnostics = {
     totalRuns: recentRuns.length,
@@ -1192,7 +1203,7 @@ export async function getTakeoffAgentDashboard(
     }
   };
 
-  for (const run of recentRuns) {
+  for (const { summary: run, peakOutputTokens } of recentRunEntries) {
     bumpDiagnostic(run.diagnostic);
     if (run.turns > diagnostics.maxTurnsObserved) {
       diagnostics.maxTurnsObserved = run.turns;
@@ -1200,11 +1211,11 @@ export async function getTakeoffAgentDashboard(
     if (run.turns >= turnNearThreshold) {
       diagnostics.nearTurnLimitCount += 1;
     }
-    if (run.lastOutputTokens !== null) {
-      if (run.lastOutputTokens > diagnostics.maxOutputTokensObserved) {
-        diagnostics.maxOutputTokensObserved = run.lastOutputTokens;
+    if (peakOutputTokens !== null) {
+      if (peakOutputTokens > diagnostics.maxOutputTokensObserved) {
+        diagnostics.maxOutputTokensObserved = peakOutputTokens;
       }
-      if (run.lastOutputTokens >= tokenNearThreshold) {
+      if (peakOutputTokens >= tokenNearThreshold) {
         diagnostics.nearTokenLimitCount += 1;
       }
     }

@@ -29,7 +29,7 @@ export const Route = createFileRoute("/takeoff/_painel/ia")({
   ),
 });
 
-const MONTH_BOUNDARY_CHECK_MS = 60_000;
+const DIAGNOSTIC_CLOCK_REFRESH_MS = 60_000;
 
 function TakeoffIaPage() {
   const [now, setNow] = useState(() => Date.now());
@@ -37,29 +37,38 @@ function TakeoffIaPage() {
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const currentMonthRef = useRef(currentMonth);
   currentMonthRef.current = currentMonth;
+  const lastClockSyncRef = useRef(now);
 
-  // Keep the Brasília month anchor fresh across month rollovers while
-  // preserving an explicitly selected historical month.
+  // Advance the diagnostic clock every minute while visible so `running` runs
+  // transition to `stalled` without reloading, and keep the Brasília month
+  // anchor synchronized separately across month rollovers.
   useEffect(() => {
-    const syncMonthAnchor = () => {
+    const syncClock = (force: boolean) => {
       const liveNow = Date.now();
       const liveMonth = agentMonthKey(liveNow);
-      if (liveMonth !== currentMonthRef.current) {
+      const monthChanged = liveMonth !== currentMonthRef.current;
+      const clockStale = liveNow - lastClockSyncRef.current >= DIAGNOSTIC_CLOCK_REFRESH_MS;
+      if (!force && !monthChanged && !clockStale) return;
+
+      lastClockSyncRef.current = liveNow;
+      setNow(liveNow);
+      if (monthChanged) {
         const prevMonth = currentMonthRef.current;
-        setNow(liveNow);
         setSelectedMonth((prev) => (prev === prevMonth ? liveMonth : prev));
       }
     };
-    const intervalId = window.setInterval(syncMonthAnchor, MONTH_BOUNDARY_CHECK_MS);
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") syncMonthAnchor();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") syncClock(true);
+    }, DIAGNOSTIC_CLOCK_REFRESH_MS);
+    const onFocusOrVisibility = () => {
+      if (document.visibilityState === "visible") syncClock(false);
     };
-    window.addEventListener("focus", syncMonthAnchor);
-    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocusOrVisibility);
+    document.addEventListener("visibilitychange", onFocusOrVisibility);
     return () => {
       window.clearInterval(intervalId);
-      window.removeEventListener("focus", syncMonthAnchor);
-      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocusOrVisibility);
+      document.removeEventListener("visibilitychange", onFocusOrVisibility);
     };
   }, []);
 
