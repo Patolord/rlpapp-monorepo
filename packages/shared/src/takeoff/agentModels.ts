@@ -43,8 +43,12 @@ export interface TakeoffAgentModelSpec {
   cacheCreationUsdPerMillion: number;
   /** Optional higher rate band when a single request's prompt exceeds `promptTokenThreshold`. */
   longContextPricing?: TakeoffAgentModelLongContextPricing;
+  /** Standard context window size in tokens (used for UI usage meters and compaction thresholds). */
+  contextWindowTokens: number;
   supportsEffort: boolean;
 }
+
+export const DEFAULT_AGENT_CONTEXT_WINDOW_TOKENS = 200_000;
 
 export const TAKEOFF_AGENT_MODELS = [
   {
@@ -55,6 +59,7 @@ export const TAKEOFF_AGENT_MODELS = [
     outputUsdPerMillion: 20,
     cacheReadUsdPerMillion: 0.2,
     cacheCreationUsdPerMillion: 5,
+    contextWindowTokens: 200_000,
     supportsEffort: true,
   },
   {
@@ -65,6 +70,7 @@ export const TAKEOFF_AGENT_MODELS = [
     outputUsdPerMillion: 10,
     cacheReadUsdPerMillion: 0.1,
     cacheCreationUsdPerMillion: 2.5,
+    contextWindowTokens: 200_000,
     supportsEffort: true,
   },
   {
@@ -82,6 +88,7 @@ export const TAKEOFF_AGENT_MODELS = [
       cacheReadUsdPerMillion: 0.05,
       cacheCreationUsdPerMillion: 0.625,
     },
+    contextWindowTokens: 200_000,
     supportsEffort: true,
   },
   {
@@ -92,6 +99,7 @@ export const TAKEOFF_AGENT_MODELS = [
     outputUsdPerMillion: 25,
     cacheReadUsdPerMillion: 0.5,
     cacheCreationUsdPerMillion: 6.25,
+    contextWindowTokens: 200_000,
     supportsEffort: true,
   },
   {
@@ -102,6 +110,7 @@ export const TAKEOFF_AGENT_MODELS = [
     outputUsdPerMillion: 15,
     cacheReadUsdPerMillion: 0.3,
     cacheCreationUsdPerMillion: 3.75,
+    contextWindowTokens: 200_000,
     supportsEffort: true,
   },
 ] as const satisfies readonly TakeoffAgentModelSpec[];
@@ -159,6 +168,11 @@ export function isTakeoffAgentEffort(value: string): value is TakeoffAgentEffort
 
 export function findTakeoffAgentModel(id: string): TakeoffAgentModelSpec | undefined {
   return TAKEOFF_AGENT_MODELS.find((m) => m.id === id);
+}
+
+export function contextWindowForAgentModel(id: string | undefined): number {
+  if (!id) return DEFAULT_AGENT_CONTEXT_WINDOW_TOKENS;
+  return findTakeoffAgentModel(id)?.contextWindowTokens ?? DEFAULT_AGENT_CONTEXT_WINDOW_TOKENS;
 }
 
 export interface AgentTokenUsage {

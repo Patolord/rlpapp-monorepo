@@ -8,13 +8,19 @@ import {
 } from "../lib/account/convex";
 import { appContext } from "../lib/agent/appContext";
 import type { AgentContext } from "../lib/agent/context";
-import { runTakeoffAgentTurn } from "../lib/agent/llm/run";
+import {
+  estimateTranscriptContext,
+  splitMessagesForChatCompaction,
+  summarizeChatMessages,
+} from "../lib/agent/llm/compaction";
+import { createProxyAnthropicModel, runTakeoffAgentTurn } from "../lib/agent/llm/run";
 import {
   type AgentTranscript,
   emptyTranscript,
   loadAgentTranscript,
   saveAgentTranscript,
   type TranscriptMessage,
+  type TranscriptNotice,
   type TranscriptToolItem,
 } from "../lib/agent/llm/transcript";
 import { ToolError } from "../lib/agent/toolTypes";
@@ -28,6 +34,8 @@ export interface AgentChatSlice {
   agentStatusError: string | null;
   agentTranscript: AgentTranscript;
   agentRunning: boolean;
+  agentCompacting: boolean;
+  agentLiveContextTokens: number | null;
   agentCurrentRunId: string | null;
   agentError: string | null;
 
@@ -35,6 +43,7 @@ export interface AgentChatSlice {
   refreshAgentStatus(): Promise<void>;
   loadAgentTranscriptForProject(projectId: string): Promise<void>;
   sendAgentMessage(prompt: string): Promise<void>;
+  compactAgentConversation(): Promise<boolean>;
   stopAgentRun(): void;
   clearAgentConversation(): Promise<void>;
   syncAgentReviewStats(): void;
@@ -158,6 +167,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
     agentStatusError: null,
     agentTranscript: emptyTranscript("default"),
     agentRunning: false,
+    agentCompacting: false,
+    agentLiveContextTokens: null,
     agentCurrentRunId: null,
     agentError: null,
 
@@ -212,7 +223,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
 
     sendAgentMessage: async (rawPrompt) => {
       const prompt = rawPrompt.trim();
-      if (!prompt || get().agentRunning) return;
+      if (!prompt || get().agentRunning || get().agentCompacting) return;
 
       const { account, project, projectSession: originSession } = get();
       if (account.status !== "signedIn") {
@@ -234,13 +245,18 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       // so concurrent sends are rejected and Stop cancels during startup too.
       const abortController = new AbortController();
       activeAbortController = abortController;
-      set({ agentRunning: true, agentError: null });
+      set({ agentRunning: true, agentLiveContextTokens: null, agentError: null });
 
       const releaseLock = () => {
         if (activeAbortController === abortController) {
           activeAbortController = null;
         }
-        set({ agentRunning: false, agentCurrentRunId: null });
+        set({
+          agentRunning: false,
+          agentCompacting: false,
+          agentLiveContextTokens: null,
+          agentCurrentRunId: null,
+        });
       };
 
       try {
@@ -290,8 +306,71 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         return;
       }
 
-      const historyBefore =
-        get().agentTranscript.projectId === projectKey ? get().agentTranscript.messages : [];
+      // Auto-compact older history before starting the turn when context is high.
+      let baseTranscript =
+        get().agentTranscript.projectId === projectKey
+          ? get().agentTranscript
+          : emptyTranscript(projectKey);
+      const preSendContext = estimateTranscriptContext(baseTranscript, runMeta.model, {
+        instructionsExtra: runMeta.instructionsExtra,
+      });
+      if (preSendContext.shouldAutoCompactBeforeSend) {
+        const { toCompact, toKeep } = splitMessagesForChatCompaction(baseTranscript.messages);
+        if (toCompact.length > 0) {
+          set({ agentCompacting: true, agentCurrentRunId: runMeta.runId });
+          try {
+            const summaryModel = createProxyAnthropicModel(runMeta.model, runMeta.runId);
+            const compacted = await summarizeChatMessages({
+              model: summaryModel,
+              existingSummary: baseTranscript.summary,
+              messagesToCompact: toCompact,
+              abortSignal: abortController.signal,
+            });
+            baseTranscript = {
+              ...baseTranscript,
+              summary: compacted.summary,
+              compactedCount: (baseTranscript.compactedCount ?? 0) + toCompact.length,
+              compactedAt: Date.now(),
+              lastContextTokens: undefined,
+              messages: toKeep,
+              updatedAt: Date.now(),
+            };
+            if (isStillOriginProject()) {
+              transcriptRev += 1;
+              set({ agentTranscript: baseTranscript });
+            }
+            void saveAgentTranscript(baseTranscript);
+          } catch (err) {
+            if (
+              abortController.signal.aborted ||
+              (err instanceof Error && err.name === "AbortError")
+            ) {
+              releaseLock();
+              void finishAgentRunAsUser({ runId: runMeta.runId, status: "aborted" })
+                .catch(() => undefined)
+                .finally(() => {
+                  void get().refreshAgentStatus();
+                });
+              return;
+            }
+          } finally {
+            set({ agentCompacting: false });
+          }
+        }
+      }
+
+      if (abortController.signal.aborted || !isStillOriginProject()) {
+        releaseLock();
+        void finishAgentRunAsUser({ runId: runMeta.runId, status: "aborted" })
+          .catch(() => undefined)
+          .finally(() => {
+            void get().refreshAgentStatus();
+          });
+        return;
+      }
+
+      const historyBefore = baseTranscript.messages;
+      const summaryBefore = baseTranscript.summary;
       const userMessage: TranscriptMessage = {
         id: nextId("u"),
         role: "user",
@@ -308,7 +387,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       };
 
       let runTranscript: AgentTranscript = {
-        ...emptyTranscript(projectKey),
+        ...baseTranscript,
+        projectId: projectKey,
         lastRunId: runMeta.runId,
         messages: [...historyBefore, userMessage, assistantMessage],
         updatedAt: Date.now(),
@@ -364,10 +444,13 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
 
       let finalStatus: "completed" | "aborted" | "error" = "completed";
       let errorMessage: string | undefined;
+      let runNotice: TranscriptNotice | undefined;
+      let latestContextTokens: number | undefined;
 
       try {
         const result = await runTakeoffAgentTurn({
           history: historyBefore,
+          summary: summaryBefore,
           prompt,
           ctx: boundCtx,
           modelId: runMeta.model,
@@ -417,10 +500,62 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
               return { ...m, tools };
             }, "immediate");
           },
+          onStepFinish: ({ promptTokens }) => {
+            if (promptTokens > 0) {
+              latestContextTokens = promptTokens;
+              if (isStillOriginProject()) {
+                set({ agentLiveContextTokens: promptTokens });
+              }
+            }
+          },
+          onContextCompacted: ({ summarizedCount, afterTokens }) => {
+            if (afterTokens > 0) {
+              latestContextTokens = afterTokens;
+              if (isStillOriginProject()) {
+                set({ agentLiveContextTokens: afterTokens });
+              }
+            }
+            const item: TranscriptToolItem = {
+              id: nextId("t"),
+              toolName: "compact_context",
+              label: "Compactando contexto…",
+              status: "done",
+              summary: `Contexto compactado (${summarizedCount} turnos anteriores resumidos)`,
+            };
+            updateAssistantMessage(
+              (m) => ({
+                ...m,
+                tools: [...(m.tools ?? []), item],
+              }),
+              "immediate",
+            );
+          },
         });
+
+        if (result.lastPromptTokens && result.lastPromptTokens > 0) {
+          latestContextTokens = result.lastPromptTokens;
+        }
 
         if (result.aborted) {
           finalStatus = "aborted";
+        } else if (result.hitTurnLimit) {
+          runNotice = {
+            kind: "warning",
+            text: `Limite de ${runMeta.maxTurnsPerRun} turnos atingido antes de concluir a resposta. Clique em Continuar para prosseguir ou abra um novo chat.`,
+            canContinue: true,
+          };
+        } else if (result.hitTokenLimit) {
+          runNotice = {
+            kind: "warning",
+            text: `O turno atingiu o teto de ${runMeta.maxTokensPerTurn.toLocaleString("pt-BR")} tokens de saída. Clique em Continuar ou peça para dividir por sistema.`,
+            canContinue: true,
+          };
+        } else if (!result.text.trim()) {
+          runNotice = {
+            kind: "info",
+            text: "A execução terminou sem texto final. Revise as sugestões aplicadas na planta ou clique em Continuar.",
+            canContinue: true,
+          };
         }
       } catch (e) {
         if (abortController.signal.aborted || !isStillOriginProject()) {
@@ -437,7 +572,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           clearTimeout(checkpointTimer);
           checkpointTimer = null;
         }
-        // Close out any dangling running tool badges on abort/error.
+        // Close out any dangling running tool badges on abort/error and attach any run notice.
         updateAssistantMessage((m) => {
           const tools = m.tools?.map((t) =>
             t.status === "running"
@@ -450,8 +585,20 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
                 }
               : t,
           );
-          return { ...m, ...(tools && tools.length > 0 ? { tools } : {}) };
+          return {
+            ...m,
+            ...(tools && tools.length > 0 ? { tools } : {}),
+            ...(runNotice ? { notice: runNotice } : {}),
+          };
         }, "none");
+
+        if (latestContextTokens && latestContextTokens > 0) {
+          syncStoreTranscript({
+            ...runTranscript,
+            lastContextTokens: latestContextTokens,
+            updatedAt: Date.now(),
+          });
+        }
 
         releaseLock();
         void saveAgentTranscript(runTranscript);
@@ -479,15 +626,100 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       }
     },
 
+    compactAgentConversation: async () => {
+      if (get().agentRunning || get().agentCompacting) return false;
+      const { account, project, projectSession: originSession, agentTranscript } = get();
+      if (account.status !== "signedIn" || account.offline) return false;
+
+      const projectKey = transcriptKeyOf(project.id);
+      if (agentTranscript.projectId !== projectKey) return false;
+      const { toCompact, toKeep } = splitMessagesForChatCompaction(agentTranscript.messages);
+      if (toCompact.length === 0) return false;
+
+      const originProjectId = project.id;
+      const isStillOriginProject = () =>
+        get().projectSession === originSession && get().project.id === originProjectId;
+
+      const abortController = new AbortController();
+      activeAbortController = abortController;
+      set({ agentCompacting: true, agentError: null });
+
+      let runId: string | null = null;
+      let status: "completed" | "aborted" | "error" = "completed";
+      let errMsg: string | undefined;
+
+      try {
+        const runMeta = await startAgentRunAsUser({
+          takeoffName: project.name,
+          takeoffExternalId: originProjectId,
+        });
+        runId = runMeta.runId;
+        set({ agentCurrentRunId: runId });
+
+        const model = createProxyAnthropicModel(runMeta.model, runMeta.runId);
+        const res = await summarizeChatMessages({
+          model,
+          existingSummary: agentTranscript.summary,
+          messagesToCompact: toCompact,
+          abortSignal: abortController.signal,
+        });
+
+        if (!isStillOriginProject() || abortController.signal.aborted) {
+          status = "aborted";
+          return false;
+        }
+
+        const nextTranscript: AgentTranscript = {
+          ...agentTranscript,
+          lastRunId: runMeta.runId,
+          summary: res.summary,
+          compactedCount: (agentTranscript.compactedCount ?? 0) + toCompact.length,
+          compactedAt: Date.now(),
+          lastContextTokens: undefined,
+          messages: toKeep,
+          updatedAt: Date.now(),
+        };
+        transcriptRev += 1;
+        set({ agentTranscript: nextTranscript, agentLiveContextTokens: null });
+        await saveAgentTranscript(nextTranscript);
+        return true;
+      } catch (e) {
+        if (abortController.signal.aborted || !isStillOriginProject()) {
+          status = "aborted";
+        } else {
+          status = "error";
+          errMsg = friendlyAgentError(e);
+          if (isStillOriginProject()) set({ agentError: errMsg });
+        }
+        return false;
+      } finally {
+        if (activeAbortController === abortController) {
+          activeAbortController = null;
+        }
+        set({ agentCompacting: false, agentCurrentRunId: null });
+        if (runId) {
+          void finishAgentRunAsUser({
+            runId,
+            status,
+            errorMessage: errMsg,
+          })
+            .catch(() => undefined)
+            .finally(() => {
+              void get().refreshAgentStatus();
+            });
+        }
+      }
+    },
+
     stopAgentRun: () => {
       activeAbortController?.abort();
     },
 
     clearAgentConversation: async () => {
-      if (get().agentRunning) return;
+      if (get().agentRunning || get().agentCompacting) return;
       transcriptRev += 1;
       const fresh = emptyTranscript(transcriptKeyOf(get().project.id));
-      set({ agentTranscript: fresh, agentError: null });
+      set({ agentTranscript: fresh, agentLiveContextTokens: null, agentError: null });
       await saveAgentTranscript(fresh);
     },
 

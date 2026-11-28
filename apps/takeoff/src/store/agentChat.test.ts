@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   loadAgentTranscript: vi.fn(),
   saveAgentTranscript: vi.fn(),
   runTakeoffAgentTurn: vi.fn(),
+  createProxyAnthropicModel: vi.fn(),
+  summarizeChatMessages: vi.fn(),
 }));
 
 vi.mock("../lib/account/convex", () => ({
@@ -43,7 +45,16 @@ vi.mock("../lib/agent/llm/transcript", async (importOriginal) => {
 
 vi.mock("../lib/agent/llm/run", () => ({
   runTakeoffAgentTurn: mocks.runTakeoffAgentTurn,
+  createProxyAnthropicModel: mocks.createProxyAnthropicModel,
 }));
+
+vi.mock("../lib/agent/llm/compaction", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/agent/llm/compaction")>();
+  return {
+    ...actual,
+    summarizeChatMessages: mocks.summarizeChatMessages,
+  };
+});
 
 import { useStore } from "./index";
 
@@ -288,5 +299,75 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
 
     await useStore.getState().sendAgentMessage("Marque os ambientes");
     expect(useStore.getState().aiReviewOpen).toBe(true);
+  });
+
+  it("attaches a continuable warning notice when the agent hits maxTurns without final text", async () => {
+    useStore.setState({
+      agentTranscript: transcriptOf("proj-a"),
+    });
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_turns",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 60,
+      maxTokensPerTurn: 8192,
+      promptVersion: "v1",
+    });
+    mocks.runTakeoffAgentTurn.mockResolvedValue({
+      text: "",
+      steps: 60,
+      aborted: false,
+      finishReason: "tool-calls",
+      hitTurnLimit: true,
+      hitTokenLimit: false,
+      lastPromptTokens: 135_000,
+    });
+
+    await useStore.getState().sendAgentMessage("Levante o VRF completo");
+    const t = useStore.getState().agentTranscript;
+    const last = t.messages.at(-1);
+    expect(last?.notice?.kind).toBe("warning");
+    expect(last?.notice?.canContinue).toBe(true);
+    expect(last?.notice?.text).toContain("60 turnos");
+    expect(t.lastContextTokens).toBe(135_000);
+  });
+
+  it("compacts older chat messages via LLM summarization and resets measured context tokens", async () => {
+    const msgs = Array.from({ length: 8 }, (_, i) => ({
+      id: `m${i}`,
+      role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+      text: `Mensagem ${i}`,
+      createdAt: i * 1000,
+    }));
+    useStore.setState({
+      agentTranscript: {
+        ...transcriptOf("proj-a", msgs, 8000),
+        lastContextTokens: 150_000,
+      },
+    });
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_compact",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 60,
+      maxTokensPerTurn: 8192,
+      promptVersion: "v1",
+    });
+    mocks.createProxyAnthropicModel.mockReturnValue({} as never);
+    mocks.summarizeChatMessages.mockResolvedValue({
+      summary: "- VRF principal lançado\n- Faltam ramais do pavimento 2",
+      usedFallback: false,
+    });
+
+    const ok = await useStore.getState().compactAgentConversation();
+    expect(ok).toBe(true);
+    const next = useStore.getState().agentTranscript;
+    expect(next.summary).toContain("Faltam ramais");
+    expect(next.compactedCount).toBe(4);
+    expect(next.messages).toHaveLength(4);
+    expect(next.lastContextTokens).toBeUndefined();
+    expect(mocks.finishAgentRunAsUser).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: "run_compact", status: "completed" }),
+    );
   });
 });
