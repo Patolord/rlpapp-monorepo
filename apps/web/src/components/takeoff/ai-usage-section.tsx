@@ -128,15 +128,22 @@ export function AiUsageSection({
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5 text-xs text-muted-foreground">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-primary transition-all"
-                style={{ width: `${budgetPct}%` }}
-              />
-            </div>
-            <p>
-              {budgetPct}% do limite de {formatUsdFromCents(settings.monthlyCompanyBudgetUsdCents)}
-            </p>
+            {companyBudgetMicro > 0 ? (
+              <>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${budgetPct}%` }}
+                  />
+                </div>
+                <p>
+                  {budgetPct}% do limite de{" "}
+                  {formatUsdFromCents(settings.monthlyCompanyBudgetUsdCents)}
+                </p>
+              </>
+            ) : (
+              <p>Sem limite</p>
+            )}
           </CardContent>
         </Card>
 
@@ -182,7 +189,11 @@ export function AiUsageSection({
         <CardHeader>
           <CardTitle className="text-base">Uso por usuário ({data.month})</CardTitle>
           <CardDescription>
-            Limite individual atual: {formatUsdFromCents(settings.monthlyUserBudgetUsdCents)} / mês.
+            Limite individual atual:{" "}
+            {settings.monthlyUserBudgetUsdCents > 0
+              ? `${formatUsdFromCents(settings.monthlyUserBudgetUsdCents)} / mês`
+              : "Sem limite"}
+            .
           </CardDescription>
         </CardHeader>
         <CardContent>

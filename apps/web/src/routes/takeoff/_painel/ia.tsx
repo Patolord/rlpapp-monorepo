@@ -3,13 +3,14 @@ import { agentMonthKey } from "@rlpapp/shared/takeoff/agentModels";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { AuthShell } from "@/components/auth-shell";
 import {
   AiSettingsCard,
   type AiSettingsDraft,
-  draftToSettings,
   settingsToDraft,
+  validateAiSettingsDraft,
 } from "@/components/takeoff/ai-settings-card";
 import { AiUsageSection, recentMonthOptions } from "@/components/takeoff/ai-usage-section";
 import { PublishBar, TakeoffPageHeader, usePublisher } from "@/components/takeoff/painel";
@@ -24,10 +25,40 @@ export const Route = createFileRoute("/takeoff/_painel/ia")({
   ),
 });
 
+const MONTH_BOUNDARY_CHECK_MS = 60_000;
+
 function TakeoffIaPage() {
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const currentMonth = useMemo(() => agentMonthKey(now), [now]);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const currentMonthRef = useRef(currentMonth);
+  currentMonthRef.current = currentMonth;
+
+  // Keep the Brasília month anchor fresh across month rollovers while
+  // preserving an explicitly selected historical month.
+  useEffect(() => {
+    const syncMonthAnchor = () => {
+      const liveNow = Date.now();
+      const liveMonth = agentMonthKey(liveNow);
+      if (liveMonth !== currentMonthRef.current) {
+        const prevMonth = currentMonthRef.current;
+        setNow(liveNow);
+        setSelectedMonth((prev) => (prev === prevMonth ? liveMonth : prev));
+      }
+    };
+    const intervalId = window.setInterval(syncMonthAnchor, MONTH_BOUNDARY_CHECK_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncMonthAnchor();
+    };
+    window.addEventListener("focus", syncMonthAnchor);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", syncMonthAnchor);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   const monthOptions = useMemo(() => recentMonthOptions(currentMonth), [currentMonth]);
 
   const dashboard = useQuery(api.takeoffAgent.getDashboard, {
@@ -50,6 +81,11 @@ function TakeoffIaPage() {
     }
   }, [dashboard, dirty]);
 
+  const validation = useMemo(
+    () => (draft ? validateAiSettingsDraft(draft) : null),
+    [draft],
+  );
+
   const handleEdit = (next: AiSettingsDraft) => {
     setDirty(true);
     setDraft(next);
@@ -57,10 +93,18 @@ function TakeoffIaPage() {
 
   const handlePublish = () => {
     if (!draft) return;
+    const checked = validateAiSettingsDraft(draft);
+    if (!checked.ok) {
+      toast.error(
+        checked.errors.companyBudgetUsd ??
+          checked.errors.userBudgetUsd ??
+          "Corrija os orçamentos antes de publicar.",
+      );
+      return;
+    }
     return run(async () => {
-      const payload = draftToSettings(draft);
       const sent = JSON.stringify(draft);
-      await saveSettings(payload);
+      await saveSettings(checked.settings);
       if (JSON.stringify(latest.current) === sent) {
         setDirty(false);
       }
@@ -90,6 +134,7 @@ function TakeoffIaPage() {
             draft={draft}
             meta={dashboard.meta}
             canWrite={canWrite}
+            errors={validation?.errors}
             onChange={handleEdit}
           />
           <AiUsageSection
@@ -105,7 +150,7 @@ function TakeoffIaPage() {
         <PublishBar
           dirty={dirty}
           busy={busy}
-          disabled={!dashboard || !draft}
+          disabled={!dashboard || !draft || !validation?.ok}
           onPublish={() => void handlePublish()}
           onDiscard={() => {
             if (dashboard) setDraft(settingsToDraft(dashboard.settings));

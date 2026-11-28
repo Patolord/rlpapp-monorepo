@@ -1,6 +1,7 @@
 import {
   DEFAULT_TAKEOFF_AGENT_MODEL,
   isTakeoffAgentModelId,
+  MAX_AGENT_BUDGET_USD_CENTS,
   MAX_AGENT_INSTRUCTIONS_EXTRA_LEN,
   MAX_AGENT_TOKENS_PER_TURN,
   MAX_AGENT_TURNS_PER_RUN,
@@ -68,38 +69,89 @@ export function settingsToDraft(s: {
   };
 }
 
-export function draftToSettings(d: AiSettingsDraft): TakeoffAgentSettings {
-  const parseUsdCents = (raw: string) => {
-    const n = Number(raw.replace(",", "."));
-    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 0;
-  };
+export interface AiSettingsValidationErrors {
+  companyBudgetUsd?: string;
+  userBudgetUsd?: string;
+}
+
+/**
+ * Parses a USD budget input string into integer cents.
+ * Rejects empty, non-finite, negative, or oversized values instead of coercing
+ * them to `0` (which means unlimited spending). Explicit `"0"` stays valid.
+ */
+export function parseBudgetUsdCents(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed.replace(",", "."));
+  if (!Number.isFinite(n) || n < 0) return null;
+  const cents = Math.round(n * 100);
+  if (cents > MAX_AGENT_BUDGET_USD_CENTS) return null;
+  return cents;
+}
+
+export function validateAiSettingsDraft(
+  d: AiSettingsDraft,
+):
+  | { ok: true; settings: TakeoffAgentSettings; errors: AiSettingsValidationErrors }
+  | { ok: false; errors: AiSettingsValidationErrors } {
+  const companyCents = parseBudgetUsdCents(d.companyBudgetUsd);
+  const userCents = parseBudgetUsdCents(d.userBudgetUsd);
+  const errors: AiSettingsValidationErrors = {};
+  if (companyCents === null) {
+    errors.companyBudgetUsd = "Informe um valor válido ≥ 0 (use 0 para sem limite).";
+  }
+  if (userCents === null) {
+    errors.userBudgetUsd = "Informe um valor válido ≥ 0 (use 0 para sem limite).";
+  }
+  if (companyCents === null || userCents === null) {
+    return { ok: false, errors };
+  }
+
   const parseIntClamped = (raw: string, min: number, max: number, fallback: number) => {
-    const n = Math.round(Number(raw));
+    const trimmed = raw.trim();
+    if (!trimmed) return fallback;
+    const n = Math.round(Number(trimmed));
     if (!Number.isFinite(n)) return fallback;
     return Math.min(max, Math.max(min, n));
   };
   const extra = d.instructionsExtra.trim();
   return {
-    enabled: d.enabled,
-    model: isTakeoffAgentModelId(d.model) ? d.model : DEFAULT_TAKEOFF_AGENT_MODEL,
-    effort: d.effort,
-    monthlyCompanyBudgetUsdCents: parseUsdCents(d.companyBudgetUsd),
-    monthlyUserBudgetUsdCents: parseUsdCents(d.userBudgetUsd),
-    maxTurnsPerRun: parseIntClamped(
-      d.maxTurnsPerRun,
-      MIN_AGENT_TURNS_PER_RUN,
-      MAX_AGENT_TURNS_PER_RUN,
-      60,
-    ),
-    maxTokensPerTurn: parseIntClamped(
-      d.maxTokensPerTurn,
-      MIN_AGENT_TOKENS_PER_TURN,
-      MAX_AGENT_TOKENS_PER_TURN,
-      8192,
-    ),
-    promptVersion: d.promptVersion.trim() || "v1",
-    ...(extra ? { instructionsExtra: extra } : {}),
+    ok: true,
+    errors,
+    settings: {
+      enabled: d.enabled,
+      model: isTakeoffAgentModelId(d.model) ? d.model : DEFAULT_TAKEOFF_AGENT_MODEL,
+      effort: d.effort,
+      monthlyCompanyBudgetUsdCents: companyCents,
+      monthlyUserBudgetUsdCents: userCents,
+      maxTurnsPerRun: parseIntClamped(
+        d.maxTurnsPerRun,
+        MIN_AGENT_TURNS_PER_RUN,
+        MAX_AGENT_TURNS_PER_RUN,
+        60,
+      ),
+      maxTokensPerTurn: parseIntClamped(
+        d.maxTokensPerTurn,
+        MIN_AGENT_TOKENS_PER_TURN,
+        MAX_AGENT_TOKENS_PER_TURN,
+        8192,
+      ),
+      promptVersion: d.promptVersion.trim() || "v1",
+      ...(extra ? { instructionsExtra: extra } : {}),
+    },
   };
+}
+
+export function draftToSettings(d: AiSettingsDraft): TakeoffAgentSettings {
+  const validated = validateAiSettingsDraft(d);
+  if (!validated.ok) {
+    throw new Error(
+      validated.errors.companyBudgetUsd ??
+        validated.errors.userBudgetUsd ??
+        "Configurações inválidas.",
+    );
+  }
+  return validated.settings;
 }
 
 function formatUpdatedAt(ts: number): string {
@@ -114,11 +166,13 @@ export function AiSettingsCard({
   draft,
   meta,
   canWrite,
+  errors,
   onChange,
 }: {
   draft: AiSettingsDraft;
   meta: { updatedAt: number; updatedBy: string | null } | null;
   canWrite: boolean;
+  errors?: AiSettingsValidationErrors;
   onChange: (next: AiSettingsDraft) => void;
 }) {
   const patch = (partial: Partial<AiSettingsDraft>) => onChange({ ...draft, ...partial });
@@ -177,11 +231,16 @@ export function AiSettingsCard({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {TAKEOFF_AGENT_MODELS.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.label} — US$ {m.inputUsdPerMillion}/{m.outputUsdPerMillion} por 1M tokens
-                  </SelectItem>
-                ))}
+                {TAKEOFF_AGENT_MODELS.map((m) => {
+                  const hasLongContext = "longContextPricing" in m;
+                  return (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.label} — {hasLongContext ? "a partir de " : ""}US${" "}
+                      {m.inputUsdPerMillion.toLocaleString("pt-BR")}/
+                      {m.outputUsdPerMillion.toLocaleString("pt-BR")} por 1M tokens
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
           </div>
@@ -216,10 +275,16 @@ export function AiSettingsCard({
               min={0}
               step="1"
               disabled={!canWrite}
+              aria-invalid={Boolean(errors?.companyBudgetUsd)}
               value={draft.companyBudgetUsd}
               onChange={(e) => patch({ companyBudgetUsd: e.target.value })}
               className="text-right font-mono"
             />
+            {errors?.companyBudgetUsd ? (
+              <p className="text-xs text-destructive">{errors.companyBudgetUsd}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">0 = sem limite.</p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -230,10 +295,16 @@ export function AiSettingsCard({
               min={0}
               step="1"
               disabled={!canWrite}
+              aria-invalid={Boolean(errors?.userBudgetUsd)}
               value={draft.userBudgetUsd}
               onChange={(e) => patch({ userBudgetUsd: e.target.value })}
               className="text-right font-mono"
             />
+            {errors?.userBudgetUsd ? (
+              <p className="text-xs text-destructive">{errors.userBudgetUsd}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">0 = sem limite.</p>
+            )}
           </div>
 
           <div className="space-y-1.5">
