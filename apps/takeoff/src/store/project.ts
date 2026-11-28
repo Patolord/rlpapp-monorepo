@@ -41,6 +41,8 @@ export type ProjectMeta = Partial<
 /** The takeoff file itself: the project model, its drawings, the undo history and dirty flag. */
 export interface ProjectSlice {
   project: Project;
+  /** Monotonic counter incremented every time `resetProject` replaces the open takeoff. */
+  projectSession: number;
   filePath: string | null;
   dirty: boolean;
   past: Project[];
@@ -95,15 +97,22 @@ export interface ProjectSlice {
 
 export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
   project: emptyProject(),
+  projectSession: 0,
   filePath: null,
   dirty: false,
   past: [],
   future: [],
 
-  resetProject: (project = emptyProject(), filePath = null) =>
-    set({
+  resetProject: (project = emptyProject(), filePath = null) => {
+    // Stop any running AI agent turn before swapping the open takeoff so
+    // in-flight tool calls never read or mutate the new project.
+    if (get().agentRunning) {
+      get().stopAgentRun();
+    }
+    set((s) => ({
       // an opened takeoff takes the current prices per kg on its weight-priced lines
       project: syncWeightItems(project, get().catalog.basePrices),
+      projectSession: s.projectSession + 1,
       filePath,
       dirty: false,
       past: [],
@@ -120,7 +129,8 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
       tool: "select",
       // an estimate drafted for the previous takeoff must not land on this one
       estimateOpen: false,
-    }),
+    }));
+  },
 
   ensurePages: (n) => {
     const { project } = get();

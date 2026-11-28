@@ -35,10 +35,10 @@ Status: Phase 1 implemented (steps 1–5) · Builds on PR 199 (`patolord/takeoff
     `formatSet` (`--metrics`, `--save-metrics`, per-case `metrics` in `--set`).
   - `apps/takeoff/README.md` rewritten around the built-in agent with local MCP documented as the
     advanced option.
-- **Rollout checklist (operator)**: run `pnpm -F takeoff eval --run` on confidential sample sheets
-  to compare `claude-opus-5-5` (`high` / `medium`) vs `claude-sonnet-5-5` (`medium`), set the
-  chosen model/effort and enable the agent in `App Takeoff → IA`, and cut a minor desktop release
-  with `pnpm -F takeoff release <version>`.
+- **Rollout checklist (operator)**:
+  1. Set `ANTHROPIC_API_KEY` in the target Convex deployment environment (`npx convex env set ANTHROPIC_API_KEY <key>` — the proxy returns HTTP 503 until it is configured).
+  2. Run `pnpm -F takeoff eval --run` on confidential sample sheets to compare `claude-opus-5-5` (`high` / `medium`) vs `claude-sonnet-5-5` (`medium`).
+  3. Set the chosen model/effort, budgets, and enable the agent in `App Takeoff → IA`, then cut a minor desktop release with `pnpm -F takeoff release <version>`.
 
 Today the takeoff agent is driven by the user's own AI client: Claude Code or Claude Desktop
 connects to the app's local MCP server, and the user's own subscription pays. This epic puts the

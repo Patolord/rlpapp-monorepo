@@ -7,6 +7,7 @@ import {
   startAgentRunAsUser,
 } from "../lib/account/convex";
 import { appContext } from "../lib/agent/appContext";
+import type { AgentContext } from "../lib/agent/context";
 import { runTakeoffAgentTurn } from "../lib/agent/llm/run";
 import {
   type AgentTranscript,
@@ -16,6 +17,7 @@ import {
   type TranscriptMessage,
   type TranscriptToolItem,
 } from "../lib/agent/llm/transcript";
+import { ToolError } from "../lib/agent/toolTypes";
 import { aiStats } from "../lib/aiReview";
 import type { Slice } from "./shared";
 
@@ -38,8 +40,11 @@ export interface AgentChatSlice {
   syncAgentReviewStats(): void;
 }
 
+const STREAM_CHECKPOINT_DEBOUNCE_MS = 400;
+
 let activeAbortController: AbortController | null = null;
 let msgSeq = 0;
+let transcriptRev = 0;
 const nextId = (prefix: string) => `${prefix}_${Date.now()}_${++msgSeq}`;
 
 export function transcriptKeyOf(projectId: string | undefined): string {
@@ -63,20 +68,89 @@ function friendlyAgentError(err: unknown): string {
   return msg || "Ocorreu um erro ao conversar com o agente de IA.";
 }
 
-export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
-  const updateAssistantMessage = (
-    assistantId: string,
-    updater: (msg: TranscriptMessage) => TranscriptMessage,
-  ) => {
-    set((s) => ({
-      agentTranscript: {
-        ...s.agentTranscript,
-        messages: s.agentTranscript.messages.map((m) => (m.id === assistantId ? updater(m) : m)),
-        updatedAt: Date.now(),
-      },
-    }));
+/**
+ * Wraps an `AgentContext` so every read, PDF render, and project mutation fails
+ * with `ToolError` if the user switches or replaces the open takeoff mid-run.
+ */
+export function bindAgentContextToProject(
+  base: AgentContext,
+  isStillOriginProject: () => boolean,
+): AgentContext {
+  const assertOrigin = () => {
+    if (!isStillOriginProject()) {
+      throw new ToolError(
+        "O takeoff foi trocado durante a execução do agente; a operação foi cancelada para evitar alterar outro projeto.",
+      );
+    }
   };
+  return {
+    seen: base.seen,
+    project: () => {
+      assertOrigin();
+      return base.project();
+    },
+    commit: (mutate) => {
+      assertOrigin();
+      base.commit((p) => {
+        assertOrigin();
+        return mutate(p);
+      });
+    },
+    catalog: () => {
+      assertOrigin();
+      return base.catalog();
+    },
+    async doc(drawing) {
+      assertOrigin();
+      const d = await base.doc(drawing);
+      assertOrigin();
+      return {
+        sizes: d.sizes,
+        text: async (page) => {
+          assertOrigin();
+          const res = await d.text(page);
+          assertOrigin();
+          return res;
+        },
+        view: async (page, region, opts) => {
+          assertOrigin();
+          const res = await d.view(page, region, opts);
+          assertOrigin();
+          return res;
+        },
+        detectRoom: async (page, seed, opts) => {
+          assertOrigin();
+          const res = await d.detectRoom(page, seed, opts);
+          assertOrigin();
+          return res;
+        },
+        findSimilar: async (page, box, minScore) => {
+          assertOrigin();
+          const res = await d.findSimilar(page, box, minScore);
+          assertOrigin();
+          return res;
+        },
+      };
+    },
+    activePage: () => {
+      assertOrigin();
+      return base.activePage();
+    },
+    memory: () => {
+      assertOrigin();
+      return base.memory();
+    },
+    proposeMemory: (input) => {
+      assertOrigin();
+      return base.proposeMemory(input);
+    },
+    notify: (message) => {
+      if (isStillOriginProject()) base.notify?.(message);
+    },
+  };
+}
 
+export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
   return {
     agentPanelOpen: false,
     agentStatus: null,
@@ -122,9 +196,16 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
 
     loadAgentTranscriptForProject: async (projectId) => {
       const key = transcriptKeyOf(projectId);
+      const revAtStart = transcriptRev;
+      const sessionAtStart = get().projectSession;
       const loaded = await loadAgentTranscript(key);
-      // Only apply if the user is still on the same project.
-      if (transcriptKeyOf(get().project.id) === key) {
+      // Apply only when neither the project nor the transcript changed while reading disk.
+      if (
+        transcriptRev === revAtStart &&
+        get().projectSession === sessionAtStart &&
+        transcriptKeyOf(get().project.id) === key
+      ) {
+        transcriptRev += 1;
         set({ agentTranscript: loaded, agentError: null });
       }
     },
@@ -133,7 +214,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       const prompt = rawPrompt.trim();
       if (!prompt || get().agentRunning) return;
 
-      const { account, project } = get();
+      const { account, project, projectSession: originSession } = get();
       if (account.status !== "signedIn") {
         set({ agentError: "Entre com a sua conta da empresa para usar o agente de IA." });
         return;
@@ -143,31 +224,74 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         return;
       }
 
-      const projectKey = transcriptKeyOf(project.id);
-      // Ensure transcript belongs to current takeoff before appending.
-      if (get().agentTranscript.projectId !== projectKey) {
-        await get().loadAgentTranscriptForProject(projectKey);
+      const originProjectId = project.id;
+      const originProjectName = project.name;
+      const projectKey = transcriptKeyOf(originProjectId);
+      const isStillOriginProject = () =>
+        get().projectSession === originSession && get().project.id === originProjectId;
+
+      // Acquire the run lock and install the abort controller BEFORE any async work
+      // so concurrent sends are rejected and Stop cancels during startup too.
+      const abortController = new AbortController();
+      activeAbortController = abortController;
+      set({ agentRunning: true, agentError: null });
+
+      const releaseLock = () => {
+        if (activeAbortController === abortController) {
+          activeAbortController = null;
+        }
+        set({ agentRunning: false, agentCurrentRunId: null });
+      };
+
+      try {
+        // Ensure transcript belongs to current takeoff before appending.
+        if (get().agentTranscript.projectId !== projectKey) {
+          await get().loadAgentTranscriptForProject(projectKey);
+        }
+      } catch (e) {
+        releaseLock();
+        set({ agentError: friendlyAgentError(e) });
+        return;
       }
 
-      set({ agentRunning: true, agentError: null });
+      if (abortController.signal.aborted || !isStillOriginProject()) {
+        releaseLock();
+        return;
+      }
 
       let runMeta: Awaited<ReturnType<typeof startAgentRunAsUser>>;
       try {
         runMeta = await startAgentRunAsUser({
-          takeoffName: project.name,
-          takeoffExternalId: project.id,
+          takeoffName: originProjectName,
+          takeoffExternalId: originProjectId,
         });
       } catch (e) {
         if (await get().handleSignedOut(e)) {
-          set({ agentRunning: false, agentStatus: null });
+          releaseLock();
+          set({ agentStatus: null });
           return;
         }
-        set({ agentRunning: false, agentError: friendlyAgentError(e) });
+        releaseLock();
+        set({ agentError: friendlyAgentError(e) });
         void get().refreshAgentStatus();
         return;
       }
 
-      const historyBefore = get().agentTranscript.messages;
+      if (abortController.signal.aborted || !isStillOriginProject()) {
+        releaseLock();
+        void finishAgentRunAsUser({
+          runId: runMeta.runId,
+          status: "aborted",
+        })
+          .catch(() => undefined)
+          .finally(() => {
+            void get().refreshAgentStatus();
+          });
+        return;
+      }
+
+      const historyBefore =
+        get().agentTranscript.projectId === projectKey ? get().agentTranscript.messages : [];
       const userMessage: TranscriptMessage = {
         id: nextId("u"),
         role: "user",
@@ -183,19 +307,60 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         createdAt: Date.now(),
       };
 
-      set((s) => ({
-        agentCurrentRunId: runMeta.runId,
-        agentTranscript: {
-          ...s.agentTranscript,
-          projectId: projectKey,
-          lastRunId: runMeta.runId,
-          messages: [...s.agentTranscript.messages, userMessage, assistantMessage],
-          updatedAt: Date.now(),
-        },
-      }));
+      let runTranscript: AgentTranscript = {
+        ...emptyTranscript(projectKey),
+        lastRunId: runMeta.runId,
+        messages: [...historyBefore, userMessage, assistantMessage],
+        updatedAt: Date.now(),
+      };
 
-      const abortController = new AbortController();
-      activeAbortController = abortController;
+      const syncStoreTranscript = (next: AgentTranscript) => {
+        runTranscript = next;
+        if (isStillOriginProject()) {
+          transcriptRev += 1;
+          set({ agentTranscript: next });
+        }
+      };
+
+      let checkpointTimer: ReturnType<typeof setTimeout> | null = null;
+      const persistCheckpoint = (immediate: boolean) => {
+        if (immediate) {
+          if (checkpointTimer !== null) {
+            clearTimeout(checkpointTimer);
+            checkpointTimer = null;
+          }
+          void saveAgentTranscript(runTranscript);
+          return;
+        }
+        if (checkpointTimer !== null) return;
+        checkpointTimer = setTimeout(() => {
+          checkpointTimer = null;
+          void saveAgentTranscript(runTranscript);
+        }, STREAM_CHECKPOINT_DEBOUNCE_MS);
+      };
+
+      const updateAssistantMessage = (
+        updater: (msg: TranscriptMessage) => TranscriptMessage,
+        checkpointMode: "immediate" | "debounced" | "none",
+      ) => {
+        const next: AgentTranscript = {
+          ...runTranscript,
+          messages: runTranscript.messages.map((m) => (m.id === assistantId ? updater(m) : m)),
+          updatedAt: Date.now(),
+        };
+        syncStoreTranscript(next);
+        if (checkpointMode === "immediate") persistCheckpoint(true);
+        else if (checkpointMode === "debounced") persistCheckpoint(false);
+      };
+
+      transcriptRev += 1;
+      set({
+        agentCurrentRunId: runMeta.runId,
+        agentTranscript: runTranscript,
+      });
+      persistCheckpoint(true);
+
+      const boundCtx = bindAgentContextToProject(appContext, isStillOriginProject);
 
       let finalStatus: "completed" | "aborted" | "error" = "completed";
       let errorMessage: string | undefined;
@@ -204,7 +369,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         const result = await runTakeoffAgentTurn({
           history: historyBefore,
           prompt,
-          ctx: appContext,
+          ctx: boundCtx,
           modelId: runMeta.model,
           maxTurns: runMeta.maxTurnsPerRun,
           maxTokensPerTurn: runMeta.maxTokensPerTurn,
@@ -212,10 +377,13 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           runId: runMeta.runId,
           abortSignal: abortController.signal,
           onTextDelta: (delta) => {
-            updateAssistantMessage(assistantId, (m) => ({
-              ...m,
-              text: m.text + delta,
-            }));
+            updateAssistantMessage(
+              (m) => ({
+                ...m,
+                text: m.text + delta,
+              }),
+              "debounced",
+            );
           },
           onToolStart: ({ toolName, label }) => {
             const item: TranscriptToolItem = {
@@ -224,13 +392,16 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
               label,
               status: "running",
             };
-            updateAssistantMessage(assistantId, (m) => ({
-              ...m,
-              tools: [...(m.tools ?? []), item],
-            }));
+            updateAssistantMessage(
+              (m) => ({
+                ...m,
+                tools: [...(m.tools ?? []), item],
+              }),
+              "immediate",
+            );
           },
           onToolFinish: ({ toolName, isError, summary }) => {
-            updateAssistantMessage(assistantId, (m) => {
+            updateAssistantMessage((m) => {
               const tools = [...(m.tools ?? [])];
               // Complete the latest running entry for this toolName.
               for (let i = tools.length - 1; i >= 0; i--) {
@@ -244,7 +415,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
                 }
               }
               return { ...m, tools };
-            });
+            }, "immediate");
           },
         });
 
@@ -252,15 +423,22 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           finalStatus = "aborted";
         }
       } catch (e) {
-        finalStatus = "error";
-        errorMessage = friendlyAgentError(e);
-        set({ agentError: errorMessage });
+        if (abortController.signal.aborted || !isStillOriginProject()) {
+          finalStatus = "aborted";
+        } else {
+          finalStatus = "error";
+          errorMessage = friendlyAgentError(e);
+          if (isStillOriginProject()) {
+            set({ agentError: errorMessage });
+          }
+        }
       } finally {
-        if (activeAbortController === abortController) {
-          activeAbortController = null;
+        if (checkpointTimer !== null) {
+          clearTimeout(checkpointTimer);
+          checkpointTimer = null;
         }
         // Close out any dangling running tool badges on abort/error.
-        updateAssistantMessage(assistantId, (m) => {
+        updateAssistantMessage((m) => {
           const tools = m.tools?.map((t) =>
             t.status === "running"
               ? {
@@ -273,20 +451,21 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
               : t,
           );
           return { ...m, ...(tools && tools.length > 0 ? { tools } : {}) };
-        });
+        }, "none");
 
-        set({ agentRunning: false, agentCurrentRunId: null });
-        void saveAgentTranscript(get().agentTranscript);
+        releaseLock();
+        void saveAgentTranscript(runTranscript);
 
-        const stats = aiStats(get().project);
-        const hasAnyAi = stats.pending + stats.accepted + stats.edited + stats.rejected > 0;
+        const stats = isStillOriginProject() ? aiStats(get().project) : null;
+        const hasAnyAi =
+          stats !== null && stats.pending + stats.accepted + stats.edited + stats.rejected > 0;
         void Promise.all([
           finishAgentRunAsUser({
             runId: runMeta.runId,
             status: finalStatus,
             errorMessage,
           }),
-          hasAnyAi
+          hasAnyAi && stats
             ? reportAgentReviewStatsAsUser({ runId: runMeta.runId, reviewStats: stats })
             : Promise.resolve(null),
         ])
@@ -303,6 +482,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
 
     clearAgentConversation: async () => {
       if (get().agentRunning) return;
+      transcriptRev += 1;
       const fresh = emptyTranscript(transcriptKeyOf(get().project.id));
       set({ agentTranscript: fresh, agentError: null });
       await saveAgentTranscript(fresh);
@@ -312,6 +492,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       const { account, agentTranscript, project } = get();
       if (account.status !== "signedIn" || account.offline) return;
       if (!agentTranscript.lastRunId) return;
+      if (agentTranscript.projectId !== transcriptKeyOf(project.id)) return;
       void reportAgentReviewStatsAsUser({
         runId: agentTranscript.lastRunId,
         reviewStats: aiStats(project),

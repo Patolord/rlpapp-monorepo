@@ -12,6 +12,8 @@ import {
   DEFAULT_TAKEOFF_AGENT_EFFORT,
   DEFAULT_TAKEOFF_AGENT_MODEL,
   estimateAgentCallCostMicroUsd,
+  isTakeoffAgentEffort,
+  isTakeoffAgentModelId,
   type TakeoffAgentEffort,
 } from "@rlpapp/shared/takeoff/agentModels";
 import {
@@ -56,6 +58,8 @@ export interface EvalAgentOptions {
   authToken?: string;
   /** Optional injected AI SDK model for tests. */
   modelOverride?: LanguageModel;
+  /** Optional custom fetch used for the Anthropic provider (mainly tests). */
+  fetchFn?: typeof fetch;
   /** Provide either a local `AgentContext` (tests) or a remote MCP endpoint (`mcpUrl`). */
   ctx?: AgentContext;
   /** Browser-dev Vite bridge endpoint (defaults to `http://localhost:1420/mcp`). */
@@ -150,21 +154,69 @@ export async function fetchDevProject(
  * (tokens by kind, cache hits, exact estimated USD cost, duration, tool counts).
  */
 export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgentRunResult> {
-  const modelId = options.model ?? DEFAULT_TAKEOFF_AGENT_MODEL;
-  const effort = options.effort ?? DEFAULT_TAKEOFF_AGENT_EFFORT;
+  const requestedModelId = options.model ?? DEFAULT_TAKEOFF_AGENT_MODEL;
+  const requestedEffort = options.effort ?? DEFAULT_TAKEOFF_AGENT_EFFORT;
   const maxTurns = Math.max(1, options.maxTurns ?? 60);
   const maxTokensPerTurn = Math.max(256, options.maxTokensPerTurn ?? 8192);
+
+  let effectiveModelId = requestedModelId;
+  let effectiveEffort: TakeoffAgentEffort = requestedEffort;
+  let proxyRunId: string | undefined;
+  let sawPolicyHeaderModel = false;
 
   let model: LanguageModel;
   if (options.modelOverride) {
     model = options.modelOverride;
   } else {
+    // @ai-sdk/anthropic rejects passing both authToken and apiKey simultaneously.
+    const authOption = options.authToken
+      ? { authToken: options.authToken }
+      : options.apiKey
+        ? { apiKey: options.apiKey }
+        : {};
+    const baseFetch = options.fetchFn ?? fetch;
+    const proxyFetch: typeof fetch | undefined = options.baseURL
+      ? async (input, init) => {
+          const headers = new Headers(
+            init?.headers ?? (input instanceof Request ? input.headers : undefined),
+          );
+          if (proxyRunId && !headers.has("x-takeoff-run-id")) {
+            headers.set("x-takeoff-run-id", proxyRunId);
+          }
+          const res = await baseFetch(input, { ...init, headers });
+          const returnedRunId = res.headers.get("x-takeoff-run-id")?.trim();
+          if (returnedRunId) {
+            proxyRunId = returnedRunId;
+          }
+          const returnedModel = res.headers.get("x-takeoff-agent-model")?.trim();
+          if (returnedModel) {
+            sawPolicyHeaderModel = true;
+            if (returnedModel !== effectiveModelId) {
+              options.onProgress?.(
+                `[proxy] modelo efetivo aplicado pela política: ${returnedModel} (solicitado: ${requestedModelId})`,
+              );
+              effectiveModelId = returnedModel;
+            }
+          }
+          const returnedEffort = res.headers.get("x-takeoff-agent-effort")?.trim();
+          if (returnedEffort && isTakeoffAgentEffort(returnedEffort)) {
+            if (returnedEffort !== effectiveEffort) {
+              options.onProgress?.(
+                `[proxy] esforço efetivo aplicado pela política: ${returnedEffort} (solicitado: ${requestedEffort})`,
+              );
+              effectiveEffort = returnedEffort;
+            }
+          }
+          return res;
+        }
+      : options.fetchFn;
+
     const provider = createAnthropic({
       ...(options.baseURL ? { baseURL: options.baseURL } : {}),
-      ...(options.authToken ? { authToken: options.authToken } : {}),
-      ...(options.apiKey ? { apiKey: options.apiKey } : {}),
+      ...authOption,
+      ...(proxyFetch ? { fetch: proxyFetch } : {}),
     });
-    model = provider(modelId);
+    model = provider(requestedModelId);
   }
 
   const toolsCalled: Record<string, number> = {};
@@ -207,6 +259,7 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
   let outputTokens = 0;
   let cacheReadTokens = 0;
   let cacheCreationTokens = 0;
+  let costMicroUsd = 0;
 
   const result = streamText({
     model,
@@ -222,14 +275,17 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
     maxOutputTokens: maxTokensPerTurn,
     stopWhen: stepCountIs(maxTurns),
     providerOptions: {
-      anthropic: { effort },
+      anthropic: { effort: requestedEffort },
     },
     prepareStep: ({ messages: stepMessages }) => {
       const { messages: trimmed } = trimHistoryImages(stepMessages);
       return { messages: trimmed };
     },
-    onStepFinish: ({ usage }) => {
+    onStepFinish: ({ usage, response }) => {
       turns += 1;
+      if (!sawPolicyHeaderModel && response?.modelId && isTakeoffAgentModelId(response.modelId)) {
+        effectiveModelId = response.modelId;
+      }
       const inNoCache = usage.inputTokenDetails?.noCacheTokens;
       const inCacheRead = usage.inputTokenDetails?.cacheReadTokens ?? 0;
       const inCacheWrite = usage.inputTokenDetails?.cacheWriteTokens ?? 0;
@@ -243,6 +299,12 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
       outputTokens += stepOutput;
       cacheReadTokens += inCacheRead;
       cacheCreationTokens += inCacheWrite;
+      costMicroUsd += estimateAgentCallCostMicroUsd(effectiveModelId, {
+        inputTokens: stepInput,
+        outputTokens: stepOutput,
+        cacheReadTokens: inCacheRead,
+        cacheCreationTokens: inCacheWrite,
+      });
 
       options.onProgress?.(
         `[turno ${turns}] in=${stepInput} out=${stepOutput} cache_r=${inCacheRead} cache_w=${inCacheWrite}`,
@@ -256,18 +318,12 @@ export async function runEvalAgent(options: EvalAgentOptions): Promise<EvalAgent
   }
 
   const durationMs = Math.max(0, Date.now() - startedAt);
-  const costMicroUsd = estimateAgentCallCostMicroUsd(modelId, {
-    inputTokens,
-    outputTokens,
-    cacheReadTokens,
-    cacheCreationTokens,
-  });
 
   return {
     text,
     metrics: {
-      model: modelId,
-      effort,
+      model: effectiveModelId,
+      effort: effectiveEffort,
       turns,
       inputTokens,
       outputTokens,

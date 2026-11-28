@@ -184,4 +184,92 @@ describe("built-in agent eval runner & cost reporting", () => {
     expect(setMd).toContain("US$ 2,50");
     expect(setMd).toContain("20.0");
   });
+
+  it("reuses proxy x-takeoff-run-id across turns, picks single auth, and prices effective proxy model/effort", async () => {
+    const app = fakeApp();
+    const seenHeaders: { auth: string | null; apiKey: string | null; runId: string | null }[] = [];
+    let callIdx = 0;
+
+    const sseOf = (events: string[]) =>
+      new Response(events.join(""), {
+        status: 200,
+        headers: {
+          "content-type": "text/event-stream; charset=utf-8",
+          "x-takeoff-run-id": "run_proxy_123",
+          "x-takeoff-agent-model": "claude-opus-5-5",
+          "x-takeoff-agent-effort": "high",
+        },
+      });
+
+    const mockProxyFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = new Headers(init?.headers);
+      seenHeaders.push({
+        auth: h.get("authorization"),
+        apiKey: h.get("x-api-key"),
+        runId: h.get("x-takeoff-run-id"),
+      });
+      const turn = callIdx++;
+      if (turn === 0) {
+        return sseOf([
+          'event: message_start\ndata: {"type":"message_start","message":{"id":"m1","type":"message","role":"assistant","content":[],"model":"claude-opus-5-5","stop_reason":null,"usage":{"input_tokens":1000,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n\n',
+          'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"tu_1","name":"get_takeoff","input":{}}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{}"}}\n\n',
+          'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+          'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":50}}\n\n',
+          'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+        ]);
+      }
+      return sseOf([
+        'event: message_start\ndata: {"type":"message_start","message":{"id":"m2","type":"message","role":"assistant","content":[],"model":"claude-opus-5-5","stop_reason":null,"usage":{"input_tokens":500,"output_tokens":1,"cache_read_input_tokens":1000,"cache_creation_input_tokens":0}}}\n\n',
+        'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Pronto."}}\n\n',
+        'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":20}}\n\n',
+        'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+      ]);
+    }) as unknown as typeof fetch;
+
+    const res = await runEvalAgent({
+      model: "claude-sonnet-5-5",
+      effort: "medium",
+      maxTurns: 4,
+      baseURL: "https://proxy.example/takeoff/agent",
+      // Passing both authToken and apiKey must not fail; authToken wins.
+      authToken: "jwt-token-xyz",
+      apiKey: "sk-ant-ignored",
+      ctx: app.ctx,
+      fetchFn: mockProxyFetch,
+    });
+
+    expect(seenHeaders).toHaveLength(2);
+    expect(seenHeaders[0]).toEqual({
+      auth: "Bearer jwt-token-xyz",
+      apiKey: null,
+      runId: null,
+    });
+    expect(seenHeaders[1]).toEqual({
+      auth: "Bearer jwt-token-xyz",
+      apiKey: null,
+      runId: "run_proxy_123",
+    });
+
+    expect(res.text).toBe("Pronto.");
+    // Effective model/effort from proxy policy replaces requested sonnet/medium.
+    expect(res.metrics.model).toBe("claude-opus-5-5");
+    expect(res.metrics.effort).toBe("high");
+    expect(res.metrics.costMicroUsd).toBe(
+      estimateAgentCallCostMicroUsd("claude-opus-5-5", {
+        inputTokens: 1000,
+        outputTokens: 50,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+      }) +
+        estimateAgentCallCostMicroUsd("claude-opus-5-5", {
+          inputTokens: 500,
+          outputTokens: 20,
+          cacheReadTokens: 1000,
+          cacheCreationTokens: 0,
+        }),
+    );
+  });
 });

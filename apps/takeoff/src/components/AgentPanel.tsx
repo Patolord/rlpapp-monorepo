@@ -210,10 +210,12 @@ export function AgentPanel() {
           </span>
           <span
             className="shrink-0 font-mono"
-            title={`Seu uso no mês (${agentStatus.month}): ${formatUsdFromMicroUsd(agentStatus.userUsedMicroUsd)} de ${formatUsdFromCents(agentStatus.userBudgetUsdCents)} · Empresa: ${formatUsdFromMicroUsd(agentStatus.companyUsedMicroUsd)} de ${formatUsdFromCents(agentStatus.companyBudgetUsdCents)}`}
+            title={`Seu uso no mês (${agentStatus.month}): ${formatUsdFromMicroUsd(agentStatus.userUsedMicroUsd)}${agentStatus.userBudgetUsdCents > 0 ? ` de ${formatUsdFromCents(agentStatus.userBudgetUsdCents)}` : " (sem limite)"} · Empresa: ${formatUsdFromMicroUsd(agentStatus.companyUsedMicroUsd)}${agentStatus.companyBudgetUsdCents > 0 ? ` de ${formatUsdFromCents(agentStatus.companyBudgetUsdCents)}` : " (sem limite)"}`}
           >
             {formatUsdFromMicroUsd(agentStatus.userUsedMicroUsd)} /{" "}
-            {formatUsdFromCents(agentStatus.userBudgetUsdCents)}
+            {agentStatus.userBudgetUsdCents > 0
+              ? formatUsdFromCents(agentStatus.userBudgetUsdCents)
+              : "Sem limite"}
           </span>
         </div>
       )}
@@ -267,52 +269,58 @@ export function AgentPanel() {
               em <span className="text-neutral-200">App Takeoff → IA</span> no painel web.
             </p>
           </div>
-        ) : companyOverBudget || userOverBudget ? (
-          <div className="my-auto flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200">
-            <p className="font-medium">Limite mensal atingido</p>
-            <p className="text-amber-200/80">
-              {companyOverBudget
-                ? `O limite mensal da empresa (${formatUsdFromCents(agentStatus.companyBudgetUsdCents)}) foi atingido neste mês.`
-                : `Seu limite mensal (${formatUsdFromCents(agentStatus.userBudgetUsdCents)}) foi atingido neste mês.`}
-            </p>
-          </div>
-        ) : transcript.messages.length === 0 ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-xs leading-relaxed text-neutral-400">
-              Peça para ler escalas, criar ambientes, contar equipamentos ou revisar o levantamento.
-              Tudo entra como sugestão tracejada para você aceitar, editar ou descartar.
-            </p>
-            {numPages > 0 ? (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">
-                  Sugestões para começar
-                </span>
-                {STARTER_PROMPTS.map((starter) => (
-                  <button
-                    key={starter}
-                    type="button"
-                    disabled={!canSend || running}
-                    onClick={() => submit(starter)}
-                    className="rounded-md border border-neutral-800 bg-neutral-950/60 px-2.5 py-2 text-left text-xs text-neutral-300 transition hover:border-violet-500/40 hover:bg-neutral-800/80 hover:text-neutral-100 disabled:opacity-40"
-                  >
-                    {starter}
-                  </button>
-                ))}
+        ) : (
+          <>
+            {(companyOverBudget || userOverBudget) && agentStatus && (
+              <div className="flex flex-col gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+                <p className="font-medium">Limite mensal atingido</p>
+                <p className="text-amber-200/80">
+                  {companyOverBudget
+                    ? `O limite mensal da empresa (${formatUsdFromCents(agentStatus.companyBudgetUsdCents)}) foi atingido neste mês.`
+                    : `Seu limite mensal (${formatUsdFromCents(agentStatus.userBudgetUsdCents)}) foi atingido neste mês.`}
+                </p>
+              </div>
+            )}
+            {transcript.messages.length === 0 ? (
+              <div className="flex flex-col gap-3">
+                <p className="text-xs leading-relaxed text-neutral-400">
+                  Peça para ler escalas, criar ambientes, contar equipamentos ou revisar o
+                  levantamento. Tudo entra como sugestão tracejada para você aceitar, editar ou
+                  descartar.
+                </p>
+                {numPages > 0 ? (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">
+                      Sugestões para começar
+                    </span>
+                    {STARTER_PROMPTS.map((starter) => (
+                      <button
+                        key={starter}
+                        type="button"
+                        disabled={!canSend || running}
+                        onClick={() => submit(starter)}
+                        className="rounded-md border border-neutral-800 bg-neutral-950/60 px-2.5 py-2 text-left text-xs text-neutral-300 transition hover:border-violet-500/40 hover:bg-neutral-800/80 hover:text-neutral-100 disabled:opacity-40"
+                      >
+                        {starter}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-md border border-neutral-800 bg-neutral-950/50 p-2.5 text-[11px] text-neutral-400">
+                    Abra um PDF para o agente conseguir visualizar e marcar a planta.
+                  </p>
+                )}
               </div>
             ) : (
-              <p className="rounded-md border border-neutral-800 bg-neutral-950/50 p-2.5 text-[11px] text-neutral-400">
-                Abra um PDF para o agente conseguir visualizar e marcar a planta.
-              </p>
+              transcript.messages.map((m, idx) => (
+                <MessageBubble
+                  key={m.id}
+                  message={m}
+                  isStreaming={running && idx === transcript.messages.length - 1}
+                />
+              ))
             )}
-          </div>
-        ) : (
-          transcript.messages.map((m, idx) => (
-            <MessageBubble
-              key={m.id}
-              message={m}
-              isStreaming={running && idx === transcript.messages.length - 1}
-            />
-          ))
+          </>
         )}
 
         {agentError && (

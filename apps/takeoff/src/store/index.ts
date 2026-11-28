@@ -54,14 +54,15 @@ export const useStore = create<State>()((...a) => ({
 
 // compare needs a previous revision: once the drawing in view has none (a replacement undone,
 // another drawing shown) the toggle is hidden, so turn it off rather than let it come back alone
-let lastTranscriptProjectId: string | null = null;
+let lastTranscriptSessionKey: string | null = null;
 useStore.subscribe((s) => {
   if (s.compareRevision && !activeDrawing(s.project)?.revisions?.length) {
     s.setCompareRevision(false);
   }
   const projectKey = transcriptKeyOf(s.project.id);
-  if (s.agentPanelOpen && projectKey !== lastTranscriptProjectId && !s.agentRunning) {
-    lastTranscriptProjectId = projectKey;
+  const sessionKey = `${s.projectSession}:${projectKey}`;
+  if (s.agentPanelOpen && sessionKey !== lastTranscriptSessionKey && !s.agentRunning) {
+    lastTranscriptSessionKey = sessionKey;
     void s.loadAgentTranscriptForProject(projectKey);
   }
 });
