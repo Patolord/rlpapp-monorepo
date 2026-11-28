@@ -105,6 +105,21 @@ export function connectDevBridge(): AgentEndpoint | null {
         hot.send("takeoff:agent-response", { id: data.id, status: r.status, body: r.body }),
       );
     });
+    hot.on("takeoff:eval-project-request", (data: { id: number }) => {
+      try {
+        hot.send("takeoff:agent-response", {
+          id: data.id,
+          status: 200,
+          body: JSON.stringify(appContext.project()),
+        });
+      } catch (e) {
+        hot.send("takeoff:agent-response", {
+          id: data.id,
+          status: 500,
+          body: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }),
+        });
+      }
+    });
     devBridge = { url: `${window.location.origin}/mcp`, token: null };
   }
   // tell the dev server this tab answers agent requests (it routes each one to a single tab)

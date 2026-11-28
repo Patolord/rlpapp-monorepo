@@ -1,32 +1,57 @@
 /**
  * Scores a takeoff made by the AI agent against the one a person closed for the same drawings
- * (src/lib/eval). Two ways to run it, from apps/takeoff:
+ * (src/lib/eval). Three ways to run it, from apps/takeoff:
  *
- *   pnpm eval <referencia.takeoff.json> <candidato.takeoff.json> [--diff saida.takeoff.json]
+ *   pnpm eval <referencia.takeoff.json> <candidato.takeoff.json> [--metrics custo.json] [--diff saida.takeoff.json]
  *   pnpm eval --set <casos.json>
+ *   pnpm eval --run <referencia.takeoff.json> [--model claude-opus-5-5] [--effort high] [--save candidato.takeoff.json]
+ *
+ * `--run` drives the built-in AI SDK v7 agent loop against the app open in browser dev mode
+ * (`pnpm -F takeoff dev`, default `http://127.0.0.1:1420`), fetches the resulting takeoff via
+ * `/__eval/project`, compares it against the reference, and reports both accuracy and USD cost.
+ * Uses `ANTHROPIC_API_KEY` from the environment (or `--base-url` + `--token` for the Convex proxy).
  *
  * A set file lists cases, with paths relative to it, and tags naming what is hard about each
  * PDF (the totals come per tag too):
  *
  *   { "cases": [ { "id": "obra-a", "tags": ["escaneado"],
  *                  "reference": "obra-a/referencia.takeoff.json",
- *                  "candidate": "obra-a/candidato.takeoff.json" } ] }
+ *                  "candidate": "obra-a/candidato.takeoff.json",
+ *                  "metrics": "obra-a/metrics.json" } ] }
  *
  * Options: --json <file> writes the full comparison; --tol <pt> is how far apart two count
  * marks may be and still match (default 15 page points); --iou <0..1> the least overlap for two
  * outlines to be the same location (default 0.5); --out <file> writes the report instead of
- * printing it; --diff <file> (one pair only) writes a takeoff that shows right / missed / extra
+ * printing it; --diff <file> (one pair / --run) writes a takeoff that shows right / missed / extra
  * on the reference's drawings, to open in the app.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import {
+  DEFAULT_TAKEOFF_AGENT_EFFORT,
+  DEFAULT_TAKEOFF_AGENT_MODEL,
+  isTakeoffAgentEffort,
+  type TakeoffAgentEffort,
+} from "@rlpapp/shared/takeoff/agentModels";
 import { compareTakeoffs } from "../src/lib/eval/compare";
 import { diffProject } from "../src/lib/eval/diffProject";
-import { type CaseResult, formatReport, formatSet } from "../src/lib/eval/report";
+import {
+  type CaseResult,
+  type EvalRunMetrics,
+  formatReport,
+  formatSet,
+} from "../src/lib/eval/report";
+import { fetchDevProject, runEvalAgent } from "../src/lib/eval/runner";
 import { migrateProject, type Project } from "../src/lib/types";
 
 interface SetFile {
-  cases?: { id?: unknown; tags?: unknown; reference?: unknown; candidate?: unknown }[];
+  cases?: {
+    id?: unknown;
+    tags?: unknown;
+    reference?: unknown;
+    candidate?: unknown;
+    metrics?: unknown;
+  }[];
 }
 
 function fail(message: string): never {
@@ -37,6 +62,14 @@ function fail(message: string): never {
 function loadProject(path: string): Project {
   try {
     return migrateProject(JSON.parse(readFileSync(path, "utf8")));
+  } catch (e) {
+    return fail(`${path}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function loadMetrics(path: string): EvalRunMetrics {
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as EvalRunMetrics;
   } catch (e) {
     return fail(`${path}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -80,8 +113,65 @@ function emit(text: string, data: unknown) {
   }
 }
 
+const runRefPath = flags.get("run");
 const setPath = flags.get("set");
-if (setPath) {
+
+if (runRefPath) {
+  const reference = loadProject(runRefPath);
+  const devUrl = (flags.get("dev-url") ?? "http://127.0.0.1:1420").replace(/\/+$/, "");
+  const model = flags.get("model") ?? DEFAULT_TAKEOFF_AGENT_MODEL;
+  const rawEffort = flags.get("effort") ?? DEFAULT_TAKEOFF_AGENT_EFFORT;
+  if (!isTakeoffAgentEffort(rawEffort)) {
+    fail(`--effort inválido (${rawEffort}): use low, medium ou high`);
+  }
+  const effort: TakeoffAgentEffort = rawEffort;
+  const maxTurns = number("max-turns") ?? 60;
+  const maxTokensPerTurn = number("max-tokens") ?? 8192;
+  const baseURL = flags.get("base-url");
+  const authToken = flags.get("token");
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!baseURL && !apiKey) {
+    fail(
+      "Defina ANTHROPIC_API_KEY no ambiente (ou passe --base-url <proxy> --token <jwt>) para rodar --run",
+    );
+  }
+
+  console.error(
+    `Rodando agente embutido (${model}, effort=${effort}, maxTurns=${maxTurns}) em ${devUrl}…`,
+  );
+  const { metrics } = await runEvalAgent({
+    model,
+    effort,
+    maxTurns,
+    maxTokensPerTurn,
+    prompt: flags.get("prompt"),
+    apiKey,
+    baseURL,
+    authToken,
+    mcpUrl: `${devUrl}/mcp`,
+    onProgress: (line) => console.error(line),
+  });
+
+  const candidate = await fetchDevProject(devUrl);
+  const savePath = flags.get("save");
+  if (savePath) {
+    writeFileSync(savePath, JSON.stringify(candidate, null, 2));
+    console.log(`Candidato salvo: ${savePath}`);
+  }
+  const saveMetricsPath = flags.get("save-metrics");
+  if (saveMetricsPath) {
+    writeFileSync(saveMetricsPath, JSON.stringify(metrics, null, 2));
+    console.log(`Métricas salvas: ${saveMetricsPath}`);
+  }
+
+  const report = compareTakeoffs(reference, candidate, options);
+  emit(formatReport(report, metrics), { report, metrics });
+  const diff = flags.get("diff");
+  if (diff) {
+    writeFileSync(diff, JSON.stringify(diffProject(reference, report), null, 2));
+    console.log(`Diferenças para abrir no app: ${diff}`);
+  }
+} else if (setPath) {
   let file: SetFile;
   try {
     file = JSON.parse(readFileSync(setPath, "utf8")) as SetFile;
@@ -93,6 +183,8 @@ if (setPath) {
     if (typeof c.reference !== "string" || typeof c.candidate !== "string") {
       fail(`${setPath}: o caso ${i + 1} precisa de "reference" e "candidate"`);
     }
+    const metrics =
+      typeof c.metrics === "string" ? loadMetrics(resolve(base, c.metrics)) : undefined;
     return {
       id: typeof c.id === "string" && c.id ? c.id : `caso-${i + 1}`,
       tags: Array.isArray(c.tags) ? c.tags.filter((t): t is string => typeof t === "string") : [],
@@ -101,14 +193,17 @@ if (setPath) {
         loadProject(resolve(base, c.candidate)),
         options,
       ),
+      ...(metrics ? { metrics } : {}),
     };
   });
   if (results.length === 0) fail(`${setPath}: nenhum caso em "cases"`);
   emit(formatSet(results), results);
 } else if (positional.length === 2) {
   const reference = loadProject(positional[0]);
+  const metricsPath = flags.get("metrics");
+  const metrics = metricsPath ? loadMetrics(metricsPath) : undefined;
   const report = compareTakeoffs(reference, loadProject(positional[1]), options);
-  emit(formatReport(report), report);
+  emit(formatReport(report, metrics), metrics ? { report, metrics } : report);
   const diff = flags.get("diff");
   if (diff) {
     writeFileSync(diff, JSON.stringify(diffProject(reference, report), null, 2));
@@ -116,8 +211,9 @@ if (setPath) {
   }
 } else {
   fail(
-    "Uso: pnpm eval <referencia.takeoff.json> <candidato.takeoff.json> [--diff saida.takeoff.json]\n" +
+    "Uso: pnpm eval <referencia.takeoff.json> <candidato.takeoff.json> [--metrics custo.json] [--diff saida.takeoff.json]\n" +
       "     pnpm eval --set <casos.json>\n" +
-      "Opções: --tol <pt>  --iou <0..1>  --json <arquivo>  --out <arquivo>",
+      "     pnpm eval --run <referencia.takeoff.json> [--model claude-opus-5-5] [--effort high] [--save candidato.takeoff.json]\n" +
+      "Opções: --tol <pt>  --iou <0..1>  --json <arquivo>  --out <arquivo>  --dev-url <url>  --max-turns <n>",
   );
 }

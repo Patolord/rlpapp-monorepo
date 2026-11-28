@@ -82,54 +82,88 @@ export function agentBridge(): Plugin {
         pending.delete(reply.id);
         waiting.done(reply);
       });
+
+      const resolveSingleTab = (
+        req: IncomingMessage,
+        res: ServerResponse,
+      ): WebSocketClient | null => {
+        if (!isLoopback(req.socket.remoteAddress)) {
+          send(res, 403, '{"error":"only this computer may use the agent endpoint"}');
+          return null;
+        }
+        if (req.headers.origin) {
+          send(res, 403, '{"error":"requests from a browser are not accepted"}');
+          return null;
+        }
+        for (const client of responders) {
+          if (!server.ws.clients.has(client)) responders.delete(client);
+        }
+        if (responders.size === 0) {
+          send(res, 503, '{"error":"the app is not open in a browser tab"}');
+          return null;
+        }
+        if (responders.size > 1) {
+          send(
+            res,
+            409,
+            '{"error":"the app is open in more than one browser tab: close the others, so the agent works on one takeoff"}',
+          );
+          return null;
+        }
+        return [...responders][0];
+      };
+
+      const relayToTab = (
+        tab: WebSocketClient,
+        event: string,
+        payload: Record<string, unknown>,
+      ) => {
+        const id = nextId++;
+        return new Promise<Reply | null>((resolve) => {
+          const timer = setTimeout(() => {
+            pending.delete(id);
+            resolve(null);
+          }, REPLY_TIMEOUT_MS);
+          pending.set(id, {
+            from: tab,
+            done: (r) => {
+              clearTimeout(timer);
+              resolve(r);
+            },
+          });
+          tab.send(event, { id, ...payload });
+        });
+      };
+
+      server.middlewares.use("/__eval/project", (req, res) => {
+        void (async () => {
+          if (req.method !== "GET") {
+            res.setHeader("Allow", "GET");
+            return send(res, 405, '{"error":"only GET is supported"}');
+          }
+          const tab = resolveSingleTab(req, res);
+          if (!tab) return;
+          const reply = await relayToTab(tab, "takeoff:eval-project-request", {});
+          if (!reply) return send(res, 504, '{"error":"the app did not answer in time"}');
+          send(res, reply.status, reply.body);
+        })();
+      });
+
       server.middlewares.use("/mcp", (req, res) => {
         void (async () => {
-          if (!isLoopback(req.socket.remoteAddress)) {
-            return send(res, 403, '{"error":"only this computer may use the agent endpoint"}');
-          }
-          if (req.headers.origin) {
-            return send(res, 403, '{"error":"requests from a browser are not accepted"}');
-          }
           if (req.method !== "POST") {
             res.setHeader("Allow", "POST");
             return send(res, 405, '{"error":"only POST is supported"}');
           }
+          const tab = resolveSingleTab(req, res);
+          if (!tab) return;
           const body = await readBody(req);
           if (body === null) {
             send(res, 413, '{"error":"request body too large"}', true);
             res.once("finish", () => req.destroy());
             return;
           }
-          // tabs closed since they announced themselves are no longer connected
-          for (const client of responders) {
-            if (!server.ws.clients.has(client)) responders.delete(client);
-          }
-          if (responders.size === 0) {
-            return send(res, 503, '{"error":"the app is not open in a browser tab"}');
-          }
-          if (responders.size > 1) {
-            return send(
-              res,
-              409,
-              '{"error":"the app is open in more than one browser tab: close the others, so the agent works on one takeoff"}',
-            );
-          }
-          const [tab] = responders;
-          const id = nextId++;
-          const reply = await new Promise<Reply | null>((resolve) => {
-            const timer = setTimeout(() => {
-              pending.delete(id);
-              resolve(null);
-            }, REPLY_TIMEOUT_MS);
-            pending.set(id, {
-              from: tab,
-              done: (r) => {
-                clearTimeout(timer);
-                resolve(r);
-              },
-            });
-            tab.send("takeoff:agent-request", { id, body });
-          });
+          const reply = await relayToTab(tab, "takeoff:agent-request", { body });
           if (!reply) return send(res, 504, '{"error":"the app did not answer in time"}');
           send(res, reply.status, reply.body);
         })();

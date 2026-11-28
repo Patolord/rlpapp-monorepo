@@ -3,8 +3,24 @@
  * set of cases. Each number stays on its own line: an average of everything would hide where
  * the agent is going wrong.
  */
+import { formatUsdFromMicroUsd, type TakeoffAgentEffort } from "@rlpapp/shared/takeoff/agentModels";
 import type { CountMark, EvalReport, LocationMiss } from "./compare";
 import { type Rates, rates } from "./match";
+
+/** Cost and execution telemetry collected when running the built-in agent on an eval case. */
+export interface EvalRunMetrics {
+  model: string;
+  effort?: TakeoffAgentEffort;
+  turns: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  costMicroUsd: number;
+  durationMs: number;
+  toolsCalled?: Record<string, number>;
+  imagesSent?: number;
+}
 
 const pct = (v: number | null): string => (v === null ? "—" : `${(v * 100).toFixed(0)}%`);
 const signedPct = (v: number | null): string =>
@@ -80,11 +96,44 @@ function linesSection(r: EvalReport): string[] {
   return out;
 }
 
-export function formatReport(r: EvalReport): string {
+function formatDuration(ms: number): string {
+  const sec = Math.max(0, Math.round(ms / 1000));
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${min}m ${rem}s`;
+}
+
+function metricsSection(m: EvalRunMetrics): string[] {
+  const out = ["## Custo e execução", ""];
+  const effort = m.effort ? ` (effort: ${m.effort})` : "";
+  out.push(
+    `- Modelo: \`${m.model}\`${effort}`,
+    `- Custo estimado: **${formatUsdFromMicroUsd(m.costMicroUsd)}**`,
+    `- Turnos: ${m.turns} · Duração: ${formatDuration(m.durationMs)}${m.imagesSent !== undefined ? ` · Imagens enviadas: ${m.imagesSent}` : ""}`,
+    `- Tokens: entrada ${m.inputTokens.toLocaleString("pt-BR")} · saída ${m.outputTokens.toLocaleString("pt-BR")} · cache lido ${m.cacheReadTokens.toLocaleString("pt-BR")} · cache gravado ${m.cacheCreationTokens.toLocaleString("pt-BR")}`,
+  );
+  if (m.toolsCalled && Object.keys(m.toolsCalled).length > 0) {
+    const toolsSummary = Object.entries(m.toolsCalled)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([name, count]) => `${name} (${count})`)
+      .join(", ");
+    out.push(`- Ferramentas: ${toolsSummary}`);
+  }
+  out.push("");
+  return out;
+}
+
+export function formatReport(r: EvalReport, metrics?: EvalRunMetrics): string {
   const out: string[] = [];
   const { locations: loc, counts, quantities, scales } = r;
   out.push(`# Avaliação: ${r.candidate || "candidato"} contra ${r.reference || "referência"}`, "");
-  out.push(headline(r), "");
+  out.push(
+    metrics
+      ? `${headline(r)} · custo ${formatUsdFromMicroUsd(metrics.costMicroUsd)} (${metrics.turns} turnos)`
+      : headline(r),
+    "",
+  );
 
   if (r.drawingsMissing.length > 0) {
     out.push(
@@ -194,6 +243,9 @@ export function formatReport(r: EvalReport): string {
   if (skipped.length > 0) {
     out.push("## Fora da comparação", "", `Não dá para ler na planta: ${skipped.join("; ")}.`, "");
   }
+  if (metrics) {
+    out.push(...metricsSection(metrics));
+  }
   return out.join("\n");
 }
 
@@ -201,6 +253,7 @@ export interface CaseResult {
   id: string;
   tags: string[];
   report: EvalReport;
+  metrics?: EvalRunMetrics;
 }
 
 export interface SetTotals {
@@ -215,6 +268,12 @@ export interface SetTotals {
   disciplinesRight: number | null;
   /** Off-catalog lines placed where the reference used a catalog material, summed. */
   offCatalogWithEquivalent: number;
+  /** Total estimated cost across cases with metrics (null when none carried metrics). */
+  totalCostMicroUsd: number | null;
+  /** Mean estimated cost per measured case (null when none carried metrics). */
+  meanCostMicroUsd: number | null;
+  /** Mean turns per measured case (null when none carried metrics). */
+  meanTurns: number | null;
 }
 
 const mean = (values: (number | null)[]): number | null => {
@@ -225,6 +284,13 @@ const mean = (values: (number | null)[]): number | null => {
 /** Totals over cases: marks and locations are summed before the rates, so big sheets weigh more. */
 export function totalsOf(results: readonly CaseResult[]): SetTotals {
   const sum = (pick: (r: EvalReport) => number) => results.reduce((s, c) => s + pick(c.report), 0);
+  const measured = results.map((c) => c.metrics).filter((m): m is EvalRunMetrics => Boolean(m));
+  const totalCostMicroUsd =
+    measured.length > 0 ? measured.reduce((s, m) => s + m.costMicroUsd, 0) : null;
+  const meanCostMicroUsd =
+    totalCostMicroUsd !== null ? Math.round(totalCostMicroUsd / measured.length) : null;
+  const meanTurns =
+    measured.length > 0 ? measured.reduce((s, m) => s + m.turns, 0) / measured.length : null;
   return {
     cases: results.length,
     locations: rates(
@@ -241,18 +307,34 @@ export function totalsOf(results: readonly CaseResult[]): SetTotals {
     valueError: mean(results.map((c) => c.report.quantities.valueError)),
     disciplinesRight: mean(results.map((c) => c.report.disciplines.right)),
     offCatalogWithEquivalent: sum((r) => r.catalog.hadEquivalent),
+    totalCostMicroUsd,
+    meanCostMicroUsd,
+    meanTurns,
   };
 }
 
 /** The table of a set of cases, with a line per tag (the kind of problem the PDF has). */
 export function formatSet(results: readonly CaseResult[]): string {
   const out: string[] = ["# Avaliação do conjunto", ""];
-  const row = (label: string, t: SetTotals) =>
-    `| ${label} | ${t.cases} | ${pct(t.locations.recall)} | ${pct(t.locations.precision)} | ${pct(t.counts.recall)} | ${pct(t.counts.precision)} | ${pct(t.valueError)} | ${t.casesWithWrongScale} | ${pct(t.disciplinesRight)} | ${t.offCatalogWithEquivalent} |`;
-  const header = [
-    "| | Casos | Ambientes: recall | precisão | Contagens: recall | precisão | Erro em valor | Casos com escala errada | Disciplina certa | Fora do catálogo com equivalente |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-  ];
+  const hasCost = results.some((c) => Boolean(c.metrics));
+  const row = (label: string, t: SetTotals) => {
+    const base = `| ${label} | ${t.cases} | ${pct(t.locations.recall)} | ${pct(t.locations.precision)} | ${pct(t.counts.recall)} | ${pct(t.counts.precision)} | ${pct(t.valueError)} | ${t.casesWithWrongScale} | ${pct(t.disciplinesRight)} | ${t.offCatalogWithEquivalent} |`;
+    if (!hasCost) return base;
+    const costStr = t.totalCostMicroUsd !== null ? formatUsdFromMicroUsd(t.totalCostMicroUsd) : "—";
+    const avgCostStr =
+      t.meanCostMicroUsd !== null ? formatUsdFromMicroUsd(t.meanCostMicroUsd) : "—";
+    const turnsStr = t.meanTurns !== null ? t.meanTurns.toFixed(1) : "—";
+    return `${base} ${costStr} | ${avgCostStr} | ${turnsStr} |`;
+  };
+  const header = hasCost
+    ? [
+        "| | Casos | Ambientes: recall | precisão | Contagens: recall | precisão | Erro em valor | Casos com escala errada | Disciplina certa | Fora do catálogo com equivalente | Custo total | Custo médio | Turnos médios |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      ]
+    : [
+        "| | Casos | Ambientes: recall | precisão | Contagens: recall | precisão | Erro em valor | Casos com escala errada | Disciplina certa | Fora do catálogo com equivalente |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      ];
   out.push(...header, row("**Todos**", totalsOf(results)));
   const tags = [...new Set(results.flatMap((c) => c.tags))].sort((a, b) =>
     a.localeCompare(b, "pt-BR"),
@@ -262,8 +344,11 @@ export function formatSet(results: readonly CaseResult[]): string {
   }
   out.push("", "## Por caso", "");
   for (const c of results) {
+    const costNote = c.metrics
+      ? ` · custo ${formatUsdFromMicroUsd(c.metrics.costMicroUsd)} (${c.metrics.turns} turnos, ${c.metrics.model}${c.metrics.effort ? `/${c.metrics.effort}` : ""})`
+      : "";
     out.push(
-      `- **${c.id}**${c.tags.length ? ` (${c.tags.join(", ")})` : ""}: ${headline(c.report)}`,
+      `- **${c.id}**${c.tags.length ? ` (${c.tags.join(", ")})` : ""}: ${headline(c.report)}${costNote}`,
     );
   }
   out.push("");
