@@ -36,6 +36,8 @@ export interface AgentTool {
   inputSchema: JsonSchema & { type: "object" };
   /** True when the tool never changes the takeoff (MCP `readOnlyHint`). */
   readOnly: boolean;
+  /** True when the tool can erase user/accepted takeoff data (MCP `destructiveHint`). */
+  destructive?: boolean;
   run(args: Record<string, unknown>, ctx: AgentContext): Promise<ToolResult>;
 }
 

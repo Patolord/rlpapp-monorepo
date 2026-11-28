@@ -88,8 +88,51 @@ describe("AI SDK tool adapter", () => {
   it("formats helpful labels for common tools", () => {
     expect(formatToolStartLabel("view_page", { page: 2 })).toContain("página 2");
     expect(formatToolStartLabel("search_catalog", { query: "duto" })).toContain("duto");
+    expect(formatToolStartLabel("delete_items", { item_ids: ["i1"] })).toContain("Apagando itens");
+    expect(formatToolStartLabel("delete_locations", { ids: ["l1"] })).toContain(
+      "Apagando ambientes",
+    );
+    expect(formatToolStartLabel("delete_markings", { ids: ["m1"] })).toContain(
+      "Apagando marcações",
+    );
     expect(formatToolFinishSummary("add_markings", { shapes: [{}, {}] }, { content: [] })).toBe(
       "2 marcações sugeridas",
     );
+    expect(
+      formatToolFinishSummary(
+        "delete_items",
+        { item_ids: ["i1", "i2"] },
+        {
+          content: [{ type: "text", text: JSON.stringify({ removed: [{ id: "i1", name: "A" }] }) }],
+        },
+      ),
+    ).toBe("1 item apagado");
+    expect(
+      formatToolFinishSummary(
+        "delete_locations",
+        { ids: ["l1", "l2"] },
+        {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                removed_locations: [
+                  { id: "l1", name: "Sala" },
+                  { id: "l2", name: "Hall" },
+                ],
+                removed_regions: ["z1", "z2"],
+              }),
+            },
+          ],
+        },
+      ),
+    ).toBe("2 ambientes apagados");
+    expect(
+      formatToolFinishSummary(
+        "delete_markings",
+        { ids: ["m1"] },
+        { content: [{ type: "text", text: JSON.stringify({ removed: ["m1", "m2"] }) }] },
+      ),
+    ).toBe("2 marcações apagadas");
   });
 });

@@ -61,10 +61,29 @@ export function formatToolStartLabel(toolName: string, args: Record<string, unkn
       return "Aplicando kit na planta…";
     case "remove_suggestions":
       return "Removendo sugestões anteriores…";
+    case "delete_items":
+      return "Apagando itens do orçamento…";
+    case "delete_locations":
+      return "Apagando ambientes…";
+    case "delete_markings":
+      return "Apagando marcações…";
     case "review_takeoff":
       return "Revisando cobertura e inventário…";
     default:
       return `Executando ${toolName}…`;
+  }
+}
+
+function parseToolJson(result: ToolResult): Record<string, unknown> | null {
+  const part = result.content.find((c): c is { type: "text"; text: string } => c.type === "text");
+  if (!part) return null;
+  try {
+    const parsed = JSON.parse(part.text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
   }
 }
 
@@ -84,6 +103,7 @@ export function formatToolFinishSummary(
   }
   const page = typeof args.page === "number" ? args.page : null;
   const name = typeof args.name === "string" ? args.name.trim() : "";
+  const data = parseToolJson(result);
   switch (toolName) {
     case "get_memory":
       return "Memória carregada";
@@ -109,6 +129,53 @@ export function formatToolFinishSummary(
     }
     case "add_kit_run":
       return "Trecho de kit sugerido";
+    case "remove_suggestions": {
+      const n = Array.isArray(data?.removed) ? data.removed.length : null;
+      return n === null
+        ? "Sugestões removidas"
+        : n === 0
+          ? "Nenhuma sugestão removida"
+          : `${n} ${n === 1 ? "sugestão removida" : "sugestões removidas"}`;
+    }
+    case "delete_items": {
+      const n = Array.isArray(data?.removed)
+        ? data.removed.length
+        : Array.isArray(args.item_ids)
+          ? args.item_ids.length
+          : null;
+      return n === null
+        ? "Itens apagados"
+        : n === 0
+          ? "Nenhum item encontrado"
+          : `${n} ${n === 1 ? "item apagado" : "itens apagados"}`;
+    }
+    case "delete_locations": {
+      const locs = Array.isArray(data?.removed_locations) ? data.removed_locations.length : null;
+      const regs = Array.isArray(data?.removed_regions) ? data.removed_regions.length : null;
+      if (locs !== null && locs > 0) {
+        return `${locs} ${locs === 1 ? "ambiente apagado" : "ambientes apagados"}`;
+      }
+      if (regs !== null && regs > 0) {
+        return `${regs} ${regs === 1 ? "região de ambiente apagada" : "regiões de ambiente apagadas"}`;
+      }
+      if (locs === 0 && regs === 0) return "Nenhum ambiente encontrado";
+      const fallback = Array.isArray(args.ids) ? args.ids.length : null;
+      return fallback
+        ? `${fallback} ${fallback === 1 ? "ambiente apagado" : "ambientes apagados"}`
+        : "Ambientes apagados";
+    }
+    case "delete_markings": {
+      const n = Array.isArray(data?.removed)
+        ? data.removed.length
+        : Array.isArray(args.ids)
+          ? args.ids.length
+          : null;
+      return n === null
+        ? "Marcações apagadas"
+        : n === 0
+          ? "Nenhuma marcação encontrada"
+          : `${n} ${n === 1 ? "marcação apagada" : "marcações apagadas"}`;
+    }
     case "find_similar":
       return "Símbolos semelhantes buscados";
     case "search_catalog":

@@ -9,6 +9,7 @@ import {
   type DisciplineSettings,
   type Drawing,
   emptyProject,
+  locationOf,
   newId,
   type Project,
   pruneLocations,
@@ -249,11 +250,27 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
       ),
       get().catalog.basePrices,
     );
+    const { activeItemId, selection, zoneFilter } = get();
+    const nextActiveItemId =
+      activeItemId && !next.items.some((i) => i.id === activeItemId)
+        ? (next.items[0]?.id ?? null)
+        : activeItemId;
+    const validMarkingIds =
+      selection.length > 0
+        ? new Set([...next.measurements.map((m) => m.id), ...next.zones.map((z) => z.id)])
+        : null;
+    const nextSelection = validMarkingIds
+      ? selection.filter((id) => validMarkingIds.has(id))
+      : selection;
+    const nextZoneFilter = zoneFilter && !locationOf(next, zoneFilter) ? null : zoneFilter;
     set({
       project: next,
       past: [...past.slice(-(HISTORY_LIMIT - 1)), project],
       future: [],
       dirty: true,
+      ...(nextActiveItemId !== activeItemId ? { activeItemId: nextActiveItemId } : {}),
+      ...(nextSelection.length !== selection.length ? { selection: nextSelection } : {}),
+      ...(nextZoneFilter !== zoneFilter ? { zoneFilter: nextZoneFilter } : {}),
     });
   },
 

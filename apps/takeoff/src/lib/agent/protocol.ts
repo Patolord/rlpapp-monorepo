@@ -105,7 +105,12 @@ async function answer(server: McpServer, msg: unknown): Promise<object | undefin
           title: t.title,
           description: t.description,
           inputSchema: t.inputSchema,
-          annotations: { title: t.title, readOnlyHint: t.readOnly, openWorldHint: false },
+          annotations: {
+            title: t.title,
+            readOnlyHint: t.readOnly,
+            ...(t.readOnly ? {} : { destructiveHint: Boolean(t.destructive) }),
+            openWorldHint: false,
+          },
         })),
       });
     case "tools/call": {
