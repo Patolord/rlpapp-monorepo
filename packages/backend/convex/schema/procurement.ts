@@ -535,6 +535,26 @@ export const procurementTables = {
     .index("by_run", ["runId", "turn"])
     .index("by_month", ["month", "createdAt"])
     .index("by_user_month", ["userId", "month"]),
+  // Totais mensais agregados por usuário (1 linha por mês × usuário) para
+  // aplicar orçamentos e montar o painel sem truncar em limites de leitura.
+  takeoffAgentMonthlyUsage: defineTable({
+    month: v.string(),
+    userId: v.id("users"),
+    runs: v.number(),
+    turns: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cacheReadTokens: v.number(),
+    cacheCreationTokens: v.number(),
+    costMicroUsd: v.number(),
+    inFlightCalls: v.number(),
+    acceptedCount: v.number(),
+    editedCount: v.number(),
+    rejectedCount: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_month", ["month"])
+    .index("by_month_user", ["month", "userId"]),
   takeoffs: defineTable({
     projectId: v.optional(v.id("projects")),
     name: v.string(),

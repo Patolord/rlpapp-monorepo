@@ -54,6 +54,40 @@ const handlePreflight = httpAction(async (_ctx, request) => {
   });
 });
 
+async function readBoundedBytes(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; bytes: Uint8Array } | { ok: false }> {
+  if (!request.body) {
+    return { ok: true, bytes: new Uint8Array(0) };
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: merged };
+}
+
 const handleMessages = httpAction(async (ctx, request) => {
   const cors = agentCorsHeaders(request);
 
@@ -67,7 +101,7 @@ const handleMessages = httpAction(async (ctx, request) => {
     );
   }
 
-  // Reject declared oversized bodies before reading into memory.
+  // Reject declared oversized bodies before authentication or reading into memory.
   const declaredLen = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(declaredLen) && declaredLen > MAX_PROXY_REQUEST_BYTES) {
     return anthropicErrorResponse(
@@ -78,9 +112,19 @@ const handleMessages = httpAction(async (ctx, request) => {
     );
   }
 
-  const rawBytes = new Uint8Array(await request.arrayBuffer());
-  const requestBytes = rawBytes.byteLength;
-  if (requestBytes > MAX_PROXY_REQUEST_BYTES) {
+  // Authenticate before reading any request body bytes into isolate memory.
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) {
+    return anthropicErrorResponse(
+      401,
+      "authentication_error",
+      "Sessão inválida ou expirada. Entre novamente com a conta da empresa.",
+      cors
+    );
+  }
+
+  const bodyRead = await readBoundedBytes(request, MAX_PROXY_REQUEST_BYTES);
+  if (!bodyRead.ok) {
     return anthropicErrorResponse(
       413,
       "invalid_request_error",
@@ -88,6 +132,8 @@ const handleMessages = httpAction(async (ctx, request) => {
       cors
     );
   }
+  const rawBytes = bodyRead.bytes;
+  const requestBytes = rawBytes.byteLength;
 
   let parsedBody: unknown;
   try {
@@ -227,7 +273,33 @@ const handleMessages = httpAction(async (ctx, request) => {
   // Non-streaming JSON response path.
   const contentType = upstream.headers.get("content-type") ?? "";
   if (!sanitized.stream || !upstream.body || !contentType.includes("text/event-stream")) {
-    const text = await upstream.text();
+    let text: string;
+    try {
+      text = await upstream.text();
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? `Falha ao ler resposta da Anthropic: ${error.message}`
+          : "Falha ao ler resposta da Anthropic.";
+      await ctx.runMutation(internal.takeoffAgent.recordCall, {
+        runId: auth.runId,
+        userId: auth.userId,
+        month: auth.month,
+        turn: auth.turn,
+        model: auth.settings.model,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        requestBytes,
+        imageCount: sanitized.imageCount,
+        toolsCalled: [],
+        durationMs: Date.now() - startedAt,
+        status: "error",
+        errorMessage: message,
+      });
+      return anthropicErrorResponse(502, "api_error", message, cors);
+    }
     let parsed: unknown = null;
     try {
       parsed = JSON.parse(text);
@@ -259,6 +331,8 @@ const handleMessages = httpAction(async (ctx, request) => {
         "Content-Type": contentType || "application/json; charset=utf-8",
         "Cache-Control": "no-store",
         "x-takeoff-run-id": auth.runId,
+        "x-takeoff-agent-model": auth.settings.model,
+        "x-takeoff-agent-effort": auth.settings.effort,
       },
     });
   }
@@ -300,6 +374,8 @@ const handleMessages = httpAction(async (ctx, request) => {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-store",
       "x-takeoff-run-id": auth.runId,
+      "x-takeoff-agent-model": auth.settings.model,
+      "x-takeoff-agent-effort": auth.settings.effort,
     },
   });
 });

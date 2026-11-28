@@ -38,7 +38,6 @@ import { getTakeoffSetting, saveTakeoffSetting } from "./takeoffSettings";
  * dashboard summaries for RLP Takeoff.
  */
 
-const MAX_MONTHLY_RUNS_SCAN = 2000;
 const MAX_DASHBOARD_RECENT_RUNS = 50;
 const MAX_TAKEOFF_NAME_LEN = 160;
 const MAX_ERROR_MESSAGE_LEN = 400;
@@ -273,7 +272,90 @@ export async function saveTakeoffAgentSettings(
   );
 }
 
-async function listMonthlyRuns(
+interface MonthlyUsageDelta {
+  runs?: number;
+  turns?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+  costMicroUsd?: number;
+  inFlightCalls?: number;
+  acceptedCount?: number;
+  editedCount?: number;
+  rejectedCount?: number;
+}
+
+async function bumpMonthlyUsage(
+  ctx: MutationCtx,
+  args: {
+    month: string;
+    userId: Id<"users">;
+    now: number;
+    delta: MonthlyUsageDelta;
+  }
+): Promise<void> {
+  const existing = await ctx.db
+    .query("takeoffAgentMonthlyUsage")
+    .withIndex("by_month_user", (q) =>
+      q.eq("month", args.month).eq("userId", args.userId)
+    )
+    .unique();
+  const d = args.delta;
+  if (!existing) {
+    await ctx.db.insert("takeoffAgentMonthlyUsage", {
+      month: args.month,
+      userId: args.userId,
+      runs: Math.max(0, d.runs ?? 0),
+      turns: Math.max(0, d.turns ?? 0),
+      inputTokens: Math.max(0, d.inputTokens ?? 0),
+      outputTokens: Math.max(0, d.outputTokens ?? 0),
+      cacheReadTokens: Math.max(0, d.cacheReadTokens ?? 0),
+      cacheCreationTokens: Math.max(0, d.cacheCreationTokens ?? 0),
+      costMicroUsd: Math.max(0, d.costMicroUsd ?? 0),
+      inFlightCalls: Math.max(0, d.inFlightCalls ?? 0),
+      acceptedCount: Math.max(0, d.acceptedCount ?? 0),
+      editedCount: Math.max(0, d.editedCount ?? 0),
+      rejectedCount: Math.max(0, d.rejectedCount ?? 0),
+      updatedAt: args.now,
+    });
+    return;
+  }
+  await ctx.db.patch("takeoffAgentMonthlyUsage", existing._id, {
+    runs: Math.max(0, existing.runs + (d.runs ?? 0)),
+    turns: Math.max(0, existing.turns + (d.turns ?? 0)),
+    inputTokens: Math.max(0, existing.inputTokens + (d.inputTokens ?? 0)),
+    outputTokens: Math.max(0, existing.outputTokens + (d.outputTokens ?? 0)),
+    cacheReadTokens: Math.max(
+      0,
+      existing.cacheReadTokens + (d.cacheReadTokens ?? 0)
+    ),
+    cacheCreationTokens: Math.max(
+      0,
+      existing.cacheCreationTokens + (d.cacheCreationTokens ?? 0)
+    ),
+    costMicroUsd: Math.max(0, existing.costMicroUsd + (d.costMicroUsd ?? 0)),
+    inFlightCalls: Math.max(0, existing.inFlightCalls + (d.inFlightCalls ?? 0)),
+    acceptedCount: Math.max(0, existing.acceptedCount + (d.acceptedCount ?? 0)),
+    editedCount: Math.max(0, existing.editedCount + (d.editedCount ?? 0)),
+    rejectedCount: Math.max(0, existing.rejectedCount + (d.rejectedCount ?? 0)),
+    updatedAt: args.now,
+  });
+}
+
+async function listMonthlyUsageRows(
+  ctx: QueryCtx,
+  month: string
+): Promise<Doc<"takeoffAgentMonthlyUsage">[]> {
+  // At most one row per active user in the month — bounded by company headcount.
+  // eslint-disable-next-line @convex-dev/no-collect-in-query
+  return await ctx.db
+    .query("takeoffAgentMonthlyUsage")
+    .withIndex("by_month", (q) => q.eq("month", month))
+    .collect();
+}
+
+async function listRecentMonthlyRuns(
   ctx: QueryCtx,
   month: string
 ): Promise<Doc<"takeoffAgentRuns">[]> {
@@ -281,31 +363,32 @@ async function listMonthlyRuns(
     .query("takeoffAgentRuns")
     .withIndex("by_month_startedAt", (q) => q.eq("month", month))
     .order("desc")
-    .take(MAX_MONTHLY_RUNS_SCAN);
+    .take(MAX_DASHBOARD_RECENT_RUNS);
 }
 
-async function listUserMonthlyRuns(
-  ctx: QueryCtx,
-  userId: Id<"users">,
-  month: string
-): Promise<Doc<"takeoffAgentRuns">[]> {
-  return await ctx.db
-    .query("takeoffAgentRuns")
-    .withIndex("by_user_month", (q) => q.eq("userId", userId).eq("month", month))
-    .take(MAX_MONTHLY_RUNS_SCAN);
-}
-
-function sumUsage(runs: readonly Doc<"takeoffAgentRuns">[]): {
-  costMicroUsd: number;
-  inFlightCalls: number;
+function summarizeMonthlySpend(
+  rows: readonly Doc<"takeoffAgentMonthlyUsage">[],
+  userId: Id<"users">
+): {
+  company: { costMicroUsd: number; inFlightCalls: number };
+  mine: { costMicroUsd: number; inFlightCalls: number };
 } {
-  let costMicroUsd = 0;
-  let inFlightCalls = 0;
-  for (const r of runs) {
-    costMicroUsd += r.costMicroUsd;
-    inFlightCalls += Math.max(0, r.inFlightCalls);
+  let companyCost = 0;
+  let companyInFlight = 0;
+  let userCost = 0;
+  let userInFlight = 0;
+  for (const row of rows) {
+    companyCost += row.costMicroUsd;
+    companyInFlight += Math.max(0, row.inFlightCalls);
+    if (row.userId === userId) {
+      userCost += row.costMicroUsd;
+      userInFlight += Math.max(0, row.inFlightCalls);
+    }
   }
-  return { costMicroUsd, inFlightCalls };
+  return {
+    company: { costMicroUsd: companyCost, inFlightCalls: companyInFlight },
+    mine: { costMicroUsd: userCost, inFlightCalls: userInFlight },
+  };
 }
 
 export async function getTakeoffAgentClientStatus(
@@ -315,12 +398,8 @@ export async function getTakeoffAgentClientStatus(
 ) {
   const settings = await getTakeoffAgentSettings(ctx);
   const month = agentMonthKey(now);
-  const [companyRuns, userRuns] = await Promise.all([
-    listMonthlyRuns(ctx, month),
-    listUserMonthlyRuns(ctx, user._id, month),
-  ]);
-  const company = sumUsage(companyRuns);
-  const mine = sumUsage(userRuns);
+  const usageRows = await listMonthlyUsageRows(ctx, month);
+  const { company, mine } = summarizeMonthlySpend(usageRows, user._id);
 
   return {
     hasPermission: hasPermission(user, "takeoff.agente"),
@@ -363,12 +442,8 @@ export async function startTakeoffAgentRun(
   }
   const now = Date.now();
   const month = agentMonthKey(now);
-  const [companyRuns, userRuns] = await Promise.all([
-    listMonthlyRuns(ctx, month),
-    listUserMonthlyRuns(ctx, user._id, month),
-  ]);
-  const company = sumUsage(companyRuns);
-  const mine = sumUsage(userRuns);
+  const usageRows = await listMonthlyUsageRows(ctx, month);
+  const { company, mine } = summarizeMonthlySpend(usageRows, user._id);
 
   if (
     settings.monthlyCompanyBudgetUsdCents > 0 &&
@@ -407,6 +482,13 @@ export async function startTakeoffAgentRun(
     inFlightCalls: 0,
     startedAt: now,
     updatedAt: now,
+  });
+
+  await bumpMonthlyUsage(ctx, {
+    month,
+    userId: user._id,
+    now,
+    delta: { runs: 1 },
   });
 
   return {
@@ -467,15 +549,34 @@ export async function reportTakeoffAgentReviewStats(
   }
   const clamp = (n: number) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
   const now = Date.now();
+  const nextPending = clamp(args.pending);
+  const nextAccepted = clamp(args.accepted);
+  const nextEdited = clamp(args.edited);
+  const nextRejected = clamp(args.rejected);
+  const prevAccepted = run.reviewStats?.accepted ?? 0;
+  const prevEdited = run.reviewStats?.edited ?? 0;
+  const prevRejected = run.reviewStats?.rejected ?? 0;
+
   await ctx.db.patch("takeoffAgentRuns", run._id, {
     reviewStats: {
-      pending: clamp(args.pending),
-      accepted: clamp(args.accepted),
-      edited: clamp(args.edited),
-      rejected: clamp(args.rejected),
+      pending: nextPending,
+      accepted: nextAccepted,
+      edited: nextEdited,
+      rejected: nextRejected,
       updatedAt: now,
     },
     updatedAt: now,
+  });
+
+  await bumpMonthlyUsage(ctx, {
+    month: run.month,
+    userId: run.userId,
+    now,
+    delta: {
+      acceptedCount: nextAccepted - prevAccepted,
+      editedCount: nextEdited - prevEdited,
+      rejectedCount: nextRejected - prevRejected,
+    },
   });
 }
 
@@ -600,7 +701,16 @@ export async function authorizeTakeoffAgentTurn(
         message: "Esta execução do agente já foi encerrada.",
       };
     }
-    if (run.turns >= settings.maxTurnsPerRun) {
+    if (run.month !== month) {
+      return {
+        ok: false as const,
+        status: 409,
+        code: "RUN_MONTH_EXPIRED",
+        message:
+          "Esta execução pertence ao mês anterior. Inicie uma nova mensagem no mês atual.",
+      };
+    }
+    if (run.turns + run.inFlightCalls >= settings.maxTurnsPerRun) {
       return {
         ok: false as const,
         status: 429,
@@ -618,12 +728,8 @@ export async function authorizeTakeoffAgentTurn(
     }
   }
 
-  const [companyRuns, userRuns] = await Promise.all([
-    listMonthlyRuns(ctx, month),
-    listUserMonthlyRuns(ctx, user._id, month),
-  ]);
-  const company = sumUsage(companyRuns);
-  const mine = sumUsage(userRuns);
+  const usageRows = await listMonthlyUsageRows(ctx, month);
+  const { company, mine } = summarizeMonthlySpend(usageRows, user._id);
   const companyEffective =
     company.costMicroUsd + company.inFlightCalls * IN_FLIGHT_RESERVATION_MICRO_USD;
   const userEffective =
@@ -662,6 +768,12 @@ export async function authorizeTakeoffAgentTurn(
       inFlightCalls: run.inFlightCalls + 1,
       updatedAt: now,
     });
+    await bumpMonthlyUsage(ctx, {
+      month,
+      userId: user._id,
+      now,
+      delta: { inFlightCalls: 1 },
+    });
   } else {
     turn = 1;
     runId = await ctx.db.insert("takeoffAgentRuns", {
@@ -682,6 +794,12 @@ export async function authorizeTakeoffAgentTurn(
       inFlightCalls: 1,
       startedAt: now,
       updatedAt: now,
+    });
+    await bumpMonthlyUsage(ctx, {
+      month,
+      userId: user._id,
+      now,
+      delta: { runs: 1, inFlightCalls: 1 },
     });
   }
 
@@ -765,6 +883,7 @@ export async function recordTakeoffAgentCall(
   });
 
   const run = await ctx.db.get("takeoffAgentRuns", args.runId);
+  const inFlightDelta = run && run.inFlightCalls > 0 ? -1 : 0;
   if (run) {
     await ctx.db.patch("takeoffAgentRuns", run._id, {
       turns: run.turns + 1,
@@ -778,6 +897,21 @@ export async function recordTakeoffAgentCall(
     });
   }
 
+  await bumpMonthlyUsage(ctx, {
+    month: run?.month ?? args.month,
+    userId: run?.userId ?? args.userId,
+    now,
+    delta: {
+      turns: 1,
+      inputTokens: args.inputTokens,
+      outputTokens: args.outputTokens,
+      cacheReadTokens: args.cacheReadTokens,
+      cacheCreationTokens: args.cacheCreationTokens,
+      costMicroUsd,
+      inFlightCalls: inFlightDelta,
+    },
+  });
+
   return costMicroUsd;
 }
 
@@ -788,10 +922,11 @@ export async function getTakeoffAgentDashboard(
 ) {
   const month =
     monthArg && isValidAgentMonthKey(monthArg) ? monthArg : agentMonthKey(now);
-  const [settingsDoc, settings, runs] = await Promise.all([
+  const [settingsDoc, settings, usageRows, recentRunDocs] = await Promise.all([
     getTakeoffSetting(ctx, "agent"),
     getTakeoffAgentSettings(ctx),
-    listMonthlyRuns(ctx, month),
+    listMonthlyUsageRows(ctx, month),
+    listRecentMonthlyRuns(ctx, month),
   ]);
 
   const userNames = new Map<Id<"users">, string>();
@@ -813,7 +948,7 @@ export async function getTakeoffAgentDashboard(
   }
 
   const totals = {
-    runs: runs.length,
+    runs: 0,
     turns: 0,
     inputTokens: 0,
     outputTokens: 0,
@@ -825,72 +960,43 @@ export async function getTakeoffAgentDashboard(
     rejectedCount: 0,
   };
 
-  const userBuckets = new Map<
-    Id<"users">,
-    {
-      userId: Id<"users">;
-      userName: string;
-      runs: number;
-      turns: number;
-      inputTokens: number;
-      outputTokens: number;
-      cacheReadTokens: number;
-      costMicroUsd: number;
-      acceptedCount: number;
-      editedCount: number;
-      rejectedCount: number;
-    }
-  >();
-
-  for (const run of runs) {
-    const userName = await resolveUserName(run.userId);
-    totals.turns += run.turns;
-    totals.inputTokens += run.inputTokens;
-    totals.outputTokens += run.outputTokens;
-    totals.cacheReadTokens += run.cacheReadTokens;
-    totals.cacheCreationTokens += run.cacheCreationTokens;
-    totals.costMicroUsd += run.costMicroUsd;
-    const acc = run.reviewStats?.accepted ?? 0;
-    const ed = run.reviewStats?.edited ?? 0;
-    const rej = run.reviewStats?.rejected ?? 0;
-    totals.acceptedCount += acc;
-    totals.editedCount += ed;
-    totals.rejectedCount += rej;
-
-    let bucket = userBuckets.get(run.userId);
-    if (!bucket) {
-      bucket = {
-        userId: run.userId,
+  const byUser = await Promise.all(
+    usageRows.map(async (row) => {
+      const userName = await resolveUserName(row.userId);
+      totals.runs += row.runs;
+      totals.turns += row.turns;
+      totals.inputTokens += row.inputTokens;
+      totals.outputTokens += row.outputTokens;
+      totals.cacheReadTokens += row.cacheReadTokens;
+      totals.cacheCreationTokens += row.cacheCreationTokens;
+      totals.costMicroUsd += row.costMicroUsd;
+      totals.acceptedCount += row.acceptedCount;
+      totals.editedCount += row.editedCount;
+      totals.rejectedCount += row.rejectedCount;
+      return {
+        userId: row.userId,
         userName,
-        runs: 0,
-        turns: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        costMicroUsd: 0,
-        acceptedCount: 0,
-        editedCount: 0,
-        rejectedCount: 0,
+        runs: row.runs,
+        turns: row.turns,
+        inputTokens: row.inputTokens,
+        outputTokens: row.outputTokens,
+        cacheReadTokens: row.cacheReadTokens,
+        costMicroUsd: row.costMicroUsd,
+        acceptedCount: row.acceptedCount,
+        editedCount: row.editedCount,
+        rejectedCount: row.rejectedCount,
       };
-      userBuckets.set(run.userId, bucket);
-    }
-    bucket.runs += 1;
-    bucket.turns += run.turns;
-    bucket.inputTokens += run.inputTokens;
-    bucket.outputTokens += run.outputTokens;
-    bucket.cacheReadTokens += run.cacheReadTokens;
-    bucket.costMicroUsd += run.costMicroUsd;
-    bucket.acceptedCount += acc;
-    bucket.editedCount += ed;
-    bucket.rejectedCount += rej;
-  }
+    })
+  );
 
-  const byUser = [...userBuckets.values()].sort(
-    (a, b) => b.costMicroUsd - a.costMicroUsd || a.userName.localeCompare(b.userName, "pt-BR")
+  byUser.sort(
+    (a, b) =>
+      b.costMicroUsd - a.costMicroUsd ||
+      a.userName.localeCompare(b.userName, "pt-BR")
   );
 
   const recentRuns = await Promise.all(
-    runs.slice(0, MAX_DASHBOARD_RECENT_RUNS).map(async (run) => ({
+    recentRunDocs.map(async (run) => ({
       id: run._id,
       userId: run.userId,
       userName: await resolveUserName(run.userId),

@@ -38,6 +38,8 @@ export function agentCorsHeaders(request: Request): Record<string, string> {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers":
       "Authorization, Content-Type, anthropic-version, anthropic-beta, x-api-key, x-takeoff-run-id",
+    "Access-Control-Expose-Headers":
+      "x-takeoff-run-id, x-takeoff-agent-model, x-takeoff-agent-effort",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -328,15 +330,18 @@ export function createAnthropicUsageTeeStream(
 ): ReadableStream<Uint8Array> {
   const reader = upstreamBody.getReader();
   const parser = new AnthropicSseUsageParser();
-  let finished = false;
+  let finishPromise: Promise<void> | null = null;
 
   const finalize = async (
     status: "ok" | "aborted" | "error",
     errorMessage?: string
   ): Promise<void> => {
-    if (finished) return;
-    finished = true;
-    await onFinish({ status, usage: parser.finish(), errorMessage });
+    if (finishPromise) {
+      await finishPromise.catch(() => undefined);
+      return;
+    }
+    finishPromise = onFinish({ status, usage: parser.finish(), errorMessage });
+    await finishPromise;
   };
 
   return new ReadableStream<Uint8Array>({

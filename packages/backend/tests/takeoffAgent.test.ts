@@ -3,11 +3,12 @@ import {
   DEFAULT_TAKEOFF_AGENT_SETTINGS,
   estimateAgentCallCostMicroUsd,
 } from "@rlpapp/shared/takeoff/agentModels";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import {
   AnthropicSseUsageParser,
   countMessageImages,
   createAnthropicUsageTeeStream,
+  MAX_PROXY_REQUEST_BYTES,
   sanitizeAnthropicRequestBody,
 } from "../convex/model/procurement/takeoffAgentPolicy";
 import { setup, withUser } from "./helpers";
@@ -139,6 +140,47 @@ describe("takeoffAgentPolicy", () => {
     await reader.cancel();
     expect(finishedAbort?.status).toBe("aborted");
     expect(finishedAbort?.usage.inputTokens).toBe(1200);
+  });
+
+  test("createAnthropicUsageTeeStream waits for in-flight EOF onFinish when cancel races", async () => {
+    let releaseFinish!: () => void;
+    let finishStarted = false;
+    let finishCompleted = false;
+    const teed = createAnthropicUsageTeeStream(
+      sseStreamFromChunks(SAMPLE_SSE_CHUNKS),
+      async () => {
+        finishStarted = true;
+        await new Promise<void>((resolve) => {
+          releaseFinish = resolve;
+        });
+        finishCompleted = true;
+      }
+    );
+
+    const reader = teed.getReader();
+    // Drain all chunks until EOF triggers finalize("ok"), which stalls on releaseFinish.
+    for (let i = 0; i < SAMPLE_SSE_CHUNKS.length; i++) {
+      const { done } = await reader.read();
+      expect(done).toBe(false);
+    }
+    const eofRead = reader.read();
+    // Let pull() reach EOF and start onFinish.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(finishStarted).toBe(true);
+    expect(finishCompleted).toBe(false);
+
+    let cancelResolved = false;
+    const cancelPromise = reader.cancel().then(() => {
+      cancelResolved = true;
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    // Cancel must NOT resolve before onFinish finishes committing.
+    expect(cancelResolved).toBe(false);
+
+    releaseFinish();
+    await Promise.all([eofRead, cancelPromise]);
+    expect(finishCompleted).toBe(true);
+    expect(cancelResolved).toBe(true);
   });
 });
 
@@ -346,6 +388,8 @@ describe("takeoffAgent Convex functions & HTTP proxy", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:1420");
+    expect(res.headers.get("x-takeoff-agent-model")).toBe("claude-opus-5-5");
+    expect(res.headers.get("x-takeoff-agent-effort")).toBe("high");
     const responseBody = await res.text();
     expect(responseBody).toContain("Lendo a planta...");
 
@@ -463,16 +507,24 @@ describe("takeoffAgent Convex functions & HTTP proxy", () => {
     });
     expect(overloaded.status).toBe(529);
 
-    // Exhaust user budget directly via a prior run
-    const now = Date.now();
-    await t.run(async (ctx) => {
-      const run = await ctx.db.query("takeoffAgentRuns").first();
-      if (run) {
-        await ctx.db.patch("takeoffAgentRuns", run._id, {
-          costMicroUsd: 600_000, // US$ 0.60 > US$ 0.50 cap
-          updatedAt: now,
-        });
-      }
+    // Exhaust user budget through a recorded call (US$ 0.80 > US$ 0.50 cap)
+    const runDoc = await t.run((ctx) => ctx.db.query("takeoffAgentRuns").first());
+    expect(runDoc).not.toBeNull();
+    await t.mutation(internal.takeoffAgent.recordCall, {
+      runId: runDoc!._id,
+      userId: runDoc!.userId,
+      month: runDoc!.month,
+      turn: 2,
+      model: "claude-opus-5-5",
+      inputTokens: 200_000, // 200k * $4/M = $0.80 (800,000 micro-USD)
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      requestBytes: 100,
+      imageCount: 0,
+      toolsCalled: [],
+      durationMs: 500,
+      status: "ok",
     });
 
     const capped = await asEstimator.fetch("/takeoff/agent/messages", {
@@ -485,5 +537,100 @@ describe("takeoffAgent Convex functions & HTTP proxy", () => {
     expect(capped.status).toBe(429);
     const body = (await capped.json()) as { error?: { message?: string } };
     expect(body.error?.message).toContain("orçamento mensal");
+  });
+
+  test("proxy rejects oversized streamed bodies, month rollover reuse, in-flight turn overruns, and releases inFlight on body read failure", async () => {
+    const { t, asAdmin, asEstimator } = await seedUsers();
+    await asAdmin.mutation(api.takeoffAgent.saveSettings, {
+      ...DEFAULT_TAKEOFF_AGENT_SETTINGS,
+      enabled: true,
+      maxTurnsPerRun: 1,
+    });
+
+    // 1. Oversized body without Content-Length is rejected with 413 during bounded read.
+    const chunk = new Uint8Array(1024 * 1024);
+    let chunksRead = 0;
+    const hugeStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksRead++;
+        if (chunksRead <= 20) {
+          controller.enqueue(chunk);
+        } else {
+          controller.close();
+        }
+      },
+    });
+    const tooBig = await asEstimator.fetch("/takeoff/agent/messages", {
+      method: "POST",
+      body: hugeStream,
+      // @ts-expect-error duplex required by Node undici Request for streamed body
+      duplex: "half",
+    });
+    expect(tooBig.status).toBe(413);
+    expect(chunksRead).toBeLessThanOrEqual(
+      Math.ceil(MAX_PROXY_REQUEST_BYTES / chunk.byteLength) + 2
+    );
+
+    // 2. Non-streaming upstream body read error releases inFlightCalls and returns 502.
+    const started = await asEstimator.mutation(api.takeoffAgent.startRun, {});
+    const brokenBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error("upstream socket reset"));
+      },
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(brokenBody, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    );
+    const failedRead = await asEstimator.fetch("/takeoff/agent/messages", {
+      method: "POST",
+      headers: { "x-takeoff-run-id": started.runId },
+      body: JSON.stringify({
+        stream: false,
+        messages: [{ role: "user", content: "Oi" }],
+      }),
+    });
+    expect(failedRead.status).toBe(502);
+    const afterFailure = await t.run((ctx) =>
+      ctx.db.get("takeoffAgentRuns", started.runId)
+    );
+    expect(afterFailure?.inFlightCalls).toBe(0);
+    expect(afterFailure?.turns).toBe(1);
+
+    // 3. Turn limit counts turns + inFlightCalls so concurrent turns cannot exceed maxTurnsPerRun.
+    const startedTurnCap = await asEstimator.mutation(api.takeoffAgent.startRun, {});
+    const firstAuth = await asEstimator.mutation(
+      internal.takeoffAgent.authorizeTurn,
+      { runId: startedTurnCap.runId }
+    );
+    expect(firstAuth.ok).toBe(true);
+    // Still 0 recorded turns, but 1 in-flight call == maxTurnsPerRun (1) -> second call rejected.
+    const secondAuth = await asEstimator.mutation(
+      internal.takeoffAgent.authorizeTurn,
+      { runId: startedTurnCap.runId }
+    );
+    expect(secondAuth.ok).toBe(false);
+    if (!secondAuth.ok) {
+      expect(secondAuth.code).toBe("TURN_LIMIT_REACHED");
+    }
+
+    // 4. Reusing a run across a BRT month boundary is rejected with 409 RUN_MONTH_EXPIRED.
+    const oldRun = await asEstimator.mutation(api.takeoffAgent.startRun, {});
+    await t.run(async (ctx) => {
+      await ctx.db.patch("takeoffAgentRuns", oldRun.runId, {
+        month: "2020-01",
+      });
+    });
+    const staleMonthAuth = await asEstimator.mutation(
+      internal.takeoffAgent.authorizeTurn,
+      { runId: oldRun.runId }
+    );
+    expect(staleMonthAuth.ok).toBe(false);
+    if (!staleMonthAuth.ok) {
+      expect(staleMonthAuth.status).toBe(409);
+      expect(staleMonthAuth.code).toBe("RUN_MONTH_EXPIRED");
+    }
   });
 });
