@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { httpRequest } from "../catalogRemote";
 import { IS_MAC, isTauri } from "../platform";
+import { getWebHost, isWebMode } from "../webHost";
 import { CONVEX_SITE_URL, WEB_URL } from "./config";
 import { connectUrl, createPkce, parseCallback, randomString } from "./pkce";
 import { createJwtCache, type Jwt } from "./tokens";
@@ -120,10 +121,19 @@ export function onAccountUser(listener: ((user: AccountUser) => void) | null): v
   onUser = listener;
 }
 
-export const isSignedIn = (): boolean => deviceToken !== null;
+export const isSignedIn = (): boolean =>
+  isWebMode() ? getWebHost()?.getUser() !== null : deviceToken !== null;
 
 /** A valid JWT for the Convex client; `force` after the server refused the current one. */
-export function getJwt(force = false): Promise<string> {
+export async function getJwt(force = false): Promise<string> {
+  if (isWebMode()) {
+    const host = getWebHost();
+    if (!host) throw new SignedOutError("Sessão web não inicializada");
+    const token = await host.getJwt(force).catch(() => "");
+    if (!token)
+      throw new SignedOutError("Sessão expirada: recarregue a página para entrar novamente");
+    return token;
+  }
   return jwtCache.get(force);
 }
 
@@ -136,6 +146,9 @@ export const canSignIn = (): boolean => isTauri();
  * null when there is none or it was revoked (then it is forgotten).
  */
 export async function restoreSession(): Promise<AccountUser | "offline" | null> {
+  if (isWebMode()) {
+    return getWebHost()?.getUser() ?? null;
+  }
   if (!canSignIn()) return null;
   const stored = await invoke<string | null>("device_token_get");
   if (!stored) return null;

@@ -202,6 +202,7 @@ import type * as model_procurement_takeoffPromotion from "../model/procurement/t
 import type * as model_procurement_takeoffProposals from "../model/procurement/takeoffProposals.js";
 import type * as model_procurement_takeoffSettings from "../model/procurement/takeoffSettings.js";
 import type * as model_procurement_takeoffValidators from "../model/procurement/takeoffValidators.js";
+import type * as model_procurement_takeoffWorkspaces from "../model/procurement/takeoffWorkspaces.js";
 import type * as model_procurement_takeoffs from "../model/procurement/takeoffs.js";
 import type * as model_sharepoint_files from "../model/sharepoint/files.js";
 import type * as model_sharepoint_graph from "../model/sharepoint/graph.js";
@@ -240,6 +241,7 @@ import type * as takeoffEstimates from "../takeoffEstimates.js";
 import type * as takeoffKits from "../takeoffKits.js";
 import type * as takeoffMaterials from "../takeoffMaterials.js";
 import type * as takeoffSettings from "../takeoffSettings.js";
+import type * as takeoffWorkspaces from "../takeoffWorkspaces.js";
 import type * as takeoffs from "../takeoffs.js";
 import type * as technicianActivity from "../technicianActivity.js";
 import type * as technicianPortal from "../technicianPortal.js";
@@ -451,6 +453,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffProposals": typeof model_procurement_takeoffProposals;
   "model/procurement/takeoffSettings": typeof model_procurement_takeoffSettings;
   "model/procurement/takeoffValidators": typeof model_procurement_takeoffValidators;
+  "model/procurement/takeoffWorkspaces": typeof model_procurement_takeoffWorkspaces;
   "model/procurement/takeoffs": typeof model_procurement_takeoffs;
   "model/sharepoint/files": typeof model_sharepoint_files;
   "model/sharepoint/graph": typeof model_sharepoint_graph;
@@ -489,6 +492,7 @@ declare const fullApi: ApiFromModules<{
   takeoffKits: typeof takeoffKits;
   takeoffMaterials: typeof takeoffMaterials;
   takeoffSettings: typeof takeoffSettings;
+  takeoffWorkspaces: typeof takeoffWorkspaces;
   takeoffs: typeof takeoffs;
   technicianActivity: typeof technicianActivity;
   technicianPortal: typeof technicianPortal;

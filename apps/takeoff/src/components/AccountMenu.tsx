@@ -1,8 +1,9 @@
 import { CircleUserRound, Loader2, LogIn, LogOut, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { WEB_URL } from "../lib/account/config";
+import { getWebUrl } from "../lib/account/config";
 import { canSignIn } from "../lib/account/session";
 import { sentToAppLabel } from "../lib/appLink";
+import { isWebMode } from "../lib/webHost";
 import { useStore } from "../store";
 
 /**
@@ -60,7 +61,7 @@ export function AccountMenu() {
           onClick={() => void signIn()}
           title={
             enabled
-              ? `Entrar com a conta da empresa (${new URL(WEB_URL).host}): catálogo e propostas em seu nome`
+              ? `Entrar com a conta da empresa (${new URL(getWebUrl()).host}): catálogo e propostas em seu nome`
               : "O login com a conta da empresa só funciona no app instalado"
           }
           className="inline-flex h-8 items-center gap-1.5 rounded-md bg-neutral-800 px-2.5 text-xs font-medium text-neutral-200 ring-1 ring-neutral-700 hover:bg-neutral-700 disabled:opacity-40"
@@ -97,7 +98,9 @@ export function AccountMenu() {
             <p className="mt-1 text-[11px] text-neutral-500">
               {account.offline
                 ? "Sem conexão com a empresa agora: o catálogo salvo continua valendo e as propostas esperam na fila."
-                : "Catálogo da empresa e propostas de material usam a sua conta. Desconecte este computador também em Minha conta › Agentes, no app web."}
+                : isWebMode()
+                  ? "Conectado pela sua sessão no app web: catálogo da empresa, nuvem e agente de IA usam a sua conta."
+                  : "Catálogo da empresa e propostas de material usam a sua conta. Desconecte este computador também em Minha conta › Agentes, no app web."}
             </p>
           </div>
           <button
@@ -114,16 +117,18 @@ export function AccountMenu() {
             <Send size={15} />
             {sentToApp ? "Atualizar orçamento aprovado no app…" : "Enviar orçamento aprovado…"}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              void signOut();
-            }}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-neutral-200 hover:bg-neutral-800"
-          >
-            <LogOut size={15} /> Sair
-          </button>
+          {!isWebMode() && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                void signOut();
+              }}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-neutral-200 hover:bg-neutral-800"
+            >
+              <LogOut size={15} /> Sair
+            </button>
+          )}
         </div>
       )}
     </div>

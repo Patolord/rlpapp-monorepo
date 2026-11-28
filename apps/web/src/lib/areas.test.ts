@@ -37,6 +37,7 @@ describe("resolveHomePath", () => {
 
   test("área inicial que não abre cai na primeira que abre", () => {
     expect(resolveHomePath(user([], ["takeoff.config"]))).toBe("/takeoff/dutos");
+    expect(resolveHomePath(user([], ["takeoff.use"]))).toBe("/takeoff/app");
     // O quadro vem antes da configuração do app desktop.
     expect(resolveHomePath(user(["takeoff"], ["takeoff.config"]))).toBe("/orcamentos");
     expect(resolveHomePath(user(["takeoff"], ["cadastros.read"]))).toBe(

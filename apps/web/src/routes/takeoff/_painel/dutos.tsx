@@ -11,6 +11,7 @@ import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
+import { PermissionGate } from "@/components/role-area-gate";
 import {
   PublishBar,
   TakeoffPageHeader,
@@ -26,7 +27,9 @@ import { Label } from "@/components/ui/label";
 export const Route = createFileRoute("/takeoff/_painel/dutos")({
   component: () => (
     <AuthShell>
-      <DutosPage />
+      <PermissionGate permissions={["takeoff.config"]}>
+        <DutosPage />
+      </PermissionGate>
     </AuthShell>
   ),
 });

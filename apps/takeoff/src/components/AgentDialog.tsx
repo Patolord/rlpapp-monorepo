@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { Copy, Power, PowerOff, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { isTauri } from "../lib/platform";
+import { isWebMode } from "../lib/webHost";
 import { useStore } from "../store";
 import { AgentMemoryPanel } from "./AgentMemoryPanel";
 import { Dialog } from "./Dialog";
@@ -184,19 +185,22 @@ export function AgentDialog() {
       {label}
     </button>
   );
+  const webMode = isWebMode();
   return (
     <Dialog
       title="Agente de IA"
       onClose={() => setOpen(false)}
       className="w-[44rem]"
       headerExtra={
-        <div role="tablist" className="flex items-center gap-1">
-          {tabButton("memoria", proposals > 0 ? `Memória (${proposals})` : "Memória")}
-          {tabButton("conexao", "MCP externo")}
-        </div>
+        webMode ? undefined : (
+          <div role="tablist" className="flex items-center gap-1">
+            {tabButton("memoria", proposals > 0 ? `Memória (${proposals})` : "Memória")}
+            {tabButton("conexao", "MCP externo")}
+          </div>
+        )
       }
     >
-      {tab === "memoria" ? <AgentMemoryPanel /> : <Connection />}
+      {webMode || tab === "memoria" ? <AgentMemoryPanel /> : <Connection />}
     </Dialog>
   );
 }

@@ -12,6 +12,7 @@ import { Copy, Download, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
+import { PermissionGate } from "@/components/role-area-gate";
 import {
   PublishBar,
   TakeoffPageHeader,
@@ -28,7 +29,9 @@ import { Label } from "@/components/ui/label";
 export const Route = createFileRoute("/takeoff/_painel/vrf")({
   component: () => (
     <AuthShell>
-      <VrfPage />
+      <PermissionGate permissions={["takeoff.config"]}>
+        <VrfPage />
+      </PermissionGate>
     </AuthShell>
   ),
 });

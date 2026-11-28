@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 54 módulos, 412 funções públicas.
+// 55 módulos, 421 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -50,13 +50,14 @@ import * as m43 from "../takeoffEstimates";
 import * as m44 from "../takeoffKits";
 import * as m45 from "../takeoffMaterials";
 import * as m46 from "../takeoffSettings";
-import * as m47 from "../takeoffs";
-import * as m48 from "../technicianActivity";
-import * as m49 from "../technicianPortal";
-import * as m50 from "../timeClock";
-import * as m51 from "../timeClockPunch";
-import * as m52 from "../towers";
-import * as m53 from "../users";
+import * as m47 from "../takeoffWorkspaces";
+import * as m48 from "../takeoffs";
+import * as m49 from "../technicianActivity";
+import * as m50 from "../technicianPortal";
+import * as m51 from "../timeClock";
+import * as m52 from "../timeClockPunch";
+import * as m53 from "../towers";
+import * as m54 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -114,13 +115,14 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   takeoffKits: m44,
   takeoffMaterials: m45,
   takeoffSettings: m46,
-  takeoffs: m47,
-  technicianActivity: m48,
-  technicianPortal: m49,
-  timeClock: m50,
-  timeClockPunch: m51,
-  towers: m52,
-  users: m53,
+  takeoffWorkspaces: m47,
+  takeoffs: m48,
+  technicianActivity: m49,
+  technicianPortal: m50,
+  timeClock: m51,
+  timeClockPunch: m52,
+  towers: m53,
+  users: m54,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -484,6 +486,15 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "takeoffSettings:saveVrfBrands": { kind: "permission", permission: "takeoff.config" },
   "takeoffSettings:saveWeights": { kind: "permission", permission: "takeoff.config" },
   "takeoffSettings:seedDefaults": { kind: "permission", permission: "takeoff.config" },
+  "takeoffWorkspaces:create": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:generateUploadUrl": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:get": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:getFileUrl": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:list": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:registerPdf": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:remove": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:save": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:setArchived": { kind: "permission", permission: "takeoff.use" },
   "technicianActivity:listActivityUsers": { kind: "authenticated" },
   "technicianActivity:listMineForProject": { kind: "authenticated" },
   "technicianActivity:listMineProjects": { kind: "authenticated" },

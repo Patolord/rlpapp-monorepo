@@ -1,9 +1,11 @@
 import clsx from "clsx";
-import { FileSpreadsheet, FileText, Save, Send } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, FileText, Save, Send } from "lucide-react";
 import { sentToAppLabel } from "../lib/appLink";
-import { saveProject } from "../lib/files";
+import { closeProject, saveProject } from "../lib/files";
 import { mod } from "../lib/platform";
 import { basename } from "../lib/session";
+import { assetUrl, getWebHost, isWebMode } from "../lib/webHost";
+import { getActiveWebWorkspace } from "../lib/webWorkspace";
 import { useStore } from "../store";
 import { AccountMenu } from "./AccountMenu";
 import { ProjectMenu } from "./ProjectMenu";
@@ -22,10 +24,35 @@ export function TopBar() {
   const filePath = useStore((s) => s.filePath);
   const sentToApp = useStore((s) => s.project.sentToApp);
   const { setXlsxExportOpen, setReportOpen, setSendBudgetOpen } = useStore.getState();
-  const saveState = dirty ? "Alterações não salvas" : filePath ? "Salvo" : "Sem arquivo";
+  const webMode = isWebMode();
+  const hasCloudWorkspace = webMode && getActiveWebWorkspace() !== null;
+  const saveState = dirty
+    ? "Alterações não salvas"
+    : webMode
+      ? hasCloudWorkspace
+        ? "Salvo na nuvem"
+        : "Não salvo na nuvem"
+      : filePath
+        ? "Salvo"
+        : "Sem arquivo";
   return (
     <div className="flex h-12 items-center gap-2 border-b border-neutral-800 bg-neutral-900 px-3">
-      <img src="/logo-rlp.png" alt="RLP Engenharia" className="h-7 w-auto" draggable={false} />
+      {webMode && getWebHost()?.onBackToProjects && (
+        <Button
+          onClick={() => void closeProject()}
+          title="Voltar para a lista de levantamentos na nuvem"
+          className="px-2"
+        >
+          <ArrowLeft size={15} />
+          <span className="hidden sm:inline">Projetos</span>
+        </Button>
+      )}
+      <img
+        src={assetUrl("/logo-rlp.png")}
+        alt="RLP Engenharia"
+        className="h-7 w-auto"
+        draggable={false}
+      />
       <span className="mr-1 whitespace-nowrap text-sm font-semibold tracking-tight text-orange-400">
         RLP Takeoff
       </span>
@@ -40,17 +67,27 @@ export function TopBar() {
         />
         <span
           className="flex min-w-0 items-center gap-1.5 text-[12px] text-neutral-500"
-          title={filePath ?? "Takeoff ainda não salvo em arquivo"}
+          title={
+            webMode
+              ? hasCloudWorkspace
+                ? "Salvo no armazenamento da empresa (Convex)"
+                : "Clique em Salvar para gravar na nuvem"
+              : (filePath ?? "Takeoff ainda não salvo em arquivo")
+          }
         >
           <span
             className={clsx(
               "h-1.5 w-1.5 shrink-0 rounded-full",
-              dirty ? "bg-amber-500" : filePath ? "bg-emerald-500" : "bg-neutral-600",
+              dirty
+                ? "bg-amber-500"
+                : filePath || hasCloudWorkspace
+                  ? "bg-emerald-500"
+                  : "bg-neutral-600",
             )}
           />
           <span className="truncate">
             {saveState}
-            {filePath ? ` · ${basename(filePath)}` : ""}
+            {!webMode && filePath ? ` · ${basename(filePath)}` : ""}
           </span>
         </span>
       </div>

@@ -23,16 +23,45 @@ const ALLOWED_CORS_ORIGINS = new Set([
   "http://127.0.0.1:1420",
   "http://localhost:1425",
   "http://127.0.0.1:1425",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001",
+  "https://app.rlpeng.com.br",
 ]);
 
+const VERCEL_PREVIEW_ORIGIN_RE = /^https:\/\/rlpapp-[a-z0-9-]+\.vercel\.app$/i;
+
 /**
- * CORS headers for the Tauri desktop webview and local Vite dev server.
- * Requests without an Origin header (native/server-side) do not need ACAO.
+ * Checks whether an HTTP Origin belongs to the Tauri desktop app, the local
+ * dev servers, production `app.rlpeng.com.br`, an optional `WEB_APP_URL`
+ * override, or a Vercel preview deployment of `rlpapp-*`.
+ */
+export function isAllowedAgentCorsOrigin(
+  origin: string | null,
+  extraWebOrigin?: string
+): boolean {
+  if (!origin) return false;
+  if (ALLOWED_CORS_ORIGINS.has(origin)) return true;
+  if (VERCEL_PREVIEW_ORIGIN_RE.test(origin)) return true;
+  if (extraWebOrigin) {
+    try {
+      if (new URL(extraWebOrigin).origin === origin) return true;
+    } catch {
+      // ignore malformed env value
+    }
+  }
+  return false;
+}
+
+/**
+ * CORS headers for the Tauri desktop webview, web app (`apps/web`), and local
+ * Vite dev servers. Requests without an Origin header do not need ACAO.
  */
 export function agentCorsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("Origin");
+  const extraWebOrigin =
+    typeof process !== "undefined" ? process.env.WEB_APP_URL : undefined;
   const allowedOrigin =
-    origin && ALLOWED_CORS_ORIGINS.has(origin) ? origin : null;
+    origin && isAllowedAgentCorsOrigin(origin, extraWebOrigin) ? origin : null;
   return {
     ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
     "Access-Control-Allow-Methods": "POST, OPTIONS",

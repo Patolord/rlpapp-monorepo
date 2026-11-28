@@ -19,6 +19,7 @@ import {
 } from "../lib/files";
 import { MOD } from "../lib/platform";
 import { basename } from "../lib/session";
+import { isWebMode } from "../lib/webHost";
 import { useStore } from "../store";
 import { Kbd } from "./ui";
 
@@ -110,8 +111,12 @@ export function ProjectMenu() {
               <Kbd>{MOD}</Kbd>+<Kbd>N</Kbd>
             </>,
           )}
-          {item(<FolderOpen size={16} />, "Abrir takeoff…", () => void pickAndOpenProject())}
-          {recent.length > 0 && (
+          {item(
+            <FolderOpen size={16} />,
+            isWebMode() ? "Importar .takeoff.json…" : "Abrir takeoff…",
+            () => void pickAndOpenProject(),
+          )}
+          {!isWebMode() && recent.length > 0 && (
             <div className="my-1 border-y border-neutral-800 py-1">
               <div className="px-3 pb-1 text-[11px] uppercase tracking-wide text-neutral-500">
                 Recentes
@@ -146,7 +151,11 @@ export function ProjectMenu() {
           )}
           {item(
             <SaveAll size={16} />,
-            filePath ? "Salvar como…" : "Salvar em arquivo…",
+            isWebMode()
+              ? "Baixar cópia .takeoff.json"
+              : filePath
+                ? "Salvar como…"
+                : "Salvar em arquivo…",
             () => void saveProject(true),
             <>
               <Kbd>{MOD}</Kbd>+<Kbd>Shift</Kbd>+<Kbd>S</Kbd>
@@ -157,7 +166,11 @@ export function ProjectMenu() {
           {item(<Sparkles size={16} />, "Agente de IA…", () => setAgentDialogOpen(true))}
           {item(<Info size={16} />, "Sobre o RLP Takeoff", () => setAboutOpen(true), <Kbd>F1</Kbd>)}
           <div className="my-1 border-t border-neutral-800" />
-          {item(<FolderX size={16} />, "Fechar takeoff", () => void closeProject())}
+          {item(
+            <FolderX size={16} />,
+            isWebMode() ? "Voltar aos projetos" : "Fechar takeoff",
+            () => void closeProject(),
+          )}
         </div>
       )}
     </div>

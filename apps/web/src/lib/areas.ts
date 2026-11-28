@@ -38,8 +38,8 @@ export const AREA_PERMISSIONS: Record<DepartmentArea, Permission[]> = {
   // usuários) e quem administra usuários, mesmo que por ajuste individual; a
   // página de usuários ainda exige admin.manage para editar.
   configuracoes: ["obras.read", "compras.read", "admin.manage"],
-  // App Takeoff: dutos, VRF e gerais e presets.
-  takeoff: ["takeoff.config"],
+  // App Takeoff: versão web (takeoff.use) e configuração de dutos, VRF, gerais e IA (takeoff.config).
+  takeoff: ["takeoff.use", "takeoff.config"],
   // Quadro de orçamentos e a conferência com as pastas da TRELLO.
   orcamentos: ["orcamentos.quadro.read"],
 };
@@ -98,7 +98,8 @@ export function resolveHomePath(user: HomeUser): string {
   const office = firstOfficeArea(user);
   if (office) return AREA_PATHS[office];
   if (can(user, ...AREA_PERMISSIONS.orcamentos)) return AREA_PATHS.orcamentos;
-  if (can(user, ...AREA_PERMISSIONS.takeoff)) return AREA_PATHS.takeoff;
+  if (can(user, "takeoff.config")) return AREA_PATHS.takeoff;
+  if (can(user, "takeoff.use")) return "/takeoff/app";
   if (!user.isStaff && user.roles.includes("client")) return "/portal";
   return UNIVERSAL_HOME_PATH;
 }

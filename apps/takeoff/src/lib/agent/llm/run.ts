@@ -9,7 +9,7 @@
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { type LanguageModel, type ModelMessage, stepCountIs, streamText } from "ai";
-import { CONVEX_SITE_URL } from "../../account/config";
+import { getConvexSiteUrl } from "../../account/config";
 import { getJwt } from "../../account/session";
 import type { AgentContext } from "../context";
 import { buildAgentSystemPrompt } from "../instructions";
@@ -79,7 +79,7 @@ export function createProxyAnthropicModel(
   fetchToken: () => Promise<string> = () => getJwt(),
 ): LanguageModel {
   const provider = createAnthropic({
-    baseURL: `${CONVEX_SITE_URL.replace(/\/+$/, "")}/takeoff/agent`,
+    baseURL: `${getConvexSiteUrl().replace(/\/+$/, "")}/takeoff/agent`,
     authToken: fetchToken,
     headers: runId ? { "x-takeoff-run-id": runId } : undefined,
   });

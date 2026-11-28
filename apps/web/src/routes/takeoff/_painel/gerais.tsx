@@ -7,6 +7,7 @@ import { Download, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
+import { PermissionGate } from "@/components/role-area-gate";
 import { KitsSection } from "@/components/takeoff/kits-section";
 import {
   PublishBar,
@@ -32,7 +33,9 @@ import {
 export const Route = createFileRoute("/takeoff/_painel/gerais")({
   component: () => (
     <AuthShell>
-      <GeraisPage />
+      <PermissionGate permissions={["takeoff.config"]}>
+        <GeraisPage />
+      </PermissionGate>
     </AuthShell>
   ),
 });

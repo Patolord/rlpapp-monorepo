@@ -5,9 +5,11 @@ import {
 } from "@rlpapp/shared/takeoff/agentModels";
 import { api, internal } from "../convex/_generated/api";
 import {
+  agentCorsHeaders,
   AnthropicSseUsageParser,
   countMessageImages,
   createAnthropicUsageTeeStream,
+  isAllowedAgentCorsOrigin,
   MAX_PROXY_REQUEST_BYTES,
   sanitizeAnthropicRequestBody,
 } from "../convex/model/procurement/takeoffAgentPolicy";
@@ -632,5 +634,33 @@ describe("takeoffAgent Convex functions & HTTP proxy", () => {
       expect(staleMonthAuth.status).toBe(409);
       expect(staleMonthAuth.code).toBe("RUN_MONTH_EXPIRED");
     }
+  });
+
+  test("permite CORS para Tauri, app.rlpeng.com.br, dev web e previews da Vercel", () => {
+    expect(isAllowedAgentCorsOrigin("tauri://localhost")).toBe(true);
+    expect(isAllowedAgentCorsOrigin("https://app.rlpeng.com.br")).toBe(true);
+    expect(isAllowedAgentCorsOrigin("http://localhost:3001")).toBe(true);
+    expect(
+      isAllowedAgentCorsOrigin("https://rlpapp-web-git-takeoff.vercel.app")
+    ).toBe(true);
+    expect(
+      isAllowedAgentCorsOrigin(
+        "https://takeoff.rlpeng.com.br",
+        "https://takeoff.rlpeng.com.br/app"
+      )
+    ).toBe(true);
+    expect(isAllowedAgentCorsOrigin("https://evil.example.com")).toBe(false);
+
+    const allowedReq = new Request("https://example.convex.site/takeoff/agent/messages", {
+      headers: { Origin: "https://app.rlpeng.com.br" },
+    });
+    expect(agentCorsHeaders(allowedReq)["Access-Control-Allow-Origin"]).toBe(
+      "https://app.rlpeng.com.br"
+    );
+
+    const deniedReq = new Request("https://example.convex.site/takeoff/agent/messages", {
+      headers: { Origin: "https://evil.example.com" },
+    });
+    expect(agentCorsHeaders(deniedReq)["Access-Control-Allow-Origin"]).toBeUndefined();
   });
 });

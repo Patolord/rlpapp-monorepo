@@ -6,7 +6,7 @@ import { ConvexError } from "convex/values";
 import type { RemoteCatalog } from "../catalog";
 import { parseRemoteCatalogResponse } from "../catalog";
 import type { ProposalBody, SendOutcome, SignedInProposal } from "../catalogRemote";
-import { CONVEX_URL } from "./config";
+import { getConvexUrl } from "./config";
 import { getJwt, SignedOutError } from "./session";
 
 /**
@@ -16,8 +16,13 @@ import { getJwt, SignedOutError } from "./session";
  */
 
 let client: ConvexHttpClient | null = null;
+let clientUrl: string | null = null;
 const getClient = (): ConvexHttpClient => {
-  client ??= new ConvexHttpClient(CONVEX_URL);
+  const url = getConvexUrl();
+  if (!client || clientUrl !== url) {
+    client = new ConvexHttpClient(url);
+    clientUrl = url;
+  }
   return client;
 };
 
@@ -248,6 +253,105 @@ export function reportAgentReviewStatsAsUser(args: {
       runId: args.runId as Id<"takeoffAgentRuns">,
       ...args.reviewStats,
     }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Cloud takeoff workspaces for the web app (`takeoffWorkspaces.*`)
+// ---------------------------------------------------------------------------
+
+export type WorkspaceSummary = FunctionReturnType<typeof api.takeoffWorkspaces.list>[number];
+export type WorkspaceDetail = FunctionReturnType<typeof api.takeoffWorkspaces.get>;
+export type WorkspaceCreateArgs = FunctionArgs<typeof api.takeoffWorkspaces.create>;
+export type WorkspaceSaveArgs = FunctionArgs<typeof api.takeoffWorkspaces.save>;
+export type WorkspaceRegisterPdfArgs = FunctionArgs<typeof api.takeoffWorkspaces.registerPdf>;
+
+export function listWorkspacesAsUser(includeArchived = false): Promise<WorkspaceSummary[]> {
+  return asUser((c) => c.query(api.takeoffWorkspaces.list, { includeArchived }));
+}
+
+export function getWorkspaceAsUser(id: string): Promise<WorkspaceDetail> {
+  return asUser((c) => c.query(api.takeoffWorkspaces.get, { id: id as Id<"takeoffWorkspaces"> }));
+}
+
+export function createWorkspaceAsUser(
+  args: WorkspaceCreateArgs,
+): Promise<{ id: Id<"takeoffWorkspaces">; revision: number }> {
+  return asUser((c) => c.mutation(api.takeoffWorkspaces.create, args));
+}
+
+export function generateWorkspaceUploadUrlAsUser(): Promise<string> {
+  return asUser((c) => c.mutation(api.takeoffWorkspaces.generateUploadUrl, {}));
+}
+
+export function registerWorkspacePdfAsUser(args: {
+  workspaceId: string;
+  storageId: string;
+  fileName: string;
+  contentType?: string;
+}): Promise<{
+  storageId: Id<"_storage">;
+  fileName: string;
+  sizeBytes: number;
+  url: string | null;
+}> {
+  return asUser((c) =>
+    c.mutation(api.takeoffWorkspaces.registerPdf, {
+      workspaceId: args.workspaceId as Id<"takeoffWorkspaces">,
+      storageId: args.storageId as Id<"_storage">,
+      fileName: args.fileName,
+      contentType: args.contentType,
+    }),
+  );
+}
+
+export function getWorkspaceFileUrlAsUser(
+  workspaceId: string,
+  storageId: string,
+): Promise<string | null> {
+  return asUser((c) =>
+    c.query(api.takeoffWorkspaces.getFileUrl, {
+      workspaceId: workspaceId as Id<"takeoffWorkspaces">,
+      storageId: storageId as Id<"_storage">,
+    }),
+  );
+}
+
+export function saveWorkspaceAsUser(args: {
+  id: string;
+  projectStorageId: string;
+  expectedRevision?: number;
+  name: string;
+  client: string;
+  site: string;
+  proposalNumber: string;
+  estimator: string;
+  system: string;
+  externalId: string;
+  drawingCount: number;
+  itemCount: number;
+}): Promise<{ revision: number; updatedAt: number }> {
+  return asUser((c) =>
+    c.mutation(api.takeoffWorkspaces.save, {
+      ...args,
+      id: args.id as Id<"takeoffWorkspaces">,
+      projectStorageId: args.projectStorageId as Id<"_storage">,
+    }),
+  );
+}
+
+export function setWorkspaceArchivedAsUser(id: string, archived: boolean): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffWorkspaces.setArchived, {
+      id: id as Id<"takeoffWorkspaces">,
+      archived,
+    }),
+  );
+}
+
+export function deleteWorkspaceAsUser(id: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffWorkspaces.remove, { id: id as Id<"takeoffWorkspaces"> }),
   );
 }
 

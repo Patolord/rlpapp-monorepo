@@ -2,7 +2,7 @@ import { compareSuppliersByPeriod } from "@rlpapp/shared/compras/priceReference"
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { WEB_URL } from "../lib/account/config";
+import { getWebUrl } from "../lib/account/config";
 import { type FamilyPriceHistory, fetchFamilyHistoryAsUser } from "../lib/account/convex";
 import { SignedOutError } from "../lib/account/session";
 import type { CatalogEntry } from "../lib/catalog";
@@ -134,7 +134,7 @@ export function PriceReferenceDialog({
 
   const openHistory = () => {
     if (!materialId) return;
-    const url = `${WEB_URL}/compras/historico/${materialId}`;
+    const url = `${getWebUrl()}/compras/historico/${materialId}`;
     if (isTauri()) void openUrl(url);
     else window.open(url, "_blank", "noopener");
   };
