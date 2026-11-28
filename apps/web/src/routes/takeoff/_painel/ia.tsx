@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { AuthShell } from "@/components/auth-shell";
 import { PermissionGate } from "@/components/role-area-gate";
+import { AiDiagnosticsSection } from "@/components/takeoff/ai-diagnostics-section";
 import {
   AiSettingsCard,
   type AiSettingsDraft,
@@ -145,6 +146,23 @@ function TakeoffIaPage() {
             selectedMonth={selectedMonth}
             monthOptions={monthOptions}
             onSelectMonth={setSelectedMonth}
+          />
+          <AiDiagnosticsSection
+            data={dashboard}
+            now={now}
+            canWrite={canWrite}
+            onSuggestLimits={(patch) => {
+              handleEdit({
+                ...draft,
+                ...(patch.maxTurnsPerRun !== undefined
+                  ? { maxTurnsPerRun: String(patch.maxTurnsPerRun) }
+                  : {}),
+                ...(patch.maxTokensPerTurn !== undefined
+                  ? { maxTokensPerTurn: String(patch.maxTokensPerTurn) }
+                  : {}),
+              });
+              toast.info("Limite sugerido aplicado no rascunho. Revise e clique em Publicar.");
+            }}
           />
         </>
       )}

@@ -663,4 +663,188 @@ describe("takeoffAgent Convex functions & HTTP proxy", () => {
     });
     expect(agentCorsHeaders(deniedReq)["Access-Control-Allow-Origin"]).toBeUndefined();
   });
+
+  test("diagnostica execuções no dashboard e detalha turnos em getRunDetail", async () => {
+    const t = setup();
+    const asAdmin = await withUser(t, {
+      clerkId: "diag_admin",
+      roles: ["admin"],
+      name: "Admin RLP",
+    });
+    const asEstimator = await withUser(t, {
+      clerkId: "diag_est",
+      roles: ["engenharia", "takeoff"],
+      name: "Orçamentista VRF",
+    });
+    const asHr = await withUser(t, {
+      clerkId: "diag_hr",
+      roles: ["rh"],
+      name: "Analista RH",
+    });
+
+    await asAdmin.mutation(api.takeoffAgent.saveSettings, {
+      ...DEFAULT_TAKEOFF_AGENT_SETTINGS,
+      enabled: true,
+      maxTurnsPerRun: 5,
+      maxTokensPerTurn: 4096,
+    });
+
+    // Run 1: finished cleanly with end_turn
+    const normalRun = await asEstimator.mutation(api.takeoffAgent.startRun, {
+      takeoffName: "Clínica VRF - OK",
+    });
+    const normalAuth = await asEstimator.mutation(internal.takeoffAgent.authorizeTurn, {
+      runId: normalRun.runId,
+    });
+    expect(normalAuth.ok).toBe(true);
+    if (!normalAuth.ok) return;
+    const userId = normalAuth.userId;
+    await t.mutation(internal.takeoffAgent.recordCall, {
+      runId: normalRun.runId,
+      userId,
+      month: normalAuth.month,
+      turn: 1,
+      model: normalAuth.settings.model,
+      inputTokens: 1200,
+      outputTokens: 600,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      requestBytes: 18_000,
+      imageCount: 1,
+      toolsCalled: ["view_page", "add_vrf_runs"],
+      durationMs: 2_300,
+      status: "ok",
+      stopReason: "end_turn",
+    });
+    await asEstimator.mutation(api.takeoffAgent.finishRun, {
+      runId: normalRun.runId,
+      status: "completed",
+    });
+
+    // Run 2: hit turn_limit (completed while last call still asked for tool_use)
+    const turnLimitRun = await asEstimator.mutation(api.takeoffAgent.startRun, {
+      takeoffName: "Hospital VRF - Turnos",
+    });
+    const tlAuth1 = await asEstimator.mutation(internal.takeoffAgent.authorizeTurn, {
+      runId: turnLimitRun.runId,
+    });
+    expect(tlAuth1.ok).toBe(true);
+    if (!tlAuth1.ok) return;
+    await t.mutation(internal.takeoffAgent.recordCall, {
+      runId: turnLimitRun.runId,
+      userId,
+      month: tlAuth1.month,
+      turn: 1,
+      model: tlAuth1.settings.model,
+      inputTokens: 2000,
+      outputTokens: 900,
+      cacheReadTokens: 500,
+      cacheCreationTokens: 0,
+      requestBytes: 42_000,
+      imageCount: 1,
+      toolsCalled: ["get_vrf_summary", "create_vrf_system"],
+      durationMs: 3_100,
+      status: "ok",
+      stopReason: "tool_use",
+    });
+    const tlAuth2 = await asEstimator.mutation(internal.takeoffAgent.authorizeTurn, {
+      runId: turnLimitRun.runId,
+    });
+    expect(tlAuth2.ok).toBe(true);
+    if (!tlAuth2.ok) return;
+    await t.mutation(internal.takeoffAgent.recordCall, {
+      runId: turnLimitRun.runId,
+      userId,
+      month: tlAuth2.month,
+      turn: 2,
+      model: tlAuth2.settings.model,
+      inputTokens: 3200,
+      outputTokens: 1500,
+      cacheReadTokens: 1200,
+      cacheCreationTokens: 0,
+      requestBytes: 85_000,
+      imageCount: 2,
+      toolsCalled: ["add_vrf_runs"],
+      durationMs: 4_500,
+      status: "ok",
+      stopReason: "tool_use",
+    });
+    await asEstimator.mutation(api.takeoffAgent.finishRun, {
+      runId: turnLimitRun.runId,
+      status: "completed",
+    });
+
+    // Run 3: truncated by max_tokens
+    const maxTokensRun = await asEstimator.mutation(api.takeoffAgent.startRun, {
+      takeoffName: "Torre VRF - Tokens",
+    });
+    const mtAuth = await asEstimator.mutation(internal.takeoffAgent.authorizeTurn, {
+      runId: maxTokensRun.runId,
+    });
+    expect(mtAuth.ok).toBe(true);
+    if (!mtAuth.ok) return;
+    await t.mutation(internal.takeoffAgent.recordCall, {
+      runId: maxTokensRun.runId,
+      userId,
+      month: mtAuth.month,
+      turn: 1,
+      model: mtAuth.settings.model,
+      inputTokens: 2800,
+      outputTokens: 4096,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      requestBytes: 64_000,
+      imageCount: 1,
+      toolsCalled: ["add_vrf_runs"],
+      durationMs: 7_200,
+      status: "ok",
+      stopReason: "max_tokens",
+    });
+    await asEstimator.mutation(api.takeoffAgent.finishRun, {
+      runId: maxTokensRun.runId,
+      status: "completed",
+    });
+
+    const now = Date.now();
+    const dashboard = await asAdmin.query(api.takeoffAgent.getDashboard, { now });
+    expect(dashboard.diagnostics.totalRuns).toBe(3);
+    expect(dashboard.diagnostics.normal).toBe(1);
+    expect(dashboard.diagnostics.turnLimit).toBe(1);
+    expect(dashboard.diagnostics.maxTokens).toBe(1);
+    expect(dashboard.diagnostics.issueRuns).toBe(2);
+    expect(dashboard.diagnostics.maxOutputTokensObserved).toBe(4096);
+    expect(dashboard.diagnostics.nearTokenLimitCount).toBe(1);
+
+    const byName = new Map(dashboard.recentRuns.map((r) => [r.takeoffName, r]));
+    expect(byName.get("Clínica VRF - OK")?.diagnostic).toBe("normal");
+    expect(byName.get("Hospital VRF - Turnos")?.diagnostic).toBe("turn_limit");
+    expect(byName.get("Hospital VRF - Turnos")?.lastStopReason).toBe("tool_use");
+    expect(byName.get("Hospital VRF - Turnos")?.lastToolsCalled).toEqual(["add_vrf_runs"]);
+    expect(byName.get("Torre VRF - Tokens")?.diagnostic).toBe("max_tokens");
+
+    // Drill-down returns ordered turns and aggregated metrics
+    const detail = await asAdmin.query(api.takeoffAgent.getRunDetail, {
+      runId: turnLimitRun.runId,
+      now,
+    });
+    expect(detail.run.diagnostic).toBe("turn_limit");
+    expect(detail.calls.map((c) => c.turn)).toEqual([1, 2]);
+    expect(detail.metrics.peakOutputTokens).toBe(1500);
+    expect(detail.metrics.peakRequestBytes).toBe(85_000);
+    expect(detail.metrics.totalImages).toBe(3);
+    expect(detail.metrics.totalDurationMs).toBe(7_600);
+    expect(detail.metrics.toolCounts).toEqual([
+      { name: "add_vrf_runs", count: 1 },
+      { name: "create_vrf_system", count: 1 },
+      { name: "get_vrf_summary", count: 1 },
+    ]);
+
+    // HR role without engineering/purchasing access cannot read run details
+    await expect(
+      asHr.query(api.takeoffAgent.getRunDetail, {
+        runId: turnLimitRun.runId,
+        now,
+      })
+    ).rejects.toThrow();
+  });
 });
