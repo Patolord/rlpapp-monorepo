@@ -5,6 +5,7 @@ import { AboutDialog } from "./components/AboutDialog";
 import { AgentDialog } from "./components/AgentDialog";
 import { AgentPanel } from "./components/AgentPanel";
 import { AiReviewBar } from "./components/AiReviewBar";
+import { AiReviewPanel } from "./components/AiReviewPanel";
 import { CalibrateDialog } from "./components/CalibrateDialog";
 import { CatalogPalette } from "./components/CatalogPalette";
 import { CatalogSettingsDialog } from "./components/CatalogSettingsDialog";
@@ -199,6 +200,7 @@ export default function App() {
             {!numPages && <Welcome />}
             <SimilarPreviewBar />
             <AiReviewBar />
+            <AiReviewPanel />
             <KitPicker />
             <SelectionBar />
             <CalibrateDialog />

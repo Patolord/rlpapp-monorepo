@@ -249,4 +249,44 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
     });
     expect(mocks.reportAgentReviewStatsAsUser).not.toHaveBeenCalled();
   });
+
+  it("auto-opens the structured AI review panel when a completed turn leaves pending suggestions", async () => {
+    useStore.setState({
+      agentTranscript: transcriptOf("proj-a"),
+      aiReviewOpen: false,
+    });
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_review",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 10,
+      maxTokensPerTurn: 4096,
+      promptVersion: "v1",
+    });
+    mocks.runTakeoffAgentTurn.mockImplementation(async (opts) => {
+      opts.ctx.commit((p: Project) => ({
+        ...p,
+        locations: [{ id: "l1", name: "Sala 1", color: "#2563eb" }],
+        zones: [
+          {
+            id: "z1",
+            locationId: "l1",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 0, y: 0 },
+              { x: 50, y: 0 },
+              { x: 50, y: 50 },
+              { x: 0, y: 50 },
+            ],
+            ai: "suggested",
+          },
+        ],
+      }));
+      return { text: "Sala 1 marcada", steps: 2, aborted: false };
+    });
+
+    await useStore.getState().sendAgentMessage("Marque os ambientes");
+    expect(useStore.getState().aiReviewOpen).toBe(true);
+  });
 });

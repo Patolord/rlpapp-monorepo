@@ -163,4 +163,57 @@ describe("reviewing AI suggestions in the store", () => {
     useStore.getState().commit((p) => ({ ...p, locations: [], zones: [] }));
     expect(useStore.getState().zoneFilter).toBe("");
   });
+
+  it("reassigns pending measurements to another compatible item in one undoable step", () => {
+    const s = useStore.getState();
+    const otherId = s.addItem({ kind: "count", name: "Difusor 4 vias" });
+    const linearId = s.addItem({ kind: "linear", name: "Tubo cobre" });
+
+    // mismatched kind is ignored
+    s.reassignMeasurements(["a"], linearId);
+    expect(useStore.getState().project.measurements.find((m) => m.id === "a")?.itemId).toBe("i1");
+
+    // compatible kind succeeds and preserves pending state so user can still accept/discard
+    s.reassignMeasurements(["a", "b"], otherId);
+    expect(useStore.getState().project.measurements.find((m) => m.id === "a")?.itemId).toBe(
+      otherId,
+    );
+    expect(useStore.getState().project.measurements.find((m) => m.id === "b")?.itemId).toBe(
+      otherId,
+    );
+    expect(state("a")).toBe("suggested");
+
+    useStore.getState().undo();
+    expect(useStore.getState().project.measurements.find((m) => m.id === "a")?.itemId).toBe("i1");
+  });
+
+  it("syncs zoneFilter with aiReview panel isolation and cleans up on close or completion", () => {
+    const s = useStore.getState();
+    s.setAiReviewOpen(true);
+    s.setAiReviewSectionKey("l1");
+    expect(useStore.getState().aiReviewOpen).toBe(true);
+    expect(useStore.getState().zoneFilter).toBe("l1");
+
+    // turning off isolation restores all locations
+    s.setAiReviewIsolate(false);
+    expect(useStore.getState().zoneFilter).toBeNull();
+
+    // turning isolation back on reapplies the active review local
+    s.setAiReviewIsolate(true);
+    expect(useStore.getState().zoneFilter).toBe("l1");
+
+    // closing the review panel clears the isolation filter
+    s.setAiReviewOpen(false);
+    expect(useStore.getState().aiReviewOpen).toBe(false);
+    expect(useStore.getState().zoneFilter).toBeNull();
+
+    // accepting all remaining suggestions closes the panel and clears isolation
+    s.setAiReviewOpen(true);
+    s.setAiReviewSectionKey("l1");
+    expect(useStore.getState().zoneFilter).toBe("l1");
+    s.acceptAiSuggestions();
+    expect(useStore.getState().aiReviewOpen).toBe(false);
+    expect(useStore.getState().aiReviewSectionKey).toBeNull();
+    expect(useStore.getState().zoneFilter).toBeNull();
+  });
 });

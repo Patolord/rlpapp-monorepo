@@ -130,6 +130,8 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
       tool: "select",
       // an estimate drafted for the previous takeoff must not land on this one
       estimateOpen: false,
+      aiReviewOpen: false,
+      aiReviewSectionKey: null,
     }));
   },
 
