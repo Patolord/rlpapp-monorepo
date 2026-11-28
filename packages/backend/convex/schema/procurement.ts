@@ -38,6 +38,16 @@ export const takeoffItemStatus = v.union(
 
 export const takeoffSource = v.literal("desktop");
 
+// Memória do agente de IA do RLP Takeoff. Mesmos valores de
+// @rlpapp/shared/takeoff/agentMemory.
+export const takeoffAgentMemoryKind = v.union(
+  v.literal("nota"),
+  v.literal("termo"),
+  v.literal("simbolo")
+);
+export const takeoffAgentMemoryStatus = v.union(v.literal("ativa"), v.literal("proposta"));
+export const takeoffAgentMemoryOrigin = v.union(v.literal("usuario"), v.literal("agente"));
+
 // Kits (presets) do RLP Takeoff: um trecho desenhado (ou um clique) mede
 // vários materiais de uma vez. Mesma forma de `Kit` em
 // @rlpapp/shared/takeoff/kits, que o app desktop consome.
@@ -92,6 +102,33 @@ export const takeoffDuctNorma = v.object({
   sheetSlackPct: v.union(v.number(), v.null()),
   insulSlackPct: v.number(),
   supportsPct: v.number(),
+});
+
+export const takeoffAgentEffort = v.union(
+  v.literal("low"),
+  v.literal("medium"),
+  v.literal("high")
+);
+
+export const takeoffAgentRunStatus = v.union(
+  v.literal("running"),
+  v.literal("completed"),
+  v.literal("aborted"),
+  v.literal("error")
+);
+
+export const takeoffAgentCallStatus = v.union(
+  v.literal("ok"),
+  v.literal("aborted"),
+  v.literal("error")
+);
+
+export const takeoffAgentReviewStats = v.object({
+  pending: v.number(),
+  accepted: v.number(),
+  edited: v.number(),
+  rejected: v.number(),
+  updatedAt: v.number(),
 });
 
 export const takeoffKitComponent = v.object({
@@ -323,6 +360,12 @@ export const procurementTables = {
     mode: takeoffKitMode,
     /** Prefixo do rótulo no desenho ('1/4" · 3/8"'); ausente = sem rótulo. */
     label: v.optional(v.string()),
+    /**
+     * Quando usar o kit, escrito pela empresa para quem escolhe (pessoa ou o
+     * agente de IA do app): equipamentos, capacidades e bitolas a que serve e
+     * onde não serve. Ausente = sem descrição.
+     */
+    usage: v.optional(v.string()),
     components: v.array(takeoffKitComponent),
     sortOrder: v.number(),
     active: v.boolean(),
@@ -377,6 +420,23 @@ export const procurementTables = {
         normas: v.array(takeoffDuctNorma),
         updatedAt: v.number(),
         updatedByUserId: v.optional(v.id("users")),
+      }),
+      // Agente de IA integrado do RLP Takeoff: modelo, esforço, chave liga/desliga,
+      // orçamentos mensais (empresa e por usuário), limites por execução e versão
+      // do prompt. Editado em App Takeoff → IA no dashboard.
+      v.object({
+        kind: v.literal("agent"),
+        enabled: v.boolean(),
+        model: v.string(),
+        effort: takeoffAgentEffort,
+        monthlyCompanyBudgetUsdCents: v.number(),
+        monthlyUserBudgetUsdCents: v.number(),
+        maxTurnsPerRun: v.number(),
+        maxTokensPerTurn: v.number(),
+        promptVersion: v.string(),
+        instructionsExtra: v.optional(v.string()),
+        updatedAt: v.number(),
+        updatedByUserId: v.optional(v.id("users")),
       })
     )
   ).index("by_kind", ["kind"]),
@@ -393,6 +453,108 @@ export const procurementTables = {
     /** Fonte ou observação do registro (cotação, fornecedor...). */
     note: v.optional(v.string()),
   }).index("by_material_recordedAt", ["material", "recordedAt"]),
+  // Memória do agente de IA do RLP Takeoff: as convenções da empresa sobre as
+  // plantas que recebe, lidas pelo agente a cada levantamento e compartilhadas
+  // por todos os usuários do app. Tabela pequena por construção (o limite está
+  // em @rlpapp/shared/takeoff/agentMemory): é lida inteira, sem índices.
+  takeoffAgentMemory: defineTable({
+    kind: takeoffAgentMemoryKind,
+    /** Cliente ou projetista a que se aplica; vazio = todos os levantamentos. */
+    scope: v.string(),
+    /** Anotação: a regra. Termo: o texto como aparece na planta. Símbolo: o que ele mostra. */
+    text: v.string(),
+    /** Termo e símbolo: o item que representam (material, kit ou nome de item). */
+    target: v.optional(v.string()),
+    /** Símbolo: recorte da planta em PNG, base64. */
+    image: v.optional(v.string()),
+    /** "proposta" foi sugerida por um agente e espera uma pessoa aprovar. */
+    status: takeoffAgentMemoryStatus,
+    origin: takeoffAgentMemoryOrigin,
+    /** Nome do takeoff em que foi aprendida (informativo). */
+    source: v.optional(v.string()),
+    /** Anotações e termos: chave da mesma lição, para não duplicar. */
+    dedupeKey: v.optional(v.string()),
+    createdAt: v.number(),
+    createdByUserId: v.id("users"),
+    approvedAt: v.optional(v.number()),
+    approvedByUserId: v.optional(v.id("users")),
+  }),
+  // Execuções do agente de IA integrado do RLP Takeoff (um registro por envio
+  // do usuário no painel de chat). Guarda totais de tokens/custo em micro-USD e
+  // o retorno da revisão humana (`reviewStats`) para medir custo × acerto.
+  takeoffAgentRuns: defineTable({
+    userId: v.id("users"),
+    /** Mês em Brasília ("AAAA-MM") para totalizar os orçamentos mensais. */
+    month: v.string(),
+    takeoffExternalId: v.optional(v.string()),
+    takeoffName: v.optional(v.string()),
+    model: v.string(),
+    effort: takeoffAgentEffort,
+    promptVersion: v.string(),
+    status: takeoffAgentRunStatus,
+    turns: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cacheReadTokens: v.number(),
+    cacheCreationTokens: v.number(),
+    /** Custo acumulado em micro-USD (1 USD = 1_000_000). */
+    costMicroUsd: v.number(),
+    /** Chamadas em andamento nesta execução (trava de concorrência do proxy). */
+    inFlightCalls: v.number(),
+    reviewStats: v.optional(takeoffAgentReviewStats),
+    errorMessage: v.optional(v.string()),
+    startedAt: v.number(),
+    updatedAt: v.number(),
+    endedAt: v.optional(v.number()),
+  })
+    .index("by_month_startedAt", ["month", "startedAt"])
+    .index("by_user_month", ["userId", "month"])
+    .index("by_takeoff_external", ["takeoffExternalId", "startedAt"]),
+  // Chamadas individuais ao modelo dentro de uma execução (`takeoffAgentRuns`),
+  // gravadas pelo proxy HTTP ao fim de cada stream (inclusive aborto ou erro).
+  takeoffAgentCalls: defineTable({
+    runId: v.id("takeoffAgentRuns"),
+    userId: v.id("users"),
+    month: v.string(),
+    turn: v.number(),
+    model: v.string(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cacheReadTokens: v.number(),
+    cacheCreationTokens: v.number(),
+    costMicroUsd: v.number(),
+    requestBytes: v.number(),
+    imageCount: v.number(),
+    toolsCalled: v.array(v.string()),
+    durationMs: v.number(),
+    status: takeoffAgentCallStatus,
+    stopReason: v.optional(v.string()),
+    errorMessage: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_run", ["runId", "turn"])
+    .index("by_month", ["month", "createdAt"])
+    .index("by_user_month", ["userId", "month"]),
+  // Totais mensais agregados por usuário (1 linha por mês × usuário) para
+  // aplicar orçamentos e montar o painel sem truncar em limites de leitura.
+  takeoffAgentMonthlyUsage: defineTable({
+    month: v.string(),
+    userId: v.id("users"),
+    runs: v.number(),
+    turns: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cacheReadTokens: v.number(),
+    cacheCreationTokens: v.number(),
+    costMicroUsd: v.number(),
+    inFlightCalls: v.number(),
+    acceptedCount: v.number(),
+    editedCount: v.number(),
+    rejectedCount: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_month", ["month"])
+    .index("by_month_user", ["month", "userId"]),
   takeoffs: defineTable({
     projectId: v.optional(v.id("projects")),
     name: v.string(),

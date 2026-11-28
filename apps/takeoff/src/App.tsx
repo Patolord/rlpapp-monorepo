@@ -2,6 +2,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { lazy, Suspense, useEffect } from "react";
 import { AboutDialog } from "./components/AboutDialog";
+import { AgentDialog } from "./components/AgentDialog";
+import { AgentPanel } from "./components/AgentPanel";
+import { AiReviewBar } from "./components/AiReviewBar";
 import { CalibrateDialog } from "./components/CalibrateDialog";
 import { CatalogPalette } from "./components/CatalogPalette";
 import { CatalogSettingsDialog } from "./components/CatalogSettingsDialog";
@@ -95,10 +98,24 @@ export default function App() {
     void Promise.all([loadCatalog(), restoreAccount()])
       .then(() => {
         // signed out: wait for the user to sign in (signing in refreshes the catalog)
-        const { account, refreshCatalog } = useStore.getState();
-        return account.status === "signedIn" ? refreshCatalog() : 0;
+        const { account, refreshCatalog, refreshAgentMemory, refreshAgentStatus } =
+          useStore.getState();
+        if (account.status !== "signedIn") return 0;
+        // the AI agent's memory and built-in status follow the account
+        void refreshAgentMemory();
+        void refreshAgentStatus();
+        return refreshCatalog();
       })
       .catch((e) => console.warn("catalog refresh failed", e));
+  }, []);
+
+  // AI agent: the cached copy of its memory, and the local MCP server when it was left on
+  // (see lib/agent); the company's memory arrives with the account, below
+  useEffect(() => {
+    void useStore
+      .getState()
+      .restoreAgent()
+      .catch((e) => console.warn("agent restore failed", e));
   }, []);
 
   // look for a new version once, shortly after launch (no-op outside Tauri)
@@ -151,6 +168,7 @@ export default function App() {
             <Viewer />
             {!numPages && <Welcome />}
             <SimilarPreviewBar />
+            <AiReviewBar />
             <KitPicker />
             <SelectionBar />
             <CalibrateDialog />
@@ -162,10 +180,12 @@ export default function App() {
         </div>
         {projectOpen && <PanelDivider />}
         {projectOpen && sidebarOpen && <Sidebar />}
+        <AgentPanel />
       </div>
       <StatusBar />
       <CatalogPalette />
       <AboutDialog />
+      <AgentDialog />
       <NewProjectDialog />
       <EstimateDialog />
       <KitsDialog />
