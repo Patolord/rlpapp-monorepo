@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import clsx from "clsx";
 import { RefreshCw, Search, Settings2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -71,7 +72,7 @@ export function CatalogPalette() {
       const n = await refreshCatalog();
       setStatus(`Catálogo atualizado: ${n} materiais da empresa`);
     } catch (e) {
-      setStatus(`Falha ao atualizar o catálogo: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus(`Falha ao atualizar o catálogo: ${errorMessage(e, String(e))}`);
     } finally {
       setRefreshing(false);
     }

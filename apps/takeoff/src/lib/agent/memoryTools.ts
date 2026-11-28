@@ -3,6 +3,8 @@
  * the start of a takeoff, and the lessons it proposes back, which wait for a person's approval.
  * It is the same memory for every user of the app.
  */
+
+import { errorMessage } from "@rlpapp/shared/errors";
 import { oneOf, optStr, str } from "./args";
 import { memoryFor } from "./memory";
 import { type AgentTool, json, type ToolContent, ToolError } from "./toolTypes";
@@ -112,9 +114,7 @@ const proposeMemory: AgentTool = {
       });
     } catch (e) {
       // the reason is written for the user (in Portuguese): pass it on to them
-      throw new ToolError(
-        `Not stored. Tell the user why: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      throw new ToolError(`Not stored. Tell the user why: ${errorMessage(e, String(e))}`);
     }
   },
 };

@@ -6,6 +6,7 @@ import { useQuery } from "convex/react";
 import { Loader2 } from "lucide-react";
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
 import type { TakeoffWebAppProps, WebHostConfig } from "takeoff/web";
+import { getErrorMessage } from "@/lib/errors";
 
 /**
  * Client-only bridge that lazy-loads `takeoff/web` (pdfjs-dist, Canvas, ExcelJS,
@@ -34,7 +35,7 @@ export function TakeoffWebEditorHost({ workspaceId }: { workspaceId: string | nu
       })
       .catch((err) => {
         if (active) {
-          setLoadError(err instanceof Error ? err.message : String(err));
+          setLoadError(getErrorMessage(err, String(err)));
         }
       });
     return () => {

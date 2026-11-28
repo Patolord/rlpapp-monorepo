@@ -202,8 +202,6 @@ export const materialDimensions = v.object({
   diameterMm: v.optional(v.number()),
 });
 
-// --- Estoque ---
-
 export const procurementTables = {
   materialFamilies: defineTable({
     name: v.string(),
@@ -741,6 +739,4 @@ export const procurementTables = {
     .index("by_workspace", ["workspaceId"])
     .index("by_storage_id", ["storageId"])
     .index("by_workspace_storage", ["workspaceId", "storageId"]),
-
-  // --- Estoque central e saldos simplificados por obra ---
 };

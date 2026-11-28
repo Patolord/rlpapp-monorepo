@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { httpRequest } from "../catalogRemote";
@@ -279,7 +280,7 @@ export class SignOutIncompleteError extends Error {
     readonly revoked: boolean,
     cause: unknown,
   ) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
+    const detail = errorMessage(cause, String(cause));
     super(
       revoked
         ? `Acesso revogado no servidor, mas a credencial não pôde ser apagada deste computador (${detail})`

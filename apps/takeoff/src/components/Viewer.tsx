@@ -1,3 +1,4 @@
+import { errorMessage } from "@rlpapp/shared/errors";
 import { useEffect, useRef } from "react";
 import {
   type Box,
@@ -580,9 +581,7 @@ export function Viewer() {
             : `Nenhum símbolo parecido (${ms} ms) · baixe a sensibilidade ou desenhe a caixa mais justa`,
         );
       } catch (e) {
-        useStore
-          .getState()
-          .setStatus(`Busca falhou: ${e instanceof Error ? e.message : String(e)}`);
+        useStore.getState().setStatus(`Busca falhou: ${errorMessage(e, String(e))}`);
       } finally {
         s.similarBusy = false;
       }
@@ -609,7 +608,7 @@ export function Viewer() {
           );
         }
       } catch (e) {
-        store.setStatus(`Falha na detecção de área: ${e instanceof Error ? e.message : String(e)}`);
+        store.setStatus(`Falha na detecção de área: ${errorMessage(e, String(e))}`);
       } finally {
         s.magicBusy = false;
         this.requestDraw();

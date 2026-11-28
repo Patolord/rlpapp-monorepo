@@ -4,6 +4,8 @@
  * takeoff. They read the rendered page: PDF layers, blocks and embedded text are hints at best,
  * since drawings arrive exploded, mis-layered or scanned.
  */
+
+import { errorMessage } from "@rlpapp/shared/errors";
 import { aiStats } from "../aiReview";
 import { type CatalogEntry, kindForUnit, mergeCatalog, searchCatalog } from "../catalog";
 import { polygonArea, polylineLength, simplify } from "../geom";
@@ -72,7 +74,7 @@ const getTakeoff: AgentTool = {
           id: d.id,
           name: d.name,
           shown_in_app: d.id === project.activeDrawingId,
-          error: e instanceof Error ? e.message : String(e),
+          error: errorMessage(e, String(e)),
         });
       }
     }

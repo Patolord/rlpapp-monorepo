@@ -4,6 +4,8 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { serviceStageOutcome } from "../../schema/fieldServices";
 import { assertTechnicianProjectAccess, isProjectArchived } from "../engineering/projects";
+import { forbidden } from "../../lib/accessErrors";
+import { notFound, ruleViolation } from "../../lib/domainErrors";
 
 // Etapas de serviço: o que a equipe registra em campo. Um serviço é o par
 // disciplina + local, e a situação dele é a da última etapa registrada.
@@ -23,7 +25,7 @@ export function locationKeyOf(location: string | null | undefined): string {
 function cleanText(value: string, max: number, label: string): string {
   const text = value.trim().replace(/\s+/g, " ");
   if (text.length > max) {
-    throw new Error(`${label}: use até ${max} caracteres`);
+    throw ruleViolation(`${label}: use até ${max} caracteres`);
   }
   return text;
 }
@@ -181,34 +183,34 @@ export async function registerStage(
 ): Promise<Id<"serviceStages">> {
   const discipline = await ctx.db.get("projectDisciplines", input.disciplineId);
   if (!discipline || discipline.archivedAt !== undefined) {
-    throw new Error("Disciplina não encontrada");
+    throw notFound("Disciplina não encontrada");
   }
   const project = await assertTechnicianProjectAccess(ctx, user, discipline.projectId);
-  if (isProjectArchived(project)) throw new Error("Esta obra está arquivada");
+  if (isProjectArchived(project)) throw ruleViolation("Esta obra está arquivada");
   if (!discipline.fieldTeam) {
-    throw new Error("Esta disciplina é de outra equipe; aqui você só acompanha");
+    throw forbidden("Esta disciplina é de outra equipe; aqui você só acompanha");
   }
 
   const description = cleanText(input.description, MAX_TEXT, "O que foi feito");
-  if (!description) throw new Error("Descreva o que foi feito");
+  if (!description) throw ruleViolation("Descreva o que foi feito");
   const location = cleanText(input.location ?? "", MAX_LOCATION, "Local");
   const pendingNote =
     input.outcome === "continues"
       ? cleanText(input.pendingNote ?? "", MAX_TEXT, "O que falta")
       : "";
   if (input.photoIds.length > MAX_STAGE_PHOTOS) {
-    throw new Error(`Envie até ${MAX_STAGE_PHOTOS} fotos por etapa`);
+    throw ruleViolation(`Envie até ${MAX_STAGE_PHOTOS} fotos por etapa`);
   }
 
   const team = new Set<Id<"users">>(project.technicianIds ?? []);
   const participantIds = [...new Set(input.participantIds)];
   if (participantIds.length === 0) participantIds.push(user._id);
   if (participantIds.length > MAX_PARTICIPANTS) {
-    throw new Error(`Marque até ${MAX_PARTICIPANTS} pessoas por etapa`);
+    throw ruleViolation(`Marque até ${MAX_PARTICIPANTS} pessoas por etapa`);
   }
   for (const participantId of participantIds) {
     if (participantId !== user._id && !team.has(participantId)) {
-      throw new Error("Só quem está na equipe da obra pode ser marcado na etapa");
+      throw ruleViolation("Só quem está na equipe da obra pode ser marcado na etapa");
     }
   }
 
@@ -241,12 +243,12 @@ export async function removeOwnStage(
   stageId: Id<"serviceStages">
 ): Promise<void> {
   const stage = await ctx.db.get("serviceStages", stageId);
-  if (!stage) throw new Error("Etapa não encontrada");
+  if (!stage) throw notFound("Etapa não encontrada");
   if (stage.createdByUserId !== user._id) {
-    throw new Error("Só quem registrou a etapa pode apagá-la");
+    throw forbidden("Só quem registrou a etapa pode apagá-la");
   }
   if (stage.reviewedAt !== undefined) {
-    throw new Error("A engenharia já conferiu esta etapa");
+    throw ruleViolation("A engenharia já conferiu esta etapa");
   }
   for (const photoId of stage.photoIds) {
     await ctx.storage.delete(photoId);
@@ -268,7 +270,7 @@ export async function setStageReviewed(
   input: { stageId: Id<"serviceStages">; reviewed: boolean }
 ): Promise<void> {
   const stage = await ctx.db.get("serviceStages", input.stageId);
-  if (!stage) throw new Error("Etapa não encontrada");
+  if (!stage) throw notFound("Etapa não encontrada");
   if ((stage.reviewedAt !== undefined) === input.reviewed) return;
   await ctx.db.patch("serviceStages", stage._id, {
     reviewedAt: input.reviewed ? Date.now() : undefined,

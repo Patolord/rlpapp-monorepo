@@ -5,6 +5,8 @@
  * browser dev mode the Vite dev server plays that part (scripts/vite-agent-bridge.ts), so the
  * tools can be driven without building the native app.
  */
+
+import { errorMessage } from "@rlpapp/shared/errors";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isTauri } from "../platform";
@@ -116,7 +118,7 @@ export function connectDevBridge(): AgentEndpoint | null {
         hot.send("takeoff:agent-response", {
           id: data.id,
           status: 500,
-          body: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }),
+          body: JSON.stringify({ error: errorMessage(e, String(e)) }),
         });
       }
     });

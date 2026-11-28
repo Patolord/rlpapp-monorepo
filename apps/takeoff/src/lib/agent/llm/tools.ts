@@ -4,6 +4,7 @@
  * works identically in both the built-in agent and external MCP clients.
  */
 
+import { errorMessage } from "@rlpapp/shared/errors";
 import { type JSONSchema7, jsonSchema, type ToolSet, tool } from "ai";
 import type { AgentContext } from "../context";
 import { AGENT_TOOLS } from "../tools";
@@ -248,7 +249,7 @@ function adaptSingleTool(agentTool: AgentTool, ctx: AgentContext, hooks?: ToolAc
         if (err instanceof ToolError) {
           result = { content: [{ type: "text", text: err.message }], isError: true };
         } else {
-          const message = err instanceof Error ? err.message : String(err);
+          const message = errorMessage(err, String(err));
           result = { content: [{ type: "text", text: message }], isError: true };
         }
       }

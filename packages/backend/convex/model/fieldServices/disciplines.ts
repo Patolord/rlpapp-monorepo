@@ -4,6 +4,7 @@ import { logAudit } from "../../lib/audit";
 import { isProjectArchived } from "../engineering/projects";
 import { listBudgetSheets } from "./budgetPlan";
 import { loadDisciplineStages, summarizeServices } from "./stages";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 
 // Disciplinas de uma obra. A engenharia monta a lista de cada obra a partir
 // das mais comuns, das abas do orçamento publicado ou criando na hora.
@@ -23,8 +24,8 @@ const DISCIPLINE_SCAN_LIMIT = 200;
 
 function cleanName(name: string): string {
   const text = name.trim().replace(/\s+/g, " ");
-  if (!text) throw new Error("Informe o nome da disciplina");
-  if (text.length > MAX_NAME) throw new Error(`Use até ${MAX_NAME} caracteres no nome`);
+  if (!text) throw ruleViolation("Informe o nome da disciplina");
+  if (text.length > MAX_NAME) throw ruleViolation(`Use até ${MAX_NAME} caracteres no nome`);
   return text;
 }
 
@@ -51,7 +52,7 @@ function assertUniqueName(
     (discipline) =>
       discipline._id !== exceptId && discipline.name.toLowerCase() === name.toLowerCase()
   );
-  if (taken) throw new Error(`Esta obra já tem a disciplina "${name}"`);
+  if (taken) throw alreadyExists(`Esta obra já tem a disciplina "${name}"`);
 }
 
 export async function createDiscipline(
@@ -65,8 +66,8 @@ export async function createDiscipline(
   }
 ): Promise<Id<"projectDisciplines">> {
   const project = await ctx.db.get("projects", input.projectId);
-  if (!project) throw new Error("Obra não encontrada");
-  if (isProjectArchived(project)) throw new Error("Esta obra está arquivada");
+  if (!project) throw notFound("Obra não encontrada");
+  if (isProjectArchived(project)) throw ruleViolation("Esta obra está arquivada");
 
   const name = cleanName(input.name);
   const disciplines = await loadActiveDisciplines(ctx, input.projectId);
@@ -103,7 +104,7 @@ export async function updateDiscipline(
 ): Promise<void> {
   const discipline = await ctx.db.get("projectDisciplines", input.disciplineId);
   if (!discipline || discipline.archivedAt !== undefined) {
-    throw new Error("Disciplina não encontrada");
+    throw notFound("Disciplina não encontrada");
   }
 
   const patch: Partial<Doc<"projectDisciplines">> = {};
