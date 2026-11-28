@@ -20,6 +20,15 @@ export const TAKEOFF_AGENT_EFFORT_LABELS: Record<TakeoffAgentEffort, string> = {
   high: "Alto (mais preciso)",
 };
 
+export interface TakeoffAgentModelLongContextPricing {
+  /** Total prompt tokens (`input + cacheRead + cacheCreation`) above which this tier applies. */
+  promptTokenThreshold: number;
+  inputUsdPerMillion: number;
+  outputUsdPerMillion: number;
+  cacheReadUsdPerMillion: number;
+  cacheCreationUsdPerMillion: number;
+}
+
 export interface TakeoffAgentModelSpec {
   id: string;
   label: string;
@@ -32,6 +41,8 @@ export interface TakeoffAgentModelSpec {
   cacheReadUsdPerMillion: number;
   /** USD per 1M prompt-cache creation tokens (5 min TTL). */
   cacheCreationUsdPerMillion: number;
+  /** Optional higher rate band when a single request's prompt exceeds `promptTokenThreshold`. */
+  longContextPricing?: TakeoffAgentModelLongContextPricing;
   supportsEffort: boolean;
 }
 
@@ -40,30 +51,37 @@ export const TAKEOFF_AGENT_MODELS = [
     id: "claude-opus-5-5",
     label: "Claude Opus 5.5",
     description: "Melhor precisão visual e raciocínio para plantas complexas.",
-    inputUsdPerMillion: 5,
-    outputUsdPerMillion: 25,
-    cacheReadUsdPerMillion: 0.5,
-    cacheCreationUsdPerMillion: 6.25,
+    inputUsdPerMillion: 4,
+    outputUsdPerMillion: 20,
+    cacheReadUsdPerMillion: 0.2,
+    cacheCreationUsdPerMillion: 5,
     supportsEffort: true,
   },
   {
     id: "claude-sonnet-5-5",
     label: "Claude Sonnet 5.5",
     description: "Equilíbrio entre velocidade, qualidade e custo.",
-    inputUsdPerMillion: 3,
-    outputUsdPerMillion: 15,
-    cacheReadUsdPerMillion: 0.3,
-    cacheCreationUsdPerMillion: 3.75,
+    inputUsdPerMillion: 2,
+    outputUsdPerMillion: 10,
+    cacheReadUsdPerMillion: 0.1,
+    cacheCreationUsdPerMillion: 2.5,
     supportsEffort: true,
   },
   {
     id: "claude-haiku-5-5",
     label: "Claude Haiku 5.5",
     description: "Mais econômico para tarefas simples e revisões rápidas.",
-    inputUsdPerMillion: 1,
-    outputUsdPerMillion: 5,
-    cacheReadUsdPerMillion: 0.1,
-    cacheCreationUsdPerMillion: 1.25,
+    inputUsdPerMillion: 0.1,
+    outputUsdPerMillion: 0.5,
+    cacheReadUsdPerMillion: 0.01,
+    cacheCreationUsdPerMillion: 0.125,
+    longContextPricing: {
+      promptTokenThreshold: 100_000,
+      inputUsdPerMillion: 0.5,
+      outputUsdPerMillion: 2.5,
+      cacheReadUsdPerMillion: 0.05,
+      cacheCreationUsdPerMillion: 0.625,
+    },
     supportsEffort: true,
   },
   {
@@ -167,12 +185,18 @@ export function estimateAgentCallCostMicroUsd(
   const cacheRead = Math.max(0, usage.cacheReadTokens || 0);
   const cacheCreation = Math.max(0, usage.cacheCreationTokens || 0);
 
+  const promptTokens = input + cacheRead + cacheCreation;
+  const rates =
+    spec.longContextPricing && promptTokens > spec.longContextPricing.promptTokenThreshold
+      ? spec.longContextPricing
+      : spec;
+
   // Price per 1M tokens in USD == price per 1 token in micro-USD.
   const microUsd =
-    input * spec.inputUsdPerMillion +
-    output * spec.outputUsdPerMillion +
-    cacheRead * spec.cacheReadUsdPerMillion +
-    cacheCreation * spec.cacheCreationUsdPerMillion;
+    input * rates.inputUsdPerMillion +
+    output * rates.outputUsdPerMillion +
+    cacheRead * rates.cacheReadUsdPerMillion +
+    cacheCreation * rates.cacheCreationUsdPerMillion;
 
   return Math.round(microUsd);
 }
