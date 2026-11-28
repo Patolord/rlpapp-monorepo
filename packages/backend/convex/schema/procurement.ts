@@ -703,5 +703,44 @@ export const procurementTables = {
     .index("by_material", ["materialId"])
     .searchIndex("search_alias", { searchField: "aliasNormalized" }),
 
+  // Workspaces do RLP Takeoff na web: cada projeto salvo na nuvem guarda os
+  // metadados na tabela e o JSON completo do levantamento no Convex Storage
+  // (`projectStorageId`) para não esbarrar no limite de 1 MiB por documento.
+  takeoffWorkspaces: defineTable({
+    name: v.string(),
+    client: v.string(),
+    site: v.string(),
+    proposalNumber: v.string(),
+    estimator: v.string(),
+    system: v.string(),
+    /** Mesmo `Project.id` usado no arquivo .takeoff.json e em `takeoffs.externalId`. */
+    externalId: v.string(),
+    projectStorageId: v.optional(v.id("_storage")),
+    drawingCount: v.number(),
+    itemCount: v.number(),
+    revision: v.number(),
+    archivedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    createdByUserId: v.id("users"),
+    updatedAt: v.number(),
+    updatedByUserId: v.id("users"),
+  })
+    .index("by_updated_at", ["updatedAt"])
+    .index("by_external_id", ["externalId"])
+    .index("by_archived_updated", ["archivedAt", "updatedAt"]),
+  // Plantas PDF anexadas a um workspace do RLP Takeoff na web (`cloud://<storageId>`).
+  takeoffWorkspaceFiles: defineTable({
+    workspaceId: v.id("takeoffWorkspaces"),
+    storageId: v.id("_storage"),
+    fileName: v.string(),
+    sizeBytes: v.number(),
+    contentType: v.string(),
+    uploadedByUserId: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_workspace", ["workspaceId"])
+    .index("by_storage_id", ["storageId"])
+    .index("by_workspace_storage", ["workspaceId", "storageId"]),
+
   // --- Estoque central e saldos simplificados por obra ---
 };
