@@ -180,17 +180,23 @@ function InicioPage() {
       </div>
 
       {usesTakeoff && (
-        <div className={`${cardCls} flex items-start gap-4 p-5`}>
+        <div className={`${cardCls} flex flex-wrap items-center gap-4 p-5`}>
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <Monitor className="size-5" />
           </div>
-          <div className="min-w-0 space-y-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <h2 className="text-sm font-semibold text-slate-900">RLP Takeoff</h2>
             <p className="text-sm text-slate-500">
-              O takeoff e os orçamentos são feitos no app desktop. Abra o RLP
-              Takeoff no seu computador e entre com este mesmo usuário.
+              Faça levantamentos e orçamentos direto no navegador (Takeoff Web) ou no app desktop
+              usando este mesmo usuário.
             </p>
           </div>
+          <Link
+            to="/takeoff/app"
+            className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            Abrir Takeoff Web
+          </Link>
         </div>
       )}
 

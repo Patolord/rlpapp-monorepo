@@ -87,10 +87,12 @@ import { Route as RhPontoIndexRouteImport } from './routes/rh/ponto/index'
 import { Route as RhPontoConfiguracoesRouteImport } from './routes/rh/ponto/configuracoes'
 import { Route as RhPontoDiaRouteImport } from './routes/rh/ponto/dia'
 import { Route as RhPontoMensalRouteImport } from './routes/rh/ponto/mensal'
+import { Route as TakeoffPainelAppRouteImport } from './routes/takeoff/_painel/app'
 import { Route as TakeoffPainelDutosRouteImport } from './routes/takeoff/_painel/dutos'
 import { Route as TakeoffPainelGeraisRouteImport } from './routes/takeoff/_painel/gerais'
 import { Route as TakeoffPainelIaRouteImport } from './routes/takeoff/_painel/ia'
 import { Route as TakeoffPainelVrfRouteImport } from './routes/takeoff/_painel/vrf'
+import { Route as TakeoffAppWorkspaceIdRouteImport } from './routes/takeoff/app.$workspaceId'
 import { Route as EngenhariaObrasObraSlugIndexRouteImport } from './routes/engenharia/obras/$obraSlug.index'
 import { Route as EngenhariaObrasObraSlugAssistenteRouteImport } from './routes/engenharia/obras/$obraSlug.assistente'
 import { Route as EngenhariaObrasObraSlugComprasRouteImport } from './routes/engenharia/obras/$obraSlug.compras'
@@ -521,6 +523,11 @@ const RhPontoMensalRoute = RhPontoMensalRouteImport.update({
   path: '/mensal',
   getParentRoute: () => RhPontoRouteRoute,
 } as any)
+const TakeoffPainelAppRoute = TakeoffPainelAppRouteImport.update({
+  id: '/app',
+  path: '/app',
+  getParentRoute: () => TakeoffPainelRoute,
+} as any)
 const TakeoffPainelDutosRoute = TakeoffPainelDutosRouteImport.update({
   id: '/dutos',
   path: '/dutos',
@@ -540,6 +547,11 @@ const TakeoffPainelVrfRoute = TakeoffPainelVrfRouteImport.update({
   id: '/vrf',
   path: '/vrf',
   getParentRoute: () => TakeoffPainelRoute,
+} as any)
+const TakeoffAppWorkspaceIdRoute = TakeoffAppWorkspaceIdRouteImport.update({
+  id: '/takeoff/app/$workspaceId',
+  path: '/takeoff/app/$workspaceId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const EngenhariaObrasObraSlugIndexRoute =
   EngenhariaObrasObraSlugIndexRouteImport.update({
@@ -769,10 +781,12 @@ export interface FileRoutesByFullPath {
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
+  '/takeoff/app': typeof TakeoffPainelAppRoute
   '/takeoff/dutos': typeof TakeoffPainelDutosRoute
   '/takeoff/gerais': typeof TakeoffPainelGeraisRoute
   '/takeoff/ia': typeof TakeoffPainelIaRoute
   '/takeoff/vrf': typeof TakeoffPainelVrfRoute
+  '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes/': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros/': typeof BackofficeEmpreiteirosIndexRoute
   '/compras/cotacoes/': typeof ComprasCotacoesIndexRoute
@@ -865,10 +879,12 @@ export interface FileRoutesByTo {
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
+  '/takeoff/app': typeof TakeoffPainelAppRoute
   '/takeoff/dutos': typeof TakeoffPainelDutosRoute
   '/takeoff/gerais': typeof TakeoffPainelGeraisRoute
   '/takeoff/ia': typeof TakeoffPainelIaRoute
   '/takeoff/vrf': typeof TakeoffPainelVrfRoute
+  '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros': typeof BackofficeEmpreiteirosIndexRoute
   '/compras/cotacoes': typeof ComprasCotacoesIndexRoute
@@ -977,10 +993,12 @@ export interface FileRoutesById {
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
+  '/takeoff/_painel/app': typeof TakeoffPainelAppRoute
   '/takeoff/_painel/dutos': typeof TakeoffPainelDutosRoute
   '/takeoff/_painel/gerais': typeof TakeoffPainelGeraisRoute
   '/takeoff/_painel/ia': typeof TakeoffPainelIaRoute
   '/takeoff/_painel/vrf': typeof TakeoffPainelVrfRoute
+  '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes/': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros/': typeof BackofficeEmpreiteirosIndexRoute
   '/compras/cotacoes/': typeof ComprasCotacoesIndexRoute
@@ -1090,10 +1108,12 @@ export interface FileRouteTypes {
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
     | '/rh/ponto/mensal'
+    | '/takeoff/app'
     | '/takeoff/dutos'
     | '/takeoff/gerais'
     | '/takeoff/ia'
     | '/takeoff/vrf'
+    | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes/'
     | '/backoffice/empreiteiros/'
     | '/compras/cotacoes/'
@@ -1186,10 +1206,12 @@ export interface FileRouteTypes {
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
     | '/rh/ponto/mensal'
+    | '/takeoff/app'
     | '/takeoff/dutos'
     | '/takeoff/gerais'
     | '/takeoff/ia'
     | '/takeoff/vrf'
+    | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes'
     | '/backoffice/empreiteiros'
     | '/compras/cotacoes'
@@ -1297,10 +1319,12 @@ export interface FileRouteTypes {
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
     | '/rh/ponto/mensal'
+    | '/takeoff/_painel/app'
     | '/takeoff/_painel/dutos'
     | '/takeoff/_painel/gerais'
     | '/takeoff/_painel/ia'
     | '/takeoff/_painel/vrf'
+    | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes/'
     | '/backoffice/empreiteiros/'
     | '/compras/cotacoes/'
@@ -1376,6 +1400,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthProtectedResourceMcpRoute: typeof DotwellKnownOauthProtectedResourceMcpRoute
   QrOperadorEstoqueObraSlugRoute: typeof QrOperadorEstoqueObraSlugRoute
   QrOperadorObrasObraSlugRoute: typeof QrOperadorObrasObraSlugRouteWithChildren
+  TakeoffAppWorkspaceIdRoute: typeof TakeoffAppWorkspaceIdRoute
   QrOperadorEstoqueIndexRoute: typeof QrOperadorEstoqueIndexRoute
 }
 
@@ -1927,6 +1952,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RhPontoMensalRouteImport
       parentRoute: typeof RhPontoRouteRoute
     }
+    '/takeoff/_painel/app': {
+      id: '/takeoff/_painel/app'
+      path: '/app'
+      fullPath: '/takeoff/app'
+      preLoaderRoute: typeof TakeoffPainelAppRouteImport
+      parentRoute: typeof TakeoffPainelRoute
+    }
     '/takeoff/_painel/dutos': {
       id: '/takeoff/_painel/dutos'
       path: '/dutos'
@@ -1954,6 +1986,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/takeoff/vrf'
       preLoaderRoute: typeof TakeoffPainelVrfRouteImport
       parentRoute: typeof TakeoffPainelRoute
+    }
+    '/takeoff/app/$workspaceId': {
+      id: '/takeoff/app/$workspaceId'
+      path: '/takeoff/app/$workspaceId'
+      fullPath: '/takeoff/app/$workspaceId'
+      preLoaderRoute: typeof TakeoffAppWorkspaceIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/engenharia/obras/$obraSlug/': {
       id: '/engenharia/obras/$obraSlug/'
@@ -2435,6 +2474,7 @@ const RhRouteRouteWithChildren =
   RhRouteRoute._addFileChildren(RhRouteRouteChildren)
 
 interface TakeoffPainelRouteChildren {
+  TakeoffPainelAppRoute: typeof TakeoffPainelAppRoute
   TakeoffPainelDutosRoute: typeof TakeoffPainelDutosRoute
   TakeoffPainelGeraisRoute: typeof TakeoffPainelGeraisRoute
   TakeoffPainelIaRoute: typeof TakeoffPainelIaRoute
@@ -2442,6 +2482,7 @@ interface TakeoffPainelRouteChildren {
 }
 
 const TakeoffPainelRouteChildren: TakeoffPainelRouteChildren = {
+  TakeoffPainelAppRoute: TakeoffPainelAppRoute,
   TakeoffPainelDutosRoute: TakeoffPainelDutosRoute,
   TakeoffPainelGeraisRoute: TakeoffPainelGeraisRoute,
   TakeoffPainelIaRoute: TakeoffPainelIaRoute,
@@ -2516,6 +2557,7 @@ const rootRouteChildren: RootRouteChildren = {
     DotwellKnownOauthProtectedResourceMcpRoute,
   QrOperadorEstoqueObraSlugRoute: QrOperadorEstoqueObraSlugRoute,
   QrOperadorObrasObraSlugRoute: QrOperadorObrasObraSlugRouteWithChildren,
+  TakeoffAppWorkspaceIdRoute: TakeoffAppWorkspaceIdRoute,
   QrOperadorEstoqueIndexRoute: QrOperadorEstoqueIndexRoute,
 }
 export const routeTree = rootRouteImport

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthShell } from "@/components/auth-shell";
+import { PermissionGate } from "@/components/role-area-gate";
 import {
   AiSettingsCard,
   type AiSettingsDraft,
@@ -20,7 +21,9 @@ import { useCan } from "@/hooks/use-can";
 export const Route = createFileRoute("/takeoff/_painel/ia")({
   component: () => (
     <AuthShell>
-      <TakeoffIaPage />
+      <PermissionGate permissions={["takeoff.config"]}>
+        <TakeoffIaPage />
+      </PermissionGate>
     </AuthShell>
   ),
 });

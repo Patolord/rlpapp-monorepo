@@ -4,8 +4,9 @@
 @import "shadcn/tailwind.css";
 @plugin "@tailwindcss/typography";
 
-/* Shared UI package source so Tailwind generates classes used there. */
+/* Shared UI package and embedded Takeoff workspace sources so Tailwind generates classes used there. */
 @source "../../../packages/ui/src/web";
+@source "../../../apps/takeoff/src";
 
 @custom-variant dark (&:is(.dark *));
 
