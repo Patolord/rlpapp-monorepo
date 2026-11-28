@@ -131,6 +131,7 @@ const listMarkings: AgentTool = {
       scale: scaleInfo(scale),
       locations: project.zones.filter(here).map((z) => ({
         id: z.id,
+        location_id: z.locationId,
         location: locationOf(project, z.locationId)?.name ?? "",
         points: thin(z.points, 24),
         ...(z.repeat ? { repeat: z.repeat } : {}),
