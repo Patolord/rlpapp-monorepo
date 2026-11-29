@@ -36,7 +36,20 @@ export function proposalTargets(
         zoneIds: [],
       };
     }
-    case "delete_system":
+    case "delete_system": {
+      const scope = systemScopeOf(project, proposal.system);
+      if (!scope) return { measurementIds: [], zoneIds: [] };
+      const hasBound = proposal.itemIds !== undefined || proposal.measurementIds !== undefined;
+      if (!hasBound) return { measurementIds: scope.measurements.map((m) => m.id), zoneIds: [] };
+      const boundItems = new Set(proposal.itemIds ?? []);
+      const boundMeas = new Set(proposal.measurementIds ?? []);
+      return {
+        measurementIds: scope.measurements
+          .filter((m) => boundItems.has(m.itemId) || boundMeas.has(m.id))
+          .map((m) => m.id),
+        zoneIds: [],
+      };
+    }
     case "update_system": {
       const scope = systemScopeOf(project, proposal.system);
       return {
@@ -45,18 +58,26 @@ export function proposalTargets(
       };
     }
     case "update_markings": {
-      const want = expandKitIds(project, proposal.ids);
+      const hasGroupField =
+        proposal.patch.locationId !== undefined ||
+        proposal.patch.system !== undefined ||
+        proposal.patch.label !== undefined ||
+        proposal.patch.vertical !== undefined ||
+        proposal.patch.repeat !== undefined;
+      const want = hasGroupField ? expandKitIds(project, proposal.ids) : new Set(proposal.ids);
       return {
         measurementIds: project.measurements.filter((m) => want.has(m.id)).map((m) => m.id),
         zoneIds: [],
       };
     }
     case "update_location": {
-      const zoneIds = proposal.regionId
-        ? project.zones.filter((z) => z.id === proposal.regionId).map((z) => z.id)
-        : proposal.locationId
+      const affectsWholeLocation = proposal.patch.name !== undefined || !proposal.regionId;
+      const zoneIds =
+        affectsWholeLocation && proposal.locationId
           ? project.zones.filter((z) => z.locationId === proposal.locationId).map((z) => z.id)
-          : [];
+          : proposal.regionId
+            ? project.zones.filter((z) => z.id === proposal.regionId).map((z) => z.id)
+            : [];
       return { measurementIds: [], zoneIds };
     }
     case "update_item": {
@@ -136,28 +157,34 @@ export function describeAiProposal(project: Project, proposal: AiProposal): Desc
     }
 
     case "delete_locations": {
-      const locs = proposal.locationIds
-        .map((id) => locationOf(project, id))
-        .filter((l): l is NonNullable<typeof l> => Boolean(l));
       const { zoneIds } = proposalTargets(project, proposal);
+      const zoneIdSet = new Set(zoneIds);
+      const explicitLocSet = new Set(proposal.locationIds);
+      const wholeLocs = project.locations.filter((l) => {
+        if (explicitLocSet.has(l.id)) return true;
+        const locZones = project.zones.filter((z) => z.locationId === l.id);
+        return locZones.length > 0 && locZones.every((z) => zoneIdSet.has(z.id));
+      });
+      const wholeLocIdSet = new Set(wholeLocs.map((l) => l.id));
+      const partialRegions = proposal.regionIds
+        .map((rid) => project.zones.find((z) => z.id === rid))
+        .filter((z): z is Zone => z !== undefined && !wholeLocIdSet.has(z.locationId));
+
       const details: string[] = [
-        ...locs.map((l) => {
+        ...wholeLocs.map((l) => {
           const count = project.zones.filter((z) => z.locationId === l.id).length;
           return `${l.name} (${plural(count, "contorno", "contornos")})`;
         }),
-        ...proposal.regionIds
-          .map((rid) => project.zones.find((z) => z.id === rid))
-          .filter((z): z is Zone => z !== undefined && !proposal.locationIds.includes(z.locationId))
-          .map(
-            (z) =>
-              `Contorno de ${locationOf(project, z.locationId)?.name ?? "local"} (pág. ${z.page + 1})`,
-          ),
+        ...partialRegions.map(
+          (z) =>
+            `Contorno de ${locationOf(project, z.locationId)?.name ?? "local"} (pág. ${z.page + 1})`,
+        ),
       ];
       const title =
-        locs.length === 1 && proposal.regionIds.length === 0
-          ? `Excluir local: ${locs[0].name}`
-          : locs.length > 0
-            ? `Excluir ${plural(locs.length, "local", "locais")}`
+        wholeLocs.length === 1 && partialRegions.length === 0
+          ? `Excluir local: ${wholeLocs[0].name}`
+          : wholeLocs.length > 0
+            ? `Excluir ${plural(wholeLocs.length, "local", "locais")}`
             : `Excluir ${plural(zoneIds.length, "contorno de local", "contornos de local")}`;
       return {
         action: "delete",
@@ -194,13 +221,26 @@ export function describeAiProposal(project: Project, proposal: AiProposal): Desc
     case "delete_system": {
       const scope = systemScopeOf(project, proposal.system);
       const name = scope?.name ?? proposal.system;
-      const itemCount = scope?.items.length ?? 0;
-      const measCount = scope?.measurements.length ?? 0;
+      const hasBound = proposal.itemIds !== undefined || proposal.measurementIds !== undefined;
+      const boundItems = new Set(proposal.itemIds ?? []);
+      const boundMeas = new Set(proposal.measurementIds ?? []);
+      const items = scope
+        ? hasBound
+          ? scope.items.filter((i) => boundItems.has(i.id))
+          : scope.items
+        : [];
+      const dropItemIds = new Set(items.map((i) => i.id));
+      const measCount = scope
+        ? hasBound
+          ? scope.measurements.filter((m) => dropItemIds.has(m.itemId) || boundMeas.has(m.id))
+              .length
+          : scope.measurements.length
+        : 0;
       return {
         action: "delete",
         title: `Excluir sistema: ${name}`,
-        summary: `${plural(itemCount, "item", "itens")} · ${plural(measCount, "marcação", "marcações")}`,
-        details: (scope?.items ?? []).map((i) => i.name),
+        summary: `${plural(items.length, "item", "itens")} · ${plural(measCount, "marcação", "marcações")}`,
+        details: items.map((i) => i.name),
       };
     }
 
@@ -328,7 +368,14 @@ export function describeAiProposal(project: Project, proposal: AiProposal): Desc
         changes.push(`Vertical: ${proposal.patch.vertical ?? 0} ${project.unit}`);
       }
       if (proposal.patch.manualQty !== undefined) {
-        changes.push(`Qtd. manual: ${proposal.patch.manualQty ?? 0}`);
+        if (item?.derived === "vrf") {
+          const qty = Math.max(1, Math.round(proposal.patch.manualQty ?? 1));
+          changes.push(`Qtd. manual: ${qty}`);
+        } else {
+          const qty =
+            proposal.patch.manualQty && proposal.patch.manualQty > 0 ? proposal.patch.manualQty : 0;
+          changes.push(qty > 0 ? `Qtd. manual: ${qty}` : "Remover qtd. manual");
+        }
       }
       if (proposal.patch.wastePct !== undefined) {
         changes.push(`Perda: ${proposal.patch.wastePct}%`);

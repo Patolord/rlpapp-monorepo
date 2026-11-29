@@ -615,12 +615,14 @@ interface RegionInput {
   locationId: string;
   locationName: string;
   zone: Zone | null;
+  /** Repeat multiplier when `zone` is null (e.g. an off-page explicitly assigned location). */
+  repeat?: number;
   markings: Marking[];
 }
 
 /** The pages of one region (or the "Sem local" markings of one sheet). */
 function planRegion(r: RegionInput, ctx: Ctx): Draft[] {
-  const repeat = r.zone?.repeat ?? 1;
+  const repeat = r.repeat ?? r.zone?.repeat ?? 1;
   const title = repeat > 1 ? `${r.locationName} ×${repeat}` : r.locationName;
   const base = {
     drawingId: r.drawingId,
@@ -912,6 +914,26 @@ function markingsByRegion(project: Project, markings: readonly Marking[]): Map<s
   return out;
 }
 
+/**
+ * Markings explicitly assigned to a location whose regions only exist on another drawing/page
+ * (so no same-page region holds them, while `k.zone` resolves the location's repeat).
+ */
+function offPageMarkingsByLocation(
+  project: Project,
+  markings: readonly Marking[],
+): Map<string, Marking[]> {
+  const out = new Map<string, Marking[]>();
+  for (const k of markings) {
+    const locId = k.m.locationId;
+    if (!locId || !locationOf(project, locId)) continue;
+    if (k.zone && k.zone.drawingId === k.m.drawingId && k.zone.page === k.m.page) continue;
+    const list = out.get(locId);
+    if (list) list.push(k);
+    else out.set(locId, [k]);
+  }
+  return out;
+}
+
 const drawingRank = (project: Project) => {
   const rank = new Map(project.drawings.map((d, i) => [d.id, i]));
   return (id: string) => rank.get(id) ?? Number.POSITIVE_INFINITY;
@@ -949,10 +971,15 @@ export interface LocationCandidate {
 export function locationCandidates(project: Project, filter: ReportFilter): LocationCandidate[] {
   const markings = collectMarkings(project, filter);
   const byRegion = markingsByRegion(project, markings);
+  const offPage = offPageMarkingsByLocation(project, markings);
   const out: LocationCandidate[] = project.locations.map((l) => {
     const zones = project.zones.filter((z) => z.locationId === l.id);
-    // as the report: everything inside its regions, nested locations included, once each
-    const inside = new Set(zones.flatMap((z) => byRegion.get(z.id) ?? []));
+    // as the report: everything inside its regions, nested locations included, once each,
+    // plus markings on other sheets explicitly assigned to this location
+    const inside = new Set([
+      ...zones.flatMap((z) => byRegion.get(z.id) ?? []),
+      ...(offPage.get(l.id) ?? []),
+    ]);
     return { locationId: l.id, name: l.name, regions: zones.length, markings: inside.size };
   });
   const loose = markings.filter((k) => !k.zone).length;
@@ -1073,6 +1100,7 @@ export function planReport(
     const rank = drawingRank(project);
     const zoneIndex = new Map(project.zones.map((z, i) => [z.id, i]));
     const byZone = markingsByRegion(project, markings);
+    const offPage = offPageMarkingsByLocation(project, markings);
     const chosen = options.locationIds ? new Set(options.locationIds) : null;
     for (const loc of project.locations) {
       if (chosen && !chosen.has(loc.id)) continue;
@@ -1109,6 +1137,26 @@ export function planReport(
           // in two overlapping regions of the location: the smaller one's repeat
           const prev = e.markings.get(k);
           if (!prev || polygonArea(zone.points) < polygonArea(prev.points)) e.markings.set(k, zone);
+        }
+      }
+      for (const sheet of bySheet(project, offPage.get(loc.id) ?? [])) {
+        const repeat = sheet[0].zone?.repeat ?? 1;
+        const pages = planRegion(
+          {
+            drawingId: sheet[0].m.drawingId,
+            page: sheet[0].m.page,
+            locationId: loc.id,
+            locationName: loc.name,
+            zone: null,
+            repeat,
+            markings: sheet,
+          },
+          ctx,
+        );
+        drafts.push(...pages);
+        e.drafts.push(...pages);
+        for (const k of sheet) {
+          if (!e.markings.has(k)) e.markings.set(k, k.zone);
         }
       }
       if (e.drafts.length) entries.set(loc.id, e);

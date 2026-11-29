@@ -255,12 +255,16 @@ const deleteSystemTool: AgentTool = {
     const reason = optStr(args, "reason");
     const scope = systemScopeOf(project, system);
 
+    const itemIds = (scope?.items ?? []).map((item) => item.id);
+    const measurementIds = (scope?.measurements ?? []).map((m) => m.id);
     let proposalId = "";
     ctx.commit((p) => {
       const staged = stageAiProposal(p, {
         id: newId(),
         kind: "delete_system",
         system,
+        itemIds,
+        measurementIds,
         ...(reason ? { reason } : {}),
       });
       proposalId = staged.proposal.id;

@@ -34,7 +34,7 @@ export const LOCATION_ID_CREATE_SCHEMA: JsonSchema = {
 };
 
 export const LOCATION_ID_UPDATE_SCHEMA: JsonSchema = {
-  type: "string",
+  type: ["string", "null"],
   description:
     'Assign to a location id (from get_takeoff), "" for "Sem local", or null to revert to automatic geometric containment.',
 };
@@ -217,10 +217,9 @@ const updateMarkingsTool: AgentTool = {
       return json({ status: "not_found", updated: [], not_found: notFound });
     }
 
-    const expanded = [...expandKitIds(project, matchedRaw)];
     if (itemId !== undefined) {
       const targetItem = itemsById.get(itemId);
-      for (const id of expanded) {
+      for (const id of matchedRaw) {
         const m = measById.get(id);
         const curItem = m ? itemsById.get(m.itemId) : undefined;
         if (!curItem || !targetItem) continue;
@@ -237,33 +236,57 @@ const updateMarkingsTool: AgentTool = {
       }
     }
 
+    const hasGroupField =
+      patch.locationId !== undefined ||
+      patch.system !== undefined ||
+      patch.label !== undefined ||
+      patch.vertical !== undefined ||
+      patch.repeat !== undefined;
+
+    // Partition requested ids into unreviewed AI suggestions vs existing/accepted markings.
+    // When a kit-shared field is patched, check the whole kit link so a kit never splits
+    // between direct apply and a staged proposal, while keeping `ids` scoped to `matchedRaw`
+    // (so `itemId` only reassigns the explicitly requested members, and `applyUpdateMarkings`
+    // expands kit-shared fields automatically).
     const suggestedIds: string[] = [];
     const existingIds: string[] = [];
-    const byLink = new Map<string, string[]>();
-    for (const id of expanded) {
-      const m = measById.get(id);
-      if (!m) continue;
-      if (m.linkId) {
-        const list = byLink.get(m.linkId) ?? [];
-        list.push(id);
-        byLink.set(m.linkId, list);
-      } else if (m.ai === "suggested") {
-        suggestedIds.push(id);
-      } else {
-        existingIds.push(id);
+    if (hasGroupField) {
+      const byLink = new Map<string, string[]>();
+      for (const id of matchedRaw) {
+        const m = measById.get(id);
+        if (!m) continue;
+        if (m.linkId) {
+          const list = byLink.get(m.linkId) ?? [];
+          list.push(id);
+          byLink.set(m.linkId, list);
+        } else if (m.ai === "suggested") {
+          suggestedIds.push(id);
+        } else {
+          existingIds.push(id);
+        }
+      }
+      for (const [linkId, requestedMembers] of byLink) {
+        const allMembers = project.measurements.filter((m) => m.linkId === linkId);
+        const allSuggested = allMembers.every((m) => m.ai === "suggested");
+        if (allSuggested) suggestedIds.push(...requestedMembers);
+        else existingIds.push(...requestedMembers);
+      }
+    } else {
+      for (const id of matchedRaw) {
+        if (measById.get(id)?.ai === "suggested") suggestedIds.push(id);
+        else existingIds.push(id);
       }
     }
-    for (const members of byLink.values()) {
-      const allSuggested = members.every((id) => measById.get(id)?.ai === "suggested");
-      if (allSuggested) suggestedIds.push(...members);
-      else existingIds.push(...members);
-    }
 
+    let appliedIds: string[] = [];
     let proposalId: string | undefined;
+    let pendingTargetIds: string[] = [];
     ctx.commit((p) => {
       let next = p;
       if (suggestedIds.length > 0) {
-        next = applyUpdateMarkings(next, suggestedIds, patch).project;
+        const res = applyUpdateMarkings(next, suggestedIds, patch);
+        next = res.project;
+        appliedIds = res.updated;
       }
       if (existingIds.length > 0) {
         const staged = stageAiProposal(next, {
@@ -275,16 +298,17 @@ const updateMarkingsTool: AgentTool = {
         });
         next = staged.project;
         proposalId = staged.proposal.id;
+        pendingTargetIds = hasGroupField ? [...expandKitIds(p, existingIds)] : existingIds;
       }
       return next;
     });
 
     if (proposalId) {
       ctx.notify(
-        `IA propôs alterar ${existingIds.length} marcação(ões) — aguarda aprovação na revisão`,
+        `IA propôs alterar ${pendingTargetIds.length} marcação(ões) — aguarda aprovação na revisão`,
       );
-    } else if (suggestedIds.length > 0) {
-      ctx.notify(`IA: ${suggestedIds.length} marcação(ões) sugerida(s) atualizada(s)`);
+    } else if (appliedIds.length > 0) {
+      ctx.notify(`IA: ${appliedIds.length} marcação(ões) sugerida(s) atualizada(s)`);
     }
 
     const locName =
@@ -294,12 +318,20 @@ const updateMarkingsTool: AgentTool = {
           : (locationOf(project, locArg.value)?.name ?? locArg.value)
         : undefined;
 
+    const status = proposalId
+      ? "pending_approval"
+      : appliedIds.length > 0
+        ? "applied_to_suggestions"
+        : "no_change";
+
     return json({
-      status: proposalId ? "pending_approval" : "applied_to_suggestions",
-      ...(proposalId ? { proposal_id: proposalId, pending_markings: existingIds } : {}),
-      ...(suggestedIds.length > 0
-        ? { [proposalId ? "applied_to_suggestions" : "updated"]: suggestedIds }
-        : {}),
+      status,
+      ...(proposalId ? { proposal_id: proposalId, pending_markings: pendingTargetIds } : {}),
+      ...(appliedIds.length > 0
+        ? { [proposalId ? "applied_to_suggestions" : "updated"]: appliedIds }
+        : !proposalId
+          ? { updated: [] }
+          : {}),
       ...(locArg.present
         ? {
             location:
@@ -392,9 +424,15 @@ const updateLocationTool: AgentTool = {
           .every((z) => z.ai === "suggested"));
 
     let proposalId: string | undefined;
+    let resolvedLocationId = locationId;
+    let resolvedLocationName = name?.trim() || loc.name;
     ctx.commit((p) => {
       if (onlyUnreviewed) {
-        return applyUpdateLocation(p, { locationId, regionId, patch }).project;
+        const res = applyUpdateLocation(p, { locationId, regionId, patch });
+        resolvedLocationId = res.locationId ?? locationId;
+        resolvedLocationName =
+          locationOf(res.project, resolvedLocationId)?.name ?? resolvedLocationName;
+        return res.project;
       }
       const staged = stageAiProposal(p, {
         id: newId(),
@@ -418,11 +456,11 @@ const updateLocationTool: AgentTool = {
         ...(regionId ? { region_id: regionId } : {}),
       });
     }
-    ctx.notify(`IA: ambiente "${name ?? loc.name}" atualizado`);
+    ctx.notify(`IA: ambiente "${resolvedLocationName}" atualizado`);
     return json({
       status: "applied_to_suggestions",
-      location_id: locationId,
-      location: name ?? loc.name,
+      location_id: resolvedLocationId,
+      location: resolvedLocationName,
       ...(regionId ? { region_id: regionId } : {}),
     });
   },

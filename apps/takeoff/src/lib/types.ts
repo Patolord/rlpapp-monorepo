@@ -182,6 +182,10 @@ export type AiProposal =
       reason?: string;
       /** Discipline/system tab name targeted for deletion (all its items, markings and settings). */
       system: string;
+      /** Item ids reviewed when the deletion was proposed (guards against scope expansion). */
+      itemIds?: string[];
+      /** Measurement ids reviewed when the deletion was proposed (guards against scope expansion). */
+      measurementIds?: string[];
     }
   | {
       id: string;
@@ -490,16 +494,22 @@ export function pruneLocations<
 >(p: P): P {
   const used = new Set(p.zones.map((z) => z.locationId));
   const locations = p.locations.filter((l) => used.has(l.id));
-  if (locations.length === p.locations.length) return p;
   const kept = new Set(locations.map((l) => l.id));
-  const measurements = p.measurements?.some((m) => m.locationId && !kept.has(m.locationId))
-    ? p.measurements.map((m) => {
+  const hasStaleOverride = Boolean(
+    p.measurements?.some((m) => m.locationId && !kept.has(m.locationId)),
+  );
+  if (locations.length === p.locations.length && !hasStaleOverride) return p;
+  const measurements = hasStaleOverride
+    ? p.measurements!.map((m) => {
         if (!m.locationId || kept.has(m.locationId)) return m;
         const { locationId: _dropped, ...rest } = m;
         return rest;
       })
     : p.measurements;
-  return measurements === p.measurements ? { ...p, locations } : { ...p, locations, measurements };
+  const nextLocations = locations.length === p.locations.length ? p.locations : locations;
+  return measurements === p.measurements
+    ? { ...p, locations: nextLocations }
+    : { ...p, locations: nextLocations, measurements };
 }
 
 /** Zone of project files up to version 3: name and colour lived on each polygon. */

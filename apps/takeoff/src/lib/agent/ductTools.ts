@@ -19,6 +19,7 @@ import {
   NORMA_LABELS,
   settingsForNorma,
 } from "@rlpapp/shared/engenharia/ducts";
+import { stageAiProposal } from "../aiProposals";
 import { mergeCatalog } from "../catalog";
 import { ductBillFor, ductNetworks, ductRunsByNetwork, newDuctNetwork } from "../ductItems";
 import { locationIdOf, measurementQty, NO_LOCATION, pageScale } from "../quantities";
@@ -45,6 +46,7 @@ import {
   LOCATION_ID_UPDATE_SCHEMA,
   parseLocationOverrideForCreate,
   parseLocationOverrideForUpdate,
+  REASON_SCHEMA,
 } from "./updateTools";
 
 const INSULATIONS: readonly DuctInsulation[] = ["S", "L", "I", "P", "T"];
@@ -416,6 +418,7 @@ const updateDuctRuns: AgentTool = {
       repeat: { type: "integer", minimum: 1, description: "Multiplier (1 clears)." },
       label: { type: "string", description: "Short label (empty string clears)." },
       location_id: LOCATION_ID_UPDATE_SCHEMA,
+      reason: REASON_SCHEMA,
     },
     required: ["ids"],
   },
@@ -427,6 +430,7 @@ const updateDuctRuns: AgentTool = {
       throw new ToolError(`No duct network with id "${networkId}".`);
     }
     const locArg = parseLocationOverrideForUpdate(args, ctx.project());
+    const reason = optStr(args, "reason");
     const a = optNum(args, "a", { min: 1, max: 1000 });
     const b = optNum(args, "b", { min: 1, max: 1000 });
     const insulation =
@@ -446,29 +450,37 @@ const updateDuctRuns: AgentTool = {
           })()
       : undefined;
 
-    if (
-      networkId === undefined &&
-      !locArg.present &&
-      a === undefined &&
-      b === undefined &&
-      insulation === undefined &&
-      inner === undefined &&
-      flange === undefined &&
-      rechapeado === undefined &&
-      paintRechap === undefined &&
-      vertical === undefined &&
-      repeat === undefined &&
-      !hasLabel
-    ) {
+    const hasOtherFields =
+      networkId !== undefined ||
+      a !== undefined ||
+      b !== undefined ||
+      insulation !== undefined ||
+      inner !== undefined ||
+      flange !== undefined ||
+      rechapeado !== undefined ||
+      paintRechap !== undefined ||
+      vertical !== undefined ||
+      repeat !== undefined ||
+      hasLabel;
+
+    if (!hasOtherFields && !locArg.present) {
       throw new ToolError("Pass at least one field to update on the duct runs.");
     }
 
     const want = new Set(ids);
+    const matched = new Set<string>();
     const updated: string[] = [];
+    const stagedLocationIds: string[] = [];
+    let proposalId: string | undefined;
     ctx.commit((p) => {
       let changed = false;
       const measurements = p.measurements.map((m) => {
         if (!want.has(m.id) || !m.duct) return m;
+        matched.add(m.id);
+        const stageLocation = locArg.present && m.ai !== "suggested";
+        if (stageLocation) stagedLocationIds.push(m.id);
+        if (!hasOtherFields && stageLocation) return m;
+
         changed = true;
         updated.push(m.id);
         const nextSpec = normalizeDuctSpec({
@@ -497,21 +509,43 @@ const updateDuctRuns: AgentTool = {
           if (label) next.label = label;
           else delete next.label;
         }
-        if (locArg.present) {
+        if (locArg.present && !stageLocation) {
           if (locArg.value === null || locArg.value === undefined) delete next.locationId;
           else next.locationId = locArg.value;
         }
         return next;
       });
-      return changed ? { ...p, measurements } : p;
+      let next = changed ? { ...p, measurements } : p;
+      if (stagedLocationIds.length > 0 && locArg.present) {
+        const staged = stageAiProposal(next, {
+          id: newId(),
+          kind: "update_markings",
+          ids: stagedLocationIds,
+          patch: { locationId: locArg.value },
+          ...(reason ? { reason } : {}),
+        });
+        next = staged.project;
+        proposalId = staged.proposal.id;
+      }
+      return next;
     });
 
-    const updatedSet = new Set(updated);
-    const notFound = [...new Set(ids)].filter((id) => !updatedSet.has(id));
-    if (updated.length > 0) {
+    const notFound = [...new Set(ids)].filter((id) => !matched.has(id));
+    if (proposalId) {
+      ctx.notify(
+        `IA propôs alterar o local de ${stagedLocationIds.length} trecho(s) de duto — aguarda aprovação na revisão`,
+      );
+    } else if (updated.length > 0) {
       ctx.notify(`IA: ${updated.length} trecho(s) de duto alterado(s)`);
     }
     return json({
+      ...(proposalId
+        ? {
+            status: "pending_approval",
+            proposal_id: proposalId,
+            pending_markings: stagedLocationIds,
+          }
+        : {}),
       updated,
       ...(notFound.length > 0 ? { not_found: notFound } : {}),
     });

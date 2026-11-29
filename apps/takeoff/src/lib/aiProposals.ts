@@ -13,7 +13,7 @@ import {
 import { applyUpdateItem, applyUpdateLocation, applyUpdateMarkings } from "./aiProposalUpdates";
 import { NO_LOCATION } from "./quantities";
 import { foldName } from "./text";
-import type { AiProposal, Project } from "./types";
+import { type AiProposal, locationOf, type Project } from "./types";
 
 export {
   applyDeleteItems,
@@ -34,27 +34,96 @@ export {
 } from "./aiProposalDescribe";
 export { applyUpdateItem, applyUpdateLocation, applyUpdateMarkings } from "./aiProposalUpdates";
 
+export interface ProposalExecutionResult {
+  project: Project;
+  /** True when the proposal was valid and actually mutated the project. */
+  applied: boolean;
+  /** True when the proposal's targets or destination no longer existed against `project`. */
+  invalidated: boolean;
+}
+
+/**
+ * Revalidate and execute one pending AI proposal against `project`, reporting whether it was
+ * invalidated by an earlier change or actually applied.
+ */
+export function executeAiProposal(project: Project, proposal: AiProposal): ProposalExecutionResult {
+  switch (proposal.kind) {
+    case "delete_markings": {
+      const res = applyDeleteMarkings(project, proposal.ids);
+      return {
+        project: res.project,
+        applied: res.removed.length > 0,
+        invalidated: res.removed.length === 0,
+      };
+    }
+    case "delete_locations": {
+      const res = applyDeleteLocations(project, [...proposal.locationIds, ...proposal.regionIds]);
+      const applied = res.removedLocations.length > 0 || res.removedRegions.length > 0;
+      return { project: res.project, applied, invalidated: !applied };
+    }
+    case "delete_items": {
+      const res = applyDeleteItems(project, proposal.itemIds);
+      return {
+        project: res.project,
+        applied: res.removed.length > 0,
+        invalidated: res.removed.length === 0,
+      };
+    }
+    case "delete_system": {
+      const bound =
+        proposal.itemIds !== undefined || proposal.measurementIds !== undefined
+          ? { itemIds: proposal.itemIds, measurementIds: proposal.measurementIds }
+          : undefined;
+      const res = applyDeleteSystem(project, proposal.system, bound);
+      return {
+        project: res.project,
+        applied: res.changed,
+        invalidated: !res.found || !res.changed,
+      };
+    }
+    case "update_markings": {
+      const badLoc =
+        typeof proposal.patch.locationId === "string" &&
+        proposal.patch.locationId !== NO_LOCATION &&
+        !locationOf(project, proposal.patch.locationId);
+      const badItem =
+        proposal.patch.itemId !== undefined &&
+        !project.items.some((i) => i.id === proposal.patch.itemId);
+      const hasTarget = proposal.ids.some((id) => project.measurements.some((m) => m.id === id));
+      if (badLoc || badItem || !hasTarget) {
+        return { project, applied: false, invalidated: true };
+      }
+      const res = applyUpdateMarkings(project, proposal.ids, proposal.patch);
+      return { project: res.project, applied: res.updated.length > 0, invalidated: false };
+    }
+    case "update_location": {
+      const hasLoc = proposal.locationId ? Boolean(locationOf(project, proposal.locationId)) : true;
+      const hasReg = proposal.regionId
+        ? project.zones.some((z) => z.id === proposal.regionId)
+        : true;
+      if ((!proposal.locationId && !proposal.regionId) || !hasLoc || !hasReg) {
+        return { project, applied: false, invalidated: true };
+      }
+      const res = applyUpdateLocation(project, proposal);
+      return { project: res.project, applied: res.changed, invalidated: false };
+    }
+    case "update_item": {
+      if (!project.items.some((i) => i.id === proposal.itemId)) {
+        return { project, applied: false, invalidated: true };
+      }
+      const res = applyUpdateItem(project, proposal.itemId, proposal.patch);
+      return { project: res.project, applied: res.changed, invalidated: false };
+    }
+    case "update_system": {
+      const res = applyRenameSystem(project, proposal.system, proposal.newName);
+      return { project: res.project, applied: res.changed, invalidated: !res.found };
+    }
+  }
+}
+
 /** Execute one pending AI proposal on `project`. */
 export function applyAiProposal(project: Project, proposal: AiProposal): Project {
-  switch (proposal.kind) {
-    case "delete_markings":
-      return applyDeleteMarkings(project, proposal.ids).project;
-    case "delete_locations":
-      return applyDeleteLocations(project, [...proposal.locationIds, ...proposal.regionIds])
-        .project;
-    case "delete_items":
-      return applyDeleteItems(project, proposal.itemIds).project;
-    case "delete_system":
-      return applyDeleteSystem(project, proposal.system).project;
-    case "update_markings":
-      return applyUpdateMarkings(project, proposal.ids, proposal.patch).project;
-    case "update_location":
-      return applyUpdateLocation(project, proposal).project;
-    case "update_item":
-      return applyUpdateItem(project, proposal.itemId, proposal.patch).project;
-    case "update_system":
-      return applyRenameSystem(project, proposal.system, proposal.newName).project;
-  }
+  return executeAiProposal(project, proposal).project;
 }
 
 /** Remove or trim pending proposals whose target entities no longer exist in `project`. */
@@ -211,7 +280,12 @@ export function stageAiProposal(
       }
     } else if (cur.kind === "delete_system" && proposal.kind === "delete_system") {
       if (foldName(cur.system) === foldName(proposal.system)) {
-        merged = { ...cur, reason: proposal.reason ?? cur.reason };
+        merged = {
+          ...cur,
+          itemIds: proposal.itemIds ?? cur.itemIds,
+          measurementIds: proposal.measurementIds ?? cur.measurementIds,
+          reason: proposal.reason ?? cur.reason,
+        };
       }
     } else if (cur.kind === "update_markings" && proposal.kind === "update_markings") {
       if (sameIdSet(cur.ids, proposal.ids)) {

@@ -657,5 +657,46 @@ describe("VRF agent tools", () => {
       location: null,
       location_override: true,
     });
+
+    // Manual / accepted duct and VRF runs must stage location changes as review proposals
+    app.ctx.commit((p) => ({
+      ...p,
+      measurements: p.measurements.map((m) => ({ ...m, ai: "accepted" as const })),
+    }));
+
+    const ductProposal = (
+      await call(app, "update_duct_runs", {
+        ids: [ductAdded.runs[0].id],
+        location_id: "apt",
+        reason: "Duto atende o apartamento",
+      })
+    ).data;
+    expect(ductProposal).toMatchObject({
+      status: "pending_approval",
+      pending_markings: [ductAdded.runs[0].id],
+      updated: [],
+    });
+    expect((await call(app, "get_duct_summary")).data.networks[0].runs[0]).toMatchObject({
+      location_id: "hall",
+      location: "Hall Corredor",
+    });
+
+    const vrfProposal = (
+      await call(app, "update_vrf_runs", {
+        ids: [vrfAdded.runs[0].id],
+        location_id: "apt",
+        reason: "Linha VRF atende o apartamento",
+      })
+    ).data;
+    expect(vrfProposal).toMatchObject({
+      status: "pending_approval",
+      pending_markings: [vrfAdded.runs[0].id],
+      updated: [],
+    });
+    expect((await call(app, "get_vrf_summary")).data.systems[0].runs[0]).toMatchObject({
+      location_id: null,
+      location: null,
+    });
+    expect(app.project().aiProposals?.length).toBe(2);
   });
 });

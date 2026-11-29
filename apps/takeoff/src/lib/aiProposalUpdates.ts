@@ -160,14 +160,15 @@ export function applyUpdateMarkings(
   };
 }
 
-/** Update a location's name (merging if another location already has that name) and/or a region. */
+/** Update a location's name (merging if another location already has that name) and/or regions. */
 export function applyUpdateLocation(
   project: Project,
   target: { locationId?: string; regionId?: string; patch: AiLocationPatch },
-): { project: Project; changed: boolean } {
+): { project: Project; changed: boolean; locationId?: string } {
   const { patch } = target;
   let next = project;
   let changed = false;
+  let resolvedLocationId = target.locationId;
 
   if (target.locationId && patch.name !== undefined) {
     const clean = patch.name.trim();
@@ -175,6 +176,7 @@ export function applyUpdateLocation(
     if (cur && clean && cur.name !== clean) {
       const existing = locationByName(next, clean);
       if (existing && existing.id !== cur.id) {
+        resolvedLocationId = existing.id;
         next = pruneLocations({
           ...next,
           zones: next.zones.map((z) =>
@@ -194,49 +196,66 @@ export function applyUpdateLocation(
     }
   }
 
-  if (target.regionId) {
-    const idx = next.zones.findIndex((z) => z.id === target.regionId);
-    if (idx >= 0) {
-      const z = next.zones[idx];
-      let nextZone: Zone = z;
-      let zChanged = false;
+  const wantsRegionUpdate =
+    patch.repeat !== undefined || patch.hidden !== undefined || patch.points !== undefined;
+  if (wantsRegionUpdate && (target.regionId || resolvedLocationId)) {
+    const targetZoneIds = new Set(
+      target.regionId
+        ? [target.regionId]
+        : next.zones.filter((z) => z.locationId === resolvedLocationId).map((z) => z.id),
+    );
+    if (targetZoneIds.size > 0) {
+      let anyZoneChanged = false;
+      const zones = next.zones.map((z) => {
+        if (!targetZoneIds.has(z.id)) return z;
+        let nextZone: Zone = z;
+        let zChanged = false;
 
-      if (patch.repeat !== undefined) {
-        const cleanRep = patch.repeat && patch.repeat > 1 ? Math.round(patch.repeat) : undefined;
-        if (nextZone.repeat !== cleanRep) {
-          if (cleanRep === undefined) {
-            const { repeat: _cleared, ...rest } = nextZone;
+        if (patch.repeat !== undefined) {
+          const cleanRep = patch.repeat && patch.repeat > 1 ? Math.round(patch.repeat) : undefined;
+          if (nextZone.repeat !== cleanRep) {
+            if (cleanRep === undefined) {
+              const { repeat: _cleared, ...rest } = nextZone;
+              nextZone = rest;
+            } else {
+              nextZone = { ...nextZone, repeat: cleanRep };
+            }
+            zChanged = true;
+          }
+        }
+        if (patch.hidden !== undefined && Boolean(nextZone.hidden) !== patch.hidden) {
+          if (!patch.hidden) {
+            const { hidden: _cleared, ...rest } = nextZone;
             nextZone = rest;
           } else {
-            nextZone = { ...nextZone, repeat: cleanRep };
+            nextZone = { ...nextZone, hidden: true };
           }
           zChanged = true;
         }
-      }
-      if (patch.hidden !== undefined && Boolean(nextZone.hidden) !== patch.hidden) {
-        if (!patch.hidden) {
-          const { hidden: _cleared, ...rest } = nextZone;
-          nextZone = rest;
-        } else {
-          nextZone = { ...nextZone, hidden: true };
+        if (
+          target.regionId &&
+          z.id === target.regionId &&
+          patch.points &&
+          patch.points.length >= 3
+        ) {
+          nextZone = { ...nextZone, points: patch.points };
+          zChanged = true;
         }
-        zChanged = true;
-      }
-      if (patch.points && patch.points.length >= 3) {
-        nextZone = { ...nextZone, points: patch.points };
-        zChanged = true;
-      }
 
-      if (zChanged) {
-        const zones = [...next.zones];
-        zones[idx] = nextZone;
+        if (zChanged) {
+          anyZoneChanged = true;
+          return nextZone;
+        }
+        return z;
+      });
+      if (anyZoneChanged) {
         next = { ...next, zones };
         changed = true;
       }
     }
   }
 
-  return { project: next, changed };
+  return { project: next, changed, locationId: resolvedLocationId };
 }
 
 /** Apply non-price edits to an existing budget item (regular, duct network, or VRF system). */

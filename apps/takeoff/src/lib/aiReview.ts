@@ -4,7 +4,7 @@
  * proposal waits until the user accepts it, changes it (which also approves it) or discards it.
  * Pure: the store commits the results as undo steps.
  */
-import { applyAiProposal, proposalTargets, pruneAiProposals } from "./aiProposals";
+import { executeAiProposal, proposalTargets, pruneAiProposals } from "./aiProposals";
 import { type AiProposal, type AiReview, type Project, pruneLocations } from "./types";
 
 /** The review state a suggestion takes when the user changes its geometry. */
@@ -109,17 +109,20 @@ export function acceptAi(project: Project, ids?: Iterable<string>): Project {
     ...(remainingProposals.length > 0
       ? { aiProposals: remainingProposals }
       : { aiProposals: undefined }),
-    ...(acceptedProposals.length > 0
-      ? { aiAccepted: (project.aiAccepted ?? 0) + acceptedProposals.length }
-      : {}),
   };
   if (remainingProposals.length === 0) {
     const { aiProposals: _empty, ...rest } = next;
     next = rest;
   }
 
+  let appliedProposals = 0;
   for (const p of acceptedProposals) {
-    next = applyAiProposal(next, p);
+    const res = executeAiProposal(next, p);
+    next = res.project;
+    if (res.applied) appliedProposals++;
+  }
+  if (appliedProposals > 0) {
+    next = { ...next, aiAccepted: (next.aiAccepted ?? 0) + appliedProposals };
   }
   return pruneAiProposals(next);
 }

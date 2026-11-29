@@ -1368,4 +1368,146 @@ describe("keeping the budget straight", () => {
       /1 marking.*SONORA 11 \(1\)/,
     );
   });
+
+  it("keeps kit item reassignment scoped to requested member, reports actual updated ids, and returns surviving location_id on merge", async () => {
+    const app = fakeApp({
+      catalog,
+      project: {
+        items: [
+          {
+            id: "pipe",
+            name: "Tubo 1/4",
+            kind: "linear",
+            color: "#38bdf8",
+            group: "Tubulações",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+          {
+            id: "pipe-new",
+            name: "Tubo 3/8",
+            kind: "linear",
+            color: "#0ea5e9",
+            group: "Tubulações",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+          {
+            id: "clip",
+            name: "Abraçadeira",
+            kind: "count",
+            color: "#fb923c",
+            group: "Acessórios",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+          {
+            id: "duct-net",
+            name: "Dutos",
+            kind: "linear",
+            derived: "duct",
+            color: "#a78bfa",
+            group: "Rede de Dutos",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+        ],
+        locations: [
+          { id: "loc-keep", name: "Apartamento", color: "#38bdf8" },
+          { id: "loc-merge", name: "Apto Temp", color: "#fb923c" },
+        ],
+        zones: [
+          {
+            id: "z-keep",
+            locationId: "loc-keep",
+            drawingId: "d1",
+            page: 0,
+            points: square(0, 0, 100),
+          },
+          {
+            id: "z-merge",
+            locationId: "loc-merge",
+            drawingId: "d1",
+            page: 0,
+            points: square(200, 0, 100),
+            ai: "suggested",
+          },
+        ],
+        measurements: [
+          {
+            id: "m-pipe",
+            itemId: "pipe",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 10, y: 10 },
+              { x: 80, y: 10 },
+            ],
+            linkId: "kit-1",
+            ai: "suggested",
+          },
+          {
+            id: "m-clip",
+            itemId: "clip",
+            drawingId: "d1",
+            page: 0,
+            points: [{ x: 10, y: 10 }],
+            linkId: "kit-1",
+            ai: "suggested",
+          },
+          {
+            id: "m-duct",
+            itemId: "duct-net",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 10, y: 50 },
+              { x: 80, y: 50 },
+            ],
+            duct: {
+              a: 40,
+              b: 25,
+              insulation: "S",
+              inner: "S",
+              flange: "P",
+              rechapeado: false,
+              paintRechap: false,
+            },
+            ai: "suggested",
+          },
+        ],
+      },
+    });
+
+    // Reassigning only m-pipe (linear) succeeds even though kit sibling m-clip is count, and leaves m-clip untouched
+    const reassigned = (
+      await call(app, "update_markings", { ids: ["m-pipe"], item_id: "pipe-new" })
+    ).data;
+    expect(reassigned).toMatchObject({ status: "applied_to_suggestions", updated: ["m-pipe"] });
+    expect(app.project().measurements.find((m) => m.id === "m-pipe")?.itemId).toBe("pipe-new");
+    expect(app.project().measurements.find((m) => m.id === "m-clip")?.itemId).toBe("clip");
+
+    // Unsupported discipline-only update on an unreviewed duct marking reports no_change and empty updated
+    const noop = (await call(app, "update_markings", { ids: ["m-duct"], discipline: "Exaustão" }))
+      .data;
+    expect(noop).toMatchObject({ status: "no_change", updated: [] });
+
+    // Merging unreviewed location loc-merge into existing loc-keep returns surviving location_id loc-keep
+    const merged = (
+      await call(app, "update_location", { location_id: "loc-merge", name: "Apartamento" })
+    ).data;
+    expect(merged).toMatchObject({
+      status: "applied_to_suggestions",
+      location_id: "loc-keep",
+      location: "Apartamento",
+    });
+
+    // Schema advertises null reset for location_id on update tools
+    const updateTool = AGENT_TOOLS.find((t) => t.name === "update_markings");
+    expect(updateTool?.inputSchema.properties?.location_id.type).toEqual(["string", "null"]);
+  });
 });

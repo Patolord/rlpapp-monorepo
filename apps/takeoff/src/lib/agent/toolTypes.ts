@@ -14,9 +14,11 @@ export interface ToolResult {
   isError?: boolean;
 }
 
+type JsonSchemaType = "object" | "array" | "string" | "number" | "integer" | "boolean" | "null";
+
 /** The subset of JSON Schema the tool definitions use. */
 export interface JsonSchema {
-  type?: "object" | "array" | "string" | "number" | "integer" | "boolean";
+  type?: JsonSchemaType | readonly JsonSchemaType[];
   description?: string;
   properties?: Record<string, JsonSchema>;
   required?: string[];

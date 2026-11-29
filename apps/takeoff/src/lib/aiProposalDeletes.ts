@@ -98,7 +98,7 @@ export function applyDeleteLocations(
 
   const next = pruneLocations({
     ...project,
-    locations: project.locations.filter((l) => !targetLocations.has(l.id)),
+    locations: project.locations,
     zones: project.zones.filter((z) => !removedRegionSet.has(z.id)),
   });
   const remainingLocIds = new Set(next.locations.map((l) => l.id));
@@ -143,6 +143,8 @@ export interface SystemScope {
   /** Keys in `project.disciplines` matching this system. */
   disciplineKeys: string[];
   matchesProjectDefault: boolean;
+  /** True when `project.system` is blank and items inherit the implicit `"Orçamento"` tab. */
+  matchesImplicitFallback: boolean;
 }
 
 /** Resolve everything belonging to a discipline/system tab (case & accent insensitive). */
@@ -158,8 +160,11 @@ export function systemScopeOf(project: Project, system: string): SystemScope | n
     const item = itemsById.get(m.itemId);
     return item ? foldName(markingSheet(project, m, item)) === key : false;
   });
-  const disciplineKeys = Object.keys(project.disciplines).filter((k) => foldName(k) === key);
-  const matchesProjectDefault = Boolean(project.system.trim()) && foldName(project.system) === key;
+  const disciplineKeys = Object.keys(project.disciplines).filter((k) => foldName(k.trim()) === key);
+  const projectDefault = project.system.trim();
+  const matchesProjectDefault = Boolean(projectDefault) && foldName(projectDefault) === key;
+  const matchesImplicitFallback =
+    !projectDefault && key === foldName("Orçamento") && items.some((i) => !i.system?.trim());
 
   if (
     items.length === 0 &&
@@ -171,10 +176,21 @@ export function systemScopeOf(project: Project, system: string): SystemScope | n
   }
 
   const canonical =
-    items.find((i) => i.system?.trim())?.system?.trim() ??
-    (matchesProjectDefault ? project.system.trim() : undefined) ??
-    measurements.find((m) => m.system?.trim())?.system?.trim() ??
-    disciplineKeys[0] ??
+    items
+      .find((i) => {
+        const s = i.system?.trim();
+        return Boolean(s && foldName(s) === key);
+      })
+      ?.system?.trim() ??
+    (matchesProjectDefault ? projectDefault : undefined) ??
+    measurements
+      .find((m) => {
+        const s = m.system?.trim();
+        return Boolean(s && foldName(s) === key);
+      })
+      ?.system?.trim() ??
+    (matchesImplicitFallback ? "Orçamento" : undefined) ??
+    disciplineKeys[0]?.trim() ??
     system.trim();
 
   return {
@@ -183,6 +199,7 @@ export function systemScopeOf(project: Project, system: string): SystemScope | n
     measurements,
     disciplineKeys,
     matchesProjectDefault,
+    matchesImplicitFallback,
   };
 }
 
@@ -221,18 +238,39 @@ export function projectSystems(
 export function applyDeleteSystem(
   project: Project,
   system: string,
+  bound?: { itemIds?: readonly string[]; measurementIds?: readonly string[] },
 ): {
   project: Project;
   removedItems: number;
   removedMarkings: number;
   found: boolean;
+  changed: boolean;
 } {
   const scope = systemScopeOf(project, system);
-  if (!scope) return { project, removedItems: 0, removedMarkings: 0, found: false };
+  if (!scope) return { project, removedItems: 0, removedMarkings: 0, found: false, changed: false };
 
-  const dropItemIds = new Set(scope.items.map((i) => i.id));
-  const dropMeasIds = new Set(scope.measurements.map((m) => m.id));
-  const dropDiscKeys = new Set(scope.disciplineKeys);
+  const hasBound =
+    bound !== undefined && (bound.itemIds !== undefined || bound.measurementIds !== undefined);
+  const boundItemSet = bound?.itemIds ? new Set(bound.itemIds) : null;
+  const boundMeasSet = bound?.measurementIds ? new Set(bound.measurementIds) : null;
+
+  const dropItems = hasBound ? scope.items.filter((i) => boundItemSet?.has(i.id)) : scope.items;
+  const dropItemIds = new Set(dropItems.map((i) => i.id));
+  const dropMeasurements = hasBound
+    ? scope.measurements.filter((m) => dropItemIds.has(m.itemId) || boundMeasSet?.has(m.id))
+    : scope.measurements;
+  const dropMeasIds = new Set(dropMeasurements.map((m) => m.id));
+
+  const keepsRemainingEntries =
+    dropItems.length < scope.items.length || dropMeasurements.length < scope.measurements.length;
+  const dropDiscKeys = keepsRemainingEntries ? new Set<string>() : new Set(scope.disciplineKeys);
+  const clearProjectDefault = scope.matchesProjectDefault && !keepsRemainingEntries;
+
+  const changed =
+    dropItemIds.size > 0 || dropMeasIds.size > 0 || dropDiscKeys.size > 0 || clearProjectDefault;
+  if (!changed) {
+    return { project, removedItems: 0, removedMarkings: 0, found: true, changed: false };
+  }
 
   const disciplines = { ...project.disciplines };
   for (const k of dropDiscKeys) delete disciplines[k];
@@ -240,14 +278,15 @@ export function applyDeleteSystem(
   return {
     project: {
       ...project,
-      ...(scope.matchesProjectDefault ? { system: "" } : {}),
+      ...(clearProjectDefault ? { system: "" } : {}),
       disciplines,
       items: project.items.filter((i) => !dropItemIds.has(i.id)),
       measurements: project.measurements.filter((m) => !dropMeasIds.has(m.id)),
     },
-    removedItems: scope.items.length,
-    removedMarkings: scope.measurements.length,
+    removedItems: dropItemIds.size,
+    removedMarkings: dropMeasIds.size,
     found: true,
+    changed: true,
   };
 }
 
@@ -261,12 +300,16 @@ export function applyRenameSystem(
   const scope = systemScopeOf(project, system);
   if (!scope || !cleanNew) return { project, found: Boolean(scope), changed: false };
 
-  const oldKey = foldName(scope.name);
+  const oldKey = foldName(scope.name.trim());
   const nextProjectSystem = scope.matchesProjectDefault ? cleanNew : project.system;
 
   const items = project.items.map((i) => {
-    if (i.system && foldName(i.system) === oldKey) {
+    const cleanSys = i.system?.trim();
+    if (cleanSys && foldName(cleanSys) === oldKey) {
       return i.system === cleanNew ? i : { ...i, system: cleanNew };
+    }
+    if (!cleanSys && scope.matchesImplicitFallback) {
+      return { ...i, system: cleanNew };
     }
     return i;
   });
@@ -274,7 +317,8 @@ export function applyRenameSystem(
   const nextProjectForSheet = { ...project, system: nextProjectSystem, items };
 
   const measurements = project.measurements.map((m) => {
-    if (!m.system || foldName(m.system) !== oldKey) return m;
+    const cleanSys = m.system?.trim();
+    if (!cleanSys || foldName(cleanSys) !== oldKey) return m;
     const item = itemsById.get(m.itemId);
     if (item && foldName(sheetKey(nextProjectForSheet, item)) === foldName(cleanNew)) {
       const { system: _cleared, ...rest } = m;
