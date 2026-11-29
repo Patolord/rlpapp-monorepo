@@ -850,4 +850,36 @@ describe("plan", () => {
       "1 mapa + 6 folhas",
     );
   });
+
+  it("keeps markings explicitly assigned to an off-page location in candidates, cutouts and cover totals", () => {
+    const p = base();
+    // Location "Apto" only has a region on D2 (repeat ×2), while its marking lies on D1
+    addLocation(
+      p,
+      "apto",
+      "Apto",
+      zone("z-d2", "apto", D2, 0, rect(0, 0, 400, 400), { repeat: 2 }),
+    );
+    p.measurements = [{ ...count("grelha", D1, 0, 120, 120), locationId: "apto" }];
+
+    expect(locationCandidates(p, {})).toEqual([
+      { locationId: "apto", name: "Apto", regions: 1, markings: 1 },
+    ]);
+
+    const plan = planReport(p, {}, { ...OPTS, includeUnassigned: true });
+    expect(plan.pages).toHaveLength(1);
+    expect(plan.pages[0]).toMatchObject({
+      drawingId: D1,
+      page: 0,
+      locationId: "apto",
+      locationName: "Apto",
+      regionId: null,
+      regionRepeat: 2,
+      polygon: null,
+    });
+    expect(row(plan.pages[0], "grelha")?.qty).toBe(2);
+    expect(plan.cover.locations).toHaveLength(1);
+    expect(plan.cover.locations[0].locationId).toBe("apto");
+    expect(plan.cover.locations[0].rows[0].qty).toBe(2);
+  });
 });

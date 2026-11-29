@@ -88,13 +88,20 @@ describe("AI SDK tool adapter", () => {
   it("formats helpful labels for common tools", () => {
     expect(formatToolStartLabel("view_page", { page: 2 })).toContain("página 2");
     expect(formatToolStartLabel("search_catalog", { query: "duto" })).toContain("duto");
-    expect(formatToolStartLabel("delete_items", { item_ids: ["i1"] })).toContain("Apagando itens");
+    expect(formatToolStartLabel("delete_items", { item_ids: ["i1"] })).toContain(
+      "exclusão de itens",
+    );
     expect(formatToolStartLabel("delete_locations", { ids: ["l1"] })).toContain(
-      "Apagando ambientes",
+      "exclusão de ambientes",
     );
     expect(formatToolStartLabel("delete_markings", { ids: ["m1"] })).toContain(
-      "Apagando marcações",
+      "exclusão de marcações",
     );
+    expect(formatToolStartLabel("delete_system", { system: "Exaustão" })).toContain("Exaustão");
+    expect(formatToolStartLabel("update_markings", { ids: ["m1"] })).toContain("marcações");
+    expect(formatToolStartLabel("update_location", { name: "Sala" })).toContain("Sala");
+    expect(formatToolStartLabel("update_item", { name: "Grelha" })).toContain("Grelha");
+    expect(formatToolStartLabel("update_system", { system: "AC" })).toContain("AC");
     expect(formatToolFinishSummary("add_markings", { shapes: [{}, {}] }, { content: [] })).toBe(
       "2 marcações sugeridas",
     );
@@ -103,10 +110,18 @@ describe("AI SDK tool adapter", () => {
         "delete_items",
         { item_ids: ["i1", "i2"] },
         {
-          content: [{ type: "text", text: JSON.stringify({ removed: [{ id: "i1", name: "A" }] }) }],
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                status: "pending_approval",
+                pending_items: [{ id: "i1", name: "A" }],
+              }),
+            },
+          ],
         },
       ),
-    ).toBe("1 item apagado");
+    ).toBe("1 item proposto para exclusão");
     expect(
       formatToolFinishSummary(
         "delete_locations",
@@ -116,24 +131,55 @@ describe("AI SDK tool adapter", () => {
             {
               type: "text",
               text: JSON.stringify({
-                removed_locations: [
+                status: "pending_approval",
+                pending_locations: [
                   { id: "l1", name: "Sala" },
                   { id: "l2", name: "Hall" },
                 ],
-                removed_regions: ["z1", "z2"],
+                pending_regions: ["z1", "z2"],
               }),
             },
           ],
         },
       ),
-    ).toBe("2 ambientes apagados");
+    ).toBe("2 ambientes propostos para exclusão");
     expect(
       formatToolFinishSummary(
         "delete_markings",
         { ids: ["m1"] },
-        { content: [{ type: "text", text: JSON.stringify({ removed: ["m1", "m2"] }) }] },
+        {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ status: "pending_approval", pending_markings: ["m1", "m2"] }),
+            },
+          ],
+        },
       ),
-    ).toBe("2 marcações apagadas");
+    ).toBe("2 marcações propostas para exclusão");
+    expect(
+      formatToolFinishSummary(
+        "delete_system",
+        { system: "Exaustão" },
+        {
+          content: [{ type: "text", text: JSON.stringify({ system: "Exaustão" }) }],
+        },
+      ),
+    ).toBe('Exclusão do sistema "Exaustão" proposta');
+    expect(
+      formatToolFinishSummary(
+        "update_markings",
+        { ids: ["m1", "m2"] },
+        {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ status: "pending_approval", pending_markings: ["m1", "m2"] }),
+            },
+          ],
+        },
+      ),
+    ).toBe("2 marcações propostas para alteração");
     expect(formatToolStartLabel("create_duct_network", { name: "Exaustão" })).toContain("Exaustão");
     expect(formatToolStartLabel("add_vrf_runs", {})).toContain("VRF");
     expect(

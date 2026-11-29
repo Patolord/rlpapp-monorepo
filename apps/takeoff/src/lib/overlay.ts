@@ -172,17 +172,24 @@ export function drawZone(
 }
 
 /**
- * The mark of a suggestion an AI agent made and the user has not reviewed yet: a small "IA" tag
- * beside the marking's anchor (its geometry is also drawn dashed).
+ * The mark of a suggestion or pending proposal an AI agent made and the user has not reviewed
+ * yet: a small tag beside the marking's anchor (its geometry is also drawn dashed).
  */
-export function drawAiBadge(ctx: CanvasRenderingContext2D, v: View, at: Pt) {
+export function drawAiBadge(
+  ctx: CanvasRenderingContext2D,
+  v: View,
+  at: Pt,
+  mode: "suggested" | "delete" | "update" = "suggested",
+) {
   const c = toScreen(at, v);
-  const x = Math.round(c.x) - 26;
+  const label = mode === "delete" ? "IA ×" : mode === "update" ? "IA ✎" : "IA";
+  const w = mode === "suggested" ? 20 : 30;
+  const x = Math.round(c.x) - w - 6;
   const y = Math.round(c.y) - 24;
   ctx.save();
-  ctx.fillStyle = "#7c3aed";
+  ctx.fillStyle = mode === "delete" ? "#dc2626" : mode === "update" ? "#d97706" : "#7c3aed";
   ctx.beginPath();
-  ctx.roundRect(x, y, 20, 14, 4);
+  ctx.roundRect(x, y, w, 14, 4);
   ctx.fill();
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 1;
@@ -191,7 +198,7 @@ export function drawAiBadge(ctx: CanvasRenderingContext2D, v: View, at: Pt) {
   ctx.fillStyle = "#fff";
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  ctx.fillText("IA", x + 10, y + 7.5);
+  ctx.fillText(label, x + w / 2, y + 7.5);
   ctx.restore();
 }
 

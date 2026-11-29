@@ -1,9 +1,8 @@
 /**
- * The agent's hands: scale, budget lines, locations (ambientes) and measurements. Every marking
- * created is a suggestion the user reviews (lib/aiReview); each call is one undo step. The
- * destructive delete tools (`delete_items`, `delete_locations`, `delete_markings`) erase
- * existing takeoff entries when the user explicitly asks; the agent still cannot change prices,
- * save the file or send the budget.
+ * The agent's creation tools: scale, budget lines, locations (ambientes) and measurements. Every
+ * marking created is a suggestion the user reviews (lib/aiReview); each call is one undo step.
+ * Reviewable edits and deletions of existing takeoff entries live in updateTools.ts / deleteTools.ts; the agent
+ * still cannot change prices, save the file or send the budget.
  */
 import { mergeCatalog } from "../catalog";
 import { dist, polygonArea } from "../geom";
@@ -42,9 +41,6 @@ import {
   addAiMeasurements,
   addAiZone,
   catalogEntryNamed,
-  deleteItems,
-  deleteLocations,
-  deleteMarkings,
   disciplineFor,
   disciplineOptions,
   findOrCreateItem,
@@ -53,6 +49,7 @@ import {
 } from "./edits";
 import { assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
+import { LOCATION_ID_CREATE_SCHEMA, parseLocationOverrideForCreate } from "./updateTools";
 
 const KINDS = ["count", "linear", "area"] as const;
 /** Catalog materials that price a whole system or set rather than one unit. */
@@ -332,6 +329,7 @@ const addMarkings: AgentTool = {
         type: "string",
         description: 'Short label shown on the drawing, e.g. the tag "VE-01".',
       },
+      location_id: LOCATION_ID_CREATE_SCHEMA,
     },
     required: ["item_id"],
   },
@@ -367,9 +365,11 @@ const addMarkings: AgentTool = {
     }
     assertOnPage(list.flat(), target.size);
     const label = optStr(args, "label");
+    const locationId = parseLocationOverrideForCreate(args, project);
     const made = editOnDrawing(ctx, target.drawingId, (p) =>
       addAiMeasurements(p, { drawingId: target.drawingId, page: target.page }, item, list, {
         label,
+        locationId,
       }),
     );
     if (made.ids.length > 0) {
@@ -393,7 +393,7 @@ const addKitRun: AgentTool = {
   name: "add_kit_run",
   title: "Marcar com kit",
   description:
-    'Measure every material of a kit at once (see list_kits), as a suggestion for the user to review. A kit whose mode is "linear" takes points as the polyline of the run (e.g. the refrigerant line from the evaporator to the condenser); a "count" kit takes a single point where the equipment is. The budget lines are created from the catalog as needed and the measurements stay grouped.',
+    'Measure every material of a kit at once (see list_kits), as a suggestion for the user to review. A kit whose mode is "linear" takes points as the polyline of the run (e.g. the refrigerant line from the evaporator to the condenser); a "count" kit takes a single point where the equipment is. Pass location_id when the run belongs to a specific location even if it crosses another room (e.g. an apartment line crossing a corridor). The budget lines are created from the catalog as needed and the measurements stay grouped.',
   inputSchema: {
     type: "object",
     properties: {
@@ -401,6 +401,7 @@ const addKitRun: AgentTool = {
       drawing: DRAWING_SCHEMA,
       page: PAGE_SCHEMA,
       points: { type: "array", items: POINT_SCHEMA, minItems: 1 },
+      location_id: LOCATION_ID_CREATE_SCHEMA,
     },
     required: ["kit_id", "points"],
   },
@@ -415,11 +416,13 @@ const addKitRun: AgentTool = {
     const linear = kitMode(kit) === "linear";
     const run = points(args, "points", linear ? 2 : 1);
     assertOnPage(run, target.size);
+    const locationId = parseLocationOverrideForCreate(args, ctx.project());
     const { project: next, ids } = editOnDrawing(ctx, target.drawingId, (p) => {
       const project = kitRun(p, catalog, kit, {
         drawingId: target.drawingId,
         page: target.page,
         points: run,
+        ...(locationId !== undefined ? { locationId } : {}),
         ai: "suggested",
       });
       const known = new Set(p.measurements.map((m) => m.id));
@@ -444,7 +447,7 @@ const removeSuggestions: AgentTool = {
   name: "remove_suggestions",
   title: "Desfazer sugestões",
   description:
-    "Take back markings you created that the user has not reviewed yet (a location region or a measurement, by id; a kit run goes as a whole). Use it to correct your own mistakes during a pass. Markings drawn by a person, or already accepted or edited by the user, are never removed: they come back in kept. When the user explicitly asks to erase items, locations or already-accepted/human markings, use delete_items, delete_locations or delete_markings instead.",
+    "Take back unreviewed suggestions or pending proposals you created (a location region, a measurement, or a proposal_id; a kit run goes as a whole). Use it to correct your own mistakes during a pass. Markings drawn by a person, or already accepted or edited by the user, are never removed here: they come back in kept. To propose deleting or editing existing items, locations, markings or systems for the user to approve, use delete_items, delete_locations, delete_markings, delete_system or update_* instead.",
   inputSchema: {
     type: "object",
     properties: { ids: { type: "array", items: { type: "string" }, minItems: 1 } },
@@ -461,124 +464,6 @@ const removeSuggestions: AgentTool = {
   },
 };
 
-const deleteItemsTool: AgentTool = {
-  name: "delete_items",
-  title: "Apagar itens do orçamento",
-  description:
-    "Erase budget items (and all of their measurements, whether human-drawn, accepted or suggested) by item id from get_takeoff, in a single undoable step (Ctrl+Z restores them). Use ONLY when the user explicitly asks to erase or remove items — never during an autonomous pass without a user request.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      item_ids: {
-        type: "array",
-        items: { type: "string" },
-        minItems: 1,
-        description: "Item ids from get_takeoff to delete.",
-      },
-    },
-    required: ["item_ids"],
-  },
-  readOnly: false,
-  destructive: true,
-  async run(args, ctx) {
-    const ids = stringList(args, "item_ids");
-    const out: { result?: ReturnType<typeof deleteItems> } = {};
-    ctx.commit((p) => {
-      out.result = deleteItems(p, ids);
-      return out.result.project;
-    });
-    const result = out.result ?? { removed: [], notFound: ids };
-    if (result.removed.length === 1) {
-      ctx.notify(`IA: item apagado: ${result.removed[0].name}`);
-    } else if (result.removed.length > 1) {
-      ctx.notify(`IA: ${result.removed.length} itens apagados`);
-    }
-    return json({
-      removed: result.removed,
-      ...(result.notFound.length > 0 ? { not_found: result.notFound } : {}),
-    });
-  },
-};
-
-const deleteLocationsTool: AgentTool = {
-  name: "delete_locations",
-  title: "Apagar ambientes",
-  description:
-    "Erase locations (ambientes/locais) and/or individual location regions regardless of review state (including human-drawn and accepted locations), in a single undoable step (Ctrl+Z restores them). Pass location_id values from get_takeoff (removes the location and all its regions across every drawing and page) and/or region id values from list_markings (removes that specific region and prunes the location if no regions remain). Use ONLY when the user explicitly asks to erase or remove locations/ambientes — never during an autonomous pass without a user request.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      ids: {
-        type: "array",
-        items: { type: "string" },
-        minItems: 1,
-        description: "Location ids (from get_takeoff) and/or region ids (from list_markings).",
-      },
-    },
-    required: ["ids"],
-  },
-  readOnly: false,
-  destructive: true,
-  async run(args, ctx) {
-    const ids = stringList(args, "ids");
-    const out: { result?: ReturnType<typeof deleteLocations> } = {};
-    ctx.commit((p) => {
-      out.result = deleteLocations(p, ids);
-      return out.result.project;
-    });
-    const result = out.result ?? { removedLocations: [], removedRegions: [], notFound: ids };
-    if (result.removedLocations.length === 1) {
-      ctx.notify(`IA: ambiente apagado: ${result.removedLocations[0].name}`);
-    } else if (result.removedLocations.length > 1) {
-      ctx.notify(`IA: ${result.removedLocations.length} ambientes apagados`);
-    } else if (result.removedRegions.length > 0) {
-      ctx.notify(`IA: ${result.removedRegions.length} região(ões) de ambiente apagada(s)`);
-    }
-    return json({
-      removed_locations: result.removedLocations,
-      removed_regions: result.removedRegions,
-      ...(result.notFound.length > 0 ? { not_found: result.notFound } : {}),
-    });
-  },
-};
-
-const deleteMarkingsTool: AgentTool = {
-  name: "delete_markings",
-  title: "Apagar marcações",
-  description:
-    "Erase specific measurements and/or location regions by id (from list_markings) regardless of review state — including human-drawn, accepted or edited markings that remove_suggestions cannot touch. A kit run is removed as a whole; empty locations are pruned. Single undoable step (Ctrl+Z restores them). Use ONLY when the user explicitly asks to erase specific markings; use remove_suggestions for taking back your own unreviewed mistakes.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      ids: {
-        type: "array",
-        items: { type: "string" },
-        minItems: 1,
-        description: "Measurement and/or location region ids from list_markings.",
-      },
-    },
-    required: ["ids"],
-  },
-  readOnly: false,
-  destructive: true,
-  async run(args, ctx) {
-    const ids = stringList(args, "ids");
-    const out: { result?: ReturnType<typeof deleteMarkings> } = {};
-    ctx.commit((p) => {
-      out.result = deleteMarkings(p, ids);
-      return out.result.project;
-    });
-    const result = out.result ?? { removed: [], notFound: ids };
-    if (result.removed.length > 0) {
-      ctx.notify(`IA: ${result.removed.length} marcação(ões) apagada(s)`);
-    }
-    return json({
-      removed: result.removed,
-      ...(result.notFound.length > 0 ? { not_found: result.notFound } : {}),
-    });
-  },
-};
-
 export const WRITE_TOOLS: AgentTool[] = [
   setScale,
   createItem,
@@ -586,7 +471,4 @@ export const WRITE_TOOLS: AgentTool[] = [
   addMarkings,
   addKitRun,
   removeSuggestions,
-  deleteItemsTool,
-  deleteLocationsTool,
-  deleteMarkingsTool,
 ];

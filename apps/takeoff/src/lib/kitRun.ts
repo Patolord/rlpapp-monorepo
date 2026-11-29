@@ -20,6 +20,8 @@ export interface KitRun {
    * item's own (the same kit is AC Pesado in the garage and AC Leve in the party room).
    */
   drawSystem?: string | null;
+  /** Explicit location attribution overriding geometric placement ("" = Sem local). */
+  locationId?: string;
   /** Review state stamped on the measurements when an AI agent drew the run. */
   ai?: AiReview;
 }
@@ -54,6 +56,7 @@ export function kitRun(project: Project, catalog: CatalogStore, kit: Kit, run: K
       ...(kitLabel !== undefined ? { kitLabel } : {}),
       vertical: byClick && c.kind === "linear" && c.factor > 0 ? c.factor : undefined,
       ...(run.drawSystem && !item.derived ? { system: run.drawSystem } : {}),
+      ...(run.locationId !== undefined ? { locationId: run.locationId } : {}),
       ...(run.ai ? { ai: run.ai } : {}),
     });
   }

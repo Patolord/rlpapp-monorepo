@@ -1,6 +1,7 @@
 import { compareSystems, groupKey, groupLabels, groupOf, sortItemsForBudget } from "./budgetOrder";
 import { resolveDiscipline } from "./discipline";
 import {
+  dist,
   type Pt,
   pointAlong,
   pointInPolygon,
@@ -8,7 +9,14 @@ import {
   polygonCentroid,
   polylineLength,
 } from "./geom";
-import { drawingOf, type Item, type Measurement, type Project, type Zone } from "./types";
+import {
+  drawingOf,
+  type Item,
+  locationOf,
+  type Measurement,
+  type Project,
+  type Zone,
+} from "./types";
 import type { Kind, PageScale, Unit } from "./units";
 import { formatQty, qtyUnit } from "./units";
 
@@ -37,15 +45,18 @@ export function measurementQty(m: Measurement, kind: Kind, scale: PageScale | nu
   return polygonArea(m.points) / (scale.pointsPerUnit * scale.pointsPerUnit);
 }
 
-/** The point that decides which zone a measurement belongs to. */
+/** Key used for measurements outside every location. */
+export const NO_LOCATION = "";
+
+/** The point that decides which zone a measurement belongs to geometrically. */
 export function anchorOf(kind: Kind, points: readonly Pt[]): Pt {
   if (kind === "count" || points.length === 1) return points[0];
   if (kind === "linear") return pointAlong(points, 0.5);
   return polygonCentroid(points);
 }
 
-/** Smallest zone on the measurement page that contains its anchor, or null. */
-export function zoneOf(project: Project, m: Measurement, kind: Kind): Zone | null {
+/** Smallest zone on the measurement page that geometrically contains its anchor, or null. */
+export function geometricZoneOf(project: Project, m: Measurement, kind: Kind): Zone | null {
   if (project.zones.length === 0) return null;
   const a = anchorOf(kind, m.points);
   let best: Zone | null = null;
@@ -59,6 +70,61 @@ export function zoneOf(project: Project, m: Measurement, kind: Kind): Zone | nul
     }
   }
   return best;
+}
+
+/**
+ * The zone a measurement belongs to: respects an explicit `m.locationId` override (`""` = no
+ * location; valid location id = smallest containing region of that location on the same page,
+ * else closest region of that location on the same page, else first region of that location),
+ * falling back to the smallest zone geometrically containing its anchor.
+ */
+export function zoneOf(project: Project, m: Measurement, kind: Kind): Zone | null {
+  if (m.locationId === NO_LOCATION) return null;
+  if (m.locationId !== undefined && locationOf(project, m.locationId)) {
+    const locZones = project.zones.filter((z) => z.locationId === m.locationId);
+    if (locZones.length === 0) return null;
+    const onPage = locZones.filter((z) => z.drawingId === m.drawingId && z.page === m.page);
+    if (onPage.length > 0) {
+      const a = anchorOf(kind, m.points);
+      let containing: Zone | null = null;
+      let containingArea = Number.POSITIVE_INFINITY;
+      for (const z of onPage) {
+        if (!pointInPolygon(a, z.points)) continue;
+        const area = polygonArea(z.points);
+        if (area < containingArea) {
+          containing = z;
+          containingArea = area;
+        }
+      }
+      if (containing) return containing;
+      let closest = onPage[0];
+      let closestDist = dist(a, polygonCentroid(closest.points));
+      let closestArea = polygonArea(closest.points);
+      for (let i = 1; i < onPage.length; i++) {
+        const z = onPage[i];
+        const d = dist(a, polygonCentroid(z.points));
+        const area = polygonArea(z.points);
+        if (d < closestDist - 1e-6 || (Math.abs(d - closestDist) <= 1e-6 && area < closestArea)) {
+          closest = z;
+          closestDist = d;
+          closestArea = area;
+        }
+      }
+      return closest;
+    }
+    return locZones[0];
+  }
+  return geometricZoneOf(project, m, kind);
+}
+
+/**
+ * Location id a measurement belongs to (`NO_LOCATION` when unassigned). Respects explicit
+ * `m.locationId` overrides even if the location has no region on the measurement's page.
+ */
+export function locationIdOf(project: Project, m: Measurement, kind: Kind): string {
+  if (m.locationId === NO_LOCATION) return NO_LOCATION;
+  if (m.locationId !== undefined && locationOf(project, m.locationId)) return m.locationId;
+  return geometricZoneOf(project, m, kind)?.locationId ?? NO_LOCATION;
 }
 
 /** Times a measurement counts: its own repeat (identical floors) × its local's (identical apartments). */
@@ -186,9 +252,6 @@ export function itemSheets(
   return out;
 }
 
-/** Key used for measurements outside every location. */
-export const NO_LOCATION = "";
-
 /**
  * Item totals per location id (NO_LOCATION for unassigned), every region of a location summed
  * together whatever drawing it is on. Only keys with measurements are present (NO_LOCATION also
@@ -197,16 +260,17 @@ export const NO_LOCATION = "";
 export const totalsByLocation = (
   project: Project,
   sheet?: string,
-): Map<string, Map<string, ItemTotal>> => totalsBy(project, (z) => z.locationId, sheet);
+): Map<string, Map<string, ItemTotal>> =>
+  totalsBy(project, (m, kind, zone) => zone?.locationId ?? locationIdOf(project, m, kind), sheet);
 
 /** Item totals per region (zone) id: what one polygon on one sheet holds. */
 export const totalsByRegion = (project: Project): Map<string, Map<string, ItemTotal>> =>
-  totalsBy(project, (z) => z.id);
+  totalsBy(project, (_m, _kind, zone) => zone?.id ?? NO_LOCATION);
 
 /** `sheet` keeps only what that discipline tab budgets (see `markingSheet`); undefined = all. */
 function totalsBy(
   project: Project,
-  keyOf: (zone: Zone) => string,
+  keyOf: (m: Measurement, kind: Kind, zone: Zone | null) => string,
   sheet?: string,
 ): Map<string, Map<string, ItemTotal>> {
   const items = new Map(project.items.map((i) => [i.id, i]));
@@ -216,7 +280,7 @@ function totalsBy(
     if (!item || item.derived) continue;
     if (sheet !== undefined && markingSheet(project, m, item) !== sheet) continue;
     const zone = zoneOf(project, m, item.kind);
-    const key = zone ? keyOf(zone) : NO_LOCATION;
+    const key = keyOf(m, item.kind, zone);
     let totals = out.get(key);
     if (!totals) {
       totals = new Map();

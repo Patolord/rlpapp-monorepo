@@ -91,6 +91,12 @@ export interface ItemsSlice {
    * undo step; blank returns them to their item's. Duct and VRF runs are left alone.
    */
   setMarkingSystem(ids: string[], system: string): void;
+  /**
+   * Location (ambiente) attribution of these markings and of every member of their kit groups,
+   * in one undo step. `undefined` returns to automatic (by position); `""` sets explicit
+   * "Sem local"; a location id attributes them to that location regardless of geometry.
+   */
+  setMarkingLocation(ids: string[], locationId: string | undefined): void;
   /** Add an item to a kit group with the group's geometry. */
   addToGroup(linkId: string, itemId: string): void;
 
@@ -489,6 +495,42 @@ export const createItemsSlice: Slice<ItemsSlice> = (set, get) => ({
     });
   },
 
+  setMarkingLocation: (ids, locationId) => {
+    const { project } = get();
+    const targetName =
+      locationId === undefined
+        ? null
+        : locationId === ""
+          ? "Sem local"
+          : (locationOf(project, locationId)?.name ?? null);
+    if (locationId && !targetName) return;
+    get().commit((p) => {
+      const want = new Set(ids);
+      const links = new Set<string>();
+      for (const m of p.measurements) if (m.linkId && want.has(m.id)) links.add(m.linkId);
+      let changed = false;
+      const measurements = p.measurements.map((m) => {
+        if (!want.has(m.id) && !(m.linkId && links.has(m.linkId))) return m;
+        if (m.locationId === locationId) return m;
+        changed = true;
+        if (locationId === undefined) {
+          const { locationId: _cleared, ...rest } = m;
+          return rest;
+        }
+        return { ...m, locationId };
+      });
+      return changed ? { ...p, measurements } : p;
+    });
+    set({
+      status:
+        locationId === undefined
+          ? "Marcações de volta ao local pela posição"
+          : locationId === ""
+            ? "Marcações definidas como Sem local"
+            : `Marcações atribuídas a ${targetName}`,
+    });
+  },
+
   unlinkMeasurements: (ids) => {
     const set_ = new Set(ids);
     get().commit((p) => ({
@@ -522,6 +564,7 @@ export const createItemsSlice: Slice<ItemsSlice> = (set, get) => ({
           ...(sample.kitLabel !== undefined ? { kitLabel: sample.kitLabel } : {}),
           ...(sample.label !== undefined ? { label: sample.label } : {}),
           ...(sample.system !== undefined && !item.derived ? { system: sample.system } : {}),
+          ...(sample.locationId !== undefined ? { locationId: sample.locationId } : {}),
         },
       ],
     }));

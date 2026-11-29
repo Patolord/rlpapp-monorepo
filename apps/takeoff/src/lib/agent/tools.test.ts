@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { aiStats } from "../aiReview";
+import { acceptAi, aiStats, rejectAi } from "../aiReview";
 import { kitMode } from "../kits";
+import { totalsByLocation } from "../quantities";
 import { emptyProject } from "../types";
 import { metricScale } from "../units";
 import { catalogEntry, type FakeApp, fakeApp, textRun } from "./testContext";
@@ -515,22 +516,39 @@ describe("marking", () => {
         ],
       },
     });
-    const { data } = await call(app, "delete_items", { item_ids: ["i1", "i1", "nope"] });
-    expect(data).toEqual({
-      removed: [{ id: "i1", name: "Grelha", measurements: 3 }],
+    const { data } = await call(app, "delete_items", {
+      item_ids: ["i1", "i1", "nope"],
+      reason: "Item fora de escopo",
+    });
+    expect(data).toMatchObject({
+      status: "pending_approval",
+      pending_items: [{ id: "i1", name: "Grelha", measurements: 3 }],
       not_found: ["nope"],
     });
-    expect(app.project().items.map((i) => i.id)).toEqual(["i2"]);
-    expect(app.project().measurements.map((m) => m.id)).toEqual(["m-keep"]);
+    expect(typeof data.proposal_id).toBe("string");
+    // Nothing is erased until the user approves in the review flow
+    expect(app.project().items.map((i) => i.id)).toEqual(["i1", "i2"]);
+    expect(app.project().measurements).toHaveLength(4);
+    expect(aiStats(app.project()).pending).toBe(2); // m-suggested + the delete proposal
     expect(app.commits).toBe(1);
+
+    // Rejecting discards the proposal without deleting the item
+    const rejected = rejectAi(app.project(), [data.proposal_id]);
+    expect(rejected.items.map((i) => i.id)).toEqual(["i1", "i2"]);
+    expect(rejected.aiProposals).toBeUndefined();
+
+    // Accepting executes the deletion (item + all of its measurements)
+    const accepted = acceptAi(app.project(), [data.proposal_id]);
+    expect(accepted.items.map((i) => i.id)).toEqual(["i2"]);
+    expect(accepted.measurements.map((m) => m.id)).toEqual(["m-keep"]);
 
     // unknown ids are a no-op commit
     const miss = (await call(app, "delete_items", { item_ids: ["missing"] })).data;
-    expect(miss).toEqual({ removed: [], not_found: ["missing"] });
+    expect(miss).toEqual({ status: "not_found", pending_items: [], not_found: ["missing"] });
     expect(app.commits).toBe(1);
   });
 
-  it("erases whole locations by location_id and single regions by region_id regardless of review state", async () => {
+  it("stages deletion of whole locations by location_id and single regions by region_id for approval", async () => {
     const app = fakeApp({
       project: {
         locations: [
@@ -574,25 +592,36 @@ describe("marking", () => {
     const { data } = await call(app, "delete_locations", {
       ids: ["loc1", "z2a", "z3a", "unknown"],
     });
-    expect(data).toEqual({
-      removed_locations: [
+    expect(data).toMatchObject({
+      status: "pending_approval",
+      pending_locations: [
         { id: "loc1", name: "Sala 101" },
         { id: "loc3", name: "Copa" },
       ],
-      removed_regions: ["z1a", "z1b", "z2a", "z3a"],
+      pending_regions: ["z1a", "z1b", "z2a", "z3a"],
       not_found: ["unknown"],
     });
-    expect(app.project().locations.map((l) => l.id)).toEqual(["loc2"]);
-    expect(app.project().zones.map((z) => z.id)).toEqual(["z2b"]);
+    // Still present until approved
+    expect(app.project().locations.map((l) => l.id)).toEqual(["loc1", "loc2", "loc3"]);
     expect(app.commits).toBe(1);
+
+    // Accepting erases loc1, z2a, z3a and prunes loc3 while keeping loc2/z2b
+    const accepted = acceptAi(app.project(), [data.proposal_id]);
+    expect(accepted.locations.map((l) => l.id)).toEqual(["loc2"]);
+    expect(accepted.zones.map((z) => z.id)).toEqual(["z2b"]);
 
     // unknown ids do not create an undo step
     const miss = (await call(app, "delete_locations", { ids: ["nope"] })).data;
-    expect(miss).toEqual({ removed_locations: [], removed_regions: [], not_found: ["nope"] });
+    expect(miss).toEqual({
+      status: "not_found",
+      pending_locations: [],
+      pending_regions: [],
+      not_found: ["nope"],
+    });
     expect(app.commits).toBe(1);
   });
 
-  it("erases human-drawn, accepted and kit-grouped markings when asked via delete_markings", async () => {
+  it("stages deletion of human-drawn, accepted and kit-grouped markings via delete_markings", async () => {
     const app = fakeApp({
       project: {
         items: [
@@ -656,13 +685,331 @@ describe("marking", () => {
         zones: [{ id: "z1", locationId: "l1", drawingId: "d1", page: 0, points: square(0, 0, 50) }],
       },
     });
-    // deleting one member of kit-1 removes the whole kit group; deleting z1 prunes l1
+    // proposing deletion of one member of kit-1 expands to the whole kit group
     const { data } = await call(app, "delete_markings", { ids: ["m1", "z1", "missing"] });
-    expect(data).toEqual({ removed: ["m1", "m2", "z1"], not_found: ["missing"] });
-    expect(app.project().measurements.map((m) => m.id)).toEqual(["m3"]);
-    expect(app.project().zones).toEqual([]);
-    expect(app.project().locations).toEqual([]);
+    expect(data).toMatchObject({
+      status: "pending_approval",
+      pending_markings: ["m1", "m2", "z1"],
+      not_found: ["missing"],
+    });
+    expect(app.project().measurements).toHaveLength(3);
+    expect(app.project().zones).toHaveLength(1);
     expect(app.commits).toBe(1);
+
+    // list_markings surfaces pending_delete flags before approval
+    const listed = (await call(app, "list_markings")).data;
+    expect(listed.locations[0].pending_delete).toBe(true);
+    expect(listed.measurements.find((m: { id: string }) => m.id === "m1").pending_delete).toBe(
+      true,
+    );
+    expect(
+      listed.measurements.find((m: { id: string }) => m.id === "m3").pending_delete,
+    ).toBeUndefined();
+
+    // remove_suggestions can withdraw a pending proposal by proposal_id
+    const withdrawn = (await call(app, "remove_suggestions", { ids: [data.proposal_id] })).data;
+    expect(withdrawn).toEqual({ removed: [data.proposal_id], kept: [] });
+    expect(app.project().aiProposals).toBeUndefined();
+
+    // Re-stage and accept -> removes kit-1 (m1, m2) + z1 and prunes l1
+    const restaged = (await call(app, "delete_markings", { ids: ["m1", "z1"] })).data;
+    const accepted = acceptAi(app.project(), [restaged.proposal_id]);
+    expect(accepted.measurements.map((m) => m.id)).toEqual(["m3"]);
+    expect(accepted.zones).toEqual([]);
+    expect(accepted.locations).toEqual([]);
+  });
+
+  it("reassigns corridor-crossing apartment piping to Apartamento via update_markings with review approval", async () => {
+    const app = fakeApp({
+      project: {
+        drawings: [
+          {
+            id: "d1",
+            path: null,
+            name: "planta.pdf",
+            pages: [{ scale: { pointsPerUnit: 10, unit: "m", label: "1:100" } }],
+          },
+        ],
+        locations: [
+          { id: "hall", name: "Hall Corredor", color: "#fb923c" },
+          { id: "apt", name: "Apartamento 101", color: "#38bdf8" },
+        ],
+        zones: [
+          // Hall Corredor drawn manually by user
+          { id: "z-hall", locationId: "hall", drawingId: "d1", page: 0, points: square(0, 0, 200) },
+          { id: "z-apt", locationId: "apt", drawingId: "d1", page: 0, points: square(250, 0, 200) },
+        ],
+        items: [
+          {
+            id: "pipe",
+            name: "Tubo 1/4",
+            kind: "linear",
+            color: "#0ea5e9",
+            group: "Tubulações",
+            system: "AC Infra",
+            materialPrice: 10,
+            laborPrice: 5,
+            wastePct: 0,
+          },
+          {
+            id: "insul",
+            name: "Isolamento 1/4",
+            kind: "linear",
+            color: "#22c55e",
+            group: "Isolamento",
+            system: "AC Infra",
+            materialPrice: 8,
+            laborPrice: 4,
+            wastePct: 0,
+          },
+        ],
+        measurements: [
+          // Kit run physically inside Hall Corredor (human-drawn / accepted)
+          {
+            id: "m-pipe",
+            itemId: "pipe",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 20, y: 50 },
+              { x: 120, y: 50 },
+            ],
+            linkId: "kit-run-1",
+            ai: "accepted",
+          },
+          {
+            id: "m-insul",
+            itemId: "insul",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 20, y: 50 },
+              { x: 120, y: 50 },
+            ],
+            linkId: "kit-run-1",
+            ai: "accepted",
+          },
+        ],
+      },
+    });
+
+    // Before: both measurements fall under Hall Corredor geometrically
+    expect(totalsByLocation(app.project()).get("hall")?.get("pipe")?.qty).toBeCloseTo(10);
+    expect(totalsByLocation(app.project()).get("apt")).toBeUndefined();
+
+    // AI proposes moving them to Apartamento 101 (even passing only one kit member expands both)
+    const res = (
+      await call(app, "update_markings", {
+        ids: ["m-pipe"],
+        location_id: "apt",
+        reason: "Tubulação e isolamento servem o Apartamento 101 embora passem pelo Hall Corredor",
+      })
+    ).data;
+    expect(res).toMatchObject({
+      status: "pending_approval",
+      pending_markings: ["m-pipe", "m-insul"],
+      location: "Apartamento 101",
+    });
+
+    // User approves -> Hall Corredor has zero piping/insulation, Apartamento 101 has both
+    const approved = acceptAi(app.project(), [res.proposal_id]);
+    expect(totalsByLocation(approved).get("hall")).toBeUndefined();
+    expect(totalsByLocation(approved).get("apt")?.get("pipe")?.qty).toBeCloseTo(10);
+    expect(totalsByLocation(approved).get("apt")?.get("insul")?.qty).toBeCloseTo(10);
+    expect(approved.zones.map((z) => z.id)).toEqual(["z-hall", "z-apt"]);
+  });
+
+  it("supports explicit location_id on add_markings and direct edits on unreviewed suggestions", async () => {
+    const app = fakeApp({
+      project: {
+        locations: [
+          { id: "hall", name: "Hall Corredor", color: "#fb923c" },
+          { id: "apt", name: "Apartamento", color: "#38bdf8" },
+        ],
+        zones: [
+          { id: "z-hall", locationId: "hall", drawingId: "d1", page: 0, points: square(0, 0, 200) },
+          { id: "z-apt", locationId: "apt", drawingId: "d1", page: 0, points: square(250, 0, 200) },
+        ],
+      },
+    });
+    const item = (
+      await call(app, "create_item", {
+        name: "Tubo 3/8",
+        kind: "linear",
+        discipline: "AC Infra",
+        why_not_catalog: "Teste",
+      })
+    ).data;
+
+    // Invalid location_id rejected clearly
+    expect(
+      await failure(app, "add_markings", {
+        item_id: item.item_id,
+        paths: [
+          [
+            { x: 10, y: 10 },
+            { x: 80, y: 10 },
+          ],
+        ],
+        location_id: "inexistente",
+      }),
+    ).toMatch(/No location with id/);
+
+    // Explicit location_id on add_markings attributes run inside Hall to Apartamento
+    const added = (
+      await call(app, "add_markings", {
+        item_id: item.item_id,
+        paths: [
+          [
+            { x: 10, y: 10 },
+            { x: 80, y: 10 },
+          ],
+        ],
+        location_id: "apt",
+      })
+    ).data;
+    expect(app.project().measurements[0].locationId).toBe("apt");
+
+    const listed = (await call(app, "list_markings")).data;
+    expect(listed.measurements[0]).toMatchObject({
+      location_id: "apt",
+      location: "Apartamento",
+      location_override: true,
+    });
+
+    // Updating an unreviewed AI suggestion applies directly (no redundant proposal)
+    const upd = (
+      await call(app, "update_markings", {
+        ids: added.ids,
+        location_id: null,
+        label: "L-01",
+      })
+    ).data;
+    expect(upd.status).toBe("applied_to_suggestions");
+    expect(app.project().measurements[0].locationId).toBeUndefined();
+    expect(app.project().measurements[0].label).toBe("L-01");
+    expect(app.project().aiProposals).toBeUndefined();
+  });
+
+  it("proposes and applies update_location, update_item, update_system and delete_system with approval", async () => {
+    const app = fakeApp({
+      project: {
+        system: "AC Infra",
+        locations: [{ id: "l1", name: "Corredor", color: "#fb923c" }],
+        zones: [
+          { id: "z1", locationId: "l1", drawingId: "d1", page: 0, points: square(0, 0, 100) },
+        ],
+        items: [
+          {
+            id: "i1",
+            name: "Tubo 1/4",
+            kind: "linear",
+            color: "#0ea5e9",
+            group: "Tubulações",
+            system: "AC Infra",
+            materialPrice: 10,
+            laborPrice: 5,
+            wastePct: 5,
+          },
+          {
+            id: "i2",
+            name: "Exaustor",
+            kind: "count",
+            color: "#f97316",
+            group: "Equipamentos",
+            system: "Exaustão",
+            materialPrice: 500,
+            laborPrice: 100,
+            wastePct: 0,
+          },
+        ],
+        measurements: [
+          {
+            id: "m1",
+            itemId: "i1",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 10, y: 10 },
+              { x: 50, y: 10 },
+            ],
+          },
+          { id: "m2", itemId: "i2", drawingId: "d1", page: 0, points: [{ x: 20, y: 20 }] },
+        ],
+      },
+    });
+
+    // get_takeoff exposes active systems in budget tab order
+    const before = (await call(app, "get_takeoff")).data;
+    expect(before.systems.map((s: { name: string }) => s.name)).toEqual(["Exaustão", "AC Infra"]);
+
+    // 1. update_location on human-drawn zone stages proposal
+    const locRes = (
+      await call(app, "update_location", {
+        location_id: "l1",
+        region_id: "z1",
+        name: "Hall Corredor",
+        repeat: 4,
+        reason: "Nome conforme legenda e 4 pavimentos tipo",
+      })
+    ).data;
+    expect(locRes.status).toBe("pending_approval");
+
+    // 2. update_item stages proposal
+    const itemRes = (
+      await call(app, "update_item", {
+        item_id: "i1",
+        name: 'Tubo de Cobre 1/4" Panqueca',
+        waste_pct: 10,
+      })
+    ).data;
+    expect(itemRes.status).toBe("pending_approval");
+
+    // 3. update_system renames discipline tab upon approval
+    const renSysRes = (
+      await call(app, "update_system", {
+        system: "AC Infra",
+        new_name: "AC Infraestrutura",
+      })
+    ).data;
+    expect(renSysRes).toMatchObject({
+      status: "pending_approval",
+      system: "AC Infra",
+      new_name: "AC Infraestrutura",
+      affected_items: 1,
+      affected_markings: 1,
+    });
+
+    // 4. delete_system proposes removing an entire discipline tab
+    const delSysRes = (
+      await call(app, "delete_system", {
+        system: "Exaustão",
+        reason: "Exaustão fora do escopo deste orçamento",
+      })
+    ).data;
+    expect(delSysRes).toMatchObject({
+      status: "pending_approval",
+      system: "Exaustão",
+      affected_items: [{ id: "i2", name: "Exaustor" }],
+      affected_markings: 1,
+    });
+
+    // get_takeoff lists all 4 pending proposals
+    const mid = (await call(app, "get_takeoff")).data;
+    expect(mid.pending_proposals).toHaveLength(4);
+    expect(mid.ai_review.pending).toBe(4);
+
+    // Accepting all applies all 4 proposals cleanly
+    const final = acceptAi(app.project());
+    expect(final.locations[0].name).toBe("Hall Corredor");
+    expect(final.zones[0].repeat).toBe(4);
+    expect(final.items).toHaveLength(1);
+    expect(final.items[0].name).toBe('Tubo de Cobre 1/4" Panqueca');
+    expect(final.items[0].wastePct).toBe(10);
+    expect(final.items[0].system).toBe("AC Infraestrutura");
+    expect(final.system).toBe("AC Infraestrutura");
+    expect(final.measurements.map((m) => m.id)).toEqual(["m1"]);
+    expect(final.aiProposals).toBeUndefined();
   });
 });
 
@@ -1020,5 +1367,152 @@ describe("keeping the budget straight", () => {
     expect(gaps.find((g: { kind: string }) => g.kind === "outside_locations").message).toMatch(
       /1 marking.*SONORA 11 \(1\)/,
     );
+  });
+
+  it("keeps kit item reassignment scoped to requested member, reports actual updated ids, and returns surviving location_id on merge", async () => {
+    const app = fakeApp({
+      catalog,
+      project: {
+        items: [
+          {
+            id: "pipe",
+            name: "Tubo 1/4",
+            kind: "linear",
+            color: "#38bdf8",
+            group: "Tubulações",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+          {
+            id: "pipe-new",
+            name: "Tubo 3/8",
+            kind: "linear",
+            color: "#0ea5e9",
+            group: "Tubulações",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+          {
+            id: "clip",
+            name: "Abraçadeira",
+            kind: "count",
+            color: "#fb923c",
+            group: "Acessórios",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+          {
+            id: "duct-net",
+            name: "Dutos",
+            kind: "linear",
+            derived: "duct",
+            color: "#a78bfa",
+            group: "Rede de Dutos",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+          },
+        ],
+        locations: [
+          { id: "loc-keep", name: "Apartamento", color: "#38bdf8" },
+          { id: "loc-merge", name: "Apto Temp", color: "#fb923c" },
+        ],
+        zones: [
+          {
+            id: "z-keep",
+            locationId: "loc-keep",
+            drawingId: "d1",
+            page: 0,
+            points: square(0, 0, 100),
+          },
+          {
+            id: "z-merge",
+            locationId: "loc-merge",
+            drawingId: "d1",
+            page: 0,
+            points: square(200, 0, 100),
+            ai: "suggested",
+          },
+        ],
+        measurements: [
+          {
+            id: "m-pipe",
+            itemId: "pipe",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 10, y: 10 },
+              { x: 80, y: 10 },
+            ],
+            linkId: "kit-1",
+            ai: "suggested",
+          },
+          {
+            id: "m-clip",
+            itemId: "clip",
+            drawingId: "d1",
+            page: 0,
+            points: [{ x: 10, y: 10 }],
+            linkId: "kit-1",
+            ai: "suggested",
+          },
+          {
+            id: "m-duct",
+            itemId: "duct-net",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 10, y: 50 },
+              { x: 80, y: 50 },
+            ],
+            duct: {
+              a: 40,
+              b: 25,
+              insulation: "S",
+              inner: "S",
+              flange: "P",
+              rechapeado: false,
+              paintRechap: false,
+            },
+            ai: "suggested",
+          },
+        ],
+      },
+    });
+
+    // Reassigning only m-pipe (linear) succeeds even though kit sibling m-clip is count, and leaves m-clip untouched
+    const reassigned = (
+      await call(app, "update_markings", { ids: ["m-pipe"], item_id: "pipe-new" })
+    ).data;
+    expect(reassigned).toMatchObject({ status: "applied_to_suggestions", updated: ["m-pipe"] });
+    expect(app.project().measurements.find((m) => m.id === "m-pipe")?.itemId).toBe("pipe-new");
+    expect(app.project().measurements.find((m) => m.id === "m-clip")?.itemId).toBe("clip");
+
+    // Unsupported discipline-only update on an unreviewed duct marking reports no_change and empty updated
+    const noop = (await call(app, "update_markings", { ids: ["m-duct"], discipline: "Exaustão" }))
+      .data;
+    expect(noop).toMatchObject({ status: "no_change", updated: [] });
+
+    // Merging unreviewed location loc-merge into existing loc-keep returns surviving location_id loc-keep
+    const merged = (
+      await call(app, "update_location", { location_id: "loc-merge", name: "Apartamento" })
+    ).data;
+    expect(merged).toMatchObject({
+      status: "applied_to_suggestions",
+      location_id: "loc-keep",
+      location: "Apartamento",
+    });
+
+    // Schema advertises null resets for nullable fields on update tools
+    const updateTool = AGENT_TOOLS.find((t) => t.name === "update_markings");
+    expect(updateTool?.inputSchema.properties?.location_id.type).toEqual(["string", "null"]);
+    expect(updateTool?.inputSchema.properties?.discipline.type).toEqual(["string", "null"]);
+    expect(updateTool?.inputSchema.properties?.label.type).toEqual(["string", "null"]);
+    const updateItemTool = AGENT_TOOLS.find((t) => t.name === "update_item");
+    expect(updateItemTool?.inputSchema.properties?.discipline.type).toEqual(["string", "null"]);
+    expect(updateItemTool?.inputSchema.properties?.manual_qty.type).toEqual(["number", "null"]);
   });
 });

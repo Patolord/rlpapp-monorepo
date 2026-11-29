@@ -8,8 +8,8 @@
  */
 import { aiStats } from "../aiReview";
 import { type CatalogEntry, normalizeDiscipline } from "../catalog";
-import { distToPolyline, type Pt, pointAlong, pointInPolygon } from "../geom";
-import { measurementQty, pageScale } from "../quantities";
+import { distToPolyline, type Pt } from "../geom";
+import { locationIdOf, measurementQty, NO_LOCATION, pageScale } from "../quantities";
 import { foldName } from "../text";
 import type { Item, Project } from "../types";
 import { toBaseUnit } from "../units";
@@ -77,10 +77,6 @@ function family(tab: string): string {
   const d = foldName(normalizeDiscipline(tab) ?? tab);
   return /\bac\b|infra|ar condicionado|split|vrf/.test(d) ? "ac" : d;
 }
-
-/** Where a marking is, for the location check: a count's point, a run's middle, an area's first. */
-const anchorOf = (points: readonly Pt[], kind: Item["kind"]): Pt =>
-  kind === "linear" && points.length > 1 ? pointAlong(points, 0.5) : points[0];
 
 export function reviewCoverage(project: Project, catalog: readonly CatalogEntry[]): CoverageReport {
   const gaps: CoverageGap[] = [];
@@ -173,11 +169,9 @@ export function reviewCoverage(project: Project, catalog: readonly CatalogEntry[
     for (const m of marked) {
       const item = items.get(m.itemId);
       if (!item) continue;
-      const at = anchorOf(m.points, item.kind);
-      const inside = project.zones.some(
-        (z) => z.drawingId === m.drawingId && z.page === m.page && pointInPolygon(at, z.points),
-      );
-      if (!inside) outside.set(item.name, (outside.get(item.name) ?? 0) + 1);
+      if (locationIdOf(project, m, item.kind) === NO_LOCATION) {
+        outside.set(item.name, (outside.get(item.name) ?? 0) + 1);
+      }
     }
     if (outside.size > 0) {
       const total = [...outside.values()].reduce((a, b) => a + b, 0);

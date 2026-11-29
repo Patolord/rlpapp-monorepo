@@ -6,18 +6,22 @@
  */
 
 import { ductLabel, FLANGE_LABELS, INSULATION_LABELS } from "@rlpapp/shared/engenharia/ducts";
+import { describeAiProposal, proposalTargets } from "./aiProposals";
 import type { CatalogStore } from "./catalog";
 import { type Box, bbox, type Pt } from "./geom";
 import { kitMode, runLabel } from "./kits";
 import {
   formatItemQty,
+  locationIdOf,
   markingSheet,
   measurementQty,
+  NO_LOCATION,
   pageScale,
   repeatOf,
   zoneOf,
 } from "./quantities";
 import {
+  type AiProposal,
   drawingOf,
   type Item,
   locationOf,
@@ -27,6 +31,13 @@ import {
 } from "./types";
 import { formatQty, type Kind } from "./units";
 import { vrfTag } from "./vrf";
+
+/** Section key for project-wide AI proposals (items, systems, multi-local changes). */
+export const PROJECT_REVIEW_SECTION_KEY = "__project__";
+
+/** Zone filter matching an AI review section (null for project-wide changes). */
+export const zoneFilterForReviewSection = (sectionKey: string | null): string | null =>
+  sectionKey === null || sectionKey === PROJECT_REVIEW_SECTION_KEY ? null : sectionKey;
 
 export interface AiFocusTarget {
   drawingId: string;
@@ -142,6 +153,22 @@ export type AiReviewPart =
       unscaled: number;
       entries: AiReviewMeasurementEntry[];
       focusTarget: AiFocusTarget | null;
+    }
+  | {
+      kind: "proposal";
+      key: string;
+      proposalId: string;
+      action: "delete" | "update";
+      proposalKind: AiProposal["kind"];
+      title: string;
+      summary: string;
+      reason?: string;
+      details: string[];
+      /** `[proposalId]` so Accept / Discard actions work uniformly with every other part. */
+      ids: string[];
+      /** Measurement / zone ids to select on the canvas when focusing this proposal. */
+      highlightIds: string[];
+      focusTarget: AiFocusTarget | null;
     };
 
 export interface AiReviewSection {
@@ -170,6 +197,7 @@ export interface AiReviewPlan {
 
 const UNLOCATED_KEY = "";
 const UNLOCATED_COLOR = "#8b5cf6";
+const PROJECT_SECTION_COLOR = "#f43f5e";
 
 function boxWithMinExtent(points: readonly Pt[]): Box {
   const b = bbox(points);
@@ -244,6 +272,65 @@ interface SectionDraft {
   zones: Zone[];
   kitGroups: Map<string, Measurement[]>;
   measurements: Measurement[];
+  proposals: AiProposal[];
+}
+
+/** Decide which review section key a pending proposal belongs to. */
+function proposalSectionKey(
+  project: Project,
+  proposal: AiProposal,
+  itemsById: Map<string, Item>,
+): { key: string; locationId: string | null } {
+  switch (proposal.kind) {
+    case "delete_items":
+    case "delete_system":
+    case "update_item":
+    case "update_system":
+      return { key: PROJECT_REVIEW_SECTION_KEY, locationId: null };
+    case "delete_locations": {
+      const locs = new Set<string>(proposal.locationIds);
+      for (const rid of proposal.regionIds) {
+        const z = project.zones.find((x) => x.id === rid);
+        if (z) locs.add(z.locationId);
+      }
+      if (locs.size === 1) {
+        const id = [...locs][0];
+        return { key: id, locationId: id };
+      }
+      return { key: PROJECT_REVIEW_SECTION_KEY, locationId: null };
+    }
+    case "update_location": {
+      const locId =
+        proposal.locationId ??
+        (proposal.regionId
+          ? project.zones.find((z) => z.id === proposal.regionId)?.locationId
+          : undefined);
+      if (locId && locationOf(project, locId)) return { key: locId, locationId: locId };
+      return { key: PROJECT_REVIEW_SECTION_KEY, locationId: null };
+    }
+    case "delete_markings":
+    case "update_markings": {
+      const { measurementIds, zoneIds } = proposalTargets(project, proposal);
+      const locs = new Set<string>();
+      const measSet = new Set(measurementIds);
+      const zoneSet = new Set(zoneIds);
+      for (const m of project.measurements) {
+        if (!measSet.has(m.id)) continue;
+        const item = itemsById.get(m.itemId);
+        locs.add(item ? locationIdOf(project, m, item.kind) : NO_LOCATION);
+      }
+      for (const z of project.zones) {
+        if (zoneSet.has(z.id)) locs.add(z.locationId);
+      }
+      if (locs.size === 1) {
+        const only = [...locs][0];
+        return only === NO_LOCATION
+          ? { key: UNLOCATED_KEY, locationId: null }
+          : { key: only, locationId: only };
+      }
+      return { key: PROJECT_REVIEW_SECTION_KEY, locationId: null };
+    }
+  }
 }
 
 export function buildAiReviewPlan(
@@ -255,8 +342,7 @@ export function buildAiReviewPlan(
   const drawingIndex = new Map(project.drawings.map((d, idx) => [d.id, idx]));
 
   const drafts = new Map<string, SectionDraft>();
-  const ensureDraft = (locationId: string | null): SectionDraft => {
-    const key = locationId ?? UNLOCATED_KEY;
+  const ensureDraft = (key: string, locationId: string | null): SectionDraft => {
     let draft = drafts.get(key);
     if (!draft) {
       draft = {
@@ -265,11 +351,14 @@ export function buildAiReviewPlan(
         zones: [],
         kitGroups: new Map(),
         measurements: [],
+        proposals: [],
       };
       drafts.set(key, draft);
     }
     return draft;
   };
+  const ensureLocDraft = (locationId: string | null): SectionDraft =>
+    ensureDraft(locationId ?? UNLOCATED_KEY, locationId);
 
   let totalPending = 0;
 
@@ -277,7 +366,7 @@ export function buildAiReviewPlan(
   for (const z of project.zones) {
     if (z.ai !== "suggested") continue;
     totalPending += 1;
-    ensureDraft(z.locationId).zones.push(z);
+    ensureLocDraft(z.locationId).zones.push(z);
   }
 
   // 2. Group linked kit measurements first so one kit run never splits across two locals
@@ -299,16 +388,23 @@ export function buildAiReviewPlan(
   for (const [linkId, members] of groupedByLink) {
     const first = members[0];
     const firstItem = itemsById.get(first.itemId);
-    const zone = firstItem ? zoneOf(project, first, firstItem.kind) : null;
-    const draft = ensureDraft(zone?.locationId ?? null);
+    const locId = firstItem ? locationIdOf(project, first, firstItem.kind) : NO_LOCATION;
+    const draft = ensureLocDraft(locId || null);
     draft.kitGroups.set(linkId, members);
   }
 
   for (const m of unlinked) {
     const item = itemsById.get(m.itemId);
     if (!item) continue;
-    const zone = zoneOf(project, m, item.kind);
-    ensureDraft(zone?.locationId ?? null).measurements.push(m);
+    const locId = locationIdOf(project, m, item.kind);
+    ensureLocDraft(locId || null).measurements.push(m);
+  }
+
+  // 3. Pending deletion / edit proposals
+  for (const proposal of project.aiProposals ?? []) {
+    totalPending += 1;
+    const target = proposalSectionKey(project, proposal, itemsById);
+    ensureDraft(target.key, target.locationId).proposals.push(proposal);
   }
 
   const sections: AiReviewSection[] = [];
@@ -546,13 +642,52 @@ export function buildAiReviewPlan(
       }
     }
 
-    // Stable part ordering inside each local: zone -> items -> kits -> ducts -> vrf
+    // Part D: Pending deletion / edit proposals
+    for (const proposal of draft.proposals) {
+      const desc = describeAiProposal(project, proposal);
+      const { measurementIds, zoneIds } = proposalTargets(project, proposal);
+      const measSet = new Set(measurementIds);
+      const zoneSet = new Set(zoneIds);
+      const focusBoxes = [
+        ...project.zones
+          .filter((z) => zoneSet.has(z.id) && z.points.length > 0)
+          .map((z) => ({
+            drawingId: z.drawingId,
+            page: z.page,
+            box: boxWithMinExtent(z.points),
+          })),
+        ...project.measurements
+          .filter((m) => measSet.has(m.id) && m.points.length > 0)
+          .map((m) => ({
+            drawingId: m.drawingId,
+            page: m.page,
+            box: boxWithMinExtent(m.points),
+          })),
+      ];
+      parts.push({
+        kind: "proposal",
+        key: `proposal:${proposal.id}`,
+        proposalId: proposal.id,
+        action: desc.action,
+        proposalKind: proposal.kind,
+        title: desc.title,
+        summary: desc.summary,
+        reason: proposal.reason,
+        details: desc.details,
+        ids: [proposal.id],
+        highlightIds: [...zoneIds, ...measurementIds],
+        focusTarget: focusForItems(focusBoxes, project.activeDrawingId),
+      });
+    }
+
+    // Stable part ordering inside each section: proposals -> zone -> items -> kits -> ducts -> vrf
     const kindOrder: Record<AiReviewPart["kind"], number> = {
-      zone: 0,
-      item: 1,
-      kit: 2,
-      duct: 3,
-      vrf: 4,
+      proposal: 0,
+      zone: 1,
+      item: 2,
+      kit: 3,
+      duct: 4,
+      vrf: 5,
     };
     parts.sort(
       (a, b) =>
@@ -576,11 +711,12 @@ export function buildAiReviewPlan(
       focusForItems(zoneFocusItems, project.activeDrawingId) ??
       focusForItems(partFocusItems, project.activeDrawingId);
 
+    const isProjectSection = draft.key === PROJECT_REVIEW_SECTION_KEY;
     sections.push({
       key: draft.key,
       locationId: draft.locationId,
-      name: loc?.name ?? "Sem local",
-      color: loc?.color ?? UNLOCATED_COLOR,
+      name: isProjectSection ? "Itens e sistemas" : (loc?.name ?? "Sem local"),
+      color: isProjectSection ? PROJECT_SECTION_COLOR : (loc?.color ?? UNLOCATED_COLOR),
       isNewLocation,
       pendingCount: ids.length,
       ids,
@@ -591,12 +727,14 @@ export function buildAiReviewPlan(
     });
   }
 
-  // Sort sections: located first (active drawing first, then drawing order, page, name),
-  // then "Sem local" always last.
+  // Sort sections: project-wide changes first (when present), then located (active drawing first,
+  // drawing order, page, name), then "Sem local" always last.
+  const sectionRank = (s: AiReviewSection) =>
+    s.key === PROJECT_REVIEW_SECTION_KEY ? 0 : s.locationId !== null ? 1 : 2;
   sections.sort((a, b) => {
-    if ((a.locationId === null) !== (b.locationId === null)) {
-      return a.locationId === null ? 1 : -1;
-    }
+    const ra = sectionRank(a);
+    const rb = sectionRank(b);
+    if (ra !== rb) return ra - rb;
     const aActive = a.primaryDrawingId === project.activeDrawingId ? 0 : 1;
     const bActive = b.primaryDrawingId === project.activeDrawingId ? 0 : 1;
     if (aActive !== bActive) return aActive - bActive;

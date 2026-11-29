@@ -14,12 +14,17 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { aiStats } from "../lib/aiReview";
-import { type AiReviewSection, buildAiReviewPlan } from "../lib/aiReviewPlan";
+import {
+  type AiReviewSection,
+  buildAiReviewPlan,
+  PROJECT_REVIEW_SECTION_KEY,
+} from "../lib/aiReviewPlan";
 import { itemSheets } from "../lib/quantities";
 import { DISCIPLINE_SUGGESTIONS } from "../lib/types";
 import { useStore } from "../store";
 import { focusAiTarget } from "./AiReviewFocus";
 import { AiReviewPartCard } from "./AiReviewPartCard";
+import { AiReviewProposalCard } from "./AiReviewProposalCard";
 import { Button } from "./ui";
 
 /**
@@ -283,37 +288,56 @@ export function AiReviewPanel() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            onClick={() => focusAiTarget(activeSection.focusTarget)}
-            title="Centralizar este local na planta"
-          >
-            <Crosshair size={13} /> Focar
-          </Button>
+          {activeSection.focusTarget && (
+            <Button
+              onClick={() => focusAiTarget(activeSection.focusTarget)}
+              title="Centralizar este local na planta"
+            >
+              <Crosshair size={13} /> Focar
+            </Button>
+          )}
           <Button
             variant="primary"
             onClick={() => acceptAiSuggestions(activeSection.ids)}
-            title="Aceita todas as partes pendentes deste local"
+            title={
+              activeSection.key === PROJECT_REVIEW_SECTION_KEY
+                ? "Aceita todas as alterações pendentes desta seção"
+                : "Aceita todas as partes pendentes deste local"
+            }
           >
-            <Check size={13} /> Aceitar local ({activeSection.pendingCount})
+            <Check size={13} />{" "}
+            {activeSection.key === PROJECT_REVIEW_SECTION_KEY ? "Aceitar seção" : "Aceitar local"} (
+            {activeSection.pendingCount})
           </Button>
           <Button
             onClick={() => rejectAiSuggestions(activeSection.ids)}
-            title="Descarta todas as sugestões pendentes deste local (Ctrl+Z desfaz)"
+            title={
+              activeSection.key === PROJECT_REVIEW_SECTION_KEY
+                ? "Descarta todas as propostas pendentes desta seção"
+                : "Descarta todas as sugestões pendentes deste local (Ctrl+Z desfaz)"
+            }
           >
-            <Trash2 size={13} /> Descartar local
+            <Trash2 size={13} />{" "}
+            {activeSection.key === PROJECT_REVIEW_SECTION_KEY
+              ? "Descartar seção"
+              : "Descartar local"}
           </Button>
         </div>
       </div>
 
       {/* Parts breakdown */}
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-neutral-800/40 p-2.5">
-        {activeSection.parts.map((part) => (
-          <AiReviewPartCard
-            key={`${activeSection.key}:${part.key}`}
-            part={part}
-            disciplineOptions={disciplineOptions}
-          />
-        ))}
+        {activeSection.parts.map((part) =>
+          part.kind === "proposal" ? (
+            <AiReviewProposalCard key={`${activeSection.key}:${part.key}`} part={part} />
+          ) : (
+            <AiReviewPartCard
+              key={`${activeSection.key}:${part.key}`}
+              part={part}
+              disciplineOptions={disciplineOptions}
+            />
+          ),
+        )}
       </div>
 
       {/* Footer: local stepper + global fallback actions */}

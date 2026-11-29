@@ -6,6 +6,7 @@ import {
   stopAgentServer,
 } from "../lib/agent/bridge";
 import { acceptAi, aiStats, rejectAi } from "../lib/aiReview";
+import { zoneFilterForReviewSection } from "../lib/aiReviewPlan";
 import { isTauri } from "../lib/platform";
 import { locationOf } from "../lib/types";
 import { errorMessage, readPref, type Slice, writePref } from "./shared";
@@ -69,17 +70,16 @@ export const createAgentSlice: Slice<AgentSlice> = (set, get) => {
 
     setAiReviewOpen: (aiReviewOpen) => {
       const { aiReviewIsolate, aiReviewSectionKey, zoneFilter } = get();
+      const targetFilter = zoneFilterForReviewSection(aiReviewSectionKey);
       if (aiReviewOpen) {
         set({
           aiReviewOpen: true,
-          ...(aiReviewIsolate && aiReviewSectionKey !== null
-            ? { zoneFilter: aiReviewSectionKey }
-            : {}),
+          ...(aiReviewIsolate && aiReviewSectionKey !== null ? { zoneFilter: targetFilter } : {}),
         });
       } else {
         set({
           aiReviewOpen: false,
-          ...(aiReviewIsolate && aiReviewSectionKey !== null && zoneFilter === aiReviewSectionKey
+          ...(aiReviewIsolate && targetFilter !== null && zoneFilter === targetFilter
             ? { zoneFilter: null }
             : {}),
         });
@@ -88,19 +88,16 @@ export const createAgentSlice: Slice<AgentSlice> = (set, get) => {
 
     setAiReviewIsolate: (aiReviewIsolate) => {
       const { aiReviewOpen, aiReviewSectionKey, zoneFilter } = get();
+      const targetFilter = zoneFilterForReviewSection(aiReviewSectionKey);
       if (aiReviewIsolate) {
         set({
           aiReviewIsolate: true,
-          ...(aiReviewOpen && aiReviewSectionKey !== null
-            ? { zoneFilter: aiReviewSectionKey }
-            : {}),
+          ...(aiReviewOpen && aiReviewSectionKey !== null ? { zoneFilter: targetFilter } : {}),
         });
       } else {
         set({
           aiReviewIsolate: false,
-          ...(aiReviewSectionKey !== null && zoneFilter === aiReviewSectionKey
-            ? { zoneFilter: null }
-            : {}),
+          ...(targetFilter !== null && zoneFilter === targetFilter ? { zoneFilter: null } : {}),
         });
       }
     },
@@ -110,7 +107,7 @@ export const createAgentSlice: Slice<AgentSlice> = (set, get) => {
       set({
         aiReviewSectionKey,
         ...(aiReviewOpen && aiReviewIsolate
-          ? { zoneFilter: aiReviewSectionKey }
+          ? { zoneFilter: zoneFilterForReviewSection(aiReviewSectionKey) }
           : aiReviewSectionKey === null && aiReviewIsolate && zoneFilter !== null
             ? { zoneFilter: null }
             : {}),
@@ -194,22 +191,37 @@ export const createAgentSlice: Slice<AgentSlice> = (set, get) => {
       const before = get().project;
       get().commit((p) => acceptAi(p, ids));
       if (get().project !== before) {
-        const remaining = aiStats(get().project).pending;
-        const { aiReviewIsolate, aiReviewSectionKey, zoneFilter } = get();
+        const {
+          project,
+          aiReviewIsolate,
+          aiReviewSectionKey,
+          zoneFilter,
+          selection,
+          activeItemId,
+        } = get();
+        const remaining = aiStats(project).pending;
         const done = remaining === 0;
+        const aliveIds = new Set([
+          ...project.measurements.map((m) => m.id),
+          ...project.zones.map((z) => z.id),
+        ]);
+        const targetFilter = zoneFilterForReviewSection(aiReviewSectionKey);
+        const nextZoneFilter =
+          done && aiReviewIsolate && targetFilter !== null && zoneFilter === targetFilter
+            ? null
+            : zoneFilter && !locationOf(project, zoneFilter)
+              ? null
+              : zoneFilter;
+        const nextActiveItemId =
+          activeItemId && !project.items.some((i) => i.id === activeItemId)
+            ? (project.items[0]?.id ?? null)
+            : activeItemId;
         set({
+          selection: selection.filter((id) => aliveIds.has(id)),
+          zoneFilter: nextZoneFilter,
+          activeItemId: nextActiveItemId,
           status: done ? "Revisão da IA concluída — sugestões aceitas" : "Sugestões da IA aceitas",
-          ...(done
-            ? {
-                aiReviewOpen: false,
-                aiReviewSectionKey: null,
-                ...(aiReviewIsolate &&
-                aiReviewSectionKey !== null &&
-                zoneFilter === aiReviewSectionKey
-                  ? { zoneFilter: null }
-                  : {}),
-              }
-            : {}),
+          ...(done ? { aiReviewOpen: false, aiReviewSectionKey: null } : {}),
         });
         get().syncAgentReviewStats();
       }
@@ -219,21 +231,26 @@ export const createAgentSlice: Slice<AgentSlice> = (set, get) => {
       const before = get().project;
       get().commit((p) => rejectAi(p, ids));
       if (get().project === before) return;
+      const after = get().project;
       const gone = new Set(
-        [...before.measurements, ...before.zones]
-          .map((x) => x.id)
-          .filter(
-            (id) =>
-              !get().project.measurements.some((m) => m.id === id) &&
-              !get().project.zones.some((z) => z.id === id),
-          ),
+        [
+          ...before.measurements.map((x) => x.id),
+          ...before.zones.map((x) => x.id),
+          ...(before.aiProposals ?? []).map((x) => x.id),
+        ].filter(
+          (id) =>
+            !after.measurements.some((m) => m.id === id) &&
+            !after.zones.some((z) => z.id === id) &&
+            !(after.aiProposals ?? []).some((pr) => pr.id === id),
+        ),
       );
       // the location filter goes with its location, as when markings are deleted by hand
       const { zoneFilter, project, aiReviewIsolate, aiReviewSectionKey } = get();
       const remaining = aiStats(project).pending;
       const done = remaining === 0;
+      const targetFilter = zoneFilterForReviewSection(aiReviewSectionKey);
       const nextZoneFilter =
-        done && aiReviewIsolate && aiReviewSectionKey !== null && zoneFilter === aiReviewSectionKey
+        done && aiReviewIsolate && targetFilter !== null && zoneFilter === targetFilter
           ? null
           : zoneFilter && !locationOf(project, zoneFilter)
             ? null

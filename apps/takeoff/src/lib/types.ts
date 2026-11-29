@@ -111,6 +111,115 @@ export interface Drawing {
  */
 export type AiReview = "suggested" | "accepted" | "edited";
 
+/** Patch proposed by the AI for existing measurements (`null` clears an optional field). */
+export interface AiMarkingPatch {
+  /** Location id, `""` for explicit "Sem local", `null` to return to automatic (by position). */
+  locationId?: string | null;
+  /** Discipline tab override, `null` to return to each item's discipline. */
+  system?: string | null;
+  /** Reassign non-derived measurements to another compatible item id. */
+  itemId?: string;
+  /** Drawing label, `null` to clear. */
+  label?: string | null;
+  /** Extra vertical length in project units, `null` to clear. */
+  vertical?: number | null;
+  /** Multiplier, `null` to clear (1). */
+  repeat?: number | null;
+}
+
+/** Patch proposed by the AI for an existing location and/or region (`null` clears optional fields). */
+export interface AiLocationPatch {
+  name?: string;
+  repeat?: number | null;
+  hidden?: boolean;
+  points?: Pt[];
+}
+
+/** Patch proposed by the AI for an existing budget item (`null` clears optional fields). */
+export interface AiItemPatch {
+  name?: string;
+  group?: string;
+  system?: string | null;
+  unit?: string | null;
+  factor?: number | null;
+  vertical?: number | null;
+  manualQty?: number | null;
+  wastePct?: number;
+}
+
+/**
+ * Pending edit or deletion proposed by the AI agent on existing takeoff entries (human-drawn,
+ * accepted, or project-level items/systems). Held on `Project.aiProposals` until the user
+ * approves (executes) or discards (keeps untouched) it in the review panel.
+ */
+export type AiProposal =
+  | {
+      id: string;
+      kind: "delete_markings";
+      reason?: string;
+      /** Measurement and/or region ids targeted for deletion (kit groups already expanded). */
+      ids: string[];
+    }
+  | {
+      id: string;
+      kind: "delete_locations";
+      reason?: string;
+      /** Whole location ids targeted for deletion (removes all their regions). */
+      locationIds: string[];
+      /** Individual region (zone) ids targeted for deletion. */
+      regionIds: string[];
+    }
+  | {
+      id: string;
+      kind: "delete_items";
+      reason?: string;
+      /** Budget item ids (regular, duct network, or VRF system) targeted for deletion. */
+      itemIds: string[];
+    }
+  | {
+      id: string;
+      kind: "delete_system";
+      reason?: string;
+      /** Discipline/system tab name targeted for deletion (all its items, markings and settings). */
+      system: string;
+      /** Item ids reviewed when the deletion was proposed (guards against scope expansion). */
+      itemIds?: string[];
+      /** Measurement ids reviewed when the deletion was proposed (guards against scope expansion). */
+      measurementIds?: string[];
+    }
+  | {
+      id: string;
+      kind: "update_markings";
+      reason?: string;
+      /** Measurement ids (kit groups expanded) targeted for update. */
+      ids: string[];
+      patch: AiMarkingPatch;
+    }
+  | {
+      id: string;
+      kind: "update_location";
+      reason?: string;
+      locationId?: string;
+      regionId?: string;
+      patch: AiLocationPatch;
+    }
+  | {
+      id: string;
+      kind: "update_item";
+      reason?: string;
+      itemId: string;
+      patch: AiItemPatch;
+    }
+  | {
+      id: string;
+      kind: "update_system";
+      reason?: string;
+      /** Current discipline tab name. */
+      system: string;
+      /** New discipline tab name (renames / merges into it). */
+      newName: string;
+    };
+
 export interface Measurement {
   id: string;
   itemId: string;
@@ -142,6 +251,13 @@ export interface Measurement {
    * room. Undefined = its item's discipline. Ignored on duct / VRF runs (their item is the line).
    */
   system?: string;
+  /**
+   * Location (ambiente) this marking is attributed to when it differs from where its geometry
+   * sits (e.g. an apartment's piping running through a corridor to the technical area).
+   * Undefined = automatic (smallest zone containing its anchor); "" = explicitly unassigned
+   * ("Sem local").
+   */
+  locationId?: string;
   /** Rectangular duct run: section and finishes, feeding the duct take-off. */
   duct?: DuctSpec;
   /** VRF refrigerant run: role, capacity and elbows, feeding the VRF take-off. */
@@ -265,6 +381,16 @@ export interface Project {
    * With the `ai` states of the markings it gives the review rates (see lib/aiReview).
    */
   aiRejected?: number;
+  /**
+   * AI proposals (deletions or edits on existing entries) the user accepted. Counted in
+   * `aiStats` alongside accepted markings/regions.
+   */
+  aiAccepted?: number;
+  /**
+   * Pending AI deletion/edit proposals awaiting user approval in the review panel (see
+   * lib/aiReview). Omitted or empty when none are pending.
+   */
+  aiProposals?: AiProposal[];
 }
 
 export const ZONE_COLORS = ["#38bdf8", "#fb923c", "#a78bfa", "#4ade80", "#f472b6", "#fde047"];
@@ -359,11 +485,31 @@ export const locationByName = (project: Project, name: string): Location | undef
 export const regionsOf = (project: Project, locationId: string): Zone[] =>
   project.zones.filter((z) => z.locationId === locationId);
 
-/** Drops locations left without any region (a location only exists through what is drawn). */
-export function pruneLocations<P extends Pick<Project, "locations" | "zones">>(p: P): P {
+/**
+ * Drops locations left without any region (a location only exists through what is drawn) and
+ * clears any explicit `locationId` override pointing to a dropped location.
+ */
+export function pruneLocations<
+  P extends Pick<Project, "locations" | "zones"> & { measurements?: Measurement[] },
+>(p: P): P {
   const used = new Set(p.zones.map((z) => z.locationId));
   const locations = p.locations.filter((l) => used.has(l.id));
-  return locations.length === p.locations.length ? p : { ...p, locations };
+  const kept = new Set(locations.map((l) => l.id));
+  const hasStaleOverride = Boolean(
+    p.measurements?.some((m) => m.locationId && !kept.has(m.locationId)),
+  );
+  if (locations.length === p.locations.length && !hasStaleOverride) return p;
+  const measurements = hasStaleOverride
+    ? p.measurements!.map((m) => {
+        if (!m.locationId || kept.has(m.locationId)) return m;
+        const { locationId: _dropped, ...rest } = m;
+        return rest;
+      })
+    : p.measurements;
+  const nextLocations = locations.length === p.locations.length ? p.locations : locations;
+  return measurements === p.measurements
+    ? { ...p, locations: nextLocations }
+    : { ...p, locations: nextLocations, measurements };
 }
 
 /** Zone of project files up to version 3: name and colour lived on each polygon. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAiReviewPlan } from "./aiReviewPlan";
+import { buildAiReviewPlan, PROJECT_REVIEW_SECTION_KEY } from "./aiReviewPlan";
 import { emptyCatalogStore } from "./catalog";
 import { emptyProject, type Item, type Measurement, type Project, type Zone } from "./types";
 import { metricScale } from "./units";
@@ -225,5 +225,81 @@ describe("buildAiReviewPlan", () => {
     expect(plan.sections.map((s) => s.name)).toEqual(["Andar 2", "Andar 1"]);
     expect(plan.sections[0].focusTarget?.drawingId).toBe("d2");
     expect(plan.sections[1].focusTarget?.drawingId).toBe("d1");
+  });
+
+  it("places pending proposals into their location or the project-wide section and respects locationId overrides", () => {
+    const catalog = emptyCatalogStore();
+    const project: Project = {
+      ...emptyProject(),
+      drawings: [{ id: "d1", path: null, name: "A.pdf", pages: [{ scale: metricScale(50) }] }],
+      activeDrawingId: "d1",
+      locations: [
+        { id: "hall", name: "Hall Corredor", color: "#fb923c" },
+        { id: "apt", name: "Apartamento", color: "#38bdf8" },
+      ],
+      zones: [
+        zone("z-hall", "hall", { ai: undefined, points: rect(0, 0, 100, 100) }),
+        zone("z-apt", "apt", { ai: undefined, points: rect(200, 0, 100, 100) }),
+      ],
+      items: [item("i1", "Tubo 1/4", { kind: "linear", system: "AC Infra" })],
+      measurements: [
+        // Physically in Hall, explicitly attributed to Apartamento
+        measure("m-sug", "i1", {
+          points: [
+            { x: 10, y: 10 },
+            { x: 50, y: 10 },
+          ],
+          locationId: "apt",
+        }),
+        // Human-drawn measurement in Hall with a pending update proposal
+        measure("m-human", "i1", {
+          ai: undefined,
+          points: [
+            { x: 10, y: 40 },
+            { x: 80, y: 40 },
+          ],
+        }),
+      ],
+      aiProposals: [
+        {
+          id: "pr-move",
+          kind: "update_markings",
+          ids: ["m-human"],
+          patch: { locationId: "apt" },
+          reason: "Atribuir ao apartamento",
+        },
+        {
+          id: "pr-sys",
+          kind: "delete_system",
+          system: "AC Infra",
+          reason: "Fora de escopo",
+        },
+      ],
+    };
+
+    const plan = buildAiReviewPlan(project, catalog);
+    expect(plan.totalPending).toBe(3);
+    expect(plan.sections.map((s) => s.key)).toEqual([PROJECT_REVIEW_SECTION_KEY, "apt", "hall"]);
+
+    const sysSec = plan.sections[0];
+    expect(sysSec.name).toBe("Itens e sistemas");
+    expect(sysSec.parts[0]).toMatchObject({
+      kind: "proposal",
+      proposalId: "pr-sys",
+      action: "delete",
+      ids: ["pr-sys"],
+    });
+
+    const aptSec = plan.sections[1];
+    expect(aptSec.ids).toEqual(["m-sug"]);
+
+    const hallSec = plan.sections[2];
+    expect(hallSec.parts[0]).toMatchObject({
+      kind: "proposal",
+      proposalId: "pr-move",
+      action: "update",
+      ids: ["pr-move"],
+      highlightIds: ["m-human"],
+    });
   });
 });

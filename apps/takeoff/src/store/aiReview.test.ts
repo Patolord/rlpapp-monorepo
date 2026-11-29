@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { aiStats } from "../lib/aiReview";
+import { PROJECT_REVIEW_SECTION_KEY } from "../lib/aiReviewPlan";
 import { emptyProject, type Measurement, type Project, type Zone } from "../lib/types";
 import { useStore } from "./index";
 
@@ -215,5 +216,66 @@ describe("reviewing AI suggestions in the store", () => {
     expect(useStore.getState().aiReviewOpen).toBe(false);
     expect(useStore.getState().aiReviewSectionKey).toBeNull();
     expect(useStore.getState().zoneFilter).toBeNull();
+  });
+
+  it("keeps zoneFilter null when inspecting the project-wide proposals section", () => {
+    const s = useStore.getState();
+    s.setAiReviewOpen(true);
+    s.setAiReviewSectionKey(PROJECT_REVIEW_SECTION_KEY);
+    expect(useStore.getState().zoneFilter).toBeNull();
+  });
+
+  it("sets and clears explicit location attribution across a kit group in one undo step", () => {
+    open({
+      locations: [
+        { id: "hall", name: "Hall", color: "#fb923c" },
+        { id: "apt", name: "Apartamento", color: "#38bdf8" },
+      ],
+      measurements: [mark("k1", 10, { linkId: "kit-1" }), mark("k2", 10, { linkId: "kit-1" })],
+    });
+    useStore.getState().setMarkingLocation(["k1"], "apt");
+    expect(useStore.getState().project.measurements.map((m) => m.locationId)).toEqual([
+      "apt",
+      "apt",
+    ]);
+    useStore.getState().setMarkingLocation(["k1"], undefined);
+    expect(useStore.getState().project.measurements.map((m) => m.locationId)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    useStore.getState().undo();
+    expect(useStore.getState().project.measurements.map((m) => m.locationId)).toEqual([
+      "apt",
+      "apt",
+    ]);
+  });
+
+  it("applies and discards staged AI proposals through acceptAiSuggestions / rejectAiSuggestions", () => {
+    open({
+      measurements: [
+        { id: "m-keep", itemId: "i1", drawingId: "d1", page: 0, points: [{ x: 10, y: 10 }] },
+      ],
+      zones: [{ ...region, ai: undefined }],
+      aiProposals: [
+        {
+          id: "pr-del",
+          kind: "delete_markings",
+          ids: ["m-keep"],
+          reason: "Remover duplicata",
+        },
+      ],
+    });
+    useStore.getState().setSelection(["m-keep"]);
+    useStore.getState().acceptAiSuggestions(["pr-del"]);
+    expect(useStore.getState().project.measurements).toEqual([]);
+    expect(useStore.getState().selection).toEqual([]);
+
+    useStore.getState().undo();
+    expect(useStore.getState().project.measurements.map((m) => m.id)).toEqual(["m-keep"]);
+
+    useStore.getState().rejectAiSuggestions(["pr-del"]);
+    expect(useStore.getState().project.measurements.map((m) => m.id)).toEqual(["m-keep"]);
+    expect(useStore.getState().project.aiProposals).toBeUndefined();
+    expect(useStore.getState().status).toBe("1 sugestão da IA descartada");
   });
 });

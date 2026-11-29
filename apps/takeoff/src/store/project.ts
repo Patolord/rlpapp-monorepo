@@ -1,3 +1,4 @@
+import { pruneAiProposals } from "../lib/aiProposals";
 import { applyRevision, type PageMap, type Similarity } from "../lib/align";
 import { withIdentityOf } from "../lib/appLink";
 import { moveItemInBudget } from "../lib/budgetOrder";
@@ -239,18 +240,20 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
     const mutated = mutate(project);
     if (mutated === project) return;
     // derived prices follow their sources: duct items from the runs, weight lines from R$/kg
-    const next = syncWeightItems(
-      syncVrfItems(
-        syncDuctItems(
-          mutated,
-          () => mergeCatalog(get().catalog),
-          get().catalog.gaugeWeights,
-          get().catalog.labor.ductPerKg,
+    const next = pruneAiProposals(
+      syncWeightItems(
+        syncVrfItems(
+          syncDuctItems(
+            mutated,
+            () => mergeCatalog(get().catalog),
+            get().catalog.gaugeWeights,
+            get().catalog.labor.ductPerKg,
+          ),
+          () => get().vrfPricing(),
+          () => get().catalog.vrfBrands,
         ),
-        () => get().vrfPricing(),
-        () => get().catalog.vrfBrands,
+        get().catalog.basePrices,
       ),
-      get().catalog.basePrices,
     );
     const { activeItemId, selection, zoneFilter } = get();
     const nextActiveItemId =

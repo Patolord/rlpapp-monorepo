@@ -19,9 +19,12 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiReviewPart } from "../lib/aiReviewPlan";
+import { NO_LOCATION } from "../lib/quantities";
 import type { Item } from "../lib/types";
 import { useStore } from "../store";
 import { focusAiTarget } from "./AiReviewFocus";
+
+type SuggestionPart = Exclude<AiReviewPart, { kind: "proposal" }>;
 
 const ITEM_KIND_LABEL: Record<Item["kind"], string> = {
   count: "Contagem",
@@ -29,7 +32,7 @@ const ITEM_KIND_LABEL: Record<Item["kind"], string> = {
   area: "Área",
 };
 
-function PartKindBadge({ part }: { part: AiReviewPart }) {
+function PartKindBadge({ part }: { part: SuggestionPart }) {
   if (part.kind === "zone") {
     return <MapPin size={13} className="shrink-0 text-violet-600" />;
   }
@@ -60,7 +63,7 @@ export function AiReviewPartCard({
   part,
   disciplineOptions,
 }: {
-  part: AiReviewPart;
+  part: SuggestionPart;
   disciplineOptions: readonly string[];
 }) {
   const project = useStore((s) => s.project);
@@ -77,6 +80,7 @@ export function AiReviewPartCard({
     setVertical,
     setMarkingLabel,
     setMarkingSystem,
+    setMarkingLocation,
     setDuctEditIds,
     setVrfEditIds,
   } = useStore.getState();
@@ -130,6 +134,26 @@ export function AiReviewPartCard({
     );
     return systems.size === 1 ? [...systems][0] : "";
   }, [part, project.measurements]);
+
+  const sharedLocationOverride = useMemo(() => {
+    if (part.kind === "zone") return "__auto__";
+    const idSet = new Set(part.ids);
+    const overrides = new Set(
+      project.measurements.filter((m) => idSet.has(m.id)).map((m) => m.locationId),
+    );
+    if (overrides.size > 1) return "__mixed__";
+    if (overrides.has(undefined)) return "__auto__";
+    if (overrides.has(NO_LOCATION)) return "__none__";
+    return [...overrides][0] ?? "__auto__";
+  }, [part, project.measurements]);
+
+  const sortedLocations = useMemo(
+    () =>
+      [...project.locations].sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR", { numeric: true }),
+      ),
+    [project.locations],
+  );
 
   const [itemNameDraft, setItemNameDraft] = useState(partItem?.name ?? part.title);
   const itemNameDirtyRef = useRef(false);
@@ -220,8 +244,8 @@ export function AiReviewPartCard({
             type="button"
             onClick={() => setExpanded((v) => !v)}
             className="mt-0.5 shrink-0 rounded p-0.5 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
-            title={expanded ? "Recolher detalhes" : "Ver cada marcação"}
-            aria-label={expanded ? "Recolher detalhes" : "Ver cada marcação"}
+            title={expanded ? "Recolher detalhes" : "Ver detalhes"}
+            aria-label={expanded ? "Recolher detalhes" : "Ver detalhes"}
           >
             {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </button>
@@ -455,6 +479,38 @@ export function AiReviewPartCard({
               </select>
             </label>
           )}
+
+          {/* Location attribution override for measurements */}
+          {part.kind !== "zone" &&
+            (sortedLocations.length > 0 || sharedLocationOverride !== "__auto__") && (
+              <label className="flex items-center gap-1.5 text-neutral-400">
+                <MapPin size={12} className="shrink-0" />
+                <span className="shrink-0">Local</span>
+                <select
+                  value={sharedLocationOverride}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "__mixed__") return;
+                    setMarkingLocation(
+                      part.ids,
+                      v === "__auto__" ? undefined : v === "__none__" ? NO_LOCATION : v,
+                    );
+                  }}
+                  className="h-6 min-w-0 flex-1 rounded bg-neutral-950 px-1.5 text-xs text-neutral-100 outline-none ring-1 ring-neutral-700 focus:ring-violet-500"
+                >
+                  {sharedLocationOverride === "__mixed__" && (
+                    <option value="__mixed__">Vários…</option>
+                  )}
+                  <option value="__auto__">Automático (pela posição)</option>
+                  {sortedLocations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
+                    </option>
+                  ))}
+                  <option value="__none__">Sem local</option>
+                </select>
+              </label>
+            )}
 
           {/* Kit members: allow removing one material from the kit */}
           {part.kind === "kit" && part.runs.length === 1 && (
