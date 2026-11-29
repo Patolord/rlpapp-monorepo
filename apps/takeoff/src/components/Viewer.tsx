@@ -18,14 +18,27 @@ import {
   translate,
 } from "../lib/geom";
 import { kitMode } from "../lib/kits";
+import {
+  hitTestPlacedLabels,
+  LABEL_METRICS,
+  type LabelRequest,
+  layoutLabels,
+  type PlacedLabel,
+} from "../lib/labelLayout";
 import { carriersLast, labelCarriers, markingOpts } from "../lib/markingShapes";
 import {
+  aiBadgeObstacleBox,
   drawAiBadge,
   drawHandles,
   drawLabel,
   drawMeasurement,
+  drawPlacedLabels,
   drawZone,
   type HandleRef,
+  measureLabelText,
+  measurementLabelRequest,
+  symbolObstacleBox,
+  zoneLabelRequest,
 } from "../lib/overlay";
 import { magicArea } from "../lib/pdf/magic";
 import { isCancelled, type Rect, type Rendered } from "../lib/pdf/render";
@@ -39,7 +52,7 @@ import { type Joined, joinedAt, reshape } from "../lib/reshape";
 import { ensureText, session, useDoc } from "../lib/session";
 import { locationOf } from "../lib/types";
 import type { Kind } from "../lib/units";
-import { type Tool, useStore } from "../store";
+import { type Tool, useLabelStats, useStore } from "../store";
 import { viewerApi } from "../viewerApi";
 import { toPage, toScreen, useViewport } from "../viewport";
 import { CompareLayer } from "./CompareLayer";
@@ -102,6 +115,10 @@ interface Interaction {
   /** Box to centre once the page can be measured, or to restore if a fit lands right after it. */
   pendingFocus: { box: Box; at: number } | null;
   hoverText: TextBox | null;
+  /** Placed labels from the last frame, for clicking/hovering pills directly. */
+  placedLabels: PlacedLabel[];
+  /** Keeps a hovered label pill anchored under the pointer while it expands to full text. */
+  hoverSticky: { id: string; center: Pt } | null;
 }
 
 const RENDER_DEBOUNCE_MS = 70;
@@ -167,6 +184,8 @@ export function Viewer() {
     needsFit: false,
     pendingFocus: null,
     hoverText: null,
+    placedLabels: [],
+    hoverSticky: null,
   });
 
   // ---------- helpers bound to refs ----------
@@ -389,7 +408,11 @@ export function Viewer() {
       });
       return best;
     },
-    hitTest(raw: Pt): string | null {
+    hitTest(raw: Pt, sp?: Pt): { id: string; stickyCenter?: Pt } | null {
+      if (sp) {
+        const pill = hitTestPlacedLabels(st.current.placedLabels, sp);
+        if (pill) return { id: pill.id, stickyCenter: pill.center };
+      }
       const { project, page: p, systemFilter } = useStore.getState();
       const v = useViewport.getState();
       const tol = HIT_PX / v.zoom;
@@ -402,11 +425,11 @@ export function Viewer() {
         if (!item) continue;
         if (systemFilter !== null && markingSheet(project, m, item) !== systemFilter) continue;
         if (item.kind === "count") {
-          if (dist(raw, m.points[0]) <= tol * 1.6) return m.id;
+          if (dist(raw, m.points[0]) <= tol * 1.6) return { id: m.id };
         } else if (item.kind === "linear") {
-          if (distToPolyline(raw, m.points) <= tol) return m.id;
+          if (distToPolyline(raw, m.points) <= tol) return { id: m.id };
         } else if (pointInPolygon(raw, m.points) || distToPolyline(raw, m.points, true) <= tol) {
-          return m.id;
+          return { id: m.id };
         }
       }
       for (let i = project.zones.length - 1; i >= 0; i--) {
@@ -416,7 +439,7 @@ export function Viewer() {
           z.page === p &&
           distToPolyline(raw, z.points, true) <= tol * 1.5
         ) {
-          return z.id;
+          return { id: z.id };
         }
       }
       return null;
@@ -639,6 +662,10 @@ export function Viewer() {
         zoneOpacity,
         fillOpacity,
         fillsVisible,
+        labelMode,
+        labelCompact,
+        labelOpacity,
+        labelSize,
       } = store;
       const fillK = fillsVisible ? fillOpacity : 0;
       const v = useViewport.getState();
@@ -655,9 +682,17 @@ export function Viewer() {
       viewBox.maxX += pad;
       viewBox.maxY += pad;
 
+      // Hovering any member of a kit group highlights the whole group (including its label carrier)
+      const hoverLinkId = s.hoverId
+        ? (project.measurements.find((m) => m.id === s.hoverId)?.linkId ?? null)
+        : null;
+      const labelRequests: LabelRequest[] = [];
+      const obstacles: Box[] = [];
+
       for (const z of project.zones) {
         if (z.drawingId !== did || z.page !== p) continue;
         const isSel = sel.has(z.id) || zoneFilter === z.locationId;
+        const isHover = s.hoverId === z.id;
         const pts =
           s.reshape?.get(z.id) ??
           (isSel && s.moveDelta ? translate(z.points, s.moveDelta.x, s.moveDelta.y) : z.points);
@@ -667,13 +702,25 @@ export function Viewer() {
         ctx.globalAlpha = isSel ? 1 : zoneOpacity;
         // an AI suggestion still waiting for review is dashed and tagged "IA"
         const pendingAi = z.ai === "suggested";
-        drawZone(ctx, v, pts, locationOf(project, z.locationId) ?? null, scale, {
+        const loc = locationOf(project, z.locationId) ?? null;
+        drawZone(ctx, v, pts, loc, scale, {
           selected: isSel,
-          hover: s.hoverId === z.id,
+          hover: isHover,
           dashed: pendingAi,
           fillAlpha: fillK,
+          skipLabel: true,
         });
-        if (pendingAi && pts.length > 0) drawAiBadge(ctx, v, pts[0]);
+        if (pendingAi && pts.length > 0) {
+          drawAiBadge(ctx, v, pts[0]);
+          obstacles.push(aiBadgeObstacleBox(pts[0], v));
+        }
+        const zReq = zoneLabelRequest(z.id, v, pts, loc, scale, {
+          selected: isSel,
+          hover: isHover,
+          alpha: isSel ? 1 : zoneOpacity,
+          stickyCenter: s.hoverSticky?.id === z.id ? s.hoverSticky.center : undefined,
+        });
+        if (zReq) labelRequests.push(zReq);
         ctx.globalAlpha = 1;
       }
       if (store.pendingZone && store.pendingZone.page === p) {
@@ -697,6 +744,7 @@ export function Viewer() {
         const item = items.get(m.itemId);
         if (!item) continue;
         const isSel = sel.has(m.id);
+        const isHover = s.hoverId === m.id || (!!hoverLinkId && m.linkId === hoverLinkId);
         const pts =
           s.reshape?.get(m.id) ??
           (isSel && s.moveDelta ? translate(m.points, s.moveDelta.x, s.moveDelta.y) : m.points);
@@ -705,16 +753,32 @@ export function Viewer() {
           zoneFilter !== null && (zoneOf(project, m, item.kind)?.locationId ?? "") !== zoneFilter;
         if (outside) ctx.globalAlpha = 0.18;
         const pendingAi = m.ai === "suggested";
-        drawMeasurement(ctx, v, pts, item.kind, item.color, scale, {
+        const drawOpts = {
           selected: isSel,
-          hover: s.hoverId === m.id,
+          hover: isHover,
           dashed: pendingAi,
           fillAlpha: fillK,
           ...markingOpts(m, item, kits),
           bare: !carriers.has(m.id),
-        });
+          skipLabel: true,
+        };
+        drawMeasurement(ctx, v, pts, item.kind, item.color, scale, drawOpts);
+        if (item.kind === "count" && pts.length > 0) {
+          obstacles.push(symbolObstacleBox(pts[0], v));
+        }
         // one tag per kit group: its members overlap exactly
-        if (pendingAi && carriers.has(m.id)) drawAiBadge(ctx, v, pts[0]);
+        if (pendingAi && carriers.has(m.id) && pts.length > 0) {
+          drawAiBadge(ctx, v, pts[0]);
+          obstacles.push(aiBadgeObstacleBox(pts[0], v));
+        }
+        const mReq = measurementLabelRequest(m.id, v, pts, item.kind, item.color, scale, {
+          ...drawOpts,
+          active: m.itemId === store.activeItemId,
+          alpha: outside ? 0.18 : 1,
+          dimmed: outside,
+          stickyCenter: s.hoverSticky?.id === m.id ? s.hoverSticky.center : undefined,
+        });
+        if (mReq) labelRequests.push(mReq);
         ctx.globalAlpha = 1;
       }
 
@@ -730,6 +794,20 @@ export function Viewer() {
           dragging: !!vd,
         });
       }
+
+      // Labels pass: collision-aware placement on top of all geometry, never crossed by lines
+      const metrics = LABEL_METRICS[labelSize];
+      const layout = layoutLabels(labelRequests, {
+        mode: labelMode,
+        compact: labelCompact,
+        metrics,
+        viewport: { minX: 0, minY: 0, maxX: cw, maxY: ch },
+        obstacles,
+        measureText: (text) => measureLabelText(ctx, metrics, text),
+      });
+      s.placedLabels = layout.placed;
+      useLabelStats.getState().set(layout.total, layout.hidden);
+      drawPlacedLabels(ctx, layout.placed, { metrics, opacity: labelOpacity });
 
       if (similarPreview && similarPreview.drawingId === did && similarPreview.page === p) {
         const pvItem = items.get(similarPreview.itemId);
@@ -890,6 +968,7 @@ export function Viewer() {
     });
     ro.observe(root);
     const unsubV = useViewport.subscribe(() => {
+      st.current.hoverSticky = null;
       h.applyTransforms();
       h.requestDraw();
       h.scheduleRender();
@@ -1042,7 +1121,8 @@ export function Viewer() {
           updateCursor(root, s);
           break;
         }
-        const hit = h.hitTest(raw);
+        const hit = h.hitTest(raw, sp)?.id ?? null;
+        s.hoverSticky = null;
         if (hit) {
           let sel = store.selection;
           if (e.shiftKey) sel = sel.includes(hit) ? sel.filter((id) => id !== hit) : [...sel, hit];
@@ -1141,10 +1221,19 @@ export function Viewer() {
     else if (d?.kind === "legend") {
       d.moved = d.moved || Math.hypot(sp.x - d.startScreen.x, sp.y - d.startScreen.y) > 3;
       s.marquee = d.moved ? { a: d.startScreen, b: sp } : null;
-    } else if (!d && useStore.getState().tool === "select") {
-      s.hoverId = h.hitTest(raw);
-      s.hoverHandle = h.hitHandle(raw);
-      if (rootRef.current) updateCursor(rootRef.current, s);
+    } else if (!d) {
+      const curTool = useStore.getState().tool;
+      if (curTool === "select" || curTool === "pan") {
+        const hit = h.hitTest(raw, sp);
+        s.hoverId = hit?.id ?? null;
+        s.hoverSticky = hit?.stickyCenter ? { id: hit.id, center: hit.stickyCenter } : null;
+        s.hoverHandle = curTool === "select" ? h.hitHandle(raw) : null;
+        if (rootRef.current) updateCursor(rootRef.current, s);
+      } else if (s.hoverId !== null || s.hoverSticky !== null) {
+        s.hoverId = null;
+        s.hoverSticky = null;
+        s.hoverHandle = null;
+      }
     }
     if (!d && e.altKey) {
       s.hoverText = textNear(session.texts.get(useStore.getState().page) ?? [], raw);
@@ -1250,6 +1339,7 @@ export function Viewer() {
     st.current.cursor = null;
     st.current.snapHit = null;
     st.current.hoverId = null;
+    st.current.hoverSticky = null;
     st.current.hoverHandle = null;
     helpers.current.requestDraw();
   };

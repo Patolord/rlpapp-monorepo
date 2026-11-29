@@ -3,7 +3,19 @@
  * and a coordinate grid labelled in page points. Browser only (canvas); the arithmetic is in
  * viewMath.ts.
  */
-import { drawMeasurement, drawZone, type View } from "../overlay";
+import type { Box } from "../geom";
+import { LABEL_METRICS, type LabelRequest, layoutLabels } from "../labelLayout";
+import { carriersLast, labelCarriers, markingOpts } from "../markingShapes";
+import {
+  drawMeasurement,
+  drawPlacedLabels,
+  drawZone,
+  measureLabelText,
+  measurementLabelRequest,
+  symbolObstacleBox,
+  type View,
+  zoneLabelRequest,
+} from "../overlay";
 import type { PageRenderer } from "../pdf/render";
 import { pageScale } from "../quantities";
 import { locationOf, type Project } from "../types";
@@ -64,24 +76,63 @@ function drawMarkings(
 ) {
   const scale = pageScale(project, drawingId, page);
   const items = new Map(project.items.map((i) => [i.id, i]));
-  const plain = { selected: false, hover: false, fillAlpha: 0.6 };
+  const plain = { selected: false, hover: false, fillAlpha: 0.6, skipLabel: true };
+  const labelRequests: LabelRequest[] = [];
+  const obstacles: Box[] = [];
+
   for (const z of project.zones) {
     if (z.drawingId !== drawingId || z.page !== page || z.hidden) continue;
-    drawZone(ctx, view, z.points, locationOf(project, z.locationId) ?? null, scale, {
+    const loc = locationOf(project, z.locationId) ?? null;
+    drawZone(ctx, view, z.points, loc, scale, {
       ...plain,
       dashed: z.ai === "suggested",
     });
+    const req = zoneLabelRequest(z.id, view, z.points, loc, scale, {
+      selected: false,
+      hover: false,
+    });
+    if (req) labelRequests.push(req);
   }
-  for (const m of project.measurements) {
-    if (m.drawingId !== drawingId || m.page !== page) continue;
+
+  const onPage = project.measurements.filter(
+    (m) => m.drawingId === drawingId && m.page === page && items.has(m.itemId),
+  );
+  const carriers = labelCarriers(onPage, (m) => items.get(m.itemId)?.kind);
+  for (const m of carriersLast(onPage, carriers)) {
     const item = items.get(m.itemId);
     if (!item) continue;
-    drawMeasurement(ctx, view, m.points, item.kind, item.color, scale, {
+    const drawOpts = {
       ...plain,
       dashed: m.ai === "suggested",
-      symbol: item.symbol,
-    });
+      ...markingOpts(m, item),
+      bare: !carriers.has(m.id),
+    };
+    drawMeasurement(ctx, view, m.points, item.kind, item.color, scale, drawOpts);
+    if (item.kind === "count" && m.points.length > 0) {
+      obstacles.push(symbolObstacleBox(m.points[0], view));
+    }
+    const req = measurementLabelRequest(
+      m.id,
+      view,
+      m.points,
+      item.kind,
+      item.color,
+      scale,
+      drawOpts,
+    );
+    if (req) labelRequests.push(req);
   }
+
+  const metrics = LABEL_METRICS.md;
+  const layout = layoutLabels(labelRequests, {
+    mode: "auto",
+    compact: false,
+    metrics,
+    viewport: { minX: 0, minY: 0, maxX: ctx.canvas.width, maxY: ctx.canvas.height },
+    obstacles,
+    measureText: (text) => measureLabelText(ctx, metrics, text),
+  });
+  drawPlacedLabels(ctx, layout.placed, { metrics, opacity: 0.85 });
 }
 
 export async function renderPageView(

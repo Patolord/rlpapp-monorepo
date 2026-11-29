@@ -1,4 +1,6 @@
+import { create } from "zustand";
 import type { Clipboard } from "../lib/clone";
+import type { LabelMode, LabelSizePreset } from "../lib/labelLayout";
 import {
   type Calibration,
   KIND_OF_TOOL,
@@ -9,6 +11,24 @@ import {
   type Tool,
   writePref,
 } from "./shared";
+
+/**
+ * Live count of labels eligible vs hidden at the current zoom (updated by Viewer.draw only when
+ * the integers change, kept outside the main store so canvas frames never trigger app re-renders).
+ */
+export const useLabelStats = create<{
+  total: number;
+  hidden: number;
+  set: (total: number, hidden: number) => void;
+}>((set, get) => ({
+  total: 0,
+  hidden: 0,
+  set: (total, hidden) => {
+    const cur = get();
+    if (cur.total === total && cur.hidden === hidden) return;
+    set({ total, hidden });
+  },
+}));
 
 /** Narrowest the side panel goes (the item price row must fit on one line). */
 export const SIDEBAR_MIN = 540;
@@ -48,6 +68,14 @@ export interface ViewSlice {
   /** Hatch fill of areas and locations: 0..1 multiplier, and whether it is drawn at all. */
   fillOpacity: number;
   fillsVisible: boolean;
+  /** How labels are shown on the drawing: auto-decluttered, all, hover/selection only, or off. */
+  labelMode: LabelMode;
+  /** Shorten long labels (hover/selection still shows the full text). */
+  labelCompact: boolean;
+  /** 0.3..1 opacity of non-hovered label pills. */
+  labelOpacity: number;
+  /** Font size preset of canvas labels. */
+  labelSize: LabelSizePreset;
   snap: boolean;
   ortho: boolean;
   calibration: Calibration | null;
@@ -103,6 +131,11 @@ export interface ViewSlice {
   setZoneOpacity(opacity: number): void;
   setFillOpacity(opacity: number): void;
   setFillsVisible(visible: boolean): void;
+  setLabelMode(mode: LabelMode): void;
+  cycleLabelMode(): void;
+  setLabelCompact(compact: boolean): void;
+  setLabelOpacity(opacity: number): void;
+  setLabelSize(size: LabelSizePreset): void;
   toggleSnap(): void;
   toggleOrtho(): void;
   setCalibration(c: Calibration | null): void;
@@ -149,6 +182,10 @@ export const createViewSlice: Slice<ViewSlice> = (set, get) => ({
   zoneOpacity: readPref("zoneOpacity", 1),
   fillOpacity: readPref("fillOpacity", 1),
   fillsVisible: readPref("fillsVisible", true),
+  labelMode: readPref<LabelMode>("labelMode", "auto"),
+  labelCompact: readPref("labelCompact", false),
+  labelOpacity: readPref("labelOpacity", 0.85),
+  labelSize: readPref<LabelSizePreset>("labelSize", "md"),
   snap: true,
   ortho: false,
   calibration: null,
@@ -260,6 +297,29 @@ export const createViewSlice: Slice<ViewSlice> = (set, get) => ({
   setFillsVisible: (fillsVisible) => {
     writePref("fillsVisible", fillsVisible);
     set({ fillsVisible });
+  },
+  setLabelMode: (labelMode) => {
+    writePref("labelMode", labelMode);
+    set({ labelMode });
+  },
+  cycleLabelMode: () => {
+    const cur = get().labelMode;
+    const next: LabelMode = cur === "auto" ? "hover" : cur === "hover" ? "off" : "auto";
+    writePref("labelMode", next);
+    set({ labelMode: next });
+  },
+  setLabelCompact: (labelCompact) => {
+    writePref("labelCompact", labelCompact);
+    set({ labelCompact });
+  },
+  setLabelOpacity: (v) => {
+    const labelOpacity = Math.min(1, Math.max(0.3, v));
+    writePref("labelOpacity", labelOpacity);
+    set({ labelOpacity });
+  },
+  setLabelSize: (labelSize) => {
+    writePref("labelSize", labelSize);
+    set({ labelSize });
   },
   toggleSnap: () => set((s) => ({ snap: !s.snap })),
   toggleOrtho: () => set((s) => ({ ortho: !s.ortho })),

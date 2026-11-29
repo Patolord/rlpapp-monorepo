@@ -12,16 +12,18 @@ import {
   PaintBucket,
   Proportions,
   Sparkles,
+  Tag,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { catalogSyncState } from "../lib/catalogSync";
+import type { LabelMode, LabelSizePreset } from "../lib/labelLayout";
 import { ALT, MOD } from "../lib/platform";
 import { pageScale } from "../lib/quantities";
 import { useDoc } from "../lib/session";
 import { activeDrawing } from "../lib/types";
-import { useStore } from "../store";
+import { useLabelStats, useStore } from "../store";
 import { viewerApi } from "../viewerApi";
 import { useViewport } from "../viewport";
 import { ScalePicker } from "./ScalePicker";
@@ -150,6 +152,173 @@ function CatalogSyncChip() {
   );
 }
 
+const LABEL_MODES: { mode: LabelMode; label: string; title: string }[] = [
+  {
+    mode: "auto",
+    label: "Auto",
+    title: "Posiciona sem sobrepor e oculta o excesso neste zoom (passe o mouse para ver)",
+  },
+  {
+    mode: "all",
+    label: "Todos",
+    title: "Mostra todos os rótulos, reposicionando para evitar sobreposição",
+  },
+  {
+    mode: "hover",
+    label: "Mouse",
+    title: "Mostra rótulos somente ao passar o mouse ou selecionar",
+  },
+  {
+    mode: "off",
+    label: "Ocultos",
+    title: "Oculta todos os rótulos das marcações e locais",
+  },
+];
+
+const LABEL_SIZES: { size: LabelSizePreset; label: string; title: string }[] = [
+  { size: "sm", label: "P", title: "Pequeno" },
+  { size: "md", label: "M", title: "Médio" },
+  { size: "lg", label: "G", title: "Grande" },
+];
+
+/** Bottom-bar control for canvas label visibility, compactness, size and opacity. */
+function LabelsControl({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const mode = useStore((s) => s.labelMode);
+  const compact = useStore((s) => s.labelCompact);
+  const opacity = useStore((s) => s.labelOpacity);
+  const size = useStore((s) => s.labelSize);
+  const total = useLabelStats((s) => s.total);
+  const hidden = useLabelStats((s) => s.hidden);
+  const { setLabelMode, setLabelCompact, setLabelOpacity, setLabelSize } = useStore.getState();
+
+  const chipLabel =
+    mode === "auto"
+      ? hidden > 0
+        ? `rótulos (${total - hidden}/${total})`
+        : "rótulos"
+      : mode === "all"
+        ? "rótulos: todos"
+        : mode === "hover"
+          ? "rótulos: mouse"
+          : "sem rótulos";
+  const chipTitle =
+    mode === "auto" && hidden > 0
+      ? `Rótulos no desenho: ${total - hidden} de ${total} visíveis neste zoom (aproxime ou passe o mouse para ver · Shift+L alterna)`
+      : "Rótulos no desenho (Shift+L alterna rapidamente)";
+  const accented = mode !== "auto" || compact;
+  const off = mode === "off";
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onToggle}
+        title={chipTitle}
+        aria-expanded={open}
+        className={clsx(
+          "flex items-center gap-1 rounded px-1.5 py-0.5 ring-1",
+          accented
+            ? "bg-orange-500/15 text-orange-300 ring-orange-400"
+            : "ring-neutral-700 text-neutral-200 hover:bg-neutral-700",
+        )}
+      >
+        <Tag size={14} />
+        {chipLabel}
+      </button>
+      {open && (
+        <div className="absolute bottom-8 left-0 z-20 w-72 whitespace-normal rounded-lg border border-neutral-700 bg-neutral-900 p-3 text-xs shadow-xl">
+          <div className="mb-2 font-semibold text-neutral-100">Rótulos no desenho</div>
+          <div className="grid grid-cols-4 overflow-hidden rounded ring-1 ring-neutral-700">
+            {LABEL_MODES.map((m) => (
+              <button
+                key={m.mode}
+                type="button"
+                title={m.title}
+                onClick={() => setLabelMode(m.mode)}
+                className={clsx(
+                  "px-2 py-1 text-[11px] font-medium",
+                  mode === m.mode
+                    ? "bg-orange-500/20 text-orange-200"
+                    : "bg-neutral-800/70 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200",
+                )}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[11px] text-neutral-400">
+            {mode === "auto"
+              ? hidden > 0
+                ? `${hidden} de ${total} ocultos neste zoom — aproxime ou passe o mouse para ver.`
+                : "Posiciona sem sobrepor e oculta o excesso quando há muitos itens."
+              : mode === "all"
+                ? "Mostra todos os rótulos, reposicionando para evitar sobreposição."
+                : mode === "hover"
+                  ? "Mostra rótulos somente ao passar o mouse ou selecionar."
+                  : "Todos os rótulos das marcações e locais ficam ocultos."}
+          </p>
+          <label
+            className={clsx("mt-2.5 flex items-center gap-2 text-neutral-300", off && "opacity-40")}
+            title="Encurta rótulos longos; o texto completo aparece ao passar o mouse ou selecionar"
+          >
+            <input
+              type="checkbox"
+              checked={compact}
+              disabled={off}
+              onChange={(e) => setLabelCompact(e.target.checked)}
+            />
+            Rótulos compactos
+          </label>
+          <div
+            className={clsx("mt-2 flex items-center gap-2 text-neutral-400", off && "opacity-40")}
+          >
+            <span>Tamanho</span>
+            <div className="ml-auto inline-flex overflow-hidden rounded ring-1 ring-neutral-700">
+              {LABEL_SIZES.map((s) => (
+                <button
+                  key={s.size}
+                  type="button"
+                  disabled={off}
+                  title={s.title}
+                  onClick={() => setLabelSize(s.size)}
+                  className={clsx(
+                    "px-2 py-0.5 text-[11px] font-medium disabled:cursor-default",
+                    size === s.size
+                      ? "bg-orange-500/20 text-orange-200"
+                      : "bg-neutral-800/70 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200",
+                  )}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label
+            className={clsx("mt-2 flex items-center gap-2 text-neutral-400", off && "opacity-40")}
+          >
+            Opacidade
+            <input
+              type="range"
+              min={30}
+              max={100}
+              step={5}
+              value={Math.round(opacity * 100)}
+              onChange={(e) => setLabelOpacity(Number(e.target.value) / 100)}
+              disabled={off}
+              className="min-w-0 flex-1 accent-brand"
+            />
+            <span className="w-9 text-right font-mono">{Math.round(opacity * 100)}%</span>
+          </label>
+          <p className="mt-2 text-[11px] text-neutral-500">
+            Só muda a exibição; o relatório PDF não é afetado. <Kbd>Shift</Kbd>+<Kbd>L</Kbd> alterna
+            rapidamente.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** True under `vite` / `tauri dev`; false in the packaged app. */
 const DEV = import.meta.env.DEV;
 
@@ -231,8 +400,26 @@ export function StatusBar() {
   const fillOpacity = useStore((s) => s.fillOpacity);
   const fillsVisible = useStore((s) => s.fillsVisible);
   const { setFillOpacity, setFillsVisible } = useStore.getState();
-  const [fillOpen, setFillOpen] = useState(false);
+  const [popover, setPopover] = useState<"fill" | "labels" | null>(null);
+  const popoversRef = useRef<HTMLDivElement>(null);
   const open = useStore((s) => s.scalePickerOpen);
+  useEffect(() => {
+    if (!popover) return;
+    const onDown = (e: PointerEvent) => {
+      if (popoversRef.current && !popoversRef.current.contains(e.target as Node)) {
+        setPopover(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPopover(null);
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [popover]);
   const numPages = useDoc((s) => s.numPages);
   const { setPage, setScalePickerOpen } = useStore.getState();
   const { toggleSnap, toggleOrtho } = useStore.getState();
@@ -312,7 +499,10 @@ export function StatusBar() {
       </div>
       <button
         type="button"
-        onClick={() => setScalePickerOpen(!open)}
+        onClick={() => {
+          setPopover(null);
+          setScalePickerOpen(!open);
+        }}
         className={`flex items-center gap-1 rounded px-1.5 py-0.5 ring-1 ${
           scale
             ? "ring-neutral-700 text-neutral-200 hover:bg-neutral-700"
@@ -323,50 +513,65 @@ export function StatusBar() {
         <Proportions size={14} />
         {scale ? scale.label : "Definir escala"}
       </button>
-      <button
-        type="button"
-        onClick={() => setFillOpen(!fillOpen)}
-        title="Preenchimento das áreas e locais (Shift+Z alterna contorno/preenchido)"
-        className={`flex items-center gap-1 rounded px-1.5 py-0.5 ring-1 ${
-          fillsVisible
-            ? "ring-neutral-700 text-neutral-200 hover:bg-neutral-700"
-            : "bg-orange-500/15 text-orange-300 ring-orange-400"
-        }`}
-      >
-        <PaintBucket size={14} />
-        {fillsVisible ? `${Math.round(fillOpacity * 100)}%` : "contorno"}
-      </button>
-      {fillOpen && (
-        <div className="absolute bottom-8 left-40 z-20 w-64 rounded-lg border border-neutral-700 bg-neutral-900 p-3 text-xs shadow-xl">
-          <div className="mb-2 font-semibold text-neutral-100">Preenchimento (hachura)</div>
-          <label className="flex items-center gap-2 text-neutral-400">
-            <input
-              type="checkbox"
-              checked={fillsVisible}
-              onChange={(e) => setFillsVisible(e.target.checked)}
-            />
-            Preencher áreas e locais
-          </label>
-          <label className="mt-2 flex items-center gap-2 text-neutral-400">
-            Opacidade
-            <input
-              type="range"
-              min={5}
-              max={100}
-              step={5}
-              value={Math.round(fillOpacity * 100)}
-              onChange={(e) => setFillOpacity(Number(e.target.value) / 100)}
-              disabled={!fillsVisible}
-              className="min-w-0 flex-1 accent-brand"
-            />
-            <span className="w-9 text-right font-mono">{Math.round(fillOpacity * 100)}%</span>
-          </label>
-          <p className="mt-2 text-[11px] text-neutral-500">
-            Só muda a exibição; as quantidades não são afetadas. <Kbd>Shift</Kbd>+<Kbd>Z</Kbd>{" "}
-            alterna rapidamente.
-          </p>
+      <div ref={popoversRef} className="flex items-center gap-2">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setScalePickerOpen(false);
+              setPopover(popover === "fill" ? null : "fill");
+            }}
+            title="Preenchimento das áreas e locais (Shift+Z alterna contorno/preenchido)"
+            aria-expanded={popover === "fill"}
+            className={`flex items-center gap-1 rounded px-1.5 py-0.5 ring-1 ${
+              fillsVisible
+                ? "ring-neutral-700 text-neutral-200 hover:bg-neutral-700"
+                : "bg-orange-500/15 text-orange-300 ring-orange-400"
+            }`}
+          >
+            <PaintBucket size={14} />
+            {fillsVisible ? `${Math.round(fillOpacity * 100)}%` : "contorno"}
+          </button>
+          {popover === "fill" && (
+            <div className="absolute bottom-8 left-0 z-20 w-64 whitespace-normal rounded-lg border border-neutral-700 bg-neutral-900 p-3 text-xs shadow-xl">
+              <div className="mb-2 font-semibold text-neutral-100">Preenchimento (hachura)</div>
+              <label className="flex items-center gap-2 text-neutral-400">
+                <input
+                  type="checkbox"
+                  checked={fillsVisible}
+                  onChange={(e) => setFillsVisible(e.target.checked)}
+                />
+                Preencher áreas e locais
+              </label>
+              <label className="mt-2 flex items-center gap-2 text-neutral-400">
+                Opacidade
+                <input
+                  type="range"
+                  min={5}
+                  max={100}
+                  step={5}
+                  value={Math.round(fillOpacity * 100)}
+                  onChange={(e) => setFillOpacity(Number(e.target.value) / 100)}
+                  disabled={!fillsVisible}
+                  className="min-w-0 flex-1 accent-brand"
+                />
+                <span className="w-9 text-right font-mono">{Math.round(fillOpacity * 100)}%</span>
+              </label>
+              <p className="mt-2 text-[11px] text-neutral-500">
+                Só muda a exibição; as quantidades não são afetadas. <Kbd>Shift</Kbd>+<Kbd>Z</Kbd>{" "}
+                alterna rapidamente.
+              </p>
+            </div>
+          )}
         </div>
-      )}
+        <LabelsControl
+          open={popover === "labels"}
+          onToggle={() => {
+            setScalePickerOpen(false);
+            setPopover(popover === "labels" ? null : "labels");
+          }}
+        />
+      </div>
       <Toggle
         on={snap}
         label="snap"

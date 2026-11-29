@@ -2,7 +2,17 @@
  * Canvas painting of the viewer overlay: measurements, locations and labels in screen space.
  * Pure drawing; the Viewer decides what is visible, selected or hovered.
  */
-import { bbox, type Pt, polygonArea, segmentMidpoint } from "./geom";
+import { type Box, bbox, type Pt, polygonArea, polylineLength, segmentMidpoint } from "./geom";
+import {
+  closestPointOnBox,
+  compactLabelText,
+  compactZoneText,
+  LABEL_METRICS,
+  type LabelGeometry,
+  type LabelMetrics,
+  type LabelRequest,
+  type PlacedLabel,
+} from "./labelLayout";
 import { type LabelShape, type ShapeOpts, shapesOf } from "./markingShapes";
 import { drawSymbol } from "./symbols";
 import type { Location } from "./types";
@@ -20,6 +30,8 @@ export interface DrawOpts extends ShapeOpts {
   dashed: boolean;
   /** Multiplier for the hatch fill of areas and locations (0 = outline only, default 1). */
   fillAlpha?: number;
+  /** Draw geometry only; the caller paints labels in a separate collision-aware pass. */
+  skipLabel?: boolean;
 }
 
 const MARK_PX = 18;
@@ -47,7 +59,7 @@ export function drawMeasurement(
       ctx.strokeStyle = "#101a30";
       ctx.stroke();
     }
-    if (shape.label) drawShapeLabel(ctx, v, shape.label, color);
+    if (!o.skipLabel && shape.label) drawShapeLabel(ctx, v, shape.label, color);
     ctx.restore();
     return;
   }
@@ -60,7 +72,9 @@ export function drawMeasurement(
     ctx.lineWidth = o.selected || o.hover ? 3 : 2;
     ctx.strokeStyle = o.selected ? "#101a30" : color;
     ctx.stroke();
-    if (o.hover && shape.label) drawShapeLabel(ctx, v, shape.label, color);
+    if (!o.skipLabel && (o.hover || o.selected) && shape.label) {
+      drawShapeLabel(ctx, v, shape.label, color);
+    }
     ctx.restore();
     return;
   }
@@ -101,7 +115,7 @@ export function drawMeasurement(
       ctx.stroke();
     }
   }
-  if (shape.label) drawShapeLabel(ctx, v, shape.label, color);
+  if (!o.skipLabel && shape.label) drawShapeLabel(ctx, v, shape.label, color);
   ctx.restore();
 }
 
@@ -149,7 +163,7 @@ export function drawZone(
       ctx.stroke();
     }
   }
-  if (pts.length >= 3) {
+  if (!o.skipLabel && pts.length >= 3) {
     const area = polygonArea(pts);
     const areaText = scale
       ? formatArea(area / (scale.pointsPerUnit * scale.pointsPerUnit), scale.unit)
@@ -257,15 +271,15 @@ export function drawLabel(
   fromLeft = false,
 ) {
   ctx.save();
-  ctx.font = "11px Cascadia Mono, Consolas, ui-monospace, monospace";
-  const w = ctx.measureText(text).width + 12;
+  ctx.font = labelFont(LABEL_METRICS.md);
+  const w = measureLabelText(ctx, LABEL_METRICS.md, text) + LABEL_METRICS.md.padX * 2;
   if (fromLeft) x += w / 2;
-  const h = 18;
+  const h = LABEL_METRICS.md.h;
   const rx = Math.round(x - w / 2);
   const ry = Math.round(y - h / 2);
   ctx.fillStyle = "rgba(15,15,15,0.85)";
   ctx.beginPath();
-  ctx.roundRect(rx, ry, w, h, 4);
+  ctx.roundRect(rx, ry, w, h, LABEL_METRICS.md.radius);
   ctx.fill();
   ctx.strokeStyle = accent;
   ctx.lineWidth = 1;
@@ -274,6 +288,224 @@ export function drawLabel(
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
   ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
+const FONT_FAMILY = "Cascadia Mono, Consolas, ui-monospace, monospace";
+const textWidthCache = new Map<string, number>();
+
+export const labelFont = (metrics: LabelMetrics): string => `${metrics.fontPx}px ${FONT_FAMILY}`;
+
+/** Cached text width in CSS px so 60fps pan/zoom avoids repeated `ctx.measureText` calls. */
+export function measureLabelText(
+  ctx: CanvasRenderingContext2D,
+  metrics: LabelMetrics,
+  text: string,
+): number {
+  const key = `${metrics.fontPx}|${text}`;
+  const cached = textWidthCache.get(key);
+  if (cached !== undefined) return cached;
+  ctx.font = labelFont(metrics);
+  const w = ctx.measureText(text).width;
+  if (textWidthCache.size > 2000) textWidthCache.clear();
+  textWidthCache.set(key, w);
+  return w;
+}
+
+/** Screen-space obstacle box of a count symbol, so labels prefer not to cover it. */
+export function symbolObstacleBox(at: Pt, v: View): Box {
+  const c = toScreen(at, v);
+  const half = MARK_PX / 2 + 2;
+  return { minX: c.x - half, minY: c.y - half, maxX: c.x + half, maxY: c.y + half };
+}
+
+/** Screen-space obstacle box of an "IA" suggestion badge. */
+export function aiBadgeObstacleBox(at: Pt, v: View): Box {
+  const c = toScreen(at, v);
+  const x = Math.round(c.x) - 26;
+  const y = Math.round(c.y) - 24;
+  return { minX: x - 1, minY: y - 1, maxX: x + 21, maxY: y + 15 };
+}
+
+/** Builds a screen-space `LabelRequest` for a measurement, or null when it has no label. */
+export function measurementLabelRequest(
+  id: string,
+  v: View,
+  pts: readonly Pt[],
+  kind: Kind,
+  color: string,
+  scale: PageScale | null,
+  o: DrawOpts & {
+    active?: boolean;
+    alpha?: number;
+    dimmed?: boolean;
+    stickyCenter?: Pt;
+  },
+): LabelRequest | null {
+  const shape = shapesOf(pts, kind, scale, o);
+  if (!shape.label) return null;
+  if (shape.type === "ring" && !o.hover && !o.selected) return null;
+
+  let geometry: LabelGeometry;
+  let order: number;
+  if (shape.type === "symbol") {
+    geometry = {
+      kind: "symbol",
+      at: toScreen(shape.label.at, v),
+      offset: shape.label.offset ?? { x: 0, y: 0 },
+      beside: !!shape.label.beside,
+    };
+    order = 0;
+  } else if (shape.type === "ring") {
+    geometry = {
+      kind: "ring",
+      at: toScreen(shape.label.at, v),
+      offset: shape.label.offset ?? { x: 0, y: 0 },
+    };
+    order = 0;
+  } else if (shape.closed) {
+    geometry = {
+      kind: "polygon",
+      points: pts.map((p) => toScreen(p, v)),
+      anchor: toScreen(shape.label.at, v),
+    };
+    order = Math.sqrt(polygonArea(pts));
+  } else {
+    geometry = {
+      kind: "polyline",
+      points: pts.map((p) => toScreen(p, v)),
+    };
+    order = polylineLength(pts);
+  }
+
+  const priority = o.hover ? 0 : o.selected ? 1 : o.active ? 2 : 3;
+  return {
+    id,
+    text: shape.label.text,
+    compactText: compactLabelText(shape.label.text, { tag: o.tag, label: o.label, kind }),
+    color,
+    geometry,
+    priority,
+    order,
+    pinned: o.hover || o.selected,
+    hover: o.hover,
+    selected: o.selected,
+    alpha: o.alpha,
+    dimmed: o.dimmed,
+    stickyCenter: o.stickyCenter,
+  };
+}
+
+/** Builds a screen-space `LabelRequest` for a location zone, or null when it has fewer than 3 points. */
+export function zoneLabelRequest(
+  id: string,
+  v: View,
+  pts: readonly Pt[],
+  loc: Location | null,
+  scale: PageScale | null,
+  o: {
+    selected: boolean;
+    hover: boolean;
+    alpha?: number;
+    stickyCenter?: Pt;
+  },
+): LabelRequest | null {
+  if (pts.length < 3) return null;
+  const area = polygonArea(pts);
+  const areaText = scale
+    ? formatArea(area / (scale.pointsPerUnit * scale.pointsPerUnit), scale.unit)
+    : `${area.toFixed(0)} pt²`;
+  const text = loc ? `${loc.name} · ${areaText}` : areaText;
+  const color = loc?.color ?? "#2b3990";
+  const sp = pts.map((p) => toScreen(p, v));
+  return {
+    id,
+    text,
+    compactText: compactZoneText(loc?.name ?? null, text),
+    color,
+    geometry: { kind: "zone", points: sp, box: bbox(sp) },
+    priority: o.hover ? 0 : o.selected ? 1 : 4,
+    order: Math.sqrt(area),
+    pinned: o.hover || o.selected,
+    hover: o.hover,
+    selected: o.selected,
+    alpha: o.alpha,
+    stickyCenter: o.stickyCenter,
+  };
+}
+
+/**
+ * Paints all placed labels from `layoutLabels`: subtle leader lines for displaced labels first,
+ * then label pills back-to-front with selected/hovered emphasis.
+ */
+export function drawPlacedLabels(
+  ctx: CanvasRenderingContext2D,
+  placed: readonly PlacedLabel[],
+  style: { metrics: LabelMetrics; opacity: number },
+) {
+  if (placed.length === 0) return;
+  const { metrics, opacity } = style;
+  ctx.save();
+
+  // Pass 1: leader lines under all pills so they never cross over pill text
+  for (const p of placed) {
+    if (!p.leaderTo) continue;
+    const edge = closestPointOnBox(p.box, p.leaderTo);
+    const alpha = p.hover || p.selected ? 0.9 : opacity * p.alpha * 0.75;
+    ctx.globalAlpha = alpha;
+    // subtle light halo so the thin leader reads on dense hatches and dark PDF lines
+    ctx.beginPath();
+    ctx.moveTo(edge.x, edge.y);
+    ctx.lineTo(p.leaderTo.x, p.leaderTo.y);
+    ctx.strokeStyle = "rgba(255,255,255,0.65)";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.leaderTo.x, p.leaderTo.y, 2.3, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  }
+
+  // Pass 2: label pills
+  ctx.font = labelFont(metrics);
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  for (const p of placed) {
+    const w = p.box.maxX - p.box.minX;
+    const h = p.box.maxY - p.box.minY;
+    const rx = Math.round(p.box.minX);
+    const ry = Math.round(p.box.minY);
+    ctx.globalAlpha = p.hover || p.selected ? 1 : opacity * p.alpha;
+    ctx.save();
+    if (p.hover) {
+      ctx.shadowColor = "rgba(0,0,0,0.45)";
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 1;
+    }
+    ctx.fillStyle = p.hover
+      ? "rgba(15,18,28,0.96)"
+      : p.selected
+        ? "rgba(15,18,28,0.94)"
+        : "rgba(15,15,15,0.84)";
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, w, h, metrics.radius);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = p.hover || p.selected ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, w, h, metrics.radius);
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(p.text, p.center.x, p.center.y + 0.5);
+  }
+
   ctx.restore();
 }
 

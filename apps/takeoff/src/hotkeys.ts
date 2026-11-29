@@ -197,6 +197,10 @@ export function useHotkeys() {
         s.setFillsVisible(!s.fillsVisible);
         return;
       }
+      if (key === "l" && e.shiftKey) {
+        s.cycleLabelMode();
+        return;
+      }
       if (TOOL_KEYS[key]) {
         s.setTool(TOOL_KEYS[key]);
         return;
