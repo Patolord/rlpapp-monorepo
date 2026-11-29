@@ -141,3 +141,46 @@ describe("pendingAmong", () => {
     expect(pendingAmong(p, ["a", "b", "z1", "x"])).toBe(2);
   });
 });
+
+describe("reviewable AI proposals", () => {
+  it("counts pending proposals, applies them on accept and discards them without mutating on reject", () => {
+    const p = project({
+      locations: [
+        { id: "l1", name: "Hall Corredor", color: "#fff" },
+        { id: "l2", name: "Apartamento", color: "#0ff" },
+      ],
+      zones: [z("z1", { locationId: "l1" }), z("z2", { locationId: "l2" })],
+      measurements: [m("m1"), m("m2")],
+      aiProposals: [
+        {
+          id: "pr-upd",
+          kind: "update_markings",
+          ids: ["m1"],
+          patch: { locationId: "l2" },
+          reason: "Tubulação serve o apartamento",
+        },
+        {
+          id: "pr-del",
+          kind: "delete_markings",
+          ids: ["m2"],
+          reason: "Marcação duplicada",
+        },
+      ],
+    });
+
+    expect(aiStats(p)).toEqual({ pending: 2, accepted: 0, edited: 0, rejected: 0 });
+    expect(pendingAiIds(p)).toEqual(["pr-upd", "pr-del"]);
+
+    // Rejecting pr-del leaves m2 intact and counts 1 rejection
+    const afterReject = rejectAi(p, ["pr-del"]);
+    expect(afterReject.measurements.map((x) => x.id)).toEqual(["m1", "m2"]);
+    expect(afterReject.aiProposals?.map((pr) => pr.id)).toEqual(["pr-upd"]);
+    expect(afterReject.aiRejected).toBe(1);
+
+    // Accepting pr-upd applies the location override and counts 1 acceptance
+    const afterAccept = acceptAi(afterReject, ["pr-upd"]);
+    expect(afterAccept.measurements.find((x) => x.id === "m1")?.locationId).toBe("l2");
+    expect(afterAccept.aiProposals).toBeUndefined();
+    expect(aiStats(afterAccept)).toEqual({ pending: 0, accepted: 1, edited: 0, rejected: 1 });
+  });
+});

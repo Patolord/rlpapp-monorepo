@@ -21,9 +21,9 @@ import {
 } from "@rlpapp/shared/engenharia/ducts";
 import { mergeCatalog } from "../catalog";
 import { ductBillFor, ductNetworks, ductRunsByNetwork, newDuctNetwork } from "../ductItems";
-import { measurementQty, pageScale } from "../quantities";
+import { locationIdOf, measurementQty, NO_LOCATION, pageScale } from "../quantities";
 import { foldName } from "../text";
-import { DISCIPLINE_SUGGESTIONS, type Measurement, newId } from "../types";
+import { DISCIPLINE_SUGGESTIONS, locationOf, type Measurement, newId } from "../types";
 import {
   DRAWING_SCHEMA,
   num,
@@ -40,6 +40,12 @@ import {
 import { disciplineFor, disciplineOptions } from "./edits";
 import { assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
+import {
+  LOCATION_ID_CREATE_SCHEMA,
+  LOCATION_ID_UPDATE_SCHEMA,
+  parseLocationOverrideForCreate,
+  parseLocationOverrideForUpdate,
+} from "./updateTools";
 
 const INSULATIONS: readonly DuctInsulation[] = ["S", "L", "I", "P", "T"];
 const INNERS: readonly DuctInner[] = ["S", "B", "F"];
@@ -98,10 +104,14 @@ const getDuctSummary: AgentTool = {
           const planLen = measurementQty(m, "linear", scale);
           const totalLen =
             planLen === null ? null : r1((planLen + (m.vertical ?? 0)) * (m.repeat ?? 1));
+          const locId = locationIdOf(project, m, "linear");
           return {
             id: m.id,
             drawing: m.drawingId,
             page: m.page + 1,
+            location_id: locId || null,
+            location: locId === NO_LOCATION ? null : (locationOf(project, locId)?.name ?? null),
+            ...(m.locationId !== undefined ? { location_override: true } : {}),
             section: ductLabel(spec),
             a: spec.a,
             b: spec.b,
@@ -275,6 +285,7 @@ const addDuctRuns: AgentTool = {
               description: "Multiplier for identical floors/wings (default 1).",
             },
             label: { type: "string", description: "Optional short label shown on the drawing." },
+            location_id: LOCATION_ID_CREATE_SCHEMA,
           },
           required: ["points", "a", "b"],
         },
@@ -314,6 +325,7 @@ const addDuctRuns: AgentTool = {
       const vertical = optNum(r, "vertical", { min: 0 });
       const repeat = optNum(r, "repeat", { min: 1, max: 10_000 });
       const label = optStr(r, "label");
+      const locationId = parseLocationOverrideForCreate(r, project);
       const spec = normalizeDuctSpec({
         a,
         b,
@@ -323,7 +335,7 @@ const addDuctRuns: AgentTool = {
         rechapeado,
         paintRechap,
       });
-      return { pts, spec, vertical, repeat, label };
+      return { pts, spec, vertical, repeat, label, locationId };
     });
 
     const made = editOnDrawing(ctx, target.drawingId, (p) => {
@@ -340,6 +352,7 @@ const addDuctRuns: AgentTool = {
         ...(item.vertical && item.vertical > 0 ? { vertical: item.vertical } : {}),
         ...(item.repeat && item.repeat > 1 ? { repeat: Math.round(item.repeat) } : {}),
         ...(item.label ? { label: item.label } : {}),
+        ...(item.locationId !== undefined ? { locationId: item.locationId } : {}),
         ai: "suggested",
       }));
       return {
@@ -402,6 +415,7 @@ const updateDuctRuns: AgentTool = {
       },
       repeat: { type: "integer", minimum: 1, description: "Multiplier (1 clears)." },
       label: { type: "string", description: "Short label (empty string clears)." },
+      location_id: LOCATION_ID_UPDATE_SCHEMA,
     },
     required: ["ids"],
   },
@@ -412,6 +426,7 @@ const updateDuctRuns: AgentTool = {
     if (networkId && !ctx.project().items.some((i) => i.id === networkId && i.derived === "duct")) {
       throw new ToolError(`No duct network with id "${networkId}".`);
     }
+    const locArg = parseLocationOverrideForUpdate(args, ctx.project());
     const a = optNum(args, "a", { min: 1, max: 1000 });
     const b = optNum(args, "b", { min: 1, max: 1000 });
     const insulation =
@@ -433,6 +448,7 @@ const updateDuctRuns: AgentTool = {
 
     if (
       networkId === undefined &&
+      !locArg.present &&
       a === undefined &&
       b === undefined &&
       insulation === undefined &&
@@ -480,6 +496,10 @@ const updateDuctRuns: AgentTool = {
         if (hasLabel) {
           if (label) next.label = label;
           else delete next.label;
+        }
+        if (locArg.present) {
+          if (locArg.value === null || locArg.value === undefined) delete next.locationId;
+          else next.locationId = locArg.value;
         }
         return next;
       });

@@ -38,6 +38,7 @@ import { type Box, bbox, type Pt, pointInPolygon, polygonArea } from "../geom";
 import {
   anchorOf,
   itemUnit,
+  locationIdOf,
   measurementQty,
   NO_LOCATION,
   pageScale,
@@ -45,7 +46,14 @@ import {
   repeatOf,
   zoneOf,
 } from "../quantities";
-import { drawingOf, type Item, type Measurement, type Project, type Zone } from "../types";
+import {
+  drawingOf,
+  type Item,
+  locationOf,
+  type Measurement,
+  type Project,
+  type Zone,
+} from "../types";
 import type { Kind, PageScale } from "../units";
 import {
   brandOf,
@@ -885,15 +893,20 @@ function collectMarkings(project: Project, filter: ReportFilter): Marking[] {
   return out;
 }
 
-/** Does a region hold the marking? Its anchor lies inside the polygon, on the same sheet. */
-const holds = (z: Zone, k: Marking): boolean =>
-  z.drawingId === k.m.drawingId && z.page === k.m.page && pointInPolygon(k.anchor, z.points);
+/** Does a region hold the marking? Respects explicit `m.locationId` overrides; else geometric. */
+const holds = (project: Project, z: Zone, k: Marking): boolean => {
+  if (k.m.locationId === NO_LOCATION) return false;
+  if (k.m.locationId !== undefined && locationOf(project, k.m.locationId)) {
+    return z.drawingId === k.m.drawingId && z.page === k.m.page && k.zone?.id === z.id;
+  }
+  return z.drawingId === k.m.drawingId && z.page === k.m.page && pointInPolygon(k.anchor, z.points);
+};
 
 /** Markings each region holds (nested regions' markings included), by zone id, in input order. */
 function markingsByRegion(project: Project, markings: readonly Marking[]): Map<string, Marking[]> {
   const out = new Map<string, Marking[]>();
   for (const z of project.zones) {
-    const inside = markings.filter((k) => holds(z, k));
+    const inside = markings.filter((k) => holds(project, z, k));
     if (inside.length) out.set(z.id, inside);
   }
   return out;
@@ -1045,7 +1058,7 @@ export function planReport(
       };
       drafts.push(draft);
       for (const k of sheet) {
-        const id = k.zone?.locationId ?? NO_LOCATION;
+        const id = locationIdOf(project, k.m, k.item.kind);
         const name =
           id === NO_LOCATION
             ? UNASSIGNED_NAME

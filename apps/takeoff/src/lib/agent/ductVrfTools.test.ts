@@ -556,4 +556,106 @@ describe("VRF agent tools", () => {
     const afterGaps = (await call(app, "review_takeoff")).data.gaps;
     expect(afterGaps.some((g: { kind: string }) => g.kind === "equipment_without_run")).toBe(false);
   });
+
+  it("supports explicit location_id attribution on duct and VRF runs", async () => {
+    const app = fakeApp({
+      project: {
+        system: "AC Áreas Comuns",
+        locations: [
+          { id: "hall", name: "Hall Corredor", color: "#fb923c" },
+          { id: "apt", name: "Apartamento", color: "#38bdf8" },
+        ],
+        zones: [
+          {
+            id: "z-hall",
+            locationId: "hall",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 0, y: 0 },
+              { x: 200, y: 0 },
+              { x: 200, y: 200 },
+              { x: 0, y: 200 },
+            ],
+          },
+          {
+            id: "z-apt",
+            locationId: "apt",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 250, y: 0 },
+              { x: 450, y: 0 },
+              { x: 450, y: 200 },
+              { x: 250, y: 200 },
+            ],
+          },
+        ],
+      },
+    });
+    await call(app, "set_scale", { ratio: 50 });
+
+    const net = (await call(app, "create_duct_network", { name: "Dutos Insuflamento" })).data;
+    const ductAdded = (
+      await call(app, "add_duct_runs", {
+        network_id: net.network_id,
+        runs: [
+          {
+            points: [
+              { x: 20, y: 50 },
+              { x: 120, y: 50 },
+            ],
+            a: 40,
+            b: 25,
+            location_id: "apt",
+          },
+        ],
+      })
+    ).data;
+    const ductSummary = (await call(app, "get_duct_summary")).data;
+    expect(ductSummary.networks[0].runs[0]).toMatchObject({
+      id: ductAdded.runs[0].id,
+      location_id: "apt",
+      location: "Apartamento",
+      location_override: true,
+    });
+
+    await call(app, "update_duct_runs", { ids: [ductAdded.runs[0].id], location_id: null });
+    expect((await call(app, "get_duct_summary")).data.networks[0].runs[0]).toMatchObject({
+      location_id: "hall",
+      location: "Hall Corredor",
+    });
+
+    const sys = (await call(app, "create_vrf_system", { hp: 8 })).data;
+    const vrfAdded = (
+      await call(app, "add_vrf_runs", {
+        system_id: sys.system_id,
+        runs: [
+          {
+            role: "branch",
+            hp: 2,
+            points: [
+              { x: 20, y: 100 },
+              { x: 120, y: 100 },
+            ],
+            location_id: "apt",
+          },
+        ],
+      })
+    ).data;
+    const vrfSummary = (await call(app, "get_vrf_summary")).data;
+    expect(vrfSummary.systems[0].runs[0]).toMatchObject({
+      id: vrfAdded.runs[0].id,
+      location_id: "apt",
+      location: "Apartamento",
+      location_override: true,
+    });
+
+    await call(app, "update_vrf_runs", { ids: [vrfAdded.runs[0].id], location_id: "" });
+    expect((await call(app, "get_vrf_summary")).data.systems[0].runs[0]).toMatchObject({
+      location_id: null,
+      location: null,
+      location_override: true,
+    });
+  });
 });

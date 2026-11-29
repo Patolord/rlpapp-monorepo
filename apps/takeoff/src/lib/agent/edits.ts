@@ -1,9 +1,11 @@
 /**
  * The edits an AI agent may make to a takeoff, as pure functions over the project. Markings
  * the agent creates are stamped `ai: "suggested"`, so the user reviews them (see lib/aiReview).
- * `removeAiSuggestions` only takes back pending suggestions; `deleteItems`, `deleteLocations`
- * and `deleteMarkings` erase existing takeoff entries when the user explicitly asks.
+ * `removeAiSuggestions` takes back pending suggestions and pending proposals; deletions and edits
+ * to existing takeoff entries are staged as `AiProposal`s in `lib/aiProposals.ts` and applied
+ * only when the user accepts them.
  */
+import { applyDeleteItems, applyDeleteLocations, applyDeleteMarkings } from "../aiProposals";
 import { type CatalogEntry, type CatalogStore, kindForUnit, normalizeDiscipline } from "../catalog";
 import { componentItem } from "../componentItem";
 import { dist, type Pt } from "../geom";
@@ -105,7 +107,7 @@ export function addAiMeasurements(
   target: Target,
   item: Item,
   shapeList: Pt[][],
-  opts: { label?: string; repeat?: number } = {},
+  opts: { label?: string; repeat?: number; locationId?: string } = {},
 ): { project: Project; ids: string[]; skipped: number } {
   const taken: Pt[] =
     item.kind === "count"
@@ -134,6 +136,7 @@ export function addAiMeasurements(
       points: item.kind === "count" ? [points[0]] : points,
       ...(opts.label?.trim() ? { label: opts.label.trim() } : {}),
       ...(opts.repeat && opts.repeat > 1 ? { repeat: Math.round(opts.repeat) } : {}),
+      ...(opts.locationId !== undefined ? { locationId: opts.locationId } : {}),
       ai: "suggested",
     });
   }
@@ -146,9 +149,10 @@ export function addAiMeasurements(
 }
 
 /**
- * Take back suggestions that are still pending (with the rest of their kit groups). Markings a
- * person drew or already reviewed stay; they are reported in `kept`. Not counted as rejected:
- * the agent correcting itself is not the user's verdict.
+ * Take back suggestions and pending proposals that the user has not reviewed yet (a location
+ * region, a measurement with its kit group, or a pending AiProposal id). Markings a person drew
+ * or already reviewed stay; they are reported in `kept`. Not counted as rejected: the agent
+ * correcting itself is not the user's verdict.
  */
 export function removeAiSuggestions(
   project: Project,
@@ -162,143 +166,35 @@ export function removeAiSuggestions(
   const hit = (x: Measurement | Zone) =>
     x.ai === "suggested" &&
     (want.has(x.id) || ("linkId" in x && !!x.linkId && links.has(x.linkId)));
-  const removed = [...project.measurements, ...project.zones].filter(hit).map((x) => x.id);
+  const removedMarkings = [...project.measurements, ...project.zones].filter(hit).map((x) => x.id);
+  const removedProposals = (project.aiProposals ?? [])
+    .filter((pr) => want.has(pr.id))
+    .map((pr) => pr.id);
+  const removed = [...removedMarkings, ...removedProposals];
   const gone = new Set(removed);
   const kept = ids.filter((id) => !gone.has(id));
   if (removed.length === 0) return { project, removed, kept };
+  const nextProposals = (project.aiProposals ?? []).filter((pr) => !gone.has(pr.id));
   return {
     project: pruneLocations({
       ...project,
       measurements: project.measurements.filter((m) => !gone.has(m.id)),
       zones: project.zones.filter((z) => !gone.has(z.id)),
+      aiProposals: nextProposals.length > 0 ? nextProposals : undefined,
     }),
     removed,
     kept,
   };
 }
 
-/**
- * Erase budget items and all of their measurements (whether human-drawn, accepted or suggested).
- * Unknown ids are reported in `notFound`; returns the same project when nothing matched.
- */
-export function deleteItems(
-  project: Project,
-  ids: readonly string[],
-): {
-  project: Project;
-  removed: { id: string; name: string; measurements: number }[];
-  notFound: string[];
-} {
-  const unique = [...new Set(ids)];
-  const byId = new Map(project.items.map((i) => [i.id, i]));
-  const gone = new Set<string>();
-  const notFound: string[] = [];
-  for (const id of unique) {
-    if (byId.has(id)) gone.add(id);
-    else notFound.push(id);
-  }
-  if (gone.size === 0) return { project, removed: [], notFound };
+/** Erase budget items and all of their measurements. */
+export const deleteItems = applyDeleteItems;
 
-  const measurementCounts = new Map<string, number>();
-  for (const m of project.measurements) {
-    if (gone.has(m.itemId)) {
-      measurementCounts.set(m.itemId, (measurementCounts.get(m.itemId) ?? 0) + 1);
-    }
-  }
-  const removed = project.items
-    .filter((i) => gone.has(i.id))
-    .map((i) => ({ id: i.id, name: i.name, measurements: measurementCounts.get(i.id) ?? 0 }));
+/** Erase locations and/or individual location regions. */
+export const deleteLocations = applyDeleteLocations;
 
-  return {
-    project: {
-      ...project,
-      items: project.items.filter((i) => !gone.has(i.id)),
-      measurements: project.measurements.filter((m) => !gone.has(m.itemId)),
-    },
-    removed,
-    notFound,
-  };
-}
-
-/**
- * Erase locations and/or individual location regions regardless of review state. Each id in `ids`
- * may be a location id (removes the location and all of its regions across every drawing/page) or
- * a region/zone id (removes that region and prunes the location if no regions remain).
- */
-export function deleteLocations(
-  project: Project,
-  ids: readonly string[],
-): {
-  project: Project;
-  removedLocations: { id: string; name: string }[];
-  removedRegions: string[];
-  notFound: string[];
-} {
-  const unique = [...new Set(ids)];
-  const locIds = new Set(project.locations.map((l) => l.id));
-  const zoneIds = new Set(project.zones.map((z) => z.id));
-
-  const targetLocations = new Set<string>();
-  const targetZones = new Set<string>();
-  const notFound: string[] = [];
-  for (const id of unique) {
-    if (locIds.has(id)) targetLocations.add(id);
-    else if (zoneIds.has(id)) targetZones.add(id);
-    else notFound.push(id);
-  }
-  if (targetLocations.size === 0 && targetZones.size === 0) {
-    return { project, removedLocations: [], removedRegions: [], notFound };
-  }
-
-  const removedRegions = project.zones
-    .filter((z) => targetLocations.has(z.locationId) || targetZones.has(z.id))
-    .map((z) => z.id);
-  const removedRegionSet = new Set(removedRegions);
-
-  const next = pruneLocations({
-    ...project,
-    locations: project.locations.filter((l) => !targetLocations.has(l.id)),
-    zones: project.zones.filter((z) => !removedRegionSet.has(z.id)),
-  });
-  const remainingLocIds = new Set(next.locations.map((l) => l.id));
-  const removedLocations = project.locations
-    .filter((l) => !remainingLocIds.has(l.id))
-    .map((l) => ({ id: l.id, name: l.name }));
-
-  return { project: next, removedLocations, removedRegions, notFound };
-}
-
-/**
- * Erase measurements and/or location regions by id regardless of review state (human-drawn,
- * accepted, edited or suggested). Kit runs (`linkId`) are removed as a whole and empty locations
- * are pruned.
- */
-export function deleteMarkings(
-  project: Project,
-  ids: readonly string[],
-): { project: Project; removed: string[]; notFound: string[] } {
-  const unique = [...new Set(ids)];
-  const want = new Set(unique);
-  const links = new Set<string>();
-  for (const m of project.measurements) {
-    if (m.linkId && want.has(m.id)) links.add(m.linkId);
-  }
-  const hit = (x: Measurement | Zone) =>
-    want.has(x.id) || ("linkId" in x && !!x.linkId && links.has(x.linkId));
-  const removed = [...project.measurements, ...project.zones].filter(hit).map((x) => x.id);
-  const gone = new Set(removed);
-  const notFound = unique.filter((id) => !gone.has(id));
-  if (removed.length === 0) return { project, removed, notFound };
-  return {
-    project: pruneLocations({
-      ...project,
-      measurements: project.measurements.filter((m) => !gone.has(m.id)),
-      zones: project.zones.filter((z) => !gone.has(z.id)),
-    }),
-    removed,
-    notFound,
-  };
-}
+/** Erase measurements and/or location regions by id (kit runs as a whole). */
+export const deleteMarkings = applyDeleteMarkings;
 
 export interface ItemSpec {
   name: string;

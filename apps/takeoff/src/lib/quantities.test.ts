@@ -5,6 +5,7 @@ import {
   disciplineTotals,
   itemSheets,
   itemTotals,
+  locationIdOf,
   locationMatrix,
   markingSheet,
   measurementQty,
@@ -15,6 +16,7 @@ import {
   systemSheets,
   totalsByLocation,
   totalsByRegion,
+  zoneOf,
 } from "./quantities";
 import { emptyProject, type Project } from "./types";
 import { imperialScale, metricScale, ratioLabel, toBaseUnit } from "./units";
@@ -447,5 +449,133 @@ describe("disciplines", () => {
     p.items.push(network);
     const run = { ...p.measurements[0], id: "run", itemId: network.id, system: "AC Pesado" };
     expect(markingSheet(p, run, network)).toBe("Exaustão");
+  });
+});
+
+describe("explicit location attribution (Measurement.locationId)", () => {
+  it("groups apartment piping crossing a corridor under the apartment instead of the corridor", () => {
+    const p = emptyProject();
+    p.drawings = [
+      {
+        id: D1,
+        path: null,
+        name: "planta.pdf",
+        pages: [{ scale: { pointsPerUnit: 10, unit: "m", label: "1:100" } }],
+      },
+    ];
+    p.activeDrawingId = D1;
+    p.items = [
+      {
+        id: "pipe",
+        name: 'Tubo de cobre 1/4"',
+        kind: "linear",
+        color: "#0ea5e9",
+        group: "Tubulações",
+        system: "AC Infraestrutura",
+        materialPrice: 20,
+        laborPrice: 10,
+        wastePct: 0,
+      },
+    ];
+    p.locations = [
+      { id: "hall", name: "Hall Corredor", color: "#fb923c" },
+      { id: "apt", name: "Apartamento 101", color: "#38bdf8" },
+    ];
+    p.zones = [
+      // Hall Corredor: [0..200, 0..100]
+      {
+        id: "z-hall",
+        locationId: "hall",
+        drawingId: D1,
+        page: 0,
+        points: [
+          { x: 0, y: 0 },
+          { x: 200, y: 0 },
+          { x: 200, y: 100 },
+          { x: 0, y: 100 },
+        ],
+      },
+      // Apartamento 101: [200..400, 0..100], repeat 2
+      {
+        id: "z-apt",
+        locationId: "apt",
+        drawingId: D1,
+        page: 0,
+        points: [
+          { x: 200, y: 0 },
+          { x: 400, y: 0 },
+          { x: 400, y: 100 },
+          { x: 200, y: 100 },
+        ],
+        repeat: 2,
+      },
+    ];
+    // Piping physically drawn inside Hall Corredor (10 m), explicitly serving Apartamento 101
+    p.measurements = [
+      {
+        id: "m1",
+        itemId: "pipe",
+        drawingId: D1,
+        page: 0,
+        points: [
+          { x: 20, y: 50 },
+          { x: 120, y: 50 },
+        ],
+        locationId: "apt",
+      },
+      // Another run physically in Hall Corredor forced to "Sem local"
+      {
+        id: "m2",
+        itemId: "pipe",
+        drawingId: D1,
+        page: 0,
+        points: [
+          { x: 20, y: 80 },
+          { x: 70, y: 80 },
+        ],
+        locationId: NO_LOCATION,
+      },
+    ];
+
+    expect(locationIdOf(p, p.measurements[0], "linear")).toBe("apt");
+    expect(zoneOf(p, p.measurements[0], "linear")?.id).toBe("z-apt");
+    expect(locationIdOf(p, p.measurements[1], "linear")).toBe(NO_LOCATION);
+    expect(zoneOf(p, p.measurements[1], "linear")).toBeNull();
+
+    // Hall Corredor gets zero piping; Apartamento 101 inherits repeat 2 (10 m * 2 = 20 m); Sem local gets 5 m
+    const byLoc = totalsByLocation(p);
+    expect(byLoc.get("hall")).toBeUndefined();
+    expect(byLoc.get("apt")?.get("pipe")?.qty).toBeCloseTo(20);
+    expect(byLoc.get(NO_LOCATION)?.get("pipe")?.qty).toBeCloseTo(5);
+
+    const matrix = locationMatrix(p);
+    expect(matrix.columns.map((c) => c.name)).toEqual([
+      "Hall Corredor",
+      "Apartamento 101",
+      "Sem local",
+    ]);
+    expect(matrix.rows[0].qty).toEqual([0, 20, 5]);
+  });
+
+  it("falls back to geometric containment when locationId points to a deleted location", () => {
+    const p = project();
+    p.locations = [{ id: "l1", name: "Sala 1", color: "#fff" }];
+    p.zones = [
+      {
+        id: "z1",
+        locationId: "l1",
+        drawingId: D1,
+        page: 0,
+        points: [
+          { x: 0, y: 0 },
+          { x: 500, y: 0 },
+          { x: 500, y: 500 },
+          { x: 0, y: 500 },
+        ],
+      },
+    ];
+    p.measurements[0] = { ...p.measurements[0], locationId: "deleted-loc" };
+    expect(locationIdOf(p, p.measurements[0], "linear")).toBe("l1");
+    expect(zoneOf(p, p.measurements[0], "linear")?.locationId).toBe("l1");
   });
 });

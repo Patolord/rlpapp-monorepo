@@ -1,4 +1,4 @@
-import type { AiFocusTarget } from "../lib/aiReviewPlan";
+import { type AiFocusTarget, zoneFilterForReviewSection } from "../lib/aiReviewPlan";
 import { switchDrawing } from "../lib/files";
 import { useStore } from "../store";
 import { viewerApi } from "../viewerApi";
@@ -18,7 +18,7 @@ export function focusAiTarget(
     if (target) s.setPage(target.page);
     if (opts?.selectIds) s.setSelection(opts.selectIds);
     if (s.aiReviewOpen && s.aiReviewIsolate && s.aiReviewSectionKey !== null) {
-      s.setZoneFilter(s.aiReviewSectionKey);
+      s.setZoneFilter(zoneFilterForReviewSection(s.aiReviewSectionKey));
     }
     if (target) viewerApi.current?.focusBox(target.box);
   };

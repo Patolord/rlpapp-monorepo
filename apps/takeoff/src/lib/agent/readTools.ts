@@ -6,11 +6,19 @@
  */
 
 import { errorMessage } from "@rlpapp/shared/errors";
+import { describeAiProposal, pendingProposalTargets, projectSystems } from "../aiProposals";
 import { aiStats } from "../aiReview";
 import { type CatalogEntry, kindForUnit, mergeCatalog, searchCatalog } from "../catalog";
 import { polygonArea, polylineLength, simplify } from "../geom";
 import { kitMode } from "../kits";
-import { itemTotals, itemUnit, measurementQty, pageScale } from "../quantities";
+import {
+  itemTotals,
+  itemUnit,
+  locationIdOf,
+  measurementQty,
+  NO_LOCATION,
+  pageScale,
+} from "../quantities";
 import { foldName } from "../text";
 import { locationOf, regionsOf } from "../types";
 import type { PageScale } from "../units";
@@ -108,7 +116,23 @@ const getTakeoff: AgentTool = {
         name: l.name,
         regions: regionsOf(project, l.id).length,
       })),
+      systems: projectSystems(project),
       ai_review: aiStats(project),
+      ...(project.aiProposals && project.aiProposals.length > 0
+        ? {
+            pending_proposals: project.aiProposals.map((pr) => {
+              const desc = describeAiProposal(project, pr);
+              return {
+                id: pr.id,
+                kind: pr.kind,
+                action: desc.action,
+                title: desc.title,
+                summary: desc.summary,
+                ...(pr.reason ? { reason: pr.reason } : {}),
+              };
+            }),
+          }
+        : {}),
     });
   },
 };
@@ -117,7 +141,7 @@ const listMarkings: AgentTool = {
   name: "list_markings",
   title: "Marcações da página",
   description:
-    'What is already marked on one page: location regions and measurements, with their ids, points and review state ("suggested" = made by an AI and not yet reviewed by the user; absent = drawn by a person). Check it before marking, so nothing is marked twice.',
+    'What is already marked on one page: location regions and measurements, with their ids, points, effective location (location_id/location and whether location_override is set), pending proposal flags and review state ("suggested" = made by an AI and not yet reviewed by the user; absent = drawn by a person). Check it before marking, editing or deleting.',
   inputSchema: {
     type: "object",
     properties: { drawing: DRAWING_SCHEMA, page: PAGE_SCHEMA },
@@ -128,6 +152,7 @@ const listMarkings: AgentTool = {
     const project = ctx.project();
     const scale = pageScale(project, drawing.id, page);
     const items = new Map(project.items.map((i) => [i.id, i]));
+    const targets = pendingProposalTargets(project);
     const here = <T extends { drawingId: string; page: number }>(x: T) =>
       x.drawingId === drawing.id && x.page === page;
     return json({
@@ -140,16 +165,24 @@ const listMarkings: AgentTool = {
         location: locationOf(project, z.locationId)?.name ?? "",
         points: thin(z.points, 24),
         ...(z.repeat ? { repeat: z.repeat } : {}),
+        ...(z.hidden ? { hidden: true } : {}),
         ...(z.ai ? { ai: z.ai } : {}),
+        ...(targets.deleteIds.has(z.id) ? { pending_delete: true } : {}),
+        ...(targets.updateIds.has(z.id) ? { pending_update: true } : {}),
       })),
       measurements: project.measurements.filter(here).map((m) => {
         const item = items.get(m.itemId);
         const qty = item ? measurementQty(m, item.kind, scale) : null;
+        const locId = item ? locationIdOf(project, m, item.kind) : NO_LOCATION;
         return {
           id: m.id,
           item_id: m.itemId,
           item: item?.name ?? "",
           kind: item?.kind ?? "",
+          location_id: locId || null,
+          location: locId === NO_LOCATION ? null : (locationOf(project, locId)?.name ?? null),
+          ...(m.locationId !== undefined ? { location_override: true } : {}),
+          ...(m.system ? { discipline: m.system } : {}),
           points: thin(m.points, 24),
           quantity: qty === null ? null : r1(qty),
           ...(m.vertical ? { vertical: r1(m.vertical) } : {}),
@@ -159,6 +192,8 @@ const listMarkings: AgentTool = {
           ...(m.vrf ? { vrf: m.vrf } : {}),
           ...(m.linkId ? { kit_group: m.linkId } : {}),
           ...(m.ai ? { ai: m.ai } : {}),
+          ...(targets.deleteIds.has(m.id) ? { pending_delete: true } : {}),
+          ...(targets.updateIds.has(m.id) ? { pending_update: true } : {}),
         };
       }),
     });

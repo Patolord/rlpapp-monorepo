@@ -10,9 +10,9 @@ import {
   type VrfBrand,
   type VrfRole,
 } from "@rlpapp/shared/takeoff/vrfBrands";
-import { measurementQty, pageScale } from "../quantities";
+import { locationIdOf, measurementQty, NO_LOCATION, pageScale } from "../quantities";
 import { foldName } from "../text";
-import { DISCIPLINE_SUGGESTIONS, type Measurement, newId } from "../types";
+import { DISCIPLINE_SUGGESTIONS, locationOf, type Measurement, newId } from "../types";
 import {
   brandOf,
   DEFAULT_VRF_SETTINGS,
@@ -37,6 +37,12 @@ import {
 import { disciplineFor, disciplineOptions } from "./edits";
 import { assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
+import {
+  LOCATION_ID_CREATE_SCHEMA,
+  LOCATION_ID_UPDATE_SCHEMA,
+  parseLocationOverrideForCreate,
+  parseLocationOverrideForUpdate,
+} from "./updateTools";
 
 function resolveVrfBrand(brands: readonly VrfBrand[], asked: string | undefined): VrfBrand {
   if (!asked) return brandOf(brands, undefined);
@@ -75,10 +81,14 @@ const getVrfSummary: AgentTool = {
           const planLen = measurementQty(m, "linear", scale);
           const fallbackHp = spec.role === "main" ? bill.hp : spec.hp;
           const pair = sized ?? sizeRun(bill.brand, spec.role, fallbackHp);
+          const locId = locationIdOf(project, m, "linear");
           return {
             id: m.id,
             drawing: m.drawingId,
             page: m.page + 1,
+            location_id: locId || null,
+            location: locId === NO_LOCATION ? null : (locationOf(project, locId)?.name ?? null),
+            ...(m.locationId !== undefined ? { location_override: true } : {}),
             role: spec.role,
             hp: sized ? sized.hp : fallbackHp,
             derived_hp: Boolean(sized?.derivedHp),
@@ -361,6 +371,7 @@ const addVrfRuns: AgentTool = {
               description: "Multiplier for identical runs (default 1).",
             },
             label: { type: "string", description: 'Optional short tag, e.g. "EV-01".' },
+            location_id: LOCATION_ID_CREATE_SCHEMA,
           },
           required: ["role", "points"],
         },
@@ -409,13 +420,14 @@ const addVrfRuns: AgentTool = {
       const vertical = optNum(r, "vertical", { min: 0 });
       const repeat = optNum(r, "repeat", { min: 1, max: 10_000 });
       const label = optStr(r, "label");
+      const locationId = parseLocationOverrideForCreate(r, project);
       const spec: VrfSpec = {
         role,
         hp,
         curves,
         ...(parent ? { parent } : {}),
       };
-      return { pts, spec, vertical, repeat, label };
+      return { pts, spec, vertical, repeat, label, locationId };
     });
 
     const made = editOnDrawing(ctx, target.drawingId, (p) => {
@@ -432,6 +444,7 @@ const addVrfRuns: AgentTool = {
         ...(item.vertical && item.vertical > 0 ? { vertical: item.vertical } : {}),
         ...(item.repeat && item.repeat > 1 ? { repeat: Math.round(item.repeat) } : {}),
         ...(item.label ? { label: item.label } : {}),
+        ...(item.locationId !== undefined ? { locationId: item.locationId } : {}),
         ai: "suggested",
       }));
       return {
@@ -507,6 +520,7 @@ const updateVrfRuns: AgentTool = {
       },
       repeat: { type: "integer", minimum: 1, description: "Multiplier (1 clears)." },
       label: { type: "string", description: "Short label (empty string clears)." },
+      location_id: LOCATION_ID_UPDATE_SCHEMA,
     },
     required: ["ids"],
   },
@@ -517,6 +531,7 @@ const updateVrfRuns: AgentTool = {
     if (systemId && !ctx.project().items.some((i) => i.id === systemId && i.derived === "vrf")) {
       throw new ToolError(`No VRF system with id "${systemId}".`);
     }
+    const locArg = parseLocationOverrideForUpdate(args, ctx.project());
     const role = args.role === undefined ? undefined : oneOf(args, "role", VRF_ROLES);
     const hp = optNum(args, "hp", { min: 0, max: 200 });
     const curves = optNum(args, "curves", { min: 0, max: 500 });
@@ -569,6 +584,7 @@ const updateVrfRuns: AgentTool = {
 
     if (
       systemId === undefined &&
+      !locArg.present &&
       role === undefined &&
       hp === undefined &&
       curves === undefined &&
@@ -612,6 +628,10 @@ const updateVrfRuns: AgentTool = {
         if (hasLabel) {
           if (label) next.label = label;
           else delete next.label;
+        }
+        if (locArg.present) {
+          if (locArg.value === null || locArg.value === undefined) delete next.locationId;
+          else next.locationId = locArg.value;
         }
         return next;
       });

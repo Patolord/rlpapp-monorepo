@@ -9,6 +9,7 @@ import {
   MapPin,
   Move,
   Package,
+  Pencil,
   Repeat,
   SlidersHorizontal,
   Tag,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiReviewPart } from "../lib/aiReviewPlan";
+import { NO_LOCATION } from "../lib/quantities";
 import type { Item } from "../lib/types";
 import { useStore } from "../store";
 import { focusAiTarget } from "./AiReviewFocus";
@@ -30,6 +32,13 @@ const ITEM_KIND_LABEL: Record<Item["kind"], string> = {
 };
 
 function PartKindBadge({ part }: { part: AiReviewPart }) {
+  if (part.kind === "proposal") {
+    return part.action === "delete" ? (
+      <Trash2 size={13} className="shrink-0 text-red-400" />
+    ) : (
+      <Pencil size={13} className="shrink-0 text-violet-400" />
+    );
+  }
   if (part.kind === "zone") {
     return <MapPin size={13} className="shrink-0 text-violet-600" />;
   }
@@ -77,6 +86,7 @@ export function AiReviewPartCard({
     setVertical,
     setMarkingLabel,
     setMarkingSystem,
+    setMarkingLocation,
     setDuctEditIds,
     setVrfEditIds,
   } = useStore.getState();
@@ -84,11 +94,18 @@ export function AiReviewPartCard({
   const [expanded, setExpanded] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
 
-  const entryCount = part.kind === "kit" ? part.runs.length : part.entries.length;
+  const entryCount =
+    part.kind === "proposal"
+      ? part.details.length
+      : part.kind === "kit"
+        ? part.runs.length
+        : part.entries.length;
   const canExpand =
-    part.kind === "kit"
-      ? part.runs.length > 0
-      : part.entries.length > 1 || part.kind === "duct" || part.kind === "vrf";
+    part.kind === "proposal"
+      ? part.details.length > 0
+      : part.kind === "kit"
+        ? part.runs.length > 0
+        : part.entries.length > 1 || part.kind === "duct" || part.kind === "vrf";
 
   const compatibleItems = useMemo(() => {
     if (part.kind !== "item") return [];
@@ -103,6 +120,7 @@ export function AiReviewPartCard({
   }, [part, project.items]);
 
   const currentRepeats = useMemo(() => {
+    if (part.kind === "proposal") return new Set<number>();
     if (part.kind === "zone") return new Set(part.entries.map((e) => e.repeat));
     if (part.kind === "kit") return new Set(part.runs.map((r) => r.repeat));
     return new Set(part.entries.map((e) => e.repeat));
@@ -130,6 +148,26 @@ export function AiReviewPartCard({
     );
     return systems.size === 1 ? [...systems][0] : "";
   }, [part, project.measurements]);
+
+  const sharedLocationOverride = useMemo(() => {
+    if (part.kind === "zone" || part.kind === "proposal") return "__auto__";
+    const idSet = new Set(part.ids);
+    const overrides = new Set(
+      project.measurements.filter((m) => idSet.has(m.id)).map((m) => m.locationId),
+    );
+    if (overrides.size > 1) return "__mixed__";
+    if (overrides.has(undefined)) return "__auto__";
+    if (overrides.has(NO_LOCATION)) return "__none__";
+    return [...overrides][0] ?? "__auto__";
+  }, [part, project.measurements]);
+
+  const sortedLocations = useMemo(
+    () =>
+      [...project.locations].sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR", { numeric: true }),
+      ),
+    [project.locations],
+  );
 
   const [itemNameDraft, setItemNameDraft] = useState(partItem?.name ?? part.title);
   const itemNameDirtyRef = useRef(false);
@@ -211,8 +249,21 @@ export function AiReviewPartCard({
     setVertical(part.ids, Number.isFinite(v) && v > 0 ? v : 0);
   };
 
+  const focusIds = part.kind === "proposal" ? part.highlightIds : part.ids;
+  const isDeleteProposal = part.kind === "proposal" && part.action === "delete";
+  const isUpdateProposal = part.kind === "proposal" && part.action === "update";
+
   return (
-    <div className="rounded-lg border border-neutral-700 bg-neutral-950 transition-colors hover:border-neutral-600">
+    <div
+      className={clsx(
+        "rounded-lg border transition-colors",
+        isDeleteProposal
+          ? "border-red-500/40 bg-red-950/20 hover:border-red-500/60"
+          : isUpdateProposal
+            ? "border-violet-500/40 bg-violet-950/20 hover:border-violet-500/60"
+            : "border-neutral-700 bg-neutral-950 hover:border-neutral-600",
+      )}
+    >
       {/* Main part header */}
       <div className="flex items-start gap-2 px-2.5 py-2">
         {canExpand ? (
@@ -220,8 +271,8 @@ export function AiReviewPartCard({
             type="button"
             onClick={() => setExpanded((v) => !v)}
             className="mt-0.5 shrink-0 rounded p-0.5 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
-            title={expanded ? "Recolher detalhes" : "Ver cada marcação"}
-            aria-label={expanded ? "Recolher detalhes" : "Ver cada marcação"}
+            title={expanded ? "Recolher detalhes" : "Ver detalhes"}
+            aria-label={expanded ? "Recolher detalhes" : "Ver detalhes"}
           >
             {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </button>
@@ -231,13 +282,27 @@ export function AiReviewPartCard({
 
         <button
           type="button"
-          onClick={() => focusAiTarget(part.focusTarget, { selectIds: part.ids })}
+          onClick={() =>
+            focusAiTarget(part.focusTarget, focusIds.length > 0 ? { selectIds: focusIds } : {})
+          }
           className="min-w-0 flex-1 text-left"
           title="Focar e selecionar esta parte na planta"
         >
           <div className="flex items-center gap-1.5">
             <PartKindBadge part={part} />
             <span className="truncate font-medium text-neutral-100">{part.title}</span>
+            {part.kind === "proposal" && (
+              <span
+                className={clsx(
+                  "shrink-0 rounded px-1 py-0 text-[9px] font-semibold uppercase",
+                  isDeleteProposal
+                    ? "bg-red-500/20 text-red-300"
+                    : "bg-violet-500/20 text-violet-300",
+                )}
+              >
+                {isDeleteProposal ? "Excluir" : "Alterar"}
+              </span>
+            )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-neutral-400">
             <span className="font-mono text-neutral-200">{part.summary}</span>
@@ -250,39 +315,55 @@ export function AiReviewPartCard({
               <span className="text-neutral-500">({entryCount} marcas)</span>
             )}
           </div>
+          {part.kind === "proposal" && part.reason && (
+            <div className="mt-1 text-[11px] text-neutral-400">{part.reason}</div>
+          )}
         </button>
 
         {/* Action buttons */}
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() =>
-              focusAiTarget(part.focusTarget, { selectIds: part.ids, selectTool: true })
-            }
-            title="Focar na planta"
-            aria-label={`Focar ${part.title}`}
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
-          >
-            <Crosshair size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={openAdjust}
-            title="Ajustar propriedades ou trocar item"
-            aria-label={`Ajustar ${part.title}`}
-            className={clsx(
-              "rounded p-1 transition-colors",
-              adjusting
-                ? "bg-violet-500/15 text-violet-800 ring-1 ring-violet-500"
-                : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100",
-            )}
-          >
-            <SlidersHorizontal size={13} />
-          </button>
+          {(part.focusTarget || focusIds.length > 0) && (
+            <button
+              type="button"
+              onClick={() =>
+                focusAiTarget(part.focusTarget, {
+                  selectIds: focusIds.length > 0 ? focusIds : undefined,
+                  selectTool: focusIds.length > 0,
+                })
+              }
+              title="Focar na planta"
+              aria-label={`Focar ${part.title}`}
+              className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+            >
+              <Crosshair size={13} />
+            </button>
+          )}
+          {part.kind !== "proposal" && (
+            <button
+              type="button"
+              onClick={openAdjust}
+              title="Ajustar propriedades ou trocar item"
+              aria-label={`Ajustar ${part.title}`}
+              className={clsx(
+                "rounded p-1 transition-colors",
+                adjusting
+                  ? "bg-violet-500/15 text-violet-800 ring-1 ring-violet-500"
+                  : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100",
+              )}
+            >
+              <SlidersHorizontal size={13} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => acceptAiSuggestions(part.ids)}
-            title="Aceitar só esta parte"
+            title={
+              part.kind === "proposal"
+                ? isDeleteProposal
+                  ? "Confirmar exclusão proposta pela IA"
+                  : "Confirmar alteração proposta pela IA"
+                : "Aceitar só esta parte"
+            }
             aria-label={`Aceitar ${part.title}`}
             className="rounded p-1 text-emerald-700 hover:bg-emerald-500/15 hover:text-emerald-800"
           >
@@ -291,7 +372,11 @@ export function AiReviewPartCard({
           <button
             type="button"
             onClick={() => rejectAiSuggestions(part.ids)}
-            title="Descartar só esta parte (Ctrl+Z desfaz)"
+            title={
+              part.kind === "proposal"
+                ? "Descartar proposta da IA sem alterar nada"
+                : "Descartar só esta parte (Ctrl+Z desfaz)"
+            }
             aria-label={`Descartar ${part.title}`}
             className="rounded p-1 text-neutral-400 hover:bg-red-500/15 hover:text-red-400"
           >
@@ -301,7 +386,7 @@ export function AiReviewPartCard({
       </div>
 
       {/* Inline adjustment panel */}
-      {adjusting && (
+      {adjusting && part.kind !== "proposal" && (
         <div className="flex flex-col gap-2 border-t border-neutral-800 bg-neutral-800/45 px-3 py-2.5 text-[11px]">
           {/* Rename / Reassign for regular items */}
           {part.kind === "item" && partItem && (
@@ -456,6 +541,38 @@ export function AiReviewPartCard({
             </label>
           )}
 
+          {/* Location attribution override for measurements */}
+          {part.kind !== "zone" &&
+            (sortedLocations.length > 0 || sharedLocationOverride !== "__auto__") && (
+              <label className="flex items-center gap-1.5 text-neutral-400">
+                <MapPin size={12} className="shrink-0" />
+                <span className="shrink-0">Local</span>
+                <select
+                  value={sharedLocationOverride}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "__mixed__") return;
+                    setMarkingLocation(
+                      part.ids,
+                      v === "__auto__" ? undefined : v === "__none__" ? NO_LOCATION : v,
+                    );
+                  }}
+                  className="h-6 min-w-0 flex-1 rounded bg-neutral-950 px-1.5 text-xs text-neutral-100 outline-none ring-1 ring-neutral-700 focus:ring-violet-500"
+                >
+                  {sharedLocationOverride === "__mixed__" && (
+                    <option value="__mixed__">Vários…</option>
+                  )}
+                  <option value="__auto__">Automático (pela posição)</option>
+                  {sortedLocations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
+                    </option>
+                  ))}
+                  <option value="__none__">Sem local</option>
+                </select>
+              </label>
+            )}
+
           {/* Kit members: allow removing one material from the kit */}
           {part.kind === "kit" && part.runs.length === 1 && (
             <div className="flex flex-col gap-1">
@@ -511,9 +628,16 @@ export function AiReviewPartCard({
         </div>
       )}
 
-      {/* Expanded individual markings / runs */}
+      {/* Expanded individual markings / runs / proposal details */}
       {expanded && (
         <div className="divide-y divide-neutral-800 border-t border-neutral-800 bg-neutral-800/25">
+          {part.kind === "proposal" &&
+            part.details.map((line, idx) => (
+              <div key={`${idx}:${line}`} className="px-3 py-1.5 text-[11px] text-neutral-300">
+                {line}
+              </div>
+            ))}
+
           {part.kind === "zone" &&
             part.entries.map((entry, idx) => (
               <div

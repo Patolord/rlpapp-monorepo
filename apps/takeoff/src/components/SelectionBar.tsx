@@ -6,6 +6,7 @@ import {
   CopyPlus,
   Layers,
   Link2Off,
+  MapPin,
   Pencil,
   Plus,
   Repeat,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { runLabel } from "../lib/kits";
-import { itemSheets, markingSheet } from "../lib/quantities";
+import { itemSheets, locationIdOf, markingSheet, NO_LOCATION } from "../lib/quantities";
 import { DISCIPLINE_SUGGESTIONS, type Measurement } from "../lib/types";
 import { vrfTag } from "../lib/vrf";
 import { useStore } from "../store";
@@ -116,6 +117,9 @@ export function SelectionBar() {
           current={sheets.size === 1 ? [...sheets][0] : null}
           overridden={budgeted.some((m) => m.system)}
         />
+      )}
+      {(project.locations.length > 0 || selected.some((m) => m.locationId !== undefined)) && (
+        <LocationField members={selected} />
       )}
       {selection.length === selected.length && (group || selected.length === 1) && (
         <LabelField
@@ -341,6 +345,90 @@ function SystemField({
           onClick={() => useStore.getState().setMarkingSystem(ids, "")}
           title="Voltar à disciplina de cada item"
           aria-label="Voltar à disciplina de cada item"
+          className="rounded text-neutral-500 hover:text-neutral-100"
+        >
+          <X size={12} />
+        </button>
+      )}
+    </label>
+  );
+}
+
+/**
+ * Explicit location attribution for the selected markings (and their kit groups): overrides the
+ * geometric containment so piping or insulation passing through a corridor can still belong to
+ * the apartment it serves. Empty/auto reverts to geometric position.
+ */
+function LocationField({ members }: { members: Measurement[] }) {
+  const project = useStore((s) => s.project);
+  const items = useMemo(() => new Map(project.items.map((i) => [i.id, i])), [project.items]);
+  const overrides = new Set(members.map((m) => m.locationId));
+  const overridden = members.some((m) => m.locationId !== undefined);
+  const autoLocations = new Set(
+    members.map((m) => {
+      const item = items.get(m.itemId);
+      return item ? locationIdOf(project, { ...m, locationId: undefined }, item.kind) : NO_LOCATION;
+    }),
+  );
+  const autoLabel =
+    autoLocations.size === 1
+      ? (project.locations.find((l) => l.id === [...autoLocations][0])?.name ?? "Sem local")
+      : "vários";
+
+  // Select encoding: "__auto__" = undefined (geometric), "__mixed__" = mixed overrides,
+  // "__none__" = "" (Sem local), else location id
+  const value =
+    overrides.size > 1
+      ? "__mixed__"
+      : overrides.has(undefined)
+        ? "__auto__"
+        : overrides.has(NO_LOCATION)
+          ? "__none__"
+          : ([...overrides][0] ?? "__auto__");
+  const ids = members.map((m) => m.id);
+  const sortedLocations = useMemo(
+    () =>
+      [...project.locations].sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR", { numeric: true }),
+      ),
+    [project.locations],
+  );
+
+  return (
+    <label
+      className="flex items-center gap-1 text-neutral-400"
+      title="Local a que estas marcações pertencem no orçamento (sobrepõe a posição geométrica na planta)"
+    >
+      <MapPin size={13} /> Local
+      <select
+        value={value}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === "__mixed__") return;
+          useStore
+            .getState()
+            .setMarkingLocation(
+              ids,
+              v === "__auto__" ? undefined : v === "__none__" ? NO_LOCATION : v,
+            );
+        }}
+        className="h-6 max-w-[11rem] rounded bg-neutral-800 px-1.5 text-xs text-neutral-100 outline-none ring-1 ring-neutral-700 focus:ring-orange-400"
+      >
+        {value === "__mixed__" && <option value="__mixed__">vários…</option>}
+        <option value="__auto__">Automático ({autoLabel})</option>
+        {sortedLocations.map((loc) => (
+          <option key={loc.id} value={loc.id}>
+            {loc.name}
+          </option>
+        ))}
+        <option value="__none__">Sem local</option>
+      </select>
+      {overridden && (
+        <button
+          type="button"
+          onClick={() => useStore.getState().setMarkingLocation(ids, undefined)}
+          title="Voltar ao local automático pela posição na planta"
+          aria-label="Voltar ao local automático"
           className="rounded text-neutral-500 hover:text-neutral-100"
         >
           <X size={12} />

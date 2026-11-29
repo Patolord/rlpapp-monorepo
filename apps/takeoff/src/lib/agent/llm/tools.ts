@@ -61,12 +61,26 @@ export function formatToolStartLabel(toolName: string, args: Record<string, unkn
       return "Aplicando kit na planta…";
     case "remove_suggestions":
       return "Removendo sugestões anteriores…";
+    case "update_markings":
+      return "Atualizando marcações…";
+    case "update_location":
+      return name ? `Atualizando ambiente "${name}"…` : "Atualizando ambiente…";
+    case "update_item":
+      return name ? `Atualizando item "${name}"…` : "Atualizando item do orçamento…";
+    case "update_system": {
+      const sys = typeof args.system === "string" ? args.system.trim() : "";
+      return sys ? `Renomeando sistema "${sys}"…` : "Renomeando sistema…";
+    }
     case "delete_items":
-      return "Apagando itens do orçamento…";
+      return "Propondo exclusão de itens…";
     case "delete_locations":
-      return "Apagando ambientes…";
+      return "Propondo exclusão de ambientes…";
     case "delete_markings":
-      return "Apagando marcações…";
+      return "Propondo exclusão de marcações…";
+    case "delete_system": {
+      const sys = typeof args.system === "string" ? args.system.trim() : "";
+      return sys ? `Propondo exclusão do sistema "${sys}"…` : "Propondo exclusão de sistema…";
+    }
     case "get_duct_summary":
       return "Consultando redes de dutos…";
     case "create_duct_network":
@@ -159,19 +173,71 @@ export function formatToolFinishSummary(
           ? "Nenhuma sugestão removida"
           : `${n} ${n === 1 ? "sugestão removida" : "sugestões removidas"}`;
     }
+    case "update_markings": {
+      const pending = Array.isArray(data?.pending_markings) ? data.pending_markings.length : 0;
+      const direct = Array.isArray(data?.updated)
+        ? data.updated.length
+        : Array.isArray(data?.applied_to_suggestions)
+          ? data.applied_to_suggestions.length
+          : 0;
+      if (pending > 0) {
+        return `${pending} ${pending === 1 ? "marcação proposta para alteração" : "marcações propostas para alteração"}`;
+      }
+      if (direct > 0) {
+        return `${direct} ${direct === 1 ? "marcação atualizada" : "marcações atualizadas"}`;
+      }
+      return "Nenhuma marcação encontrada";
+    }
+    case "update_location": {
+      const loc = typeof data?.location === "string" ? data.location : name;
+      if (data?.status === "pending_approval") {
+        return loc ? `Alteração no ambiente "${loc}" proposta` : "Alteração de ambiente proposta";
+      }
+      return loc ? `Ambiente "${loc}" atualizado` : "Ambiente atualizado";
+    }
+    case "update_item": {
+      const itemName = typeof data?.name === "string" ? data.name : name;
+      return itemName ? `Alteração no item "${itemName}" proposta` : "Alteração de item proposta";
+    }
+    case "update_system": {
+      const sys = typeof data?.system === "string" ? data.system : "";
+      const next = typeof data?.new_name === "string" ? data.new_name : "";
+      return sys && next
+        ? `Renomeação de "${sys}" para "${next}" proposta`
+        : "Renomeação de sistema proposta";
+    }
     case "delete_items": {
+      const pending = Array.isArray(data?.pending_items) ? data.pending_items.length : null;
+      if (pending !== null) {
+        return pending === 0
+          ? "Nenhum item encontrado"
+          : `${pending} ${pending === 1 ? "item proposto para exclusão" : "itens propostos para exclusão"}`;
+      }
       const n = Array.isArray(data?.removed)
         ? data.removed.length
         : Array.isArray(args.item_ids)
           ? args.item_ids.length
           : null;
       return n === null
-        ? "Itens apagados"
+        ? "Exclusão de itens proposta"
         : n === 0
           ? "Nenhum item encontrado"
           : `${n} ${n === 1 ? "item apagado" : "itens apagados"}`;
     }
     case "delete_locations": {
+      const pendingLocs = Array.isArray(data?.pending_locations)
+        ? data.pending_locations.length
+        : null;
+      const pendingRegs = Array.isArray(data?.pending_regions) ? data.pending_regions.length : null;
+      if (pendingLocs !== null || pendingRegs !== null) {
+        if (pendingLocs && pendingLocs > 0) {
+          return `${pendingLocs} ${pendingLocs === 1 ? "ambiente proposto para exclusão" : "ambientes propostos para exclusão"}`;
+        }
+        if (pendingRegs && pendingRegs > 0) {
+          return `${pendingRegs} ${pendingRegs === 1 ? "região proposta para exclusão" : "regiões propostas para exclusão"}`;
+        }
+        return "Nenhum ambiente encontrado";
+      }
       const locs = Array.isArray(data?.removed_locations) ? data.removed_locations.length : null;
       const regs = Array.isArray(data?.removed_regions) ? data.removed_regions.length : null;
       if (locs !== null && locs > 0) {
@@ -183,20 +249,30 @@ export function formatToolFinishSummary(
       if (locs === 0 && regs === 0) return "Nenhum ambiente encontrado";
       const fallback = Array.isArray(args.ids) ? args.ids.length : null;
       return fallback
-        ? `${fallback} ${fallback === 1 ? "ambiente apagado" : "ambientes apagados"}`
-        : "Ambientes apagados";
+        ? `${fallback} ${fallback === 1 ? "ambiente proposto para exclusão" : "ambientes propostos para exclusão"}`
+        : "Exclusão de ambientes proposta";
     }
     case "delete_markings": {
+      const pending = Array.isArray(data?.pending_markings) ? data.pending_markings.length : null;
+      if (pending !== null) {
+        return pending === 0
+          ? "Nenhuma marcação encontrada"
+          : `${pending} ${pending === 1 ? "marcação proposta para exclusão" : "marcações propostas para exclusão"}`;
+      }
       const n = Array.isArray(data?.removed)
         ? data.removed.length
         : Array.isArray(args.ids)
           ? args.ids.length
           : null;
       return n === null
-        ? "Marcações apagadas"
+        ? "Exclusão de marcações proposta"
         : n === 0
           ? "Nenhuma marcação encontrada"
           : `${n} ${n === 1 ? "marcação apagada" : "marcações apagadas"}`;
+    }
+    case "delete_system": {
+      const sys = typeof data?.system === "string" ? data.system : "";
+      return sys ? `Exclusão do sistema "${sys}" proposta` : "Exclusão de sistema proposta";
     }
     case "get_duct_summary":
       return "Resumo de dutos consultado";

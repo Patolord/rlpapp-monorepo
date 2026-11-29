@@ -1,19 +1,20 @@
 /**
- * Review of the markings an AI agent created (`ai` on measurements and regions, see lib/agent).
- * A suggestion waits until the user accepts it, changes it (which also approves it) or discards
- * it. The counts are the "how much did it get right" signal of everyday use: accepted as drawn,
- * accepted after a correction, discarded. Pure: the store commits the results as undo steps.
+ * Review of the markings an AI agent created (`ai` on measurements and regions, see lib/agent)
+ * and pending proposals (`aiProposals` for deletions/edits on existing entries). A suggestion or
+ * proposal waits until the user accepts it, changes it (which also approves it) or discards it.
+ * Pure: the store commits the results as undo steps.
  */
-import { type AiReview, type Project, pruneLocations } from "./types";
+import { applyAiProposal, proposalTargets, pruneAiProposals } from "./aiProposals";
+import { type AiProposal, type AiReview, type Project, pruneLocations } from "./types";
 
 /** The review state a suggestion takes when the user changes its geometry. */
 export const touchedAi = (ai: AiReview | undefined): AiReview | undefined =>
   ai === "suggested" ? "edited" : ai;
 
 export interface AiStats {
-  /** Suggestions still waiting for the user. */
+  /** Suggestions and proposals still waiting for the user. */
   pending: number;
-  /** Approved exactly as the agent drew them. */
+  /** Approved exactly as the agent proposed them. */
   accepted: number;
   /** Approved after the user changed their geometry. */
   edited: number;
@@ -22,7 +23,12 @@ export interface AiStats {
 }
 
 export function aiStats(project: Project): AiStats {
-  const stats: AiStats = { pending: 0, accepted: 0, edited: 0, rejected: project.aiRejected ?? 0 };
+  const stats: AiStats = {
+    pending: project.aiProposals?.length ?? 0,
+    accepted: project.aiAccepted ?? 0,
+    edited: 0,
+    rejected: project.aiRejected ?? 0,
+  };
   for (const x of [...project.measurements, ...project.zones]) {
     if (x.ai === "suggested") stats.pending++;
     else if (x.ai === "accepted") stats.accepted++;
@@ -37,17 +43,30 @@ export function acceptanceRate(stats: AiStats): number | null {
   return reviewed === 0 ? null : stats.accepted / reviewed;
 }
 
-/** Ids of the suggestions still waiting, optionally only those on one page of one drawing. */
+/** Ids of the suggestions and proposals still waiting, optionally only those on one page. */
 export function pendingAiIds(
   project: Project,
   where?: { drawingId: string | null; page: number },
 ): string[] {
   const here = (x: { drawingId: string; page: number }) =>
     !where || (x.drawingId === where.drawingId && x.page === where.page);
+  const proposalIds = (project.aiProposals ?? [])
+    .filter((p) => {
+      if (!where) return true;
+      const { measurementIds, zoneIds } = proposalTargets(project, p);
+      const measSet = new Set(measurementIds);
+      const zoneSet = new Set(zoneIds);
+      return (
+        project.measurements.some((m) => measSet.has(m.id) && here(m)) ||
+        project.zones.some((z) => zoneSet.has(z.id) && here(z))
+      );
+    })
+    .map((p) => p.id);
   return [
-    ...project.zones.filter((z) => z.ai === "suggested" && here(z)),
-    ...project.measurements.filter((m) => m.ai === "suggested" && here(m)),
-  ].map((x) => x.id);
+    ...project.zones.filter((z) => z.ai === "suggested" && here(z)).map((x) => x.id),
+    ...project.measurements.filter((m) => m.ai === "suggested" && here(m)).map((x) => x.id),
+    ...proposalIds,
+  ];
 }
 
 /**
@@ -64,35 +83,75 @@ function withGroups(project: Project, ids: Iterable<string>): Set<string> {
   return want;
 }
 
-/** Accept the pending suggestions among `ids` (all pending ones when omitted). */
+/** Accept the pending suggestions and proposals among `ids` (all pending ones when omitted). */
 export function acceptAi(project: Project, ids?: Iterable<string>): Project {
   const want = ids ? withGroups(project, ids) : null;
   const hit = (x: { id: string; ai?: AiReview }) =>
     x.ai === "suggested" && (!want || want.has(x.id));
-  if (!project.measurements.some(hit) && !project.zones.some(hit)) return project;
-  return {
+  const proposals = project.aiProposals ?? [];
+  const acceptedProposals: AiProposal[] = [];
+  const remainingProposals: AiProposal[] = [];
+  for (const p of proposals) {
+    if (!want || want.has(p.id)) acceptedProposals.push(p);
+    else remainingProposals.push(p);
+  }
+  const hasMarkings = project.measurements.some(hit) || project.zones.some(hit);
+  if (!hasMarkings && acceptedProposals.length === 0) return project;
+
+  let next: Project = {
     ...project,
-    measurements: project.measurements.map((m) => (hit(m) ? { ...m, ai: "accepted" } : m)),
-    zones: project.zones.map((z) => (hit(z) ? { ...z, ai: "accepted" } : z)),
+    measurements: hasMarkings
+      ? project.measurements.map((m) => (hit(m) ? { ...m, ai: "accepted" } : m))
+      : project.measurements,
+    zones: hasMarkings
+      ? project.zones.map((z) => (hit(z) ? { ...z, ai: "accepted" } : z))
+      : project.zones,
+    ...(remainingProposals.length > 0
+      ? { aiProposals: remainingProposals }
+      : { aiProposals: undefined }),
+    ...(acceptedProposals.length > 0
+      ? { aiAccepted: (project.aiAccepted ?? 0) + acceptedProposals.length }
+      : {}),
   };
+  if (remainingProposals.length === 0) {
+    const { aiProposals: _empty, ...rest } = next;
+    next = rest;
+  }
+
+  for (const p of acceptedProposals) {
+    next = applyAiProposal(next, p);
+  }
+  return pruneAiProposals(next);
 }
 
 /**
- * Discard the pending suggestions among `ids` (all pending ones when omitted): they are removed
- * and counted as rejected. Markings already reviewed, or drawn by a person, are left alone.
+ * Discard the pending suggestions and proposals among `ids` (all pending ones when omitted):
+ * suggested markings are removed, pending proposals are dropped without applying them, and all
+ * are counted as rejected. Markings already reviewed, or drawn by a person, are left alone.
  */
 export function rejectAi(project: Project, ids?: Iterable<string>): Project {
   const want = ids ? withGroups(project, ids) : null;
   const hit = (x: { id: string; ai?: AiReview }) =>
     x.ai === "suggested" && (!want || want.has(x.id));
-  const n = project.measurements.filter(hit).length + project.zones.filter(hit).length;
+  const proposals = project.aiProposals ?? [];
+  const keptProposals = proposals.filter((p) => (want ? !want.has(p.id) : false));
+  const droppedProposals = proposals.length - keptProposals.length;
+  const n =
+    project.measurements.filter(hit).length + project.zones.filter(hit).length + droppedProposals;
   if (n === 0) return project;
-  return pruneLocations({
+
+  const base: Project = {
     ...project,
     measurements: project.measurements.filter((m) => !hit(m)),
     zones: project.zones.filter((z) => !hit(z)),
     aiRejected: (project.aiRejected ?? 0) + n,
-  });
+  };
+  if (keptProposals.length > 0) {
+    base.aiProposals = keptProposals;
+  } else {
+    delete base.aiProposals;
+  }
+  return pruneAiProposals(pruneLocations(base));
 }
 
 /**

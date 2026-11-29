@@ -1,5 +1,6 @@
 import { errorMessage } from "@rlpapp/shared/errors";
 import { useEffect, useRef } from "react";
+import { pendingProposalTargets } from "../lib/aiProposals";
 import {
   type Box,
   bbox,
@@ -47,7 +48,7 @@ import { type SnapHit, snapPoint } from "../lib/pdf/vectors";
 import { crop } from "../lib/pdf/visual";
 import { ensureRaster, findVisual } from "../lib/pdf/visualClient";
 import { isEditableTarget } from "../lib/platform";
-import { markingSheet, pageScale, zoneOf } from "../lib/quantities";
+import { locationIdOf, markingSheet, pageScale } from "../lib/quantities";
 import { type Joined, joinedAt, reshape } from "../lib/reshape";
 import { ensureText, session, useDoc } from "../lib/session";
 import { locationOf } from "../lib/types";
@@ -688,6 +689,7 @@ export function Viewer() {
         : null;
       const labelRequests: LabelRequest[] = [];
       const obstacles: Box[] = [];
+      const proposalTargets = pendingProposalTargets(project);
 
       for (const z of project.zones) {
         if (z.drawingId !== did || z.page !== p) continue;
@@ -700,18 +702,20 @@ export function Viewer() {
         // hidden locations (globally or individually) still show while selected or filtered
         if ((!zonesVisible || z.hidden) && !isSel) continue;
         ctx.globalAlpha = isSel ? 1 : zoneOpacity;
-        // an AI suggestion still waiting for review is dashed and tagged "IA"
+        // an AI suggestion or pending proposal is dashed and tagged
         const pendingAi = z.ai === "suggested";
+        const pendingDel = proposalTargets.deleteIds.has(z.id);
+        const pendingUpd = proposalTargets.updateIds.has(z.id);
         const loc = locationOf(project, z.locationId) ?? null;
         drawZone(ctx, v, pts, loc, {
           selected: isSel,
           hover: isHover,
-          dashed: pendingAi,
+          dashed: pendingAi || pendingDel || pendingUpd,
           fillAlpha: fillK,
           skipLabel: true,
         });
-        if (pendingAi && pts.length > 0) {
-          drawAiBadge(ctx, v, pts[0]);
+        if ((pendingDel || pendingUpd || pendingAi) && pts.length > 0) {
+          drawAiBadge(ctx, v, pts[0], pendingDel ? "delete" : pendingUpd ? "update" : "suggested");
           obstacles.push(aiBadgeObstacleBox(pts[0], v));
         }
         const zReq = zoneLabelRequest(z.id, v, pts, loc, {
@@ -749,14 +753,15 @@ export function Viewer() {
           s.reshape?.get(m.id) ??
           (isSel && s.moveDelta ? translate(m.points, s.moveDelta.x, s.moveDelta.y) : m.points);
         if (!boxesIntersect(bbox(pts), viewBox)) continue;
-        const outside =
-          zoneFilter !== null && (zoneOf(project, m, item.kind)?.locationId ?? "") !== zoneFilter;
+        const outside = zoneFilter !== null && locationIdOf(project, m, item.kind) !== zoneFilter;
         if (outside) ctx.globalAlpha = 0.18;
         const pendingAi = m.ai === "suggested";
+        const pendingDel = proposalTargets.deleteIds.has(m.id);
+        const pendingUpd = proposalTargets.updateIds.has(m.id);
         const drawOpts = {
           selected: isSel,
           hover: isHover,
-          dashed: pendingAi,
+          dashed: pendingAi || pendingDel || pendingUpd,
           fillAlpha: fillK,
           ...markingOpts(m, item, kits),
           bare: !carriers.has(m.id),
@@ -767,8 +772,8 @@ export function Viewer() {
           obstacles.push(symbolObstacleBox(pts[0], v));
         }
         // one tag per kit group: its members overlap exactly
-        if (pendingAi && carriers.has(m.id) && pts.length > 0) {
-          drawAiBadge(ctx, v, pts[0]);
+        if ((pendingDel || pendingUpd || pendingAi) && carriers.has(m.id) && pts.length > 0) {
+          drawAiBadge(ctx, v, pts[0], pendingDel ? "delete" : pendingUpd ? "update" : "suggested");
           obstacles.push(aiBadgeObstacleBox(pts[0], v));
         }
         const mReq = measurementLabelRequest(m.id, v, pts, item.kind, item.color, scale, {
