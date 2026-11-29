@@ -274,15 +274,17 @@ export function describeAiProposal(project: Project, proposal: AiProposal): Desc
             : proposal.patch.locationId === NO_LOCATION
               ? "Sem local"
               : (locationOf(project, proposal.patch.locationId)?.name ?? proposal.patch.locationId);
-        const origins = new Set(
-          affected.map((m) => {
-            const it = itemsById.get(m.itemId);
-            const lid = it ? locationIdOf(project, m, it.kind) : NO_LOCATION;
-            return lid ? (locationOf(project, lid)?.name ?? lid) : "Sem local";
-          }),
-        );
-        const from = origins.size === 1 ? [...origins][0] : null;
-        changes.push(from && from !== dest ? `Local: ${from} → ${dest}` : `Local: ${dest}`);
+        const origins = [
+          ...new Set(
+            affected.map((m) => {
+              const it = itemsById.get(m.itemId);
+              const lid = it ? locationIdOf(project, m, it.kind) : NO_LOCATION;
+              return lid ? (locationOf(project, lid)?.name ?? lid) : "Sem local";
+            }),
+          ),
+        ].filter((name) => name !== dest);
+        const from = origins.length > 0 && origins.length <= 3 ? origins.join(", ") : null;
+        changes.push(from ? `Local: ${from} → ${dest}` : `Local: ${dest}`);
       }
       if (proposal.patch.system !== undefined) {
         changes.push(
