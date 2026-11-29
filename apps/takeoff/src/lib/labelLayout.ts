@@ -11,7 +11,16 @@
  *
  * Pure: no DOM, no Canvas; the caller supplies a text-width measurer.
  */
-import { type Box, closestOnSegment, dist, type Pt, polygonCentroid, polylineLength } from "./geom";
+import {
+  type Box,
+  bbox,
+  closestOnSegment,
+  dist,
+  type Pt,
+  pointInPolygon,
+  polygonCentroid,
+  polylineLength,
+} from "./geom";
 import type { Kind } from "./units";
 
 /** How labels are shown on the drawing canvas. */
@@ -409,10 +418,16 @@ function ringCandidates(at: Pt, offset: Pt, w: number, h: number): Candidate[] {
   ];
 }
 
-function polygonCandidates(anchor: Pt, w: number, h: number): Candidate[] {
+function polygonCandidates(
+  pts: readonly Pt[],
+  anchor: Pt,
+  w: number,
+  h: number,
+  viewport: Box,
+): Candidate[] {
   const dy = h + 5;
   const dx = w / 2 + 12;
-  return [
+  const out: Candidate[] = [
     { center: anchor, anchor, ring: 0 },
     { center: { x: anchor.x, y: anchor.y - dy }, anchor, ring: 1 },
     { center: { x: anchor.x, y: anchor.y + dy }, anchor, ring: 1 },
@@ -421,6 +436,44 @@ function polygonCandidates(anchor: Pt, w: number, h: number): Candidate[] {
     { center: { x: anchor.x, y: anchor.y - 2 * dy }, anchor, ring: 2 },
     { center: { x: anchor.x, y: anchor.y + 2 * dy }, anchor, ring: 2 },
   ];
+
+  // When zoomed into an area whose centroid is off-screen, add an in-viewport candidate
+  if (!ptInBox(anchor, viewport) && pts.length >= 3) {
+    const b = bbox(pts);
+    const visMinX = Math.max(b.minX, viewport.minX + w / 2);
+    const visMaxX = Math.min(b.maxX, viewport.maxX - w / 2);
+    const visMinY = Math.max(b.minY, viewport.minY + h / 2);
+    const visMaxY = Math.min(b.maxY, viewport.maxY - h / 2);
+    const rawMinX = Math.max(b.minX, viewport.minX);
+    const rawMaxX = Math.min(b.maxX, viewport.maxX);
+    const rawMinY = Math.max(b.minY, viewport.minY);
+    const rawMaxY = Math.min(b.maxY, viewport.maxY);
+    if (rawMaxX > rawMinX && rawMaxY > rawMinY) {
+      const visCenter: Pt = {
+        x: visMaxX >= visMinX ? (visMinX + visMaxX) / 2 : (rawMinX + rawMaxX) / 2,
+        y: visMaxY >= visMinY ? (visMinY + visMaxY) / 2 : (rawMinY + rawMaxY) / 2,
+      };
+      if (pointInPolygon(visCenter, pts)) {
+        out.push({ center: visCenter, anchor: visCenter, ring: 1 });
+      } else {
+        // Concave polygon whose visible bbox center lies outside: pick midpoint of longest visible edge
+        let bestEdge: { mid: Pt; len: number } | null = null;
+        for (let i = 0; i < pts.length; i++) {
+          const clipped = clipSegment(pts[i], pts[(i + 1) % pts.length], viewport);
+          if (!clipped) continue;
+          const len = dist(clipped[0], clipped[1]);
+          if (!bestEdge || len > bestEdge.len) {
+            bestEdge = {
+              mid: { x: (clipped[0].x + clipped[1].x) / 2, y: (clipped[0].y + clipped[1].y) / 2 },
+              len,
+            };
+          }
+        }
+        if (bestEdge) out.push({ center: bestEdge.mid, anchor: bestEdge.mid, ring: 1 });
+      }
+    }
+  }
+  return out;
 }
 
 function zoneCandidates(
@@ -473,7 +526,7 @@ function candidatesFor(g: LabelGeometry, w: number, h: number, viewport: Box): C
     case "ring":
       return ringCandidates(g.at, g.offset, w, h);
     case "polygon":
-      return polygonCandidates(g.anchor, w, h);
+      return polygonCandidates(g.points, g.anchor, w, h, viewport);
     case "zone":
       return zoneCandidates(g.points, g.box, w, h, viewport);
   }

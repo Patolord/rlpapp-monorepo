@@ -233,6 +233,7 @@ function LabelsControl({ open, onToggle }: { open: boolean; onToggle: () => void
               <button
                 key={m.mode}
                 type="button"
+                aria-pressed={mode === m.mode}
                 title={m.title}
                 onClick={() => setLabelMode(m.mode)}
                 className={clsx(
@@ -278,6 +279,7 @@ function LabelsControl({ open, onToggle }: { open: boolean; onToggle: () => void
                 <button
                   key={s.size}
                   type="button"
+                  aria-pressed={size === s.size}
                   disabled={off}
                   title={s.title}
                   onClick={() => setLabelSize(s.size)}
@@ -411,13 +413,17 @@ export function StatusBar() {
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPopover(null);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setPopover(null);
+      }
     };
     window.addEventListener("pointerdown", onDown);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [popover]);
   const numPages = useDoc((s) => s.numPages);

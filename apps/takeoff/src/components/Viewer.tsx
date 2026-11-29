@@ -782,19 +782,6 @@ export function Viewer() {
         ctx.globalAlpha = 1;
       }
 
-      // vertex handles of the one selected marking (hidden while it is moved whole)
-      const edit = t === "select" && !s.moveDelta ? this.editTarget() : null;
-      if (edit) {
-        const vd = s.drag?.kind === "vertex" ? s.drag : null;
-        const hover = s.hoverHandle?.id === edit.id ? s.hoverHandle : null;
-        drawHandles(ctx, s.reshape?.get(edit.id) ?? edit.points, v, {
-          midpoints: !vd,
-          closed: edit.closed,
-          hot: vd ? { index: vd.index, mid: false } : hover,
-          dragging: !!vd,
-        });
-      }
-
       // Labels pass: collision-aware placement on top of all geometry, never crossed by lines
       const metrics = LABEL_METRICS[labelSize];
       const layout = layoutLabels(labelRequests, {
@@ -808,6 +795,19 @@ export function Viewer() {
       s.placedLabels = layout.placed;
       useLabelStats.getState().set(layout.total, layout.hidden);
       drawPlacedLabels(ctx, layout.placed, { metrics, opacity: labelOpacity });
+
+      // vertex handles of the one selected marking (painted above labels to match pointer-down priority)
+      const edit = t === "select" && !s.moveDelta ? this.editTarget() : null;
+      if (edit) {
+        const vd = s.drag?.kind === "vertex" ? s.drag : null;
+        const hover = s.hoverHandle?.id === edit.id ? s.hoverHandle : null;
+        drawHandles(ctx, s.reshape?.get(edit.id) ?? edit.points, v, {
+          midpoints: !vd,
+          closed: edit.closed,
+          hot: vd ? { index: vd.index, mid: false } : hover,
+          dragging: !!vd,
+        });
+      }
 
       if (similarPreview && similarPreview.drawingId === did && similarPreview.page === p) {
         const pvItem = items.get(similarPreview.itemId);

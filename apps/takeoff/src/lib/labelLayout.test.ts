@@ -347,6 +347,32 @@ describe("layoutLabels", () => {
     expect(res.placed[0].leaderTo).toEqual({ x: 240, y: 200 });
   });
 
+  it("places a visible label for a zoomed area polygon whose centroid is off-screen", () => {
+    const bigAreaPts: Pt[] = [
+      { x: -2000, y: -2000 },
+      { x: 600, y: -2000 },
+      { x: 600, y: 600 },
+      { x: -2000, y: 600 },
+    ];
+    const req: LabelRequest = {
+      id: "a1",
+      text: "120.00 m²",
+      color: "#f97316",
+      geometry: { kind: "polygon", points: bigAreaPts, anchor: { x: -700, y: -700 } },
+      priority: 1,
+      order: 500,
+      pinned: true,
+      selected: true,
+    };
+    const res = layoutLabels([req], baseOpts);
+    expect(res.placed).toHaveLength(1);
+    const c = res.placed[0].center;
+    expect(c.x).toBeGreaterThan(0);
+    expect(c.x).toBeLessThan(600);
+    expect(c.y).toBeGreaterThan(0);
+    expect(c.y).toBeLessThan(600);
+  });
+
   it("hitTestPlacedLabels picks the top-most placed label containing the pointer", () => {
     const res = layoutLabels(
       [
