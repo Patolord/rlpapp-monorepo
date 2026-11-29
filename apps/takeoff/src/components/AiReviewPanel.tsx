@@ -24,6 +24,7 @@ import { DISCIPLINE_SUGGESTIONS } from "../lib/types";
 import { useStore } from "../store";
 import { focusAiTarget } from "./AiReviewFocus";
 import { AiReviewPartCard } from "./AiReviewPartCard";
+import { AiReviewProposalCard } from "./AiReviewProposalCard";
 import { Button } from "./ui";
 
 /**
@@ -326,13 +327,17 @@ export function AiReviewPanel() {
 
       {/* Parts breakdown */}
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-neutral-800/40 p-2.5">
-        {activeSection.parts.map((part) => (
-          <AiReviewPartCard
-            key={`${activeSection.key}:${part.key}`}
-            part={part}
-            disciplineOptions={disciplineOptions}
-          />
-        ))}
+        {activeSection.parts.map((part) =>
+          part.kind === "proposal" ? (
+            <AiReviewProposalCard key={`${activeSection.key}:${part.key}`} part={part} />
+          ) : (
+            <AiReviewPartCard
+              key={`${activeSection.key}:${part.key}`}
+              part={part}
+              disciplineOptions={disciplineOptions}
+            />
+          ),
+        )}
       </div>
 
       {/* Footer: local stepper + global fallback actions */}

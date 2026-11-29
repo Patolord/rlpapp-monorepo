@@ -121,7 +121,7 @@ const updateMarkingsTool: AgentTool = {
       },
       location_id: LOCATION_ID_UPDATE_SCHEMA,
       discipline: {
-        type: "string",
+        type: ["string", "null"],
         description:
           'Budget tab override (e.g. "AC Infraestrutura"), or "" / null to revert to each item\'s default discipline.',
       },
@@ -130,7 +130,7 @@ const updateMarkingsTool: AgentTool = {
         description: "Reassign to another non-derived budget item of the same kind.",
       },
       label: {
-        type: "string",
+        type: ["string", "null"],
         description: 'Short label shown on the drawing ("" or null clears).',
       },
       vertical: {
@@ -478,14 +478,14 @@ const updateItemTool: AgentTool = {
       name: { type: "string" },
       group: { type: "string", description: "Budget section/group." },
       discipline: {
-        type: "string",
+        type: ["string", "null"],
         description: `Budget tab (${DISCIPLINE_SUGGESTIONS.map((d) => `"${d}"`).join(", ")}), or "" / null for takeoff default.`,
       },
       unit: { type: "string" },
       factor: { type: "number", minimum: 0.0001 },
       vertical: { type: "number", minimum: 0, description: "Default vertical length (0 clears)." },
       manual_qty: {
-        type: "number",
+        type: ["number", "null"],
         minimum: 0,
         description: "Manual quantity override (pass null to clear).",
       },

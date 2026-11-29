@@ -1506,8 +1506,13 @@ describe("keeping the budget straight", () => {
       location: "Apartamento",
     });
 
-    // Schema advertises null reset for location_id on update tools
+    // Schema advertises null resets for nullable fields on update tools
     const updateTool = AGENT_TOOLS.find((t) => t.name === "update_markings");
     expect(updateTool?.inputSchema.properties?.location_id.type).toEqual(["string", "null"]);
+    expect(updateTool?.inputSchema.properties?.discipline.type).toEqual(["string", "null"]);
+    expect(updateTool?.inputSchema.properties?.label.type).toEqual(["string", "null"]);
+    const updateItemTool = AGENT_TOOLS.find((t) => t.name === "update_item");
+    expect(updateItemTool?.inputSchema.properties?.discipline.type).toEqual(["string", "null"]);
+    expect(updateItemTool?.inputSchema.properties?.manual_qty.type).toEqual(["number", "null"]);
   });
 });

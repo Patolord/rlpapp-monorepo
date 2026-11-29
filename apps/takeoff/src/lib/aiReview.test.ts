@@ -3,6 +3,7 @@ import {
   applyDeleteLocations,
   applyRenameSystem,
   describeAiProposal,
+  pendingProposalTargets,
   projectSystems,
   proposalTargets,
   systemScopeOf,
@@ -178,6 +179,12 @@ describe("reviewable AI proposals", () => {
 
     expect(aiStats(p)).toEqual({ pending: 2, accepted: 0, edited: 0, rejected: 0 });
     expect(pendingAiIds(p)).toEqual(["pr-upd", "pr-del"]);
+    // pendingProposalTargets is memoized per Project reference
+    const targets1 = pendingProposalTargets(p);
+    const targets2 = pendingProposalTargets(p);
+    expect(targets2).toBe(targets1);
+    expect([...targets1.updateIds]).toEqual(["m1"]);
+    expect([...targets1.deleteIds]).toEqual(["m2"]);
 
     // Rejecting pr-del leaves m2 intact and counts 1 rejection
     const afterReject = rejectAi(p, ["pr-del"]);

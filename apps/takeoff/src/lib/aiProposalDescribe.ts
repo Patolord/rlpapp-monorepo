@@ -91,20 +91,38 @@ export function proposalTargets(
   }
 }
 
-/** Sets of measurement/zone ids currently targeted by pending delete or update proposals. */
+const EMPTY_TARGETS: { deleteIds: Set<string>; updateIds: Set<string> } = {
+  deleteIds: new Set(),
+  updateIds: new Set(),
+};
+
+const pendingTargetsCache = new WeakMap<
+  Project,
+  { deleteIds: Set<string>; updateIds: Set<string> }
+>();
+
+/**
+ * Sets of measurement/zone ids currently targeted by pending delete or update proposals.
+ * Memoized per `Project` reference so canvas redraws on pan/zoom/hover stay O(1).
+ */
 export function pendingProposalTargets(project: Project): {
   deleteIds: Set<string>;
   updateIds: Set<string>;
 } {
+  if (!project.aiProposals || project.aiProposals.length === 0) return EMPTY_TARGETS;
+  const cached = pendingTargetsCache.get(project);
+  if (cached) return cached;
   const deleteIds = new Set<string>();
   const updateIds = new Set<string>();
-  for (const p of project.aiProposals ?? []) {
+  for (const p of project.aiProposals) {
     const { measurementIds, zoneIds } = proposalTargets(project, p);
     const target = p.kind.startsWith("delete_") ? deleteIds : updateIds;
     for (const id of measurementIds) target.add(id);
     for (const id of zoneIds) target.add(id);
   }
-  return { deleteIds, updateIds };
+  const result = { deleteIds, updateIds };
+  pendingTargetsCache.set(project, result);
+  return result;
 }
 
 export interface DescribedProposal {
