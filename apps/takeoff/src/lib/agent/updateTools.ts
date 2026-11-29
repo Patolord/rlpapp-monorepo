@@ -45,6 +45,14 @@ export const REASON_SCHEMA: JsonSchema = {
     "Short Portuguese explanation shown in the review panel so the user knows why this change is proposed.",
 };
 
+/** Resolve a location id (or a region/zone id from list_markings) to its canonical Location id. */
+function resolveLocationId(project: Project, rawId: string): string | undefined {
+  if (locationOf(project, rawId)) return rawId;
+  const zone = project.zones.find((z) => z.id === rawId);
+  if (zone && locationOf(project, zone.locationId)) return zone.locationId;
+  return undefined;
+}
+
 /** Validate optional `location_id` when creating a measurement. */
 export function parseLocationOverrideForCreate(
   args: Record<string, unknown>,
@@ -58,13 +66,14 @@ export function parseLocationOverrideForCreate(
   }
   const clean = args.location_id.trim();
   if (clean === "") return NO_LOCATION;
-  if (!locationOf(project, clean)) {
+  const resolved = resolveLocationId(project, clean);
+  if (!resolved) {
     const known = project.locations.map((l) => `${l.name} ("${l.id}")`).join(", ");
     throw new ToolError(
       `No location with id "${clean}". ${known ? `Available locations: ${known}.` : "No locations exist yet."}`,
     );
   }
-  return clean;
+  return resolved;
 }
 
 /** Validate optional `location_id` when updating a measurement (`null` clears override). */
@@ -83,13 +92,14 @@ export function parseLocationOverrideForUpdate(
   }
   const clean = args.location_id.trim();
   if (clean === "") return { present: true, value: NO_LOCATION };
-  if (!locationOf(project, clean)) {
+  const resolved = resolveLocationId(project, clean);
+  if (!resolved) {
     const known = project.locations.map((l) => `${l.name} ("${l.id}")`).join(", ");
     throw new ToolError(
       `No location with id "${clean}". ${known ? `Available locations: ${known}.` : "No locations exist yet."}`,
     );
   }
-  return { present: true, value: clean };
+  return { present: true, value: resolved };
 }
 
 export function resolveSystemName(project: Project, asked: string): string {
@@ -109,7 +119,7 @@ const updateMarkingsTool: AgentTool = {
   name: "update_markings",
   title: "Alterar marcações",
   description:
-    'Update properties of existing measurements (by id from list_markings) — including manually-drawn or already-accepted ones. Use this to assign a measurement to a different location (location_id, e.g. attributing apartment piping that crosses a corridor to the apartment, or "" for Sem local, or null for automatic geometric position), change its discipline/system tab, reassign it to another compatible item, or adjust label, vertical length or repeat. Kit runs update as a whole. Edits to unreviewed AI suggestions apply immediately; edits to human-drawn or already-accepted markings are queued for the user to approve in the review panel.',
+    'Update properties of existing measurements (by id from list_markings) — including manually-drawn, already-accepted, kit-grouped, duct or VRF markings. Use this to assign any measurement to a different location without touching any location polygon (location_id, e.g. attributing apartment piping, insulation, drains, kits or equipment in a corridor or technical area to the apartment they serve; "" for Sem local; null for automatic geometric position), change its discipline/system tab, reassign it to another compatible item, or adjust label, vertical length or repeat. Kit runs update as a whole for shared fields. Edits to unreviewed AI suggestions apply immediately; edits to human-drawn or already-accepted markings are queued for the user to approve in the review panel.',
   inputSchema: {
     type: "object",
     properties: {
@@ -289,16 +299,20 @@ const updateMarkingsTool: AgentTool = {
         appliedIds = res.updated;
       }
       if (existingIds.length > 0) {
+        const expanded = hasGroupField ? [...expandKitIds(p, existingIds)] : existingIds;
+        // Store kit-expanded ids when only group-shared fields are patched so repeated calls on
+        // sibling kit members deduplicate and partial deletions don't prune the remaining group.
+        const proposalIds = itemId === undefined ? expanded : existingIds;
         const staged = stageAiProposal(next, {
           id: newId(),
           kind: "update_markings",
-          ids: existingIds,
+          ids: proposalIds,
           patch,
           ...(reason ? { reason } : {}),
         });
         next = staged.project;
         proposalId = staged.proposal.id;
-        pendingTargetIds = hasGroupField ? [...expandKitIds(p, existingIds)] : existingIds;
+        pendingTargetIds = expanded;
       }
       return next;
     });

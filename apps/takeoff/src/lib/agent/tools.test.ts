@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { describeAiProposal } from "../aiProposals";
 import { acceptAi, aiStats, rejectAi } from "../aiReview";
 import { kitMode } from "../kits";
 import { totalsByLocation } from "../quantities";
@@ -1514,5 +1515,160 @@ describe("keeping the budget straight", () => {
     const updateItemTool = AGENT_TOOLS.find((t) => t.name === "update_item");
     expect(updateItemTool?.inputSchema.properties?.discipline.type).toEqual(["string", "null"]);
     expect(updateItemTool?.inputSchema.properties?.manual_qty.type).toEqual(["number", "null"]);
+  });
+
+  it("attributes 3-space apartment materials (apartment + corridor + technical area) cleanly with kit deduplication and region-id fallback", async () => {
+    const app = fakeApp({
+      project: {
+        drawings: [
+          {
+            id: "d1",
+            path: "/planta.pdf",
+            name: "planta.pdf",
+            pages: [{ scale: metricScale(50) }],
+          },
+        ],
+        activeDrawingId: "d1",
+        locations: [
+          { id: "apt", name: "Apartamento 101", color: "#38bdf8" },
+          { id: "hall", name: "Hall Corredor", color: "#fb923c" },
+          { id: "tech", name: "Área Técnica", color: "#a78bfa" },
+        ],
+        zones: [
+          { id: "z-apt", locationId: "apt", drawingId: "d1", page: 0, points: square(0, 0, 200) },
+          {
+            id: "z-hall",
+            locationId: "hall",
+            drawingId: "d1",
+            page: 0,
+            points: square(220, 0, 200),
+          },
+          {
+            id: "z-tech",
+            locationId: "tech",
+            drawingId: "d1",
+            page: 0,
+            points: square(440, 0, 200),
+          },
+        ],
+        items: [
+          {
+            id: "pipe",
+            name: 'Tubo de cobre 1/4"',
+            kind: "linear",
+            color: "#ef4444",
+            group: "Tubulação",
+            materialPrice: 20,
+            laborPrice: 10,
+            wastePct: 0,
+            system: "AC Infraestrutura",
+          },
+          {
+            id: "insul",
+            name: "Isolamento elastomérico",
+            kind: "linear",
+            color: "#3b82f6",
+            group: "Tubulação",
+            materialPrice: 12,
+            laborPrice: 5,
+            wastePct: 0,
+            system: "AC Infraestrutura",
+          },
+          {
+            id: "cond",
+            name: "Condensadora 18.000 BTU",
+            kind: "count",
+            color: "#22c55e",
+            group: "Equipamentos",
+            materialPrice: 3500,
+            laborPrice: 600,
+            wastePct: 0,
+            system: "AC Equipamentos",
+          },
+        ],
+        measurements: [
+          // Human-drawn kit run inside Hall Corredor
+          {
+            id: "m-hall-pipe",
+            itemId: "pipe",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 240, y: 100 },
+              { x: 400, y: 100 },
+            ],
+            linkId: "kit-hall",
+          },
+          {
+            id: "m-hall-insul",
+            itemId: "insul",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 240, y: 100 },
+              { x: 400, y: 100 },
+            ],
+            linkId: "kit-hall",
+          },
+          // Human-drawn condenser inside Área Técnica
+          {
+            id: "m-tech-cond",
+            itemId: "cond",
+            drawingId: "d1",
+            page: 0,
+            points: [{ x: 500, y: 100 }],
+          },
+        ],
+      },
+    });
+
+    // Region id "z-apt" resolves cleanly to location "apt"
+    const first = (
+      await call(app, "update_markings", {
+        ids: ["m-hall-pipe"],
+        location_id: "z-apt",
+        reason: "Tubulação do corredor atende o Apartamento 101",
+      })
+    ).data;
+    expect(first).toMatchObject({
+      status: "pending_approval",
+      location: "Apartamento 101",
+    });
+    expect(first.pending_markings).toEqual(["m-hall-pipe", "m-hall-insul"]);
+    expect(app.project().aiProposals).toHaveLength(1);
+
+    // Calling again on the sibling kit member deduplicates instead of adding a second proposal
+    const dup = (
+      await call(app, "update_markings", {
+        ids: ["m-hall-insul"],
+        location_id: "apt",
+      })
+    ).data;
+    expect(dup.proposal_id).toBe(first.proposal_id);
+    expect(app.project().aiProposals).toHaveLength(1);
+
+    // Moving markings from both Hall Corredor and Área Técnica in one proposal lists both origins
+    const combined = (
+      await call(app, "update_markings", {
+        ids: ["m-hall-pipe", "m-tech-cond"],
+        location_id: "apt",
+        reason: "Material do corredor e área técnica atende o Apartamento 101",
+      })
+    ).data;
+    const combinedProposal = app.project().aiProposals?.find((p) => p.id === combined.proposal_id);
+    expect(combinedProposal).toBeDefined();
+    expect(describeAiProposal(app.project(), combinedProposal!).summary).toContain(
+      "Local: Hall Corredor, Área Técnica → Apartamento 101",
+    );
+
+    // Approving moves all 3 measurements to Apartamento 101 without touching any polygon
+    const accepted = acceptAi(app.project());
+    const byLoc = totalsByLocation(accepted);
+    expect(byLoc.get("hall")).toBeUndefined();
+    expect(byLoc.get("tech")).toBeUndefined();
+    expect(byLoc.get("apt")?.get("pipe")?.count).toBe(1);
+    expect(byLoc.get("apt")?.get("insul")?.count).toBe(1);
+    expect(byLoc.get("apt")?.get("cond")?.count).toBe(1);
+    expect(accepted.zones.map((z) => z.id)).toEqual(["z-apt", "z-hall", "z-tech"]);
   });
 });
