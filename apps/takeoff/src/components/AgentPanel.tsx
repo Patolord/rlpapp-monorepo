@@ -12,6 +12,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   ListChecks,
   Loader2,
   LogIn,
@@ -48,6 +49,73 @@ const STARTER_PROMPTS = [
   "Revise as marcações e aponte o que ainda falta",
 ];
 
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback for non-secure or restricted webviews.
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function CopyTextButton({ text, label = "Copiar mensagem" }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  const onCopy = () => {
+    void copyToClipboard(text).then((ok) => {
+      if (!ok) {
+        useStore.getState().setStatus("Não foi possível copiar");
+        return;
+      }
+      setCopied(true);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={onCopy}
+      title={copied ? "Copiado" : label}
+      aria-label={copied ? "Copiado" : label}
+      className={clsx(
+        "select-none flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition hover:bg-neutral-800 hover:text-neutral-200 focus-visible:opacity-100",
+        copied
+          ? "text-emerald-600 opacity-100"
+          : "text-neutral-500 opacity-60 group-hover:opacity-100",
+      )}
+    >
+      {copied ? <Check size={11} /> : <Copy size={11} />}
+      {copied ? "Copiado" : "Copiar"}
+    </button>
+  );
+}
+
 function ToolActivityRow({ item }: { item: TranscriptToolItem }) {
   return (
     <div className="flex items-start gap-1.5 text-[11px] leading-snug text-neutral-400">
@@ -58,7 +126,7 @@ function ToolActivityRow({ item }: { item: TranscriptToolItem }) {
       ) : (
         <Check size={12} className="mt-0.5 shrink-0 text-emerald-400" />
       )}
-      <span className={clsx("min-w-0", item.status === "error" && "text-amber-300/90")}>
+      <span className={clsx("min-w-0 cursor-text", item.status === "error" && "text-amber-300/90")}>
         {item.status === "running" ? item.label : (item.summary ?? item.label)}
       </span>
     </div>
@@ -78,10 +146,11 @@ function MessageBubble({
 }) {
   if (message.role === "user") {
     return (
-      <div className="flex justify-end">
-        <div className="max-w-[88%] whitespace-pre-wrap break-words rounded-lg bg-orange-500/15 px-3 py-2 text-xs text-neutral-100 ring-1 ring-orange-400/30">
+      <div className="group flex flex-col items-end gap-0.5">
+        <div className="max-w-[88%] cursor-text whitespace-pre-wrap break-words rounded-lg bg-orange-500/15 px-3 py-2 text-xs text-neutral-100 ring-1 ring-orange-400/30">
           {message.text}
         </div>
+        {message.text && <CopyTextButton text={message.text} />}
       </div>
     );
   }
@@ -97,8 +166,11 @@ function MessageBubble({
         </div>
       )}
       {message.text ? (
-        <div className="whitespace-pre-wrap break-words rounded-lg bg-neutral-800/70 px-3 py-2 text-xs leading-relaxed text-neutral-100 ring-1 ring-neutral-700/60">
-          {message.text}
+        <div className="group flex flex-col items-start gap-0.5">
+          <div className="w-full cursor-text whitespace-pre-wrap break-words rounded-lg bg-neutral-800/70 px-3 py-2 text-xs leading-relaxed text-neutral-100 ring-1 ring-neutral-700/60">
+            {message.text}
+          </div>
+          {!isStreaming && <CopyTextButton text={message.text} label="Copiar resposta" />}
         </div>
       ) : isStreaming ? (
         <div className="flex items-center gap-1.5 px-1 text-[11px] text-neutral-400">
@@ -119,14 +191,14 @@ function MessageBubble({
         >
           <div className="flex items-start gap-1.5">
             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
-            <span className="leading-snug">{message.notice.text}</span>
+            <span className="cursor-text leading-snug">{message.notice.text}</span>
           </div>
           {message.notice.canContinue && canContinue && (
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={onContinue}
-                className="flex items-center gap-1 rounded bg-violet-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-violet-700"
+                className="select-none flex items-center gap-1 rounded bg-violet-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-violet-700"
               >
                 <Play size={10} className="fill-current" />
                 Continuar
@@ -370,7 +442,10 @@ export function AgentPanel() {
       )}
 
       {/* Body */}
-      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div
+        ref={scrollRef}
+        className="select-text flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
+      >
         {account.status !== "signedIn" ? (
           <div className="my-auto flex flex-col items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-950/60 p-4 text-center text-xs">
             <LogIn size={20} className="text-neutral-400" />
@@ -379,6 +454,7 @@ export function AgentPanel() {
             </p>
             <Button
               variant="primary"
+              className="select-none"
               disabled={account.status === "signingIn"}
               onClick={() => void signIn()}
             >
@@ -398,7 +474,7 @@ export function AgentPanel() {
         ) : agentStatusError && !agentStatus ? (
           <div className="my-auto flex flex-col items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-center text-xs text-red-300">
             <p>Não foi possível carregar o status da IA: {agentStatusError}</p>
-            <Button onClick={() => void refreshAgentStatus()}>
+            <Button className="select-none" onClick={() => void refreshAgentStatus()}>
               <RefreshCw size={13} /> Tentar novamente
             </Button>
           </div>
@@ -435,7 +511,7 @@ export function AgentPanel() {
                 <button
                   type="button"
                   onClick={() => setSummaryExpanded((v) => !v)}
-                  className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left font-medium"
+                  className="select-none flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left font-medium"
                 >
                   <span className="flex items-center gap-1.5 truncate">
                     <Minimize2 size={11} className="shrink-0 text-violet-700" />
@@ -451,7 +527,7 @@ export function AgentPanel() {
                   )}
                 </button>
                 {summaryExpanded && (
-                  <div className="whitespace-pre-wrap border-t border-violet-300/60 px-2.5 py-2 text-[11px] leading-relaxed text-neutral-200">
+                  <div className="cursor-text whitespace-pre-wrap border-t border-violet-300/60 px-2.5 py-2 text-[11px] leading-relaxed text-neutral-200">
                     {transcript.summary}
                   </div>
                 )}
@@ -475,7 +551,7 @@ export function AgentPanel() {
                         type="button"
                         disabled={!canSend || busy}
                         onClick={() => submit(starter)}
-                        className="rounded-md border border-neutral-800 bg-neutral-950/60 px-2.5 py-2 text-left text-xs text-neutral-300 transition hover:border-violet-500/40 hover:bg-neutral-800/80 hover:text-neutral-100 disabled:opacity-40"
+                        className="select-none rounded-md border border-neutral-800 bg-neutral-950/60 px-2.5 py-2 text-left text-xs text-neutral-300 transition hover:border-violet-500/40 hover:bg-neutral-800/80 hover:text-neutral-100 disabled:opacity-40"
                       >
                         {starter}
                       </button>
@@ -508,7 +584,7 @@ export function AgentPanel() {
         )}
 
         {agentError && (
-          <div className="rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300">
+          <div className="cursor-text rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300">
             {agentError}
           </div>
         )}

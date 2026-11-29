@@ -47,7 +47,8 @@
 
 .takeoff-workspace input,
 .takeoff-workspace textarea,
-.takeoff-workspace select {
+.takeoff-workspace select,
+.takeoff-workspace .select-text {
   -webkit-user-select: text;
   user-select: text;
 }
