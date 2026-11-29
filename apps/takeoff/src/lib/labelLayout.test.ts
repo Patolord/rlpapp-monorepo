@@ -10,6 +10,7 @@ import {
   overlapArea,
 } from "./labelLayout";
 import { SYMBOL_LABEL_OFFSET } from "./markingShapes";
+import { zoneLabelRequest } from "./overlay";
 
 /** Monospace-like fixed width per char for deterministic tests. */
 const CHAR_W = 6.6;
@@ -84,11 +85,30 @@ describe("compactLabelText & compactZoneText", () => {
     expect(compactLabelText("6.55 m", { kind: "linear" })).toBeUndefined();
   });
 
-  it("shortens zone labels to just the location name", () => {
-    expect(compactZoneText("Unidade FINAL 2", "Unidade FINAL 2 · 46.11 m²")).toBe(
-      "Unidade FINAL 2",
+  it("shortens long zone names without repeating short ones", () => {
+    expect(compactZoneText("Unidade FINAL 2")).toBeUndefined();
+    expect(compactZoneText("Sala de Máquinas Principal Sul")).toBe("Sala de Máquinas…");
+    expect(compactZoneText(null)).toBeUndefined();
+  });
+
+  it("builds zone labels with only the location name and no square meters", () => {
+    const pts: Pt[] = [
+      { x: 100, y: 100 },
+      { x: 400, y: 100 },
+      { x: 400, y: 300 },
+      { x: 100, y: 300 },
+    ];
+    const view = { zoom: 1, x: 0, y: 0 };
+    const req = zoneLabelRequest(
+      "z1",
+      view,
+      pts,
+      { id: "loc1", name: "Unidade FINAL 2", color: "#22c55e" },
+      { selected: false, hover: false },
     );
-    expect(compactZoneText(null, "46.11 m²")).toBeUndefined();
+    expect(req?.text).toBe("Unidade FINAL 2");
+    expect(req?.compactText).toBeUndefined();
+    expect(zoneLabelRequest("z2", view, pts, null, { selected: false, hover: false })).toBeNull();
   });
 });
 
@@ -292,8 +312,7 @@ describe("layoutLabels", () => {
     ];
     const zone: LabelRequest = {
       id: "z1",
-      text: "Unidade FINAL 2 · 46.11 m²",
-      compactText: "Unidade FINAL 2",
+      text: "Unidade FINAL 2",
       color: "#22c55e",
       geometry: {
         kind: "zone",

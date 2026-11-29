@@ -703,7 +703,7 @@ export function Viewer() {
         // an AI suggestion still waiting for review is dashed and tagged "IA"
         const pendingAi = z.ai === "suggested";
         const loc = locationOf(project, z.locationId) ?? null;
-        drawZone(ctx, v, pts, loc, scale, {
+        drawZone(ctx, v, pts, loc, {
           selected: isSel,
           hover: isHover,
           dashed: pendingAi,
@@ -714,7 +714,7 @@ export function Viewer() {
           drawAiBadge(ctx, v, pts[0]);
           obstacles.push(aiBadgeObstacleBox(pts[0], v));
         }
-        const zReq = zoneLabelRequest(z.id, v, pts, loc, scale, {
+        const zReq = zoneLabelRequest(z.id, v, pts, loc, {
           selected: isSel,
           hover: isHover,
           alpha: isSel ? 1 : zoneOpacity,
@@ -724,7 +724,7 @@ export function Viewer() {
         ctx.globalAlpha = 1;
       }
       if (store.pendingZone && store.pendingZone.page === p) {
-        drawZone(ctx, v, store.pendingZone.points, null, scale, {
+        drawZone(ctx, v, store.pendingZone.points, null, {
           selected: true,
           hover: false,
           dashed: true,
@@ -860,7 +860,7 @@ export function Viewer() {
             dashed: true,
           });
         } else if (t === "zone") {
-          drawZone(ctx, v, pts, null, scale, { selected: false, hover: false, dashed: true });
+          drawZone(ctx, v, pts, null, { selected: false, hover: false, dashed: true });
         } else {
           drawMeasurement(ctx, v, pts, kind, color, scale, {
             selected: false,

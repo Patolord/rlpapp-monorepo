@@ -16,7 +16,7 @@ import {
 import { type LabelShape, type ShapeOpts, shapesOf } from "./markingShapes";
 import { drawSymbol } from "./symbols";
 import type { Location } from "./types";
-import { formatArea, type Kind, type PageScale } from "./units";
+import type { Kind, PageScale } from "./units";
 
 /** Screen transform: CSS pixels per page point and the page origin on screen. */
 export type View = { zoom: number; x: number; y: number };
@@ -125,13 +125,12 @@ function drawShapeLabel(ctx: CanvasRenderingContext2D, v: View, l: LabelShape, a
   drawLabel(ctx, l.text, at.x + (l.offset?.x ?? 0), at.y + (l.offset?.y ?? 0), accent, l.beside);
 }
 
-/** Zones: dashed outline, faint fill, name + area label near the top of the polygon. */
+/** Zones: dashed outline, faint fill, name label near the top of the polygon. */
 export function drawZone(
   ctx: CanvasRenderingContext2D,
   v: View,
   pts: readonly Pt[],
   loc: Location | null,
-  scale: PageScale | null,
   o: DrawOpts,
 ) {
   if (pts.length < 2) return;
@@ -163,14 +162,11 @@ export function drawZone(
       ctx.stroke();
     }
   }
-  if (!o.skipLabel && pts.length >= 3) {
-    const area = polygonArea(pts);
-    const areaText = scale
-      ? formatArea(area / (scale.pointsPerUnit * scale.pointsPerUnit), scale.unit)
-      : `${area.toFixed(0)} pt²`;
+  const name = loc?.name.trim();
+  if (!o.skipLabel && pts.length >= 3 && name) {
     const b = bbox(pts);
     const top = toScreen({ x: (b.minX + b.maxX) / 2, y: b.minY }, v);
-    drawLabel(ctx, loc ? `${loc.name} · ${areaText}` : areaText, top.x, top.y + 12, color);
+    drawLabel(ctx, name, top.x, top.y + 12, color);
   }
   ctx.restore();
 }
@@ -396,13 +392,12 @@ export function measurementLabelRequest(
   };
 }
 
-/** Builds a screen-space `LabelRequest` for a location zone, or null when it has fewer than 3 points. */
+/** Builds a screen-space `LabelRequest` for a location zone, or null when it has fewer than 3 points or no name. */
 export function zoneLabelRequest(
   id: string,
   v: View,
   pts: readonly Pt[],
   loc: Location | null,
-  scale: PageScale | null,
   o: {
     selected: boolean;
     hover: boolean;
@@ -410,18 +405,15 @@ export function zoneLabelRequest(
     stickyCenter?: Pt;
   },
 ): LabelRequest | null {
-  if (pts.length < 3) return null;
+  const text = loc?.name.trim() ?? "";
+  if (pts.length < 3 || !text) return null;
   const area = polygonArea(pts);
-  const areaText = scale
-    ? formatArea(area / (scale.pointsPerUnit * scale.pointsPerUnit), scale.unit)
-    : `${area.toFixed(0)} pt²`;
-  const text = loc ? `${loc.name} · ${areaText}` : areaText;
   const color = loc?.color ?? "#2b3990";
   const sp = pts.map((p) => toScreen(p, v));
   return {
     id,
     text,
-    compactText: compactZoneText(loc?.name ?? null, text),
+    compactText: compactZoneText(text),
     color,
     geometry: { kind: "zone", points: sp, box: bbox(sp) },
     priority: o.hover ? 0 : o.selected ? 1 : 4,

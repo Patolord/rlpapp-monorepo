@@ -83,11 +83,11 @@ function drawMarkings(
   for (const z of project.zones) {
     if (z.drawingId !== drawingId || z.page !== page || z.hidden) continue;
     const loc = locationOf(project, z.locationId) ?? null;
-    drawZone(ctx, view, z.points, loc, scale, {
+    drawZone(ctx, view, z.points, loc, {
       ...plain,
       dashed: z.ai === "suggested",
     });
-    const req = zoneLabelRequest(z.id, view, z.points, loc, scale, {
+    const req = zoneLabelRequest(z.id, view, z.points, loc, {
       selected: false,
       hover: false,
     });

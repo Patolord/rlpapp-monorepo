@@ -181,11 +181,12 @@ export function compactLabelText(
   return cleanFull !== fullText ? cleanFull : undefined;
 }
 
-/** Compact label for a location zone: just its name (truncated if very long), without the area. */
-export function compactZoneText(name: string | null, fullText: string): string | undefined {
+/** Compact label for a location zone: its name truncated when very long. */
+export function compactZoneText(name: string | null): string | undefined {
   if (!name) return undefined;
-  const compact = truncate(name.trim(), 18);
-  return compact.length < fullText.length ? compact : undefined;
+  const trimmed = name.trim();
+  const compact = truncate(trimmed, 18);
+  return compact.length < trimmed.length ? compact : undefined;
 }
 
 export const centeredBox = (c: Pt, w: number, h: number): Box => ({
