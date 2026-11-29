@@ -1064,6 +1064,8 @@ export function Viewer() {
     const s = st.current;
     const root = rootRef.current;
     if (!root || !numPages) return;
+    const textSel = window.getSelection();
+    if (textSel && !textSel.isCollapsed) textSel.removeAllRanges();
     root.setPointerCapture(e.pointerId);
     const sp = h.screenPt(e);
     const v = useViewport.getState();

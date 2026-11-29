@@ -21,6 +21,22 @@ const TOOL_KEYS: Record<string, Tool> = {
   y: "vrf",
 };
 
+export function hasTextSelection(): boolean {
+  const sel = typeof window !== "undefined" ? window.getSelection() : null;
+  return Boolean(sel && !sel.isCollapsed && sel.toString().length > 0);
+}
+
+export function selectableContainer(node: EventTarget | Node | null): HTMLElement | null {
+  if (!node || typeof Element === "undefined") return null;
+  const el =
+    node instanceof Element
+      ? node
+      : "parentElement" in node && node.parentElement instanceof Element
+        ? node.parentElement
+        : null;
+  return el?.closest<HTMLElement>(".select-text") ?? null;
+}
+
 export function useHotkeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -57,13 +73,28 @@ export function useHotkeys() {
             if (e.shiftKey) s.setReportOpen(true);
             else s.setXlsxExportOpen(true);
             return;
-          case "a":
+          case "a": {
+            const container =
+              selectableContainer(e.target) ??
+              (hasTextSelection()
+                ? selectableContainer(window.getSelection()?.anchorNode ?? null)
+                : null);
+            if (container) {
+              e.preventDefault();
+              const range = document.createRange();
+              range.selectNodeContents(container);
+              const sel = window.getSelection();
+              sel?.removeAllRanges();
+              sel?.addRange(range);
+              return;
+            }
             e.preventDefault();
             api?.selectAllOnPage();
             return;
+          }
           case "c":
-            // nothing selected: leave the key to the system (text copied elsewhere)
-            if (s.selection.length === 0) return;
+            // text selected in the UI (e.g. chat) or nothing selected on the canvas: leave to the system
+            if (hasTextSelection() || s.selection.length === 0) return;
             e.preventDefault();
             s.copySelection();
             return;
