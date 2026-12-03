@@ -85,12 +85,16 @@ export async function runAgentPass(set: SetState, get: () => State): Promise<voi
     if (serverPassId && serverReading) {
       await runAgentServerReading(get, serverPassId, passAbort.signal, sameProject);
     }
-    // another takeoff was opened while the backend's pass was opened or its reading saved: the
-    // pass ends with the takeoff it began on, before the other one's state is reported as its own
-    if (!sameProject() || passAbort.signal.aborted) throw new PassAbortedError("stopped");
     const outcome = await runPass({
       driver,
-      project: () => get().project,
+      // The pass reads only the takeoff it began on. Another one may have been opened while the
+      // backend's pass was opened or its reading saved, or between two phases (while a phase's
+      // run was saved or reported): the pass ends there, before the other takeoff's state is
+      // decided on or reported as its own.
+      project: () => {
+        if (!sameProject()) throw new PassAbortedError("stopped");
+        return get().project;
+      },
       runPhase: async (phaseRun) => {
         // another takeoff was opened between two phases: the pass ends with the one it began on
         if (!sameProject() || passAbort.signal.aborted) return TURN_NOT_RUN;

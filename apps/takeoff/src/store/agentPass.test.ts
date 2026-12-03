@@ -326,6 +326,17 @@ describe("agentPass: the pass the app drives, its plan approved and the pass end
     errorMessage: null,
   };
 
+  /** Another takeoff, with a pass of its own: where it stands is not this pass's to report. */
+  const other: Project = {
+    ...emptyProject(),
+    id: "proj-b",
+    name: "Obra B",
+    aiWorkflow: {
+      inventory: [{ id: "e1", source: "Quadro: VE-01", note: "outra prancha" }],
+      checkpoint: { status: "approved", summary: "Plano", requestedAt: 1, approvedAt: 2 },
+    },
+  };
+
   it("on the web, starts no pass on a takeoff opened while it asked whether another tab drives one", async () => {
     mocks.web.on = true;
     useStore.setState({ agentTranscript: transcriptOf("proj-a") });
@@ -380,15 +391,6 @@ describe("agentPass: the pass the app drives, its plan approved and the pass end
       expect.objectContaining({ takeoffExternalId: "proj-a" }),
     );
     // the user opens another takeoff, with a pass of its own, while the backend starts this one
-    const other: Project = {
-      ...emptyProject(),
-      id: "proj-b",
-      name: "Obra B",
-      aiWorkflow: {
-        inventory: [{ id: "e1", source: "Quadro: VE-01", note: "outra prancha" }],
-        checkpoint: { status: "approved", summary: "Plano", requestedAt: 1, approvedAt: 2 },
-      },
-    };
     useStore.getState().resetProject(other, null);
     started({ passId: "pass_1" });
     await pass;
@@ -400,6 +402,67 @@ describe("agentPass: the pass the app drives, its plan approved and the pass end
     expect(useStore.getState().project.aiWorkflow).toEqual(other.aiWorkflow);
     expect(useStore.getState().agentError).toBeNull();
     expect(useStore.getState().agentPassActive).toBe(false);
+  });
+
+  it("on the web, ends the pass between two phases when another takeoff was opened while a run was reported", async () => {
+    mocks.web.on = true;
+    useStore.setState({ agentTranscript: transcriptOf("proj-a") });
+    mocks.activeAgentPassAsUser.mockResolvedValue(null);
+    mocks.startAgentPassAsUser.mockResolvedValue({ passId: "pass_1" });
+    mocks.reportAgentPassStateAsUser.mockResolvedValue(null);
+    mocks.cancelAgentPassAsUser.mockResolvedValue(null);
+    // the workflow runs the reading once; asked again, it has ended (a driver would not wait)
+    mocks.getAgentPassAsUser.mockImplementation(async () =>
+      mocks.reportAgentPassStateAsUser.mock.calls.length <= 1
+        ? {
+            id: "pass_1",
+            status: "running",
+            instruction: { seq: 1, kind: "run", phase: "reading", attempt: 1 },
+            expects: "phaseReport",
+            errorMessage: null,
+          }
+        : endedPass,
+    );
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_between",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 10,
+      maxTokensPerTurn: 4096,
+      promptVersion: "v1",
+    });
+    mocks.runTakeoffAgentTurn.mockResolvedValue({ text: "ok", steps: 1, aborted: false });
+    // the phase's run is over (no turn is running to be stopped) and is being reported when
+    // the user opens another takeoff, with a pass of its own
+    let runningAtReport: boolean | null = null;
+    mocks.reportAgentPassPhaseAsUser.mockImplementationOnce(async () => {
+      runningAtReport = useStore.getState().agentRunning;
+      useStore.getState().resetProject(other, null);
+      return null;
+    });
+
+    await useStore.getState().runAgentPass();
+
+    // the run that completed on the takeoff the pass began on was reported
+    expect(runningAtReport).toBe(false);
+    expect(mocks.runTakeoffAgentTurn).toHaveBeenCalledTimes(1);
+    expect(mocks.reportAgentPassPhaseAsUser).toHaveBeenCalledTimes(1);
+    expect(mocks.reportAgentPassPhaseAsUser).toHaveBeenCalledWith(
+      "pass_1",
+      1,
+      expect.objectContaining({ status: "completed" }),
+    );
+    // and nothing of the other takeoff: where it stands was not sent to be decided on
+    expect(mocks.reportAgentPassStateAsUser).toHaveBeenCalledTimes(1);
+    expect(mocks.reportAgentPassStateAsUser).toHaveBeenCalledWith(
+      "pass_1",
+      expect.objectContaining({ kind: "phase", phase: "reading" }),
+    );
+    expect(mocks.cancelAgentPassAsUser).toHaveBeenCalledWith("pass_1");
+    expect(useStore.getState().project.aiWorkflow).toEqual(other.aiWorkflow);
+    expect(useStore.getState().agentError).toBeNull();
+    expect(useStore.getState().agentPassActive).toBe(false);
+    expect(useStore.getState().agentPassPhase).toBeNull();
   });
 
   /** A takeoff with an approved plan over two disciplines, nothing marked yet. */
