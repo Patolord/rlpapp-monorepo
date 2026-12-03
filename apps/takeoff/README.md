@@ -329,7 +329,13 @@ locally per takeoff (outside `.takeoff.json`, never embedding images), and route
 through the company's Convex streaming proxy (`POST /takeoff/agent/messages`). Model, reasoning
 effort, global kill switch, company/user monthly USD budgets, prompt version and extra company
 instructions are configured in the dashboard under **App Takeoff → IA** (`/takeoff/ia`), which
-also tracks monthly spend, per-user usage and human review acceptance rates.
+also tracks monthly spend, per-user usage and human review acceptance rates. Under **Por fase da
+passada** each phase of the pass (below) can have its own model, effort and turn limit; what a
+phase does not set is the company's value, and the chat outside a pass always uses the company's.
+The editor has no logic for this: `takeoffAgent.startRun` receives the phase, answers with the
+values to use, and the proxy sends every turn of that run to the model the run started with, which
+is also the one the ledger prices (`resolveTakeoffAgentRunSettings` in
+`@rlpapp/shared/takeoff/agentPhaseSettings`).
 
 **Advanced: local MCP server.** Menu "⋯" → **Agente de IA…** → **MCP externo** → *Ligar o agente*
 keeps the local MCP endpoint (`http://127.0.0.1:47800/mcp`) available for external clients

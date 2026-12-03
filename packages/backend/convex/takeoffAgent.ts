@@ -41,7 +41,11 @@ export const getStatus = takeoffAppQuery({
     await getTakeoffAgentClientStatus(ctx, ctx.user, now),
 });
 
-/** Inicia uma execução do agente integrado e devolve a política em vigor. */
+/**
+ * Inicia uma execução do agente integrado e devolve a política em vigor. Com
+ * `passPhase`, modelo, esforço e limite de turnos são os da fase (os ajustes
+ * "Por fase da passada" sobre os valores da empresa).
+ */
 export const startRun = takeoffAgentMutation({
   args: {
     takeoffExternalId: v.optional(v.string()),

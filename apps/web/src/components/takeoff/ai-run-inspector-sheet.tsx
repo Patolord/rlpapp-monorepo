@@ -10,6 +10,7 @@ import {
   formatUsdFromMicroUsd,
   TAKEOFF_AGENT_EFFORT_LABELS,
 } from "@rlpapp/shared/takeoff/agentModels";
+import { takeoffPassPhase } from "@rlpapp/shared/takeoff/agentPass";
 import { useQuery } from "convex/react";
 import { AlertTriangle, CheckCircle2, Clock, Cpu, ImageIcon, Layers, XCircle } from "lucide-react";
 
@@ -130,6 +131,9 @@ export function AiRunInspectorSheet({
             {detail ? (
               <>
                 {detail.run.userName} ·{" "}
+                {detail.run.passPhase
+                  ? `Fase: ${takeoffPassPhase(detail.run.passPhase).label} · `
+                  : ""}
                 {findTakeoffAgentModel(detail.run.model)?.label ?? detail.run.model} · Esforço{" "}
                 {TAKEOFF_AGENT_EFFORT_LABELS[detail.run.effort]} · Início{" "}
                 {formatDateTimeBrt(detail.run.startedAt)} (BRT)
@@ -199,7 +203,7 @@ export function AiRunInspectorSheet({
                   {detail.metrics.errorTurns > 0
                     ? `${detail.metrics.errorTurns} turno(s) com erro`
                     : "Sem turnos com erro"}{" "}
-                  · limite atual
+                  · limite atual{detail.run.passPhase ? " da fase" : ""}
                 </p>
               </div>
 

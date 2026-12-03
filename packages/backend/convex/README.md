@@ -64,6 +64,16 @@ wait. The pass therefore records the one event it takes now (`expectedEvent`), a
 mutation checks and advances it in the same transaction that sends the event: a second call is
 refused or ignored instead of queued.
 
+Each run of a phase is a `takeoffAgentRuns` started by `takeoffAgent.startRun` with its
+`passPhase`. The company's agent settings (`takeoffSettings`, kind `agent`) may carry
+`phaseOverrides`: model, effort and turn limit per phase, absent = the company's value
+(`@rlpapp/shared/takeoff/agentPhaseSettings`, validated in
+`model/procurement/takeoffAgentPhaseSettings.ts`). `startRun` records the resolved model and
+effort on the run, and the proxy (`gateway/takeoffAgentProxy.ts`) enforces what the run recorded
+on every turn, so the model sent upstream is the one `takeoffAgentCalls` prices. The kill
+switch, the budgets, the tokens per turn and the turn limit (the phase's, or the company's) are
+read from the current settings on every turn.
+
 Both packages are pinned to the newest versions that accept the Convex version of the catalog
 (`pnpm-workspace.yaml`); newer ones need a newer `convex`, so they move together with it.
 

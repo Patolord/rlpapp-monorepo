@@ -347,7 +347,9 @@ UI: "Passada" (the full takeoff the agent does when the user clicks "Fazer o
 levantamento completo"), with its phases "Leitura", "Plano", "Marcação",
 "Conferência". Code: `takeoffAgentPasses` (one per pass, driven by a durable
 workflow in `takeoffAgentPass.ts`), `passPhase` on `takeoffAgentRuns` (each run
-of a phase is one run).
+of a phase is one run). UI: "Por fase da passada" (App Takeoff → IA), with
+"Padrão da empresa" for what a phase does not set. Code: `phaseOverrides` on
+the agent settings (model, effort and turn limit per phase).
 The backend owns the sequence (which phase runs, how many times, the wait for
 the plan's approval); the editor sees the drawing and the takeoff, so it
 reports where the takeoff stands and runs the phase it is told to. Distinct

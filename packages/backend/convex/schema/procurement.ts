@@ -125,6 +125,24 @@ export const takeoffAgentPassPhase = v.union(
   v.literal("checking")
 );
 
+/**
+ * O que uma fase da passada define por conta própria (modelo, esforço e limite
+ * de turnos das execuções dela); campo ausente = o valor da empresa. Mesma
+ * forma de `TakeoffAgentPhaseOverride` em @rlpapp/shared/takeoff/agentPhaseSettings.
+ */
+export const takeoffAgentPhaseOverride = v.object({
+  model: v.optional(v.string()),
+  effort: v.optional(takeoffAgentEffort),
+  maxTurnsPerRun: v.optional(v.number()),
+});
+
+export const takeoffAgentPhaseOverrides = v.object({
+  reading: v.optional(takeoffAgentPhaseOverride),
+  planning: v.optional(takeoffAgentPhaseOverride),
+  marking: v.optional(takeoffAgentPhaseOverride),
+  checking: v.optional(takeoffAgentPhaseOverride),
+});
+
 export const takeoffAgentPassStatus = v.union(
   /** O workflow espera o editor: o estado do takeoff ou o resultado de uma fase. */
   v.literal("running"),
@@ -476,8 +494,9 @@ export const procurementTables = {
         updatedByUserId: v.optional(v.id("users")),
       }),
       // Agente de IA integrado do RLP Takeoff: modelo, esforço, chave liga/desliga,
-      // orçamentos mensais (empresa e por usuário), limites por execução e versão
-      // do prompt. Editado em App Takeoff → IA no dashboard.
+      // orçamentos mensais (empresa e por usuário), limites por execução, versão
+      // do prompt e ajustes por fase da passada. Editado em App Takeoff → IA no
+      // dashboard.
       v.object({
         kind: v.literal("agent"),
         enabled: v.boolean(),
@@ -489,6 +508,8 @@ export const procurementTables = {
         maxTokensPerTurn: v.number(),
         promptVersion: v.string(),
         instructionsExtra: v.optional(v.string()),
+        /** Ajustes por fase da passada; ausente = todas usam os valores acima. */
+        phaseOverrides: v.optional(takeoffAgentPhaseOverrides),
         updatedAt: v.number(),
         updatedByUserId: v.optional(v.id("users")),
       })

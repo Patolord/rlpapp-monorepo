@@ -200,6 +200,7 @@ import type * as model_procurement_suppliers from "../model/procurement/supplier
 import type * as model_procurement_takeoffAgent from "../model/procurement/takeoffAgent.js";
 import type * as model_procurement_takeoffAgentMemory from "../model/procurement/takeoffAgentMemory.js";
 import type * as model_procurement_takeoffAgentPass from "../model/procurement/takeoffAgentPass.js";
+import type * as model_procurement_takeoffAgentPhaseSettings from "../model/procurement/takeoffAgentPhaseSettings.js";
 import type * as model_procurement_takeoffAgentPolicy from "../model/procurement/takeoffAgentPolicy.js";
 import type * as model_procurement_takeoffCatalog from "../model/procurement/takeoffCatalog.js";
 import type * as model_procurement_takeoffEstimate from "../model/procurement/takeoffEstimate.js";
@@ -461,6 +462,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffAgent": typeof model_procurement_takeoffAgent;
   "model/procurement/takeoffAgentMemory": typeof model_procurement_takeoffAgentMemory;
   "model/procurement/takeoffAgentPass": typeof model_procurement_takeoffAgentPass;
+  "model/procurement/takeoffAgentPhaseSettings": typeof model_procurement_takeoffAgentPhaseSettings;
   "model/procurement/takeoffAgentPolicy": typeof model_procurement_takeoffAgentPolicy;
   "model/procurement/takeoffCatalog": typeof model_procurement_takeoffCatalog;
   "model/procurement/takeoffEstimate": typeof model_procurement_takeoffEstimate;

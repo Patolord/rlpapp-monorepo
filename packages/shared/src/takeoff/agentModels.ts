@@ -8,6 +8,8 @@
  * cheap cache-read turns accumulate accurately without floating-point drift.
  */
 
+import type { TakeoffAgentPhaseOverrides } from "./agentPhaseSettings";
+
 export const MICRO_USD_PER_USD = 1_000_000;
 export const MICRO_USD_PER_CENT = 10_000;
 
@@ -145,6 +147,11 @@ export interface TakeoffAgentSettings {
   promptVersion: string;
   /** Optional extra company-wide guidance appended to AGENT_INSTRUCTIONS. */
   instructionsExtra?: string;
+  /**
+   * Model, effort and turn limit of the runs of each phase of the pass, where
+   * they differ from the values above (`resolveTakeoffAgentRunSettings`).
+   */
+  phaseOverrides?: TakeoffAgentPhaseOverrides;
 }
 
 export const DEFAULT_TAKEOFF_AGENT_SETTINGS: TakeoffAgentSettings = {

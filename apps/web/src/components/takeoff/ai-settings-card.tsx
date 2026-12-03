@@ -12,7 +12,14 @@ import {
   type TakeoffAgentEffort,
   type TakeoffAgentSettings,
 } from "@rlpapp/shared/takeoff/agentModels";
+import type { TakeoffAgentPhaseOverridesInput } from "@rlpapp/shared/takeoff/agentPhaseSettings";
 
+import {
+  type AiPhaseDrafts,
+  AiPhaseSettingsSection,
+  draftToPhaseOverrides,
+  phaseOverridesToDraft,
+} from "@/components/takeoff/ai-phase-settings-section";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,6 +50,8 @@ export interface AiSettingsDraft {
   maxTokensPerTurn: string;
   promptVersion: string;
   instructionsExtra: string;
+  /** Model, effort and turn limit per phase of the pass ("" = padrão da empresa). */
+  phases: AiPhaseDrafts;
 }
 
 export function settingsToDraft(s: {
@@ -55,6 +64,7 @@ export function settingsToDraft(s: {
   maxTokensPerTurn: number;
   promptVersion: string;
   instructionsExtra?: string;
+  phaseOverrides?: TakeoffAgentPhaseOverridesInput;
 }): AiSettingsDraft {
   return {
     enabled: s.enabled,
@@ -66,6 +76,7 @@ export function settingsToDraft(s: {
     maxTokensPerTurn: String(s.maxTokensPerTurn),
     promptVersion: s.promptVersion,
     instructionsExtra: s.instructionsExtra ?? "",
+    phases: phaseOverridesToDraft(s.phaseOverrides),
   };
 }
 
@@ -115,6 +126,7 @@ export function validateAiSettingsDraft(
     return Math.min(max, Math.max(min, n));
   };
   const extra = d.instructionsExtra.trim();
+  const phaseOverrides = draftToPhaseOverrides(d.phases);
   return {
     ok: true,
     errors,
@@ -138,6 +150,7 @@ export function validateAiSettingsDraft(
       ),
       promptVersion: d.promptVersion.trim() || "v1",
       ...(extra ? { instructionsExtra: extra } : {}),
+      ...(phaseOverrides ? { phaseOverrides } : {}),
     },
   };
 }
@@ -189,7 +202,8 @@ export function AiSettingsCard({
           </div>
           <CardDescription>
             As alterações valem imediatamente no proxy da empresa para todos os usuários com a
-            permissão <code className="font-mono text-xs">takeoff.agente</code>.
+            permissão <code className="font-mono text-xs">takeoff.agente</code>. Uma execução em
+            andamento termina com o modelo e o esforço com que começou.
           </CardDescription>
         </div>
         {meta && (
@@ -338,7 +352,18 @@ export function AiSettingsCard({
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-4">
+        <AiPhaseSettingsSection
+          phases={draft.phases}
+          company={{
+            model: draft.model,
+            effort: draft.effort,
+            maxTurnsPerRun: draft.maxTurnsPerRun,
+          }}
+          canWrite={canWrite}
+          onChange={(phases) => patch({ phases })}
+        />
+
+        <div className="grid gap-4 border-t border-control-border pt-5 sm:grid-cols-4">
           <div className="space-y-1.5 sm:col-span-1">
             <Label htmlFor="ai-prompt-version">Versão do prompt</Label>
             <Input
