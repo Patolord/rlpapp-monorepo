@@ -52,6 +52,8 @@ export interface AiSettingsDraft {
   instructionsExtra: string;
   /** Model, effort and turn limit per phase of the pass ("" = padrão da empresa). */
   phases: AiPhaseDrafts;
+  /** The editor runs the lessons of a review by itself when the review is completed. */
+  autoReviewLessons: boolean;
 }
 
 export function settingsToDraft(s: {
@@ -65,6 +67,7 @@ export function settingsToDraft(s: {
   promptVersion: string;
   instructionsExtra?: string;
   phaseOverrides?: TakeoffAgentPhaseOverridesInput;
+  autoReviewLessons?: boolean;
 }): AiSettingsDraft {
   return {
     enabled: s.enabled,
@@ -77,6 +80,7 @@ export function settingsToDraft(s: {
     promptVersion: s.promptVersion,
     instructionsExtra: s.instructionsExtra ?? "",
     phases: phaseOverridesToDraft(s.phaseOverrides),
+    autoReviewLessons: s.autoReviewLessons === true,
   };
 }
 
@@ -151,6 +155,8 @@ export function validateAiSettingsDraft(
       promptVersion: d.promptVersion.trim() || "v1",
       ...(extra ? { instructionsExtra: extra } : {}),
       ...(phaseOverrides ? { phaseOverrides } : {}),
+      // off is the absence of the field, as the backend stores it
+      ...(d.autoReviewLessons ? { autoReviewLessons: true } : {}),
     },
   };
 }
@@ -362,6 +368,28 @@ export function AiSettingsCard({
           canWrite={canWrite}
           onChange={(phases) => patch({ phases })}
         />
+
+        <div className="flex items-start gap-3 rounded-lg border border-control-border bg-muted/30 p-3.5">
+          <Checkbox
+            id="ai-auto-review-lessons"
+            checked={draft.autoReviewLessons}
+            disabled={!canWrite}
+            onCheckedChange={(checked) => patch({ autoReviewLessons: checked === true })}
+            className="mt-0.5"
+          />
+          <div className="space-y-0.5">
+            <Label htmlFor="ai-auto-review-lessons" className="cursor-pointer font-medium">
+              Aprender com a revisão automaticamente
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              Quando a pessoa termina de revisar as sugestões da IA num levantamento, o editor roda
+              sozinho uma execução curta que lê o que foi aceito, corrigido e descartado e propõe
+              lições para a memória da empresa. Nada passa a valer sem aprovação. Desmarcado, o
+              editor só oferece o botão &ldquo;Aprender com esta revisão&rdquo;. A execução aparece
+              no diagnóstico como &ldquo;Lições da revisão&rdquo; e conta no orçamento.
+            </p>
+          </div>
+        </div>
 
         <div className="grid gap-4 border-t border-control-border pt-5 sm:grid-cols-4">
           <div className="space-y-1.5 sm:col-span-1">

@@ -25,6 +25,7 @@
     "./takeoff/agentModels": "./src/takeoff/agentModels.ts",
     "./takeoff/agentPass": "./src/takeoff/agentPass.ts",
     "./takeoff/agentPhaseSettings": "./src/takeoff/agentPhaseSettings.ts",
+    "./takeoff/agentRunPurpose": "./src/takeoff/agentRunPurpose.ts",
     "./takeoff/desktopBudget": "./src/takeoff/desktopBudget.ts",
     "./takeoff/estimate": "./src/takeoff/estimate.ts",
     "./takeoff/estimatePricing": "./src/takeoff/estimatePricing.ts",

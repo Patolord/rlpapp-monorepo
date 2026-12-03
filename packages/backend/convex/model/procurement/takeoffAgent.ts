@@ -34,6 +34,7 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { getUserByIdentity } from "../../lib/auth";
+import { ruleViolation } from "../../lib/domainErrors";
 import { hasPermission } from "../../lib/rbac";
 import {
   takeoffAgentCallStatus,
@@ -41,6 +42,7 @@ import {
   takeoffAgentPassPhase,
   takeoffAgentPhaseOverrides,
   takeoffAgentReviewStats,
+  takeoffAgentRunPurpose,
   takeoffAgentRunStatus,
 } from "../../schema/procurement";
 import {
@@ -81,6 +83,8 @@ export const takeoffAgentSettingsValidator = v.object({
   instructionsExtra: v.optional(v.string()),
   /** Model, effort and turn limit per phase of the pass; absent = the values above. */
   phaseOverrides: v.optional(takeoffAgentPhaseOverrides),
+  /** Run the lessons of a review by itself when the review is completed; absent = off. */
+  autoReviewLessons: v.optional(v.boolean()),
 });
 
 export const takeoffAgentClientStatusValidator = v.object({
@@ -92,6 +96,8 @@ export const takeoffAgentClientStatusValidator = v.object({
   maxTokensPerTurn: v.number(),
   promptVersion: v.string(),
   instructionsExtra: v.optional(v.string()),
+  /** The editor runs the lessons of a review by itself when the review is completed. */
+  autoReviewLessons: v.boolean(),
   month: v.string(),
   companyUsedMicroUsd: v.number(),
   companyBudgetUsdCents: v.number(),
@@ -124,6 +130,8 @@ export const takeoffAgentRunSummaryValidator = v.object({
   promptVersion: v.string(),
   /** Fase da passada a que a execução pertence; null fora de uma passada. */
   passPhase: v.union(takeoffAgentPassPhase, v.null()),
+  /** Para que a execução serviu quando não é chat nem fase (lições da revisão); null nas demais. */
+  purpose: v.union(takeoffAgentRunPurpose, v.null()),
   /** Limite de turnos que vale para esta execução hoje (o da fase dela, ou o da empresa). */
   maxTurnsPerRun: v.number(),
   status: takeoffAgentRunStatus,
@@ -263,6 +271,7 @@ export async function getTakeoffAgentSettings(
     promptVersion: doc.promptVersion || DEFAULT_TAKEOFF_AGENT_SETTINGS.promptVersion,
     ...(doc.instructionsExtra ? { instructionsExtra: doc.instructionsExtra } : {}),
     ...(phaseOverrides ? { phaseOverrides } : {}),
+    ...(doc.autoReviewLessons ? { autoReviewLessons: true } : {}),
   };
 }
 
@@ -277,6 +286,7 @@ export function sanitizeTakeoffAgentSettings(input: {
   promptVersion: string;
   instructionsExtra?: string;
   phaseOverrides?: TakeoffAgentPhaseOverridesInput;
+  autoReviewLessons?: boolean;
 }): TakeoffAgentSettings {
   const model = input.model.trim();
   if (!isTakeoffAgentModelId(model)) {
@@ -366,6 +376,8 @@ export function sanitizeTakeoffAgentSettings(input: {
     promptVersion,
     ...(instructionsExtra ? { instructionsExtra } : {}),
     ...(phaseOverrides ? { phaseOverrides } : {}),
+    // stored only when on: off is the absence of the field, as before it existed
+    ...(input.autoReviewLessons === true ? { autoReviewLessons: true } : {}),
   };
 }
 
@@ -385,7 +397,8 @@ export async function saveTakeoffAgentSettings(
     `${clean.enabled ? "ativada" : "desativada"} · ${clean.model} (${clean.effort})` +
       (phasesWithOverride > 0
         ? ` · ${phasesWithOverride} ${phasesWithOverride === 1 ? "fase com ajuste próprio" : "fases com ajuste próprio"}`
-        : "")
+        : "") +
+      (clean.autoReviewLessons ? " · lições da revisão automáticas" : "")
   );
 }
 
@@ -529,6 +542,7 @@ export async function getTakeoffAgentClientStatus(
     ...(settings.instructionsExtra
       ? { instructionsExtra: settings.instructionsExtra }
       : {}),
+    autoReviewLessons: settings.autoReviewLessons === true,
     month,
     companyUsedMicroUsd: company.costMicroUsd,
     companyBudgetUsdCents: settings.monthlyCompanyBudgetUsdCents,
@@ -550,8 +564,16 @@ export async function startTakeoffAgentRun(
     takeoffName?: string;
     passId?: Id<"takeoffAgentPasses">;
     passPhase?: Doc<"takeoffAgentRuns">["passPhase"];
+    purpose?: Doc<"takeoffAgentRuns">["purpose"];
   }
 ) {
+  // uma execução com finalidade própria não é uma fase da passada: os ajustes
+  // por fase não valem para ela e ela não entra na contagem de rodadas
+  if (args.purpose && (args.passId || args.passPhase)) {
+    throw ruleViolation(
+      "Uma execução com finalidade própria não pode pertencer a uma fase da passada."
+    );
+  }
   // uma rodada de fase só entra na passada de quem a iniciou
   if (args.passId) {
     const pass = await ctx.db.get("takeoffAgentPasses", args.passId);
@@ -614,6 +636,7 @@ export async function startTakeoffAgentRun(
     ...(args.passId ? { passId: args.passId } : {}),
     // the phase stays on the run: its turn limit is looked up by it on each turn
     ...(args.passPhase ? { passPhase: args.passPhase } : {}),
+    ...(args.purpose ? { purpose: args.purpose } : {}),
     startedAt: now,
     updatedAt: now,
   });
@@ -1177,6 +1200,7 @@ export async function getTakeoffAgentDashboard(
           promptVersion: run.promptVersion,
 
           passPhase: run.passPhase ?? null,
+          purpose: run.purpose ?? null,
           maxTurnsPerRun: resolveTakeoffAgentRunSettings(settings, run.passPhase)
             .maxTurnsPerRun,
           status: run.status,
@@ -1384,6 +1408,7 @@ export async function getTakeoffAgentRunDetail(
       promptVersion: run.promptVersion,
 
       passPhase: run.passPhase ?? null,
+      purpose: run.purpose ?? null,
       maxTurnsPerRun: runSettings.maxTurnsPerRun,
       status: run.status,
       turns: run.turns,

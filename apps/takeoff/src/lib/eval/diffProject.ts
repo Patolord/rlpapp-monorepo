@@ -90,5 +90,6 @@ export function diffProject(reference: Project, report: EvalReport): Project {
     locations,
     zones,
     aiRejected: undefined,
+    aiReviewLog: undefined,
   };
 }

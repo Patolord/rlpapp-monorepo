@@ -364,6 +364,20 @@ what was approved on the pass as `approvedPlan`) or "Pedir ajustes"
 (`requestPlanRevision`: the same pass plans again with the user's text, and
 nothing is recorded as approved).
 
+### Review lessons
+UI: "Lições da revisão" (the run, in App Takeoff → IA and in the editor's
+chat), "Aprender com esta revisão" (the offer when a review of the agent's
+suggestions is completed), "Aprender com a revisão automaticamente" (the
+company setting). Code: `purpose: "review_lessons"` on `takeoffAgentRuns`,
+`autoReviewLessons` on the agent settings, `aiReviewLog` on the takeoff (what
+the person accepted, corrected and discarded, kept as it happens).
+A short run of the agent, outside the pass, that reads what a person decided
+in the review and proposes entries for the company's memory, each waiting for
+approval like any proposal. A "lição" is such a proposal: a rule for the next
+takeoffs, not a note about this one.
+Avoid: feedback, training (the model is not trained; the memory is data it is
+handed).
+
 ## Inventory
 
 ### Inventory location

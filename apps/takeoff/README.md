@@ -520,8 +520,48 @@ an agent proposes stays a proposal until a person approves it there, for everyon
 fetches the memory when it starts a takeoff; the last copy received is cached on the machine
 (`agent-memory.json` in the app data folder), so offline or signed out the agent still reads it,
 but changing it needs the account. The kinds, the size limits (400 entries, 100 symbols) and the
-validation are shared by the app and the backend in `@rlpapp/shared/takeoff/agentMemory`. In
-browser dev mode, where there is no account, the memory is local to the browser.
+validation are shared by the app and the backend in `@rlpapp/shared/takeoff/agentMemory`. Takeoff
+Web uses the company's memory the same way, with the browser's storage as the cached copy. Only
+in standalone browser dev mode, where there is no account, the memory is local to the browser.
+
+**Learning from the review.** A review used to leave three counters behind: an accepted
+suggestion becomes a normal marking and a discarded one is deleted. What the person decides is
+now kept on the takeoff as it happens (`Project.aiReviewLog`, `src/lib/agent/reviewLog.ts`):
+accepted, corrected or discarded, about which line, kit, duct or VRF run, location outline or
+proposal, in which discipline, location and page, and for a correction what changed (the line
+swapped and for which, the quantity, the geometry, the location or the discipline). The store's
+`commit` writes it by comparing the takeoff before and after each edit, so the review panel, the
+canvas and the Delete key are all seen and the record shares the undo step of the edit that made
+it; the agent's own edits (`commit` with `byAgent`) and markings that leave with a removed
+drawing are not decisions. It holds names, not ids or geometry; identical decisions are one
+entry with a count, and the log is capped at 120 entries (what was learned from leaves first).
+
+When nothing is left pending and the person corrected or discarded at least two suggestions not
+learned from yet, the spot where the review bar was offers **Aprender com esta revisão**
+(`components/AiReviewLessons.tsx`, `store/agentLessons.ts`). It starts a short run that is not a
+phase of the pass but a task of its own (`src/lib/agent/task.ts`, `reviewLessons.ts`), through
+the same `sendAgentMessage` the chat and the phases use: its own system prompt
+(`buildReviewLessonsSystemPrompt`), a fresh context, the digest of the decisions as the user
+message (`reviewDigest`: grouped, counted, the most frequent first) and four tools only,
+`get_memory`, `propose_memory`, `get_takeoff` and `list_kits`. It cannot look at the drawing: a
+discarded marking is gone and a lesson read off one sheet is a note about one job. It is asked
+for at most five lessons general enough for the next job, none when the review shows no
+pattern, and never one that contradicts the memory without saying which rule it revises; the
+cap is also enforced where the proposals are stored. The run is filed on the backend's ledger
+with `purpose: "review_lessons"` (App Takeoff → IA shows it as **Lições da revisão**) and takes
+the company's model and limits, not a phase's.
+
+Each lesson is a proposal in the company's memory and shows up right there with **Aprovar** and
+discard, which call `takeoffAgentMemory.approve / remove` as the signed-in user; an account the
+backend refuses for lack of access sees the lesson as **Enviada para aprovação**, and whatever
+is not decided stays under **Agente de IA… → Memória** as any proposal. When the run ends the
+decisions it read are marked as learned from (`learned` on each entry, written with no undo
+step and kept across undo), so the offer does not come back for them; **Dispensar** marks them
+without a run. The run is never chained to the pass: a review often ends days later. A company
+that wants it by itself turns on **Aprender com a revisão automaticamente** in App Takeoff → IA
+(`autoReviewLessons`, off by default, read from the agent status the editor already fetches):
+the editor then starts the run when a person's edit completes a review, never on opening a
+takeoff reviewed earlier.
 
 **Browser dev mode.** `pnpm -F takeoff dev` exposes the same endpoint at
 `http://localhost:1420/mcp` through the Vite dev server (`scripts/vite-agent-bridge.ts`), so the

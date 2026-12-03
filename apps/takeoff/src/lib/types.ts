@@ -397,6 +397,62 @@ export interface Project {
    * the sheets and whether a person approved its plan. Undefined until an agent starts a pass.
    */
   aiWorkflow?: AiWorkflow;
+  /**
+   * What the person decided about the AI's suggestions, as it happened (see
+   * lib/agent/reviewLog.ts): what the agent learns from when the review ends. Beside the pass,
+   * not in it: a review often happens after the pass is closed. Undefined until a suggestion is
+   * decided.
+   */
+  aiReviewLog?: AiReviewLog;
+}
+
+/** What a person did with a suggestion of the AI agent. */
+export type AiReviewDecisionKind = "accepted" | "edited" | "discarded";
+
+/**
+ * What a decision was about: a marking of a budget line, a kit run, a duct or VRF run, a
+ * location's outline, or a proposal to change or delete something that was already there.
+ */
+export type AiReviewSubject = "item" | "kit" | "duct" | "vrf" | "location" | "proposal";
+
+/** What a person changed in a suggestion before keeping it. */
+export type AiReviewChange = "line" | "quantity" | "geometry" | "location" | "discipline";
+
+/**
+ * Decisions of one kind about the same thing in the same place, counted. Names, not ids: a
+ * discarded marking is gone, and what the agent learns from is what the line was called.
+ */
+export interface AiReviewDecision {
+  kind: AiReviewDecisionKind;
+  subject: AiReviewSubject;
+  /** The budget line, kit, duct network, VRF system or location, by name; a proposal, in words. */
+  name: string;
+  /** The budget tab it was under. */
+  discipline?: string;
+  /** The location (ambiente) it was in. */
+  location?: string;
+  /** The drawing it was on, by name, and its page (from 1). */
+  drawing?: string;
+  page?: number;
+  /** edited: what was changed. */
+  change?: AiReviewChange;
+  /** edited: what it became, when that has a name (the line it was swapped for, the location). */
+  to?: string;
+  /** How many suggestions were decided this way. */
+  count: number;
+  /** How many of them a lessons run already covered (or the person dismissed); undefined = 0. */
+  learned?: number;
+}
+
+export interface AiReviewLog {
+  decisions: AiReviewDecision[];
+  /**
+   * Suggestions still waiting that the person already changed (ids): accepting one afterwards
+   * is not an approval of what the agent drew, so it is not counted again.
+   */
+  touched?: string[];
+  /** Decisions that left the log when it was full. */
+  dropped?: number;
 }
 
 /** One thing a sheet asks for, as the AI agent read it: a schedule row or a callout. */

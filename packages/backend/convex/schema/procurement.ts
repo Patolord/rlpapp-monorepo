@@ -143,6 +143,14 @@ export const takeoffAgentPhaseOverrides = v.object({
   checking: v.optional(takeoffAgentPhaseOverride),
 });
 
+/**
+ * Para que serve uma execução que não é uma mensagem do chat nem uma fase da
+ * passada (`TakeoffAgentRunPurpose` em @rlpapp/shared/takeoff/agentRunPurpose).
+ * `review_lessons`: lê o que a pessoa decidiu na revisão das sugestões e propõe
+ * lições para a memória da empresa.
+ */
+export const takeoffAgentRunPurpose = v.union(v.literal("review_lessons"));
+
 export const takeoffAgentPassStatus = v.union(
   /** O workflow espera o editor: o estado do takeoff ou o resultado de uma fase. */
   v.literal("running"),
@@ -525,6 +533,11 @@ export const procurementTables = {
         instructionsExtra: v.optional(v.string()),
         /** Ajustes por fase da passada; ausente = todas usam os valores acima. */
         phaseOverrides: v.optional(takeoffAgentPhaseOverrides),
+        /**
+         * Rodar as lições da revisão sozinho quando a pessoa termina de revisar
+         * as sugestões; ausente = desligado (o editor só oferece).
+         */
+        autoReviewLessons: v.optional(v.boolean()),
         updatedAt: v.number(),
         updatedByUserId: v.optional(v.id("users")),
       })
@@ -596,6 +609,8 @@ export const procurementTables = {
     /** Passada (`takeoffAgentPasses`) e fase a que esta execução pertence, quando há. */
     passId: v.optional(v.id("takeoffAgentPasses")),
     passPhase: v.optional(takeoffAgentPassPhase),
+    /** Para que a execução serviu, quando não é chat nem fase da passada. */
+    purpose: v.optional(takeoffAgentRunPurpose),
     startedAt: v.number(),
     updatedAt: v.number(),
     endedAt: v.optional(v.number()),

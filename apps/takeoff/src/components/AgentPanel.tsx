@@ -4,6 +4,7 @@ import {
   formatUsdFromMicroUsd,
   usdCentsToMicroUsd,
 } from "@rlpapp/shared/takeoff/agentModels";
+import { isTakeoffAgentRunPurpose } from "@rlpapp/shared/takeoff/agentRunPurpose";
 import clsx from "clsx";
 import {
   AlertCircle,
@@ -148,7 +149,9 @@ function MessageBubble({
   onContinue: () => void;
 }) {
   if (message.role === "user" && message.phase) {
-    // written by the app to open a phase of a pass: a marker in the chat, not a user's message
+    // written by the app to open a phase of a pass, or a task of its own outside the pass (the
+    // lessons of a review): a marker in the chat, not a user's message
+    const ofPass = !isTakeoffAgentRunPurpose(message.phase.id);
     return (
       <div
         title={message.text}
@@ -156,7 +159,8 @@ function MessageBubble({
       >
         <span className="h-px flex-1 bg-violet-300/70" />
         <span>
-          Fase: {message.phase.label}
+          {ofPass ? "Fase: " : ""}
+          {message.phase.label}
           {message.phase.attempt > 1 ? ` · ${message.phase.attempt}ª rodada` : ""}
         </span>
         <span className="h-px flex-1 bg-violet-300/70" />

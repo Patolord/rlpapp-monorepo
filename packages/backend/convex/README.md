@@ -74,6 +74,19 @@ on every turn, so the model sent upstream is the one `takeoffAgentCalls` prices.
 switch, the budgets, the tokens per turn and the turn limit (the phase's, or the company's) are
 read from the current settings on every turn.
 
+A run that is neither a message in the chat nor a phase of the pass says what it is for:
+`startRun` takes an optional `purpose` (`takeoffAgentRunPurpose` in `schema/procurement.ts`,
+the values and their labels in `@rlpapp/shared/takeoff/agentRunPurpose`), kept on
+`takeoffAgentRuns.purpose` and returned in the run summaries of `getDashboard` and
+`getRunDetail` (null for the others), so App Takeoff → IA tells its cost from the cost of a
+takeoff. The only one today is `review_lessons`, the short run that reads what a person decided
+in the review of the agent's suggestions and proposes entries for the memory
+(`apps/takeoff`, README "Agente de IA"). Such a run takes the company's model and limits: a
+`purpose` together with `passId` or `passPhase` is refused. Its proposals are ordinary
+`takeoffAgentMemory` proposals, approved or removed with the same functions and access as any
+other. `autoReviewLessons` on the agent settings (stored only when on, `false` in
+`getStatus` otherwise) lets the editor start that run by itself when a review is completed.
+
 `awaitEvent` waits on one event name, so the two answers to the plan are one event,
 `planApproval`, with the answer in its payload: `approvePlan` sends `approved` and records who
 approved and what the plan held (`approvedPlan`, a clipped summary and counts);

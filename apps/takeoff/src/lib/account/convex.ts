@@ -7,6 +7,7 @@ import type {
   TakeoffPassPlanSnapshot,
   TakeoffPassState,
 } from "@rlpapp/shared/takeoff/agentPass";
+import type { TakeoffAgentRunPurpose } from "@rlpapp/shared/takeoff/agentRunPurpose";
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -231,6 +232,8 @@ export function startAgentRunAsUser(args: {
   /** The pass (`takeoffAgentPass`) and phase this run belongs to, when the backend drives one. */
   passId?: string;
   passPhase?: TakeoffPassPhaseId;
+  /** What the run is for, when it is neither the chat nor a phase (the lessons of a review). */
+  purpose?: TakeoffAgentRunPurpose;
 }): Promise<AgentRunStartResult> {
   return asUser((c) =>
     c.mutation(api.takeoffAgent.startRun, {
@@ -239,6 +242,7 @@ export function startAgentRunAsUser(args: {
       ...(args.passId
         ? { passId: args.passId as Id<"takeoffAgentPasses">, passPhase: args.passPhase }
         : {}),
+      ...(args.purpose ? { purpose: args.purpose } : {}),
     }),
   );
 }
@@ -464,4 +468,11 @@ export function refusalMessage(e: unknown): string {
     return String(data?.code ?? "recusado");
   }
   return errorMessage(e, String(e));
+}
+
+/** The backend refused the call because the account may not make it (not what was sent). */
+export function isForbiddenRefusal(e: unknown): boolean {
+  if (!(e instanceof ConvexError)) return false;
+  const data = e.data as { code?: unknown } | string;
+  return typeof data !== "string" && data?.code === "FORBIDDEN";
 }

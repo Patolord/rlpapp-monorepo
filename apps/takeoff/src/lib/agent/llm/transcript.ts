@@ -31,8 +31,9 @@ export interface TranscriptMessage {
   tools?: TranscriptToolItem[];
   notice?: TranscriptNotice;
   /**
-   * On a user message the app wrote to open a phase of a pass (lib/agent/pass): the chat shows
-   * it as the start of the phase, not as something the user typed.
+   * On a user message the app wrote to open a phase of a pass (lib/agent/pass) or a task of
+   * its own outside the pass (lib/agent/task.ts, whose id is a run purpose): the chat shows it
+   * as the start of that run, not as something the user typed.
    */
   phase?: { id: string; label: string; attempt: number };
   createdAt: number;

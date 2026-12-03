@@ -152,6 +152,13 @@ export interface TakeoffAgentSettings {
    * they differ from the values above (`resolveTakeoffAgentRunSettings`).
    */
   phaseOverrides?: TakeoffAgentPhaseOverrides;
+  /**
+   * Run the lessons of a review by itself when a person finishes reviewing the
+   * agent's suggestions (off unless set): the short run that proposes entries
+   * for the company's memory from what was accepted, corrected and discarded.
+   * Off, the editor only offers it.
+   */
+  autoReviewLessons?: boolean;
 }
 
 export const DEFAULT_TAKEOFF_AGENT_SETTINGS: TakeoffAgentSettings = {

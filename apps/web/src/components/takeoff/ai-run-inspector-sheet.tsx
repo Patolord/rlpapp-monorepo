@@ -10,7 +10,7 @@ import {
   formatUsdFromMicroUsd,
   TAKEOFF_AGENT_EFFORT_LABELS,
 } from "@rlpapp/shared/takeoff/agentModels";
-import { takeoffPassPhase } from "@rlpapp/shared/takeoff/agentPass";
+import { takeoffAgentRunKindLabel } from "@rlpapp/shared/takeoff/agentRunPurpose";
 import { useQuery } from "convex/react";
 import { AlertTriangle, CheckCircle2, Clock, Cpu, ImageIcon, Layers, XCircle } from "lucide-react";
 
@@ -121,6 +121,8 @@ export function AiRunInspectorSheet({
   onClose: () => void;
 }) {
   const detail = useQuery(api.takeoffAgent.getRunDetail, runId ? { runId, now } : "skip");
+  // a phase of the pass, or a run of its own (the lessons of a review)
+  const runKind = detail ? takeoffAgentRunKindLabel(detail.run) : null;
 
   return (
     <Sheet open={runId !== null} onOpenChange={(open) => !open && onClose()}>
@@ -133,9 +135,7 @@ export function AiRunInspectorSheet({
             {detail ? (
               <>
                 {detail.run.userName} ·{" "}
-                {detail.run.passPhase
-                  ? `Fase: ${takeoffPassPhase(detail.run.passPhase).label} · `
-                  : ""}
+                {runKind ? `${runKind} · ` : ""}
                 {findTakeoffAgentModel(detail.run.model)?.label ?? detail.run.model} · Esforço{" "}
                 {TAKEOFF_AGENT_EFFORT_LABELS[detail.run.effort]} · Início{" "}
                 {formatDateTimeBrt(detail.run.startedAt)} (BRT)

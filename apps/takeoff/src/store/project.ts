@@ -1,3 +1,4 @@
+import { keepReviewLearned, recordReviewDecisions } from "../lib/agent/reviewLog";
 import { pruneViewed } from "../lib/agent/viewedCells";
 import { pruneAiProposals } from "../lib/aiProposals";
 import { applyRevision, type PageMap, type Similarity } from "../lib/align";
@@ -85,8 +86,10 @@ export interface ProjectSlice {
   /**
    * Apply an edit to the project as one undo step. Derived items (duct networks, VRF systems,
    * weight-priced lines) are brought up to date afterwards; returning the same object is a no-op.
+   * What the edit decided about the AI's suggestions joins the review log on the same step
+   * (lib/agent/reviewLog.ts), unless the edit is the agent's own (`byAgent`).
    */
-  commit(mutate: (p: Project) => Project): void;
+  commit(mutate: (p: Project) => Project, origin?: { byAgent?: boolean }): void;
   undo(): void;
   redo(): void;
 
@@ -236,7 +239,7 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
     if (next !== project) set({ project: next, dirty: true });
   },
 
-  commit: (mutate) => {
+  commit: (mutate, origin) => {
     const { project, past } = get();
     const mutated = mutate(project);
     if (mutated === project) return;
@@ -257,7 +260,12 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
       ),
     );
     // what the agent read on a drawing leaves with it, or with the PDF it was read on
-    const next = pruneViewed(synced);
+    const viewed = pruneViewed(synced);
+    // what a person decided about a suggestion in this edit is recorded with it
+    const next = recordReviewDecisions(project, viewed, {
+      byAgent: origin?.byAgent,
+      kitName: (id) => get().catalog.kits.find((k) => k.id === id)?.name,
+    });
     const { activeItemId, selection, zoneFilter } = get();
     const nextActiveItemId =
       activeItemId && !next.items.some((i) => i.id === activeItemId)
@@ -287,7 +295,8 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
     if (past.length === 0) return;
     const prev = past[past.length - 1];
     set({
-      project: withIdentityOf(prev, project),
+      // what the agent already learned from the review stays learned (lib/agent/reviewLog.ts)
+      project: keepReviewLearned(withIdentityOf(prev, project), project),
       past: past.slice(0, -1),
       future: [project, ...future],
       dirty: true,
@@ -300,7 +309,7 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
     if (future.length === 0) return;
     const next = future[0];
     set({
-      project: withIdentityOf(next, project),
+      project: keepReviewLearned(withIdentityOf(next, project), project),
       past: [...past, project],
       future: future.slice(1),
       dirty: true,

@@ -11,8 +11,8 @@ import {
   MAX_AGENT_TOKENS_PER_TURN,
   MAX_AGENT_TURNS_PER_RUN,
 } from "@rlpapp/shared/takeoff/agentModels";
-import { takeoffPassPhase } from "@rlpapp/shared/takeoff/agentPass";
 import { countTakeoffAgentPhaseOverrides } from "@rlpapp/shared/takeoff/agentPhaseSettings";
+import { takeoffAgentRunKindLabel } from "@rlpapp/shared/takeoff/agentRunPurpose";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -447,6 +447,8 @@ export function AiDiagnosticsSection({
                       run.lastOutputTokens !== null &&
                       run.lastOutputTokens >= Math.ceil(settings.maxTokensPerTurn * 0.9);
                     const inlineError = run.errorMessage ?? run.lastCallError;
+                    // a phase of the pass, or a run of its own (the lessons of a review)
+                    const kindLabel = takeoffAgentRunKindLabel(run);
                     const stopLabel = run.lastStopReason
                       ? (STOP_REASON_LABELS[run.lastStopReason] ?? run.lastStopReason)
                       : "—";
@@ -469,9 +471,7 @@ export function AiDiagnosticsSection({
                           </div>
                           <div className="truncate text-[11px] text-muted-foreground">
                             {run.userName} · {modelLabel} ({run.effort})
-                            {run.passPhase
-                              ? ` · Fase: ${takeoffPassPhase(run.passPhase).label}`
-                              : ""}
+                            {kindLabel ? ` · ${kindLabel}` : ""}
                           </div>
                         </TableCell>
                         <TableCell className="max-w-60 space-y-1">

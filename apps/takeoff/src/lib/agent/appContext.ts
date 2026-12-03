@@ -80,7 +80,8 @@ export const appContext: AgentContext = {
     return { session: projectSession, project };
   }),
   project: () => useStore.getState().project,
-  commit: (mutate) => useStore.getState().commit(mutate),
+  // the agent's own edits are not a person's review of its suggestions (reviewLog.ts)
+  commit: (mutate) => useStore.getState().commit(mutate, { byAgent: true }),
   catalog: () => useStore.getState().catalog,
   async doc(drawing) {
     if (!drawing.path) {

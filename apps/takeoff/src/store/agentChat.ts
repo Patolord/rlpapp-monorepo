@@ -33,6 +33,7 @@ import { localPassDriver, type PhaseRun, type PhaseTurn, runPass } from "../lib/
 import { serverPassApi } from "../lib/agent/pass/serverApi";
 import { openServerPass, PassAbortedError } from "../lib/agent/pass/serverDriver";
 import { planSnapshot } from "../lib/agent/planOverview";
+import type { AgentTaskRun } from "../lib/agent/task";
 import { ToolError } from "../lib/agent/toolTypes";
 import {
   approvePlan,
@@ -68,10 +69,11 @@ export interface AgentChatSlice {
   loadAgentTranscriptForProject(projectId: string): Promise<void>;
   /**
    * One turn of the agent. A chat message runs with the whole method, every tool and the
-   * conversation so far; with `run`, it is one phase of a pass: that phase's prompt and tools,
-   * and a fresh context. Resolves with how the turn ended.
+   * conversation so far; with `run`, it is one phase of a pass, or a task of its own outside
+   * the pass (lib/agent/task.ts): that phase's or task's prompt and tools, and a fresh context.
+   * Resolves with how the turn ended.
    */
-  sendAgentMessage(prompt: string, run?: PhaseRun): Promise<PhaseTurn>;
+  sendAgentMessage(prompt: string, run?: PhaseRun | AgentTaskRun): Promise<PhaseTurn>;
   /**
    * Start or go on with the pass over this takeoff, driven by the app: each phase in its own
    * turn, until the plan needs approval, a phase does not get done, or the pass is finished.
@@ -277,6 +279,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
     sendAgentMessage: async (rawPrompt, run) => {
       const prompt = rawPrompt.trim();
       if (!prompt || get().agentRunning || get().agentCompacting) return TURN_NOT_RUN;
+      const phaseRun = run && "phase" in run ? run : undefined;
+      const taskRun = run && "task" in run ? run : undefined;
 
       const { account, project, projectSession: originSession } = get();
       if (account.status !== "signedIn") {
@@ -333,7 +337,9 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         runMeta = await startAgentRunAsUser({
           takeoffName: originProjectName,
           takeoffExternalId: originProjectId,
-          ...(run?.passId ? { passId: run.passId, passPhase: run.phase.id } : {}),
+          ...(phaseRun?.passId ? { passId: phaseRun.passId, passPhase: phaseRun.phase.id } : {}),
+          // the ledger files a task under what it is for, apart from the cost of a takeoff
+          ...(taskRun ? { purpose: taskRun.task.id } : {}),
         });
       } catch (e) {
         if (await get().handleSignedOut(e)) {
@@ -430,9 +436,17 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         id: nextId("u"),
         role: "user",
         text: prompt,
-        ...(run
-          ? { phase: { id: run.phase.id, label: run.phase.label, attempt: run.attempt } }
-          : {}),
+        ...(phaseRun
+          ? {
+              phase: {
+                id: phaseRun.phase.id,
+                label: phaseRun.phase.label,
+                attempt: phaseRun.attempt,
+              },
+            }
+          : taskRun
+            ? { phase: { id: taskRun.task.id, label: taskRun.task.label, attempt: 1 } }
+            : {}),
         createdAt: Date.now(),
       };
       const assistantId = nextId("a");
@@ -447,7 +461,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       let runTranscript: AgentTranscript = {
         ...baseTranscript,
         projectId: projectKey,
-        lastRunId: runMeta.runId,
+        // the review of the suggestions keeps reporting to the run that drew them, not to a task
+        ...(taskRun ? {} : { lastRunId: runMeta.runId }),
         messages: [...historyBefore, userMessage, assistantMessage],
         updatedAt: Date.now(),
       };
@@ -498,7 +513,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       });
       persistCheckpoint(true);
 
-      const boundCtx = bindAgentContextToProject(appContext, isStillOriginProject);
+      const projectCtx = bindAgentContextToProject(appContext, isStillOriginProject);
+      const boundCtx = taskRun?.context?.(projectCtx) ?? projectCtx;
 
       let finalStatus: "completed" | "aborted" | "error" = "completed";
       let errorMessage: string | undefined;
@@ -511,11 +527,14 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           // a phase reads the takeoff, the inventory and the handoff notes, not the chat
           history: run ? [] : historyBefore,
           summary: run ? undefined : summaryBefore,
-          phase: run?.phase,
+          phase: phaseRun?.phase,
+          task: taskRun?.task,
           prompt,
           ctx: boundCtx,
           modelId: runMeta.model,
-          maxTurns: runMeta.maxTurnsPerRun,
+          maxTurns: taskRun
+            ? Math.min(runMeta.maxTurnsPerRun, taskRun.task.maxTurns)
+            : runMeta.maxTurnsPerRun,
           maxTokensPerTurn: runMeta.maxTokensPerTurn,
           instructionsExtra: runMeta.instructionsExtra,
           runId: runMeta.runId,
@@ -691,7 +710,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
             status: finalStatus,
             errorMessage,
           }),
-          hasAnyAi && stats
+          hasAnyAi && stats && !taskRun
             ? reportAgentReviewStatsAsUser({ runId: runMeta.runId, reviewStats: stats })
             : Promise.resolve(null),
         ])

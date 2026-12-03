@@ -115,10 +115,20 @@ Full tree in the README's "Layout" section. Where to start:
   phase gets only its own steps. The web is where this is developed: the desktop app stays on
   its released version.
   Its memory is the company's: stored by the backend
-  (`takeoffAgentMemory.*`, called as the signed-in user from `store/agentMemory.ts`) and only
-  cached on the machine. Everything the agent draws is `ai: "suggested"` and reviewed through
+  (`takeoffAgentMemory.*`, called as the signed-in user from `store/agentMemory.ts`, in the
+  installed app and on Takeoff Web alike) and only cached on the machine. Everything the agent
+  draws is `ai: "suggested"` and reviewed through
   `lib/aiReview.ts`; a new tool is a definition in one of the tool files plus a test in
   `tools.test.ts`, and its description is what the model reads, so write it for the model.
+  What a person decides in that review is recorded on the takeoff as it happens
+  (`Project.aiReviewLog`, `reviewLog.ts`: the store's `commit` compares before and after, and
+  the agent's own edits go through `commit(mutate, { byAgent: true })` so they are not taken for
+  a review). `reviewLessons.ts` is the run that learns from it: a task outside the pass
+  (`task.ts`: its own prompt, tools and turn limit, run by `sendAgentMessage` like a phase and
+  filed on the ledger under its `purpose`), started from `components/AiReviewLessons.tsx` or by
+  itself where the company turned that on (`store/agentLessons.ts`). A new run of that kind is
+  a new `AgentTask` and a new purpose in `@rlpapp/shared/takeoff/agentRunPurpose`, not a fork
+  of the loop.
 - `src/lib/eval/`: the takeoff comparison behind `pnpm eval` (reference vs the agent's candidate),
   and the runner that runs the pass as the app does against a browser-dev tab opened with
   `&plan=auto`, measuring each phase's cost and quality (`runner.ts`, `phaseQuality.ts`; README,

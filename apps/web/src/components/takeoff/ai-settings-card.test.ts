@@ -1,7 +1,10 @@
 import { DEFAULT_TAKEOFF_AGENT_SETTINGS } from "@rlpapp/shared/takeoff/agentModels";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 
 import {
+  AiSettingsCard,
   draftToSettings,
   parseBudgetUsdCents,
   settingsToDraft,
@@ -52,6 +55,40 @@ describe("ai-settings-card budget validation", () => {
       expect(explicitUnlimited.settings.monthlyCompanyBudgetUsdCents).toBe(0);
       expect(explicitUnlimited.settings.monthlyUserBudgetUsdCents).toBe(0);
     }
+  });
+
+  test("learning from the review by itself is off by default and round-trips through the form", () => {
+    const off = settingsToDraft(DEFAULT_TAKEOFF_AGENT_SETTINGS);
+    expect(off.autoReviewLessons).toBe(false);
+    // off is the absence of the field in what is published
+    expect("autoReviewLessons" in draftToSettings(off)).toBe(false);
+
+    const on = settingsToDraft({ ...DEFAULT_TAKEOFF_AGENT_SETTINGS, autoReviewLessons: true });
+    expect(on.autoReviewLessons).toBe(true);
+    expect(draftToSettings(on).autoReviewLessons).toBe(true);
+    expect("autoReviewLessons" in draftToSettings({ ...on, autoReviewLessons: false })).toBe(
+      false,
+    );
+  });
+
+  test("the card shows the setting next to the others, checked when it is on", () => {
+    const render = (autoReviewLessons: boolean, canWrite = true) =>
+      renderToStaticMarkup(
+        createElement(AiSettingsCard, {
+          draft: settingsToDraft({ ...DEFAULT_TAKEOFF_AGENT_SETTINGS, autoReviewLessons }),
+          meta: null,
+          canWrite,
+          onChange: () => undefined,
+        }),
+      );
+    const box = (html: string) =>
+      html.match(/<[a-z]+[^>]*id="ai-auto-review-lessons"[^>]*>/)?.[0] ?? "";
+    expect(render(false)).toContain("Aprender com a revisão automaticamente");
+    expect(box(render(false))).toContain('type="checkbox"');
+    expect(box(render(false))).not.toContain("checked=");
+    expect(box(render(true))).toContain("checked=");
+    expect(box(render(true, false))).toContain("disabled");
+    expect(box(render(true))).not.toContain("disabled");
   });
 
   test("recentMonthOptions steps backwards across year boundaries", () => {

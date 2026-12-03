@@ -8,6 +8,11 @@ import { activeDrawing, UNTITLED } from "../lib/types";
 import { type AccountSlice, createAccountSlice } from "./account";
 import { type AgentSlice, createAgentSlice } from "./agent";
 import { type AgentChatSlice, createAgentChatSlice, transcriptKeyOf } from "./agentChat";
+import {
+  type AgentLessonsSlice,
+  createAgentLessonsSlice,
+  watchReviewCompletion,
+} from "./agentLessons";
 import { type AgentMemorySlice, createAgentMemorySlice } from "./agentMemory";
 import { type CatalogSlice, createCatalogSlice } from "./catalog";
 import { createDuctSlice, type DuctSlice } from "./ducts";
@@ -23,6 +28,7 @@ import { createVrfSlice, type VrfSlice } from "./vrf";
 export type State = AccountSlice &
   AgentSlice &
   AgentChatSlice &
+  AgentLessonsSlice &
   AgentMemorySlice &
   ProjectSlice &
   ItemsSlice &
@@ -39,6 +45,7 @@ export const useStore = create<State>()((...a) => ({
   ...createAccountSlice(...a),
   ...createAgentSlice(...a),
   ...createAgentChatSlice(...a),
+  ...createAgentLessonsSlice(...a),
   ...createAgentMemorySlice(...a),
   ...createProjectSlice(...a),
   ...createItemsSlice(...a),
@@ -66,6 +73,9 @@ useStore.subscribe((s) => {
     void s.loadAgentTranscriptForProject(projectKey);
   }
 });
+
+// a review a person completes starts its lessons run, where the company turned that on
+watchReviewCompletion(useStore);
 
 /**
  * Whether a takeoff is open, as opposed to the blank start screen: it has a name, a file, a
