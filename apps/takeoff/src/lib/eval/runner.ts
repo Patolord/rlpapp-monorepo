@@ -35,7 +35,7 @@ import { migrateProject, type Project } from "../types";
 import type { EvalRunMetrics } from "./report";
 
 export const DEFAULT_EVAL_PROMPT =
-  "Faça o levantamento completo das plantas abertas seguindo o método padrão: leia a memória da empresa, verifique ou calibre as escalas, delimite os ambientes, crie os itens no catálogo/disciplinas corretas, marque todas as contagens e trechos e execute review_takeoff antes de concluir.";
+  "Faça o levantamento completo das plantas abertas seguindo o método padrão: leia a memória da empresa, verifique ou calibre as escalas, delimite os ambientes, crie os itens no catálogo/disciplinas corretas, marque todas as contagens e trechos, execute review_takeoff e feche a passada com finish_check antes de concluir.";
 
 export interface EvalAgentOptions {
   /** Model id (e.g. `claude-opus-5-5`, `claude-sonnet-5-5`). */

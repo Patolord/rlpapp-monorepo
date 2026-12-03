@@ -113,8 +113,9 @@ export const TAKEOFF_PASS_PHASES: readonly TakeoffPassPhase[] = [
   {
     id: "checking",
     label: "Conferência",
-    goal: "Rever o que foi marcado, rodar a revisão e escrever o relatório",
-    tools: [...MARKING, ...CHECK_FIXES, "review_takeoff", "propose_memory"],
+    goal: "Auditar o que foi marcado contra a planta, corrigir e fechar a conferência com o relatório",
+    // finish_check is the exit of the phase, and of the pass: no other phase is offered it
+    tools: [...MARKING, ...CHECK_FIXES, "review_takeoff", "finish_check", "propose_memory"],
     maxAttempts: 2,
   },
 ];

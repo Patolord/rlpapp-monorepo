@@ -9,6 +9,7 @@
 import {
   type AiHandoffPhase,
   type AiInventoryEntry,
+  type AiPassClosing,
   type AiPlanCheckpoint,
   type AiWorkflow,
   newId,
@@ -40,6 +41,8 @@ export const MAX_INVENTORY_ENTRIES = 400;
 export const MAX_INVENTORY_TEXT = 300;
 export const MAX_PLAN_SUMMARY = 6000;
 export const MAX_HANDOFF_TEXT = 4000;
+export const MAX_CLOSING_REPORT = 8000;
+export const MAX_JUSTIFICATION_TEXT = 400;
 
 const planApproved = (workflow: AiWorkflow | undefined): boolean =>
   workflow?.checkpoint?.status === "approved";
@@ -180,8 +183,10 @@ export function updateInventory(
   const status = current.checkpoint?.status;
   const same = JSON.stringify(inventory) === JSON.stringify(current.inventory);
   const reopened = status === "requested" ? !same : status === "approved" && scopeChanged;
-  // a wider scope is a pass under way again, whatever it had finished
-  const { checkpoint, finishedAt, ...rest } = current;
+  // a wider scope is a pass under way again, whatever it had finished: the closing of the check
+  // goes with it, since it was given for a scope that no longer holds
+  const { checkpoint, finishedAt, closing, ...rest } = current;
+  const stillFinished = finishedAt !== undefined && !scopeChanged;
   return {
     project: {
       ...project,
@@ -189,7 +194,8 @@ export function updateInventory(
         ...rest,
         inventory,
         ...(checkpoint && !reopened ? { checkpoint } : {}),
-        ...(finishedAt !== undefined && !scopeChanged ? { finishedAt } : {}),
+        ...(stillFinished ? { finishedAt } : {}),
+        ...(stillFinished && closing ? { closing } : {}),
       },
     },
     touched,
@@ -257,7 +263,11 @@ export function requestPlanApproval(
   if (blockers.length > 0) {
     throw new ToolError(`The plan is not ready to be approved:\n- ${blockers.join("\n- ")}`);
   }
-  const { finishedAt: _reopened, ...kept } = project.aiWorkflow ?? { inventory: [] };
+  const {
+    finishedAt: _reopened,
+    closing: _closed,
+    ...kept
+  } = project.aiWorkflow ?? { inventory: [] };
   return {
     ...project,
     aiWorkflow: {
@@ -303,11 +313,28 @@ export function saveHandoff(project: Project, phase: AiHandoffPhase, text: strin
   };
 }
 
-/** The pass went through its last phase. The same project when there is none, or it already had. */
-export function finishPass(project: Project, now: number): Project {
+/**
+ * The check closed the pass: when, with which report, and which gaps of the review it left open
+ * with a reason. Only finish_check gets here, once the review took the closing (finishCheck.ts);
+ * closing again replaces the earlier one. The same project when no pass is under way.
+ */
+export function finishPass(project: Project, now: number, closing: AiPassClosing): Project {
   const workflow = project.aiWorkflow;
-  if (!workflow || workflow.finishedAt !== undefined) return project;
-  return { ...project, aiWorkflow: { ...workflow, finishedAt: now } };
+  if (!workflow) return project;
+  return {
+    ...project,
+    aiWorkflow: {
+      ...workflow,
+      finishedAt: now,
+      closing: {
+        report: closing.report.trim().slice(0, MAX_CLOSING_REPORT),
+        justified: closing.justified.map((j) => ({
+          ...j,
+          reason: j.reason.trim().slice(0, MAX_JUSTIFICATION_TEXT),
+        })),
+      },
+    },
+  };
 }
 
 /** What the app does next with a pass it drives (see pass/runner.ts). */
@@ -321,7 +348,7 @@ export type PassStep =
  * takeoff does not show yet, with what it still lacks. Reading ends with its handoff note
  * (write_handoff only takes it once every page was read), planning with the plan put to the
  * user, the approval with the user, marking with an inventory that has no gaps, checking with
- * the final review.
+ * finish_check accepted (it is what sets `finishedAt`: nothing else closes the pass).
  */
 export function passStep(project: Project): PassStep {
   const workflow = project.aiWorkflow;
@@ -362,7 +389,7 @@ export function passStep(project: Project): PassStep {
       kind: "phase",
       phase: "checking",
       missing: [
-        "The final check has not run: call review_takeoff, resolve or explain what it lists, and write the report.",
+        "The check is not closed: audit what was marked against the drawing, fix what is wrong, and close the pass with finish_check (the report, and a reason for each gap of review_takeoff you leave open).",
       ],
     };
   }
@@ -415,6 +442,8 @@ export function nextStep(status: WorkflowStatus): string {
     case "marking":
       return "The plan is approved: mark counts and runs, one location or discipline at a time, until the gaps listed here are gone.";
     case "checking":
-      return "The inventory is covered: call review_takeoff, resolve what it lists, and report.";
+      return status.finished
+        ? "The pass is closed: finish_check was accepted. A new request is done directly; a wider scope (a new inventory entry) reopens the pass."
+        : "The inventory is covered: audit what was marked against the drawing, call review_takeoff, fix what it lists, and close the pass with finish_check (the report, and a reason for each gap you leave open).";
   }
 }

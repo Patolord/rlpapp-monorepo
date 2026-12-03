@@ -1,10 +1,12 @@
 /**
  * The tools of the pass as a workflow (see workflow.ts): the state the agent reads when it
- * starts or resumes, the inventory it writes down as it reads the sheets, and the checkpoint
- * where a person approves the plan before any quantity is marked.
+ * starts or resumes, the inventory it writes down as it reads the sheets, the checkpoint where
+ * a person approves the plan before any quantity is marked, and the closing of the check
+ * (finishCheck.ts).
  */
 import type { AiHandoffPhase, Project } from "../types";
 import { DRAWING_SCHEMA, oneOf, optBool, PAGE_SCHEMA, str } from "./args";
+import { finishCheck } from "./finishCheck";
 import { type PageSeen, unviewedGaps } from "./scope";
 import { type AgentTool, json, ToolError } from "./toolTypes";
 import {
@@ -52,6 +54,10 @@ const getWorkflow: AgentTool = {
       gaps: workflowGaps(project).map((g) => g.message),
       ...(project.aiWorkflow?.handoffs ? { handoffs: project.aiWorkflow.handoffs } : {}),
       ...(status.finished ? { finished: true } : {}),
+      // how the check closed the pass (finish_check): the report and the gaps left with a reason
+      ...(status.finished && project.aiWorkflow?.closing
+        ? { closing: project.aiWorkflow.closing }
+        : {}),
       next: nextStep(status),
     });
   },
@@ -324,4 +330,5 @@ export const WORKFLOW_TOOLS: AgentTool[] = [
   updateInventoryTool,
   writeHandoff,
   requestPlanApprovalTool,
+  finishCheck,
 ];

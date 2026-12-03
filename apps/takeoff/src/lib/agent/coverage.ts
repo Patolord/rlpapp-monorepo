@@ -43,6 +43,8 @@ export type GapKind =
   | "unviewed_area";
 
 export interface CoverageGap {
+  /** A short name the gap keeps from one review to the next (see `gapKey`). */
+  key: string;
   kind: GapKind;
   message: string;
   item?: string;
@@ -51,6 +53,24 @@ export interface CoverageGap {
   at?: Pt;
   similar?: string[];
   regions?: { x: number; y: number; w: number; h: number }[];
+}
+
+/**
+ * The key of a gap: its kind, plus a short hash of what it is about when a review can list
+ * several of that kind (the marking, the line, the page). The same gap gets the same key on
+ * every review while it stands, so the agent can quote it when it closes the pass with a reason
+ * for leaving it (finish_check), and the app can tell later whether it still stands.
+ */
+export function gapKey(kind: GapKind, ...about: (string | number)[]): string {
+  if (about.length === 0) return kind;
+  const text = about.join("\u0000");
+  // FNV-1a, 32 bits: short enough to quote, and a review lists far too few gaps to collide
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${kind}:${(hash >>> 0).toString(36)}`;
 }
 
 export interface DisciplineSummary {
@@ -106,6 +126,7 @@ export function reviewCoverage(project: Project, catalog: readonly CatalogEntry[
     );
     if (near) continue;
     gaps.push({
+      key: gapKey("equipment_without_run", m.id),
       kind: "equipment_without_run",
       item: item.name,
       drawing_id: m.drawingId,
@@ -125,6 +146,7 @@ export function reviewCoverage(project: Project, catalog: readonly CatalogEntry[
     const similar = rankCatalog(catalog, item.name, 3).map((r) => r.entry.name);
     if (similar.length === 0) continue;
     gaps.push({
+      key: gapKey("off_catalog", item.id),
       kind: "off_catalog",
       item: item.name,
       similar,
@@ -136,6 +158,7 @@ export function reviewCoverage(project: Project, catalog: readonly CatalogEntry[
   const tabs = new Set(project.items.map(tab).filter(Boolean));
   if (untabbed.length > 0) {
     gaps.push({
+      key: gapKey("no_discipline"),
       kind: "no_discipline",
       message: `${untabbed.length} line(s) on no discipline tab${tabs.size > 0 ? `, while others are on ${[...tabs].join(", ")}` : ""}: ${untabbed.map((i) => i.name).join("; ")}. Each system on the drawing (exhaust, pressurisation, fire detection, AC...) is its own tab: create_item again with "discipline".`,
     });
@@ -149,6 +172,7 @@ export function reviewCoverage(project: Project, catalog: readonly CatalogEntry[
       );
       if (measured) {
         gaps.push({
+          key: gapKey("unscaled_page", d.id, page),
           kind: "unscaled_page",
           drawing_id: d.id,
           page: page + 1,
@@ -161,6 +185,7 @@ export function reviewCoverage(project: Project, catalog: readonly CatalogEntry[
   const marked = project.measurements.filter((m) => items.has(m.itemId) && m.points.length > 0);
   if (marked.length > 0 && project.locations.length === 0) {
     gaps.push({
+      key: gapKey("no_locations"),
       kind: "no_locations",
       message: `${marked.length} marking(s) and no location: the budget groups what is measured by ambiente. Mark the named rooms and zones that hold equipment, terminals or runs with create_location (point, with ignore_hatch when ceiling hatch or text splits the room; else a polygon).`,
     });
@@ -176,6 +201,7 @@ export function reviewCoverage(project: Project, catalog: readonly CatalogEntry[
     if (outside.size > 0) {
       const total = [...outside.values()].reduce((a, b) => a + b, 0);
       gaps.push({
+        key: gapKey("outside_locations"),
         kind: "outside_locations",
         message: `${total} marking(s) in no location: ${[...outside].map(([n, c]) => `${n} (${c})`).join("; ")}. Mark the rooms they are in, or say why they belong to none.`,
       });

@@ -351,12 +351,12 @@ in a title block is treated as a claim: `measure` checks it against a written di
 | Tool | What it does |
 | --- | --- |
 | `get_memory`, `propose_memory` | Read the company's conventions; propose a new one (waits for approval) |
-| `get_workflow`, `update_inventory`, `write_handoff`, `request_plan_approval` | The pass as a workflow (below): its phase and saved inventory; write down what the sheets ask for; close a phase with a note for the next; put the plan to the user before marking quantities |
+| `get_workflow`, `update_inventory`, `write_handoff`, `request_plan_approval`, `finish_check` | The pass as a workflow (below): its phase and saved inventory; write down what the sheets ask for; close a phase with a note for the next; put the plan to the user before marking quantities; close the check, and the pass, with the report and a reason for each gap left open |
 | `get_takeoff`, `list_markings` | The takeoff as it stands: drawings, page sizes and scales, items, locations, markings |
 | `view_page`, `read_text` | Picture of a page or region with the grid; selectable text with positions |
 | `detect_room`, `find_similar`, `measure` | Room outline at a point (`ignore_hatch`: hairlines such as ceiling hatch, text and axes are not walls); symbol matches; a length or area in real units |
 | `search_catalog`, `list_kits` | Company catalog (exact matches, then materials sharing some words) and kit presets, each with the company's "quando usar" (`when_to_use`) |
-| `review_takeoff` | What a first pass usually misses: the agent's inventory of schedules and callouts (`expected`) against its marks, parts of a page never seen at a readable zoom, equipment with no run of its own system near it, markings outside every location, off-catalog lines with similar catalog materials, lines on no discipline, lengths on unscaled pages |
+| `review_takeoff` | What a first pass usually misses: the agent's inventory of schedules and callouts (`expected`) against its marks, parts of a page never seen at a readable zoom, equipment with no run of its own system near it, markings outside every location, off-catalog lines with similar catalog materials, lines on no discipline, lengths on unscaled pages. Each gap has a `key` that stays the same while it stands |
 | `set_scale` | 1:N or calibration on two points |
 | `create_item`, `create_location`, `add_markings`, `add_kit_run` | Budget lines, locations, counts / runs / areas, kit runs: all as suggestions |
 | `remove_suggestions` | Take back its own pending suggestions |
@@ -393,6 +393,27 @@ and the inventory count while a pass is under way, and **Encerrar passada** clos
 phases and the inventory leave the takeoff, the markings stay. While a plan waits for approval
 the review of suggestions does not open over it.
 
+**The check is an audit with a closing.** *Conferência* is not the same model looking again at
+its own work. Its prompt frames a second engineer auditing a first pass someone else made: the
+handoff notes and the marks are claims, the drawing settles them; it samples what was marked
+against the sheet and fixes what is wrong with the marking tools plus `update_item`,
+`update_location`, `update_system`, `set_scale`, `set_duct_settings` and `set_vrf_settings`.
+The phase, and the pass, end with `finish_check` (`src/lib/agent/finishCheck.ts`), which runs
+the same review as `review_takeoff` and takes the closing only when every gap is gone or
+justified: `justifications` is a list of `{ gap, reason }`, the gap by its key in the review, the
+reason in Portuguese for the estimator. It is refused, listing what is still open, when a gap
+is neither fixed nor justified, when a justification names a gap the review does not list, and
+when it justifies what has to be fixed. Which is which is in `closing.ts`: a reason can settle
+equipment with no run near it, an off-catalog line, lines on no discipline and markings outside
+the locations (whether each is a defect depends on the drawing or on a choice the estimator can
+check); a part of a page never read, anything about the inventory and a length on an unscaled
+page have to be fixed (the reading or the numbers are incomplete whatever the reason, and an
+inventory entry already has its own recorded way out, its note). The closing is saved on the
+takeoff (`aiWorkflow.finishedAt` and `aiWorkflow.closing`: the report and the justified gaps),
+a change of scope afterwards drops it and reopens the pass, and the review of suggestions shows
+**Pendências justificadas pelo agente** with each reason, for as long as the gap stands. An
+agent walking the pass by itself, in the chat or over MCP, ends it the same way.
+
 **The pass as a workflow that code runs.** **Fazer o levantamento completo** in the panel starts
 a pass that code runs, not the model (`src/lib/agent/pass/`). The workflow as plain data, the
 four phases in order, the tools each is offered and how many runs it gets, is
@@ -417,8 +438,8 @@ mark a quantity) and a fresh context: what crosses from one phase to the next is
 the saved inventory and the handoff notes (`write_handoff`), never the chat. What ends a phase is
 checked in code: reading, by a handoff that is only accepted once every page of every drawing
 was seen at a readable zoom (a page outside the takeoff is left out with a reason); planning, by
-the plan put to the user; marking, by an inventory with no gap; checking, by `review_takeoff`
-having run. The pass stops at the plan's approval and goes on when it is given, and stops as
+the plan put to the user; marking, by an inventory with no gap; checking, by `finish_check`
+accepted (the runner infers nothing from the tools a run called). The pass stops at the plan's approval and goes on when it is given, and stops as
 stuck when a phase used its runs without getting done, with what is missing and **Continuar
 passada** to try again. The chat stays for corrections and small requests, which run as before
 with the whole method and every tool. Known limit: what the agent has seen is kept in memory

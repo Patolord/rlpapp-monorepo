@@ -23,6 +23,7 @@ import { itemSheets } from "../lib/quantities";
 import { DISCIPLINE_SUGGESTIONS } from "../lib/types";
 import { useStore } from "../store";
 import { focusAiTarget } from "./AiReviewFocus";
+import { AiReviewJustified } from "./AiReviewJustified";
 import { AiReviewPartCard } from "./AiReviewPartCard";
 import { AiReviewProposalCard } from "./AiReviewProposalCard";
 import { Button } from "./ui";
@@ -339,6 +340,8 @@ export function AiReviewPanel() {
           ),
         )}
       </div>
+
+      <AiReviewJustified project={project} catalog={catalog} />
 
       {/* Footer: local stepper + global fallback actions */}
       <div className="flex items-center justify-between gap-2 border-t border-neutral-800 bg-neutral-900 px-2.5 py-2">

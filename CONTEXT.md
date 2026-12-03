@@ -352,6 +352,11 @@ The backend owns the sequence (which phase runs, how many times, the wait for
 the plan's approval); the editor sees the drawing and the takeoff, so it
 reports where the takeoff stands and runs the phase it is told to. Distinct
 from a run: a pass is made of several runs, one per run of a phase.
+"Conferência" is an audit of the marking that the agent closes itself
+(`finish_check`), with its report and the "Pendências justificadas pelo
+agente": the gaps of the final review it left open, each with a reason the
+estimator reads in the review of suggestions (`aiWorkflow.closing` on the
+takeoff).
 
 ## Inventory
 

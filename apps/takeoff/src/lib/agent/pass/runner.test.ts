@@ -72,6 +72,7 @@ function diligentAgent(app: FakeApp) {
       });
     } else {
       await call("review_takeoff");
+      await call("finish_check", { report: "Duas grelhas na Sala, conferidas na planta." });
     }
     return { status: "completed", tools };
   };
@@ -80,11 +81,9 @@ function diligentAgent(app: FakeApp) {
 
 const deps = (app: FakeApp, runPhase: (run: PhaseRun) => Promise<PhaseTurn>) => ({
   project: app.project,
-  commit: app.ctx.commit,
   runPhase,
   // no backend pass here: the same rule the backend's workflow applies, run locally
   driver: localPassDriver(),
-  now: () => 42,
 });
 
 describe("the pass as data", () => {
@@ -123,9 +122,31 @@ describe("the pass as data", () => {
     }
     // what the final review points at can be fixed in the phase that runs it
     const checking = PASS_PHASES[3];
-    for (const tool of ["update_item", "update_location", "update_system", "set_scale"]) {
+    for (const tool of [
+      "update_item",
+      "update_location",
+      "update_system",
+      "set_scale",
+      "set_duct_settings",
+      "set_vrf_settings",
+    ]) {
       expect(checking.tools).toContain(tool);
     }
+  });
+
+  it("offers the closing of the pass to the check and to no other phase", () => {
+    for (const phase of PASS_PHASES) {
+      expect(phase.tools.includes("finish_check"), phase.id).toBe(phase.id === "checking");
+    }
+    // the check is told to end there, and is framed as an audit of someone else's pass
+    const checking = buildPhaseSystemPrompt("checking");
+    expect(phaseSteps("checking")).toContain("close the pass with finish_check");
+    expect(checking).toContain("You are the second engineer");
+    expect(checking).toContain("It ends when finish_check is accepted");
+    expect(checking).not.toContain("You are doing the first pass");
+    expect(checking).not.toContain("trust them over anything you assume");
+    expect(buildPhaseSystemPrompt("marking")).toContain("You are doing the first pass");
+    expect(buildPhaseSystemPrompt("marking")).not.toContain("finish_check");
   });
 
   it("gives each phase its own steps of the method and none of the others", () => {
@@ -143,7 +164,10 @@ describe("the pass as data", () => {
     // an agent walking the pass by itself still gets the whole order of work
     expect(AGENT_INSTRUCTIONS).toContain("1. get_memory");
     expect(AGENT_INSTRUCTIONS).toContain("7. Plan approval.");
-    expect(AGENT_INSTRUCTIONS).toContain("10. Check your work");
+    // and ends the pass the same way a pass the app drives does
+    expect(AGENT_INSTRUCTIONS).toContain("10. Audit.");
+    expect(AGENT_INSTRUCTIONS).toContain("11. Closing.");
+    expect(AGENT_INSTRUCTIONS).toContain("A pass is over only when finish_check is accepted");
   });
 });
 
@@ -167,7 +191,12 @@ describe("running a pass", () => {
     expect(agent.ran[2].kickoff).toContain("Plano aprovado pelo usuário:\nEscala 1:50");
     expect(agent.ran[2].kickoff).toContain("asks for 2");
     expect(app.project().measurements).toHaveLength(2);
-    expect(app.project().aiWorkflow?.finishedAt).toBe(42);
+    expect(agent.ran[3].kickoff).toContain("close the pass with finish_check");
+    expect(app.project().aiWorkflow?.finishedAt).toEqual(expect.any(Number));
+    expect(app.project().aiWorkflow?.closing).toEqual({
+      report: "Duas grelhas na Sala, conferidas na planta.",
+      justified: [],
+    });
     expect(passStep(app.project())).toEqual({ kind: "done" });
   });
 
@@ -207,14 +236,62 @@ describe("running a pass", () => {
     });
   });
 
-  it("does not finish on a check that did not run the review", async () => {
+  it("finishes only through finish_check, whatever the check says it ran", async () => {
     const app = fakeApp({ autoApprovePlan: true });
     const agent = diligentAgent(app);
-    const lazyCheck = async (run: PhaseRun): Promise<PhaseTurn> =>
-      run.phase.id === "checking" ? { status: "completed", tools: [] } : agent.runPhase(run);
+    const checks: number[] = [];
+    // a check that ran the review and stopped with a report, but never closed: what the runner
+    // used to take for a finished pass. The tool list it reports proves nothing.
+    const lazyCheck = async (run: PhaseRun): Promise<PhaseTurn> => {
+      if (run.phase.id !== "checking") return agent.runPhase(run);
+      checks.push(run.attempt);
+      await callIn(run.phase, app, "review_takeoff");
+      return { status: "completed", tools: ["review_takeoff", "finish_check"] };
+    };
     const outcome = await runPass(deps(app, lazyCheck));
+    expect(checks).toEqual([1, 2]);
     expect(outcome).toMatchObject({ status: "stuck", phase: "checking" });
+    if (outcome.status !== "stuck") throw new Error("not stuck");
+    expect(outcome.missing.join(" ")).toContain("finish_check");
     expect(app.project().aiWorkflow?.finishedAt).toBeUndefined();
+  });
+
+  it("runs the check again when its closing was refused, and ends when it is taken", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const agent = diligentAgent(app);
+    const refusals: string[] = [];
+    const audit = async (run: PhaseRun): Promise<PhaseTurn> => {
+      if (run.phase.id !== "checking") return agent.runPhase(run);
+      if (run.attempt === 1) {
+        // the audit moves a grille out of the room and tries to close without a word on it
+        app.ctx.commit((p) => ({
+          ...p,
+          measurements: p.measurements.map((m, i) =>
+            i === 0 ? { ...m, points: [{ x: 600, y: 600 }] } : m,
+          ),
+        }));
+        try {
+          await callIn(run.phase, app, "finish_check", { report: "Relatório." });
+        } catch (e) {
+          refusals.push(e instanceof Error ? e.message : String(e));
+        }
+        return { status: "completed", tools: [] };
+      }
+      const [gap] = (await callIn(run.phase, app, "review_takeoff")).gaps;
+      await callIn(run.phase, app, "finish_check", {
+        report: "Relatório.",
+        justifications: [{ gap: gap.key, reason: "Grelha na fachada, fora de qualquer ambiente." }],
+      });
+      return { status: "completed", tools: ["review_takeoff", "finish_check"] };
+    };
+    expect(await runPass(deps(app, audit))).toEqual({ status: "done" });
+    expect(refusals).toEqual([expect.stringContaining("Still open (1)")]);
+    expect(app.project().aiWorkflow?.closing?.justified).toEqual([
+      expect.objectContaining({
+        kind: "outside_locations",
+        reason: "Grelha na fachada, fora de qualquer ambiente.",
+      }),
+    ]);
   });
 
   it("sends the pass back to marking when the check leaves a gap in the inventory", async () => {

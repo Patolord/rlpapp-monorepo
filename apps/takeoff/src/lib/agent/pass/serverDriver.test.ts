@@ -369,13 +369,13 @@ describe("a whole pass through the backend's driver", () => {
         });
       } else {
         await call("review_takeoff");
+        await call("finish_check", { report: "Uma grelha na Sala." });
       }
       return { status: "completed", tools };
     };
     const go = async () =>
       runPass({
         project: app.project,
-        commit: app.ctx.commit,
         runPhase,
         driver: await openServerPass(server.api, {
           ...base,
@@ -383,7 +383,6 @@ describe("a whole pass through the backend's driver", () => {
           state: passStep(app.project()),
           planApproved: app.project().aiWorkflow?.checkpoint?.status === "approved",
         }),
-        now: () => 7,
       });
 
     expect(await go()).toEqual({ status: "awaiting_approval" });
@@ -395,7 +394,8 @@ describe("a whole pass through the backend's driver", () => {
     expect(ran.every((r) => r.passId === "pass1")).toBe(true);
     expect(server.started).toHaveLength(1);
     expect(server.calls.filter((c) => c === "approve")).toHaveLength(1);
-    expect(app.project().aiWorkflow?.finishedAt).toBe(7);
+    expect(app.project().aiWorkflow?.finishedAt).toEqual(expect.any(Number));
+    expect(app.project().aiWorkflow?.closing?.report).toBe("Uma grelha na Sala.");
     expect(server.reports.map((r) => r.report.status)).toEqual([
       "completed",
       "completed",

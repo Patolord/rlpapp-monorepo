@@ -232,4 +232,41 @@ describe("AI SDK tool adapter", () => {
       formatToolFinishSummary("request_plan_approval", {}, result({ status: "approved" })),
     ).toBe("Plano aprovado automaticamente");
   });
+
+  it("names the closing of the check, taken or refused", () => {
+    const result = (data: unknown) => ({
+      content: [{ type: "text" as const, text: JSON.stringify(data) }],
+    });
+    expect(formatToolStartLabel("finish_check", { report: "Relatório." })).toBe(
+      "Fechando a conferência…",
+    );
+    expect(
+      formatToolFinishSummary("finish_check", {}, result({ finished: true, justified: [] })),
+    ).toBe("Conferência fechada");
+    expect(
+      formatToolFinishSummary(
+        "finish_check",
+        {},
+        result({ finished: true, justified: [{ gap: "off_catalog:1" }] }),
+      ),
+    ).toBe("Conferência fechada com 1 pendência justificada");
+    expect(
+      formatToolFinishSummary(
+        "finish_check",
+        {},
+        result({ finished: true, justified: [{ gap: "a" }, { gap: "b" }] }),
+      ),
+    ).toBe("Conferência fechada com 2 pendências justificadas");
+    // a refusal is in English, for the model: the user reads what it means
+    expect(
+      formatToolFinishSummary(
+        "finish_check",
+        {},
+        {
+          content: [{ type: "text", text: "The check cannot be closed yet." }],
+          isError: true,
+        },
+      ),
+    ).toBe("Conferência ainda aberta: há pendências a resolver");
+  });
 });

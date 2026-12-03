@@ -94,6 +94,9 @@ Full tree in the README's "Layout" section. Where to start:
   `bridge.ts` the transport. A full pass is a workflow the app tracks: `workflow.ts` derives its
   phase from the takeoff (`Project.aiWorkflow`: the saved inventory and the plan checkpoint) and
   gates the quantity tools until a person approves the plan; `workflowTools.ts` has its tools.
+  The last phase is an audit that only `finish_check` ends (`finishCheck.ts`): it runs the review
+  of `reviewTool.ts` and closes the pass when every gap is fixed or justified; `closing.ts` says
+  which gaps a reason can settle and what the review of suggestions shows of them.
   `pass/` is the pass run by code: the phases as data live in
   `@rlpapp/shared/takeoff/agentPass` (shared with the backend), `runner.ts` is the editor's loop
   (one phase per conversation, its exit checked in code), and `serverDriver.ts` hands the

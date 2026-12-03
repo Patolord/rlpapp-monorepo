@@ -115,6 +115,8 @@ export function formatToolStartLabel(toolName: string, args: Record<string, unkn
       return args.phase === "reading"
         ? "Fechando a leitura das pranchas…"
         : "Deixando uma nota para a próxima fase…";
+    case "finish_check":
+      return "Fechando a conferência…";
     default:
       return `Executando ${toolName}…`;
   }
@@ -140,6 +142,8 @@ export function formatToolFinishSummary(
   result: ToolResult,
 ): string {
   if (result.isError) {
+    // a refused closing is part of the check, not a failure: say it in the user's language
+    if (toolName === "finish_check") return "Conferência ainda aberta: há pendências a resolver";
     const errText = result.content
       .filter((c): c is { type: "text"; text: string } => c.type === "text")
       .map((c) => c.text)
@@ -354,6 +358,12 @@ export function formatToolFinishSummary(
       return data?.status === "approved"
         ? "Plano aprovado automaticamente"
         : "Plano pronto: aguardando a sua aprovação";
+    case "finish_check": {
+      const left = Array.isArray(data?.justified) ? data.justified.length : 0;
+      return left === 0
+        ? "Conferência fechada"
+        : `Conferência fechada com ${left} ${left === 1 ? "pendência justificada" : "pendências justificadas"}`;
+    }
     default:
       return `${toolName} concluído`;
   }

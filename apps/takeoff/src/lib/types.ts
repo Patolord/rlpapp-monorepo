@@ -448,6 +448,33 @@ export interface AiWorkflow {
   handoffs?: Partial<Record<AiHandoffPhase, string>>;
   /** When the pass went through its last phase; undefined while it is under way. */
   finishedAt?: number;
+  /**
+   * How the check closed the pass (finish_check): the report and the gaps left open with a
+   * reason. Absent while the pass is under way, and on passes finished before the check had a
+   * closing of its own.
+   */
+  closing?: AiPassClosing;
+}
+
+/** A gap of the final review the agent left open on purpose, with its reason for the estimator. */
+export interface AiJustifiedGap {
+  /** The gap's key in the review (`gapKey` in lib/agent/coverage.ts), the same while it stands. */
+  gap: string;
+  /** The kind of gap, as the review names it ("equipment_without_run", "off_catalog"...). */
+  kind: string;
+  /** The budget line it is about, by name, when it is about one. */
+  item?: string;
+  /** The page it is on (from 1), when it is on one. */
+  page?: number;
+  /** Why it was left, in Portuguese. */
+  reason: string;
+}
+
+/** What the check left when it closed the pass. */
+export interface AiPassClosing {
+  /** The final report, in Portuguese. */
+  report: string;
+  justified: AiJustifiedGap[];
 }
 
 /** The phases that leave a note for the next (the last one leaves the report instead). */

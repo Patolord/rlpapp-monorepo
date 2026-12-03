@@ -21,7 +21,7 @@ import {
   type TakeoffPassState,
 } from "@rlpapp/shared/takeoff/agentPass";
 import type { Project } from "../../types";
-import { finishPass, passStep, type WorkflowPhase, workflowGaps } from "../workflow";
+import { passStep, type WorkflowPhase } from "../workflow";
 import { type PassPhase, passPhase } from "./phases";
 
 /** How one run of a phase ended, as the caller saw it. */
@@ -63,12 +63,11 @@ export function localPassDriver(): PassDriver {
   };
 }
 
+/** The loop only reads the takeoff: what changes it is the tools a phase calls. */
 export interface PassDeps {
   project(): Project;
-  commit(mutate: (p: Project) => Project): void;
   runPhase(run: PhaseRun): Promise<PhaseTurn>;
   driver: PassDriver;
-  now?(): number;
 }
 
 export type PassOutcome =
@@ -103,7 +102,6 @@ export function phaseKickoff(
 }
 
 export async function runPass(deps: PassDeps): Promise<PassOutcome> {
-  const now = deps.now ?? Date.now;
   for (;;) {
     const state = passStep(deps.project());
     const decision = await deps.driver.decide(state);
@@ -120,18 +118,10 @@ export async function runPass(deps: PassDeps): Promise<PassOutcome> {
       kickoff: phaseKickoff(phase, decision.attempt, missing, deps.project()),
       ...(deps.driver.passId ? { passId: deps.driver.passId } : {}),
     });
-    // the last phase has no state of its own to show it ran: the review having run, and the
-    // model having stopped by itself with its report, is what closes the pass. A gap it left
-    // in the inventory sends the pass back to marking, and the check runs again after it.
-    if (
-      turn.status === "completed" &&
-      phase.id === "checking" &&
-      !turn.unfinished &&
-      turn.tools.includes("review_takeoff") &&
-      workflowGaps(deps.project()).length === 0
-    ) {
-      deps.commit((p) => finishPass(p, now()));
-    }
+    // Nothing is inferred here from how the run went or which tools it called: every phase
+    // leaves its exit on the takeoff, and `passStep` reads it on the next turn of this loop.
+    // The last one too: the check is over when finish_check took its closing, and a check that
+    // stopped without it is run again, or reported as stuck.
     await deps.driver.report(turn);
     if (turn.status !== "completed") {
       return { status: "stopped", phase: phase.id, reason: turn.status };

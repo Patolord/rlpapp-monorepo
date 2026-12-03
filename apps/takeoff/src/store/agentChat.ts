@@ -730,9 +730,6 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         const outcome = await runPass({
           driver,
           project: () => get().project,
-          commit: (mutate) => {
-            if (sameProject()) get().commit(mutate);
-          },
           runPhase: async (phaseRun) => {
             // another takeoff was opened between two phases: the pass ends with the one it began on
             if (!sameProject() || passAbort.signal.aborted) return TURN_NOT_RUN;
