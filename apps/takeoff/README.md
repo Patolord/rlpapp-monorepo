@@ -532,34 +532,76 @@ open (with two it refuses, rather than run a call in both).
 ### Avaliação (quanto o agente acerta e quanto custa)
 
 `src/lib/eval/` scores a takeoff made by the agent (the candidate) against the one a person closed
-for the same PDFs (the reference), and can also drive the built-in AI SDK v7 loop directly in
-browser dev mode (`pnpm -F takeoff dev`) to measure accuracy **and USD cost per takeoff**:
+for the same PDFs (the reference), and can also run the agent itself in browser dev mode
+(`pnpm -F takeoff dev`) to measure accuracy **and USD cost per takeoff, phase by phase**:
 
 ```bash
 pnpm -F takeoff eval <referencia.takeoff.json> <candidato.takeoff.json> [--metrics custo.json] [--diff diferencas.takeoff.json]
-pnpm -F takeoff eval --set <casos.json>      # a set of cases, accuracy & cost totals overall and per tag
+pnpm -F takeoff eval --set <casos.json>      # a set of cases, accuracy & cost totals overall, per tag and per phase
 ANTHROPIC_API_KEY=... pnpm -F takeoff eval --run <referencia.takeoff.json> \
   --model claude-opus-5-5 --effort high \
   --save candidato.takeoff.json --save-metrics custo.json --diff diferencas.takeoff.json \
-  --save-transcript transcricao.md
+  --save-transcript transcricao.md --json resultado.json
 ```
 
-With `--run`, open the case's PDFs in a single browser-dev tab
-(`http://localhost:1420/?pdf=…&plan=auto`: `plan=auto`, dev only, approves the plan checkpoint
-of the pass by itself, since no one is there to click) and let the runner drive the built-in loop over `/mcp`, fetch the resulting takeoff from
-`/__eval/project`, and report accuracy alongside turns, tokens, cache reads and estimated USD
-cost — making it straightforward to compare `claude-opus-5-5` (`high` vs `medium`) and
-`claude-sonnet-5-5` (`medium`) on the same sheets. `--save-transcript` writes what the agent said
-and called on each turn, to read why a run went the way it did; a run that reaches `--max-turns`
-(default 60) with the agent still working is reported as stopped at the limit, an unfinished
-takeoff rather than a bad one. To look at a result in the browser, where there is no file
-dialog, open `http://localhost:1420/?takeoff=<absolute path>` with the file `--save` or `--diff`
-wrote: a drawing whose own path is outside the repository (as in a reference saved by the
-installed app) is looked for by name beside that file. Editing the app's code reloads the tab
-and empties the takeoff in it; the saved file is how to get it back. A large sheet needs more
-than the default: a full first pass of
-one 1300 x 900 mm floor plan took 100 turns and 76 looks at the page, region by region, so pass
+With `--run`, open the case's PDF in a single browser-dev tab, with the company catalog and
+`plan=auto` (dev only: it approves the plan checkpoint of the pass by itself, since no one is
+there to click):
+
+```
+http://localhost:1420/?pdf=<absolute path of the PDF>&plan=auto&catalog=<absolute path of catalog.json>
+```
+
+The runner then **runs the pass as the app runs it** (`lib/agent/pass/runner.ts` `runPass` with
+the local driver, as `store/agentChat.ts` `runAgentPass` does): reading, planning, marking and checking, each
+run of a phase a fresh conversation with that phase's system prompt, only its tools and the
+kickoff the app sends; a phase that does not get done runs again, up to its limit; the plan is
+approved by the tab. The tools run in the tab over `/mcp`, and the takeoff is read back from
+`/__eval/project` after every run of a phase. Without `&plan=auto` the pass stops at the approval
+and the report says so. Reload the tab before each run: a pass goes on from where the takeoff
+stands (editing the app's code also reloads the tab and empties the takeoff in it; the file
+`--save` wrote is how to get it back).
+
+The report then has, besides the comparison and the totals, a table **per phase**:
+
+- **cost**: for every run of a phase, the turns, the tokens by kind (input, output, cache read,
+  cache written), the estimated USD cost, the wall time, the tool calls and how many came back as
+  an error, and whether the run ended by itself or was cut (turn limit, output-token limit, no
+  final text, a failed model call); summed per phase over its runs, and for the pass;
+- **quality**, each phase on its own job, from the takeoff as that phase left it
+  (`lib/eval/phaseQuality.ts`): for the reading, the share of the pages read in full at a
+  readable zoom, the number of inventory entries, and how many of the reference's lines with a
+  quantity an entry of it ended up tied to (by its line or its kit, once the plan ties them); for
+  the plan, the pages with the right scale, the locations matched by overlap, the reference's
+  lines (or the kits that make them) that exist before anything is marked, and the lines created
+  off the catalog; for the marking, counts and lengths, precision and recall; for the checking,
+  the gaps `review_takeoff` still lists at the end and how the accuracy moved while it ran. A
+  number with nothing to judge in the reference (no location, no length, nothing priced) prints
+  as "—", not as zero.
+
+`--json` and `--save-metrics` carry all of it under `metrics.pass` (every run, the totals per
+phase, the quality), and a set whose cases' `metrics` files have that block gets a "Por fase da
+passada" table: each phase summed over the cases, with the cost and the runs per case. That is
+the baseline to judge a change by: a cheaper model in one phase, a new step in the method.
+`--phase-model reading=claude-haiku-5-5,marking=claude-sonnet-5-5` and
+`--phase-effort reading=low` run some phases on another model or effort (the rest use `--model`
+and `--effort`), so the same sheets can be compared phase by phase. `--save-transcript` writes
+what the agent said and called on each turn, the phases one after another, each run under its
+heading, to read why a run went the way it did; `--save-phases <dir>` keeps the takeoff as each
+run of a phase left it, to open in the app. `--max-turns` (default 60) is per run of a phase: a
+run that reaches it is counted as unfinished and the phase runs again, and a phase that uses up
+its runs ends the pass as stuck, an unfinished takeoff rather than a bad one.
+
+`--single` runs the agent the old way instead, one long conversation with the whole method and
+every tool (`--prompt` replaces its opening message), with the totals only: kept to compare the
+two. There a large sheet needs more than the default turns: a full first pass of one
+1300 x 900 mm floor plan took 100 turns and 76 looks at the page, region by region, so pass
 `--max-turns 150` for sheets that size.
+
+To look at a result in the browser, where there is no file dialog, open
+`http://localhost:1420/?takeoff=<absolute path>` with the file `--save`, `--diff` or
+`--save-phases` wrote: a drawing whose own path is outside the repository (as in a reference
+saved by the installed app) is looked for by name beside that file.
 
 It reports, separately: locations found, missed and extra (outlines matched by overlap) and
 whether their names are right; count marks in the right place on the right item, per item, with

@@ -119,7 +119,10 @@ Full tree in the README's "Layout" section. Where to start:
   cached on the machine. Everything the agent draws is `ai: "suggested"` and reviewed through
   `lib/aiReview.ts`; a new tool is a definition in one of the tool files plus a test in
   `tools.test.ts`, and its description is what the model reads, so write it for the model.
-- `src/lib/eval/`: the takeoff comparison behind `pnpm eval` (reference vs the agent's candidate).
+- `src/lib/eval/`: the takeoff comparison behind `pnpm eval` (reference vs the agent's candidate),
+  and the runner that runs the pass as the app does against a browser-dev tab opened with
+  `&plan=auto`, measuring each phase's cost and quality (`runner.ts`, `phaseQuality.ts`; README,
+  "Avaliação").
 - `src-tauri/src/lib.rs`: Rust commands for file IO, autosave and catalog paths, HTTP to the
   company app (no CORS) and the Excel export (rust_xlsxwriter). `agent.rs` is the loopback HTTP
   listener AI agents connect to: it checks the token and the request's origin and hands the body

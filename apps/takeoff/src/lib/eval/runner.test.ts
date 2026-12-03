@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { fakeApp } from "../agent/testContext";
 import { emptyProject } from "../types";
 import { compareTakeoffs } from "./compare";
+import { buildMcpProxyTools, fetchDevProject } from "./host";
 import { type EvalRunMetrics, formatReport, formatSet, totalsOf } from "./report";
-import { buildMcpProxyTools, fetchDevProject, formatTranscript, runEvalAgent } from "./runner";
+import { runEvalAgent } from "./runner";
+import { formatTranscript } from "./transcript";
 
 describe("built-in agent eval runner & cost reporting", () => {
   it("runs the built-in AI SDK v7 loop and accumulates tokens, cache hits, cost, and tools", async () => {
@@ -164,12 +166,12 @@ describe("built-in agent eval runner & cost reporting", () => {
       });
     }) as unknown as typeof fetch;
 
-    const seen: string[] = [];
-    const tools = buildMcpProxyTools(
-      "http://127.0.0.1:1420/mcp",
-      (name) => seen.push(name),
-      mockFetch,
-    );
+    const tools = buildMcpProxyTools("http://127.0.0.1:1420/mcp", {
+      fetchFn: mockFetch,
+      only: ["view_page", "get_takeoff"],
+    });
+    // narrowed to a phase's tools
+    expect(Object.keys(tools).sort()).toEqual(["get_takeoff", "view_page"]);
     const out = await tools.view_page.execute?.(
       { page: 1 },
       {
@@ -179,7 +181,6 @@ describe("built-in agent eval runner & cost reporting", () => {
         context: {},
       },
     );
-    expect(seen).toEqual(["view_page"]);
     expect(out).toMatchObject({
       content: expect.arrayContaining([expect.objectContaining({ type: "image" })]),
     });
