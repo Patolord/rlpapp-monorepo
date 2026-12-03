@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   decideTakeoffPassStep,
   emptyTakeoffPassTally,
+  TAKEOFF_PASS_MAX_PLAN_REVISIONS,
   TAKEOFF_PASS_MAX_RUNS,
   TAKEOFF_PASS_MAX_UNITS,
   type TakeoffPassDecision,
@@ -58,6 +59,31 @@ describe("takeoffPassMaxRuns", () => {
     expect(takeoffPassMaxRuns(TAKEOFF_PASS_MAX_UNITS)).toBe(cap);
     expect(takeoffPassMaxRuns(TAKEOFF_PASS_MAX_UNITS + 30)).toBe(cap);
     expect(takeoffPassMaxRuns(1e9)).toBe(cap);
+  });
+
+  test("grows with the plans the user sent back, the first few of them", () => {
+    const planning = takeoffPassPhase("planning").maxAttempts;
+    expect(takeoffPassMaxRuns(1, 1)).toBe(TAKEOFF_PASS_MAX_RUNS + planning);
+    expect(takeoffPassMaxRuns(3, 2)).toBe(
+      TAKEOFF_PASS_MAX_RUNS + 2 * MARKING_ATTEMPTS + 2 * planning,
+    );
+    const cap = TAKEOFF_PASS_MAX_RUNS + TAKEOFF_PASS_MAX_PLAN_REVISIONS * planning;
+    expect(takeoffPassMaxRuns(1, TAKEOFF_PASS_MAX_PLAN_REVISIONS)).toBe(cap);
+    expect(takeoffPassMaxRuns(1, TAKEOFF_PASS_MAX_PLAN_REVISIONS + 40)).toBe(cap);
+    expect(takeoffPassMaxRuns(1, -2)).toBe(TAKEOFF_PASS_MAX_RUNS);
+    expect(takeoffPassMaxRuns(1, Number.NaN)).toBe(TAKEOFF_PASS_MAX_RUNS);
+  });
+
+  test("a plan sent back leaves the marking the runs it had", () => {
+    // the pass's total is used up by planning runs the user asked for: without counting them
+    // the marking would be refused its first run
+    const used = TAKEOFF_PASS_MAX_RUNS;
+    expect(decideTakeoffPassStep(marking(exaust), {}, used)).toMatchObject({ kind: "stuck" });
+    expect(decideTakeoffPassStep(marking(exaust), {}, used, [], 1)).toMatchObject({
+      kind: "run",
+      phase: "marking",
+      attempt: 1,
+    });
   });
 });
 

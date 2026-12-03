@@ -354,7 +354,14 @@ export async function decideTakeoffAgentPass(
     runs: pass.runs,
     unitRuns: pass.unitAttempts ?? [],
   };
-  const decision = decideTakeoffPassStep(state, tally.attempts, tally.runs, tally.unitRuns);
+  const decision = decideTakeoffPassStep(
+    state,
+    tally.attempts,
+    tally.runs,
+    tally.unitRuns,
+    // um plano devolvido pelo usuário soma ao total as rodadas que o plano pode usar
+    pass.planRevisions ?? 0
+  );
   const now = Date.now();
   const seq = (pass.instruction?.seq ?? 0) + 1;
   const missing = (list: readonly string[]) =>
@@ -523,8 +530,11 @@ export async function approveTakeoffAgentPass(
  *
  * As rodadas de plano recomeçam do zero: quem pediu a rodada a mais foi o
  * usuário, então ela não gasta as tentativas que a fase tem para terminar
- * sozinha. O total de rodadas da passada (`takeoffPassMaxRuns`) continua
- * valendo, e é o que limita quantas vezes um plano pode ser devolvido.
+ * sozinha. Cada um dos primeiros pedidos (`TAKEOFF_PASS_MAX_PLAN_REVISIONS`)
+ * soma ao total de rodadas da passada (`takeoffPassMaxRuns`) as rodadas que o
+ * plano pode usar, para não tirar da marcação nem da conferência. Dali em
+ * diante o plano devolvido gasta do total, e é isso que limita quantas vezes
+ * um plano pode ser devolvido.
  * Devolve o workflow a que o evento vai.
  */
 export async function requestTakeoffAgentPassPlanRevision(

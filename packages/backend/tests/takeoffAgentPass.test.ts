@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_TAKEOFF_AGENT_SETTINGS } from "@rlpapp/shared/takeoff/agentModels";
 import {
   decideTakeoffPassStep,
+  TAKEOFF_PASS_MAX_PLAN_REVISIONS,
   TAKEOFF_PASS_MAX_RUNS,
   TAKEOFF_PASS_MAX_UNITS,
   takeoffPassMaxRuns,
@@ -790,8 +791,13 @@ describe("takeoffAgentPass workflow", () => {
   test("bounds the plans sent back by the runs of the pass, not by the phase's attempts", async () => {
     const { asAna, settle } = await seed();
     const passId = await passAwaitingPlan(asAna, settle);
-    // each plan sent back is one more planning run; the pass's total still stops it
-    for (let run = 2; run <= TAKEOFF_PASS_MAX_RUNS; run++) {
+    // each plan sent back is one more planning run. The first ones add the planning's runs to
+    // the pass's total, so they cost the marking and the check nothing; the total still stops it
+    const total = takeoffPassMaxRuns(1, TAKEOFF_PASS_MAX_PLAN_REVISIONS);
+    expect(total).toBe(
+      TAKEOFF_PASS_MAX_RUNS + TAKEOFF_PASS_MAX_PLAN_REVISIONS * takeoffPassPhase("planning").maxAttempts
+    );
+    for (let run = 2; run <= total; run++) {
       await asAna.mutation(api.takeoffAgentPass.requestPlanRevision, {
         passId,
         feedback: `Ajuste ${run}`,
@@ -815,8 +821,8 @@ describe("takeoffAgentPass workflow", () => {
     }
     expect(await view(asAna, passId)).toMatchObject({
       status: "awaiting_approval",
-      runs: TAKEOFF_PASS_MAX_RUNS,
-      planRevisions: TAKEOFF_PASS_MAX_RUNS - 1,
+      runs: total,
+      planRevisions: total - 1,
     });
     await asAna.mutation(api.takeoffAgentPass.requestPlanRevision, { passId, feedback: "Mais um" });
     await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: planning });

@@ -94,7 +94,8 @@ and every unit with its entries covered). The instruction of a marking run carri
 unit has the phase's `maxAttempts` of its own, and a unit that uses them up ends the pass as
 stuck with the unit on the instruction. The total of runs of a pass grows with the units the
 marking ran (`takeoffPassMaxRuns` in `@rlpapp/shared/takeoff/agentPass`: 10 for one unit plus 4
-for each one after it, up to 12 units), and the workflow's own loop limit is sized for that
+for each one after it, up to 12 units, plus the planning's 3 for each of the first three plans
+the user sent back), and the workflow's own loop limit is sized for that
 maximum. What the editor reports is clipped before it enters the workflow's journal
 (`clipPassState`: a unit's id to 64 characters, its label, a discipline's name typed by someone,
 to 80, the list to 24 units, the counts to whole numbers with `covered` never over `entries`).

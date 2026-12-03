@@ -10,6 +10,7 @@ import {
 } from "@convex-dev/workflow";
 import { v } from "convex/values";
 import {
+  TAKEOFF_PASS_MAX_PLAN_REVISIONS,
   TAKEOFF_PASS_MAX_UNITS,
   type TakeoffPassDecision,
   takeoffPassMaxRuns,
@@ -81,7 +82,8 @@ const planApprovalEvent = defineEvent({
  * o máximo de unidades que a passada conta, só garante que o workflow termina
  * mesmo que o plano seja reaberto, devolvido ou aprovado várias vezes.
  */
-const MAX_LOOPS = takeoffPassMaxRuns(TAKEOFF_PASS_MAX_UNITS) * 3;
+const MAX_LOOPS =
+  takeoffPassMaxRuns(TAKEOFF_PASS_MAX_UNITS, TAKEOFF_PASS_MAX_PLAN_REVISIONS) * 3;
 
 export const passWorkflow = workflow
   .define({ args: { passId: v.id("takeoffAgentPasses") } })

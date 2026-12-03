@@ -138,15 +138,33 @@ export const TAKEOFF_PASS_MAX_RUNS = 10;
 export const TAKEOFF_PASS_MAX_UNITS = 12;
 
 /**
+ * Plans sent back by the user ("Pedir ajustes") the total of runs grows with. Past these, a plan
+ * sent back again spends the pass's own runs, which is what ends a plan that never gets approved.
+ */
+export const TAKEOFF_PASS_MAX_PLAN_REVISIONS = 3;
+
+/**
  * Runs of phases a pass may make in one go, given how many units its marking has run (the one
  * about to run included): `TAKEOFF_PASS_MAX_RUNS` for one unit, plus the marking's `maxAttempts`
  * for each unit after the first, up to `TAKEOFF_PASS_MAX_UNITS` units. Each unit brings to the
  * total exactly the runs it may use itself, so a takeoff with five disciplines has the same slack
  * as one with a single discipline, and a unit that is never run (done from the start) adds none.
+ *
+ * A plan the user sent back does the same for the planning: it was the user who asked for those
+ * runs, so each of the first `TAKEOFF_PASS_MAX_PLAN_REVISIONS` adds the planning's `maxAttempts`
+ * and leaves the marking and the check the runs they had.
  */
-export function takeoffPassMaxRuns(unitsRun: number): number {
+export function takeoffPassMaxRuns(unitsRun: number, planRevisions = 0): number {
   const units = Math.min(TAKEOFF_PASS_MAX_UNITS, Math.max(1, Math.trunc(unitsRun) || 1));
-  return TAKEOFF_PASS_MAX_RUNS + (units - 1) * takeoffPassPhase("marking").maxAttempts;
+  const revisions = Math.min(
+    TAKEOFF_PASS_MAX_PLAN_REVISIONS,
+    Math.max(0, Math.trunc(planRevisions) || 0),
+  );
+  return (
+    TAKEOFF_PASS_MAX_RUNS +
+    (units - 1) * takeoffPassPhase("marking").maxAttempts +
+    revisions * takeoffPassPhase("planning").maxAttempts
+  );
 }
 
 export function takeoffPassPhase(id: TakeoffPassPhaseId): TakeoffPassPhase {
@@ -236,7 +254,9 @@ export type TakeoffPassDecision =
  * the exception in what it counts: it runs one unit at a time, and each unit has `maxAttempts`
  * runs of its own (`unitRuns`), so a discipline that does not get done is run again by itself
  * and costs the others nothing; a unit the check sends back goes on from the runs it already
- * used. Whatever the phase, the pass stops at `takeoffPassMaxRuns` runs in all.
+ * used. Whatever the phase, the pass stops at `takeoffPassMaxRuns` runs in all, a total that
+ * also grows with the plans the user sent back (`planRevisions`, which only the backend's pass
+ * keeps: the editor's own driver starts a new count after each wait for the plan).
  *
  * A marking state with no unit (an editor from before the units) is counted per phase, as every
  * other phase is.
@@ -246,6 +266,7 @@ export function decideTakeoffPassStep(
   attempts: TakeoffPassAttempts,
   runs: number,
   unitRuns: readonly TakeoffPassUnitRuns[] = [],
+  planRevisions = 0,
 ): TakeoffPassDecision {
   if (state.kind === "done") return { kind: "done" };
   if (state.kind === "approval") return { kind: "approval" };
@@ -256,7 +277,7 @@ export function decideTakeoffPassStep(
   // the units the marking has run, with the one about to run: what the total grows with
   const unitsRun = unitRuns.filter((u) => u.attempts > 0).length + (unit && !ofUnit ? 1 : 0);
   const named = unit ? { unit: { id: unit.id, label: unit.label } } : {};
-  if (attempt > phase.maxAttempts || runs >= takeoffPassMaxRuns(unitsRun)) {
+  if (attempt > phase.maxAttempts || runs >= takeoffPassMaxRuns(unitsRun, planRevisions)) {
     return { kind: "stuck", phase: phase.id, missing: state.missing, ...named };
   }
   return { kind: "run", phase: phase.id, attempt, ...named };

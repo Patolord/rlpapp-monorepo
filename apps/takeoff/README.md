@@ -446,7 +446,9 @@ how it ended; the answer to the plan is an event the workflow waits for. An appr
 recorded with who approved and what the plan held (its summary and the counts of locations,
 disciplines and inventory entries, sent by the editor); a request for adjustments records no
 approval, keeps the same pass, counts the plans sent back and gives the planning phase its
-runs again (the pass as a whole still stops at its total of runs, `takeoffPassMaxRuns`). A plan reopened some
+runs again (each of the first three requests also adds the planning's runs to the pass's total,
+`takeoffPassMaxRuns`, so they do not come out of the marking and the check; past those, the
+total is what stops a plan sent back for ever). A plan reopened some
 other way (the inventory changed in the chat) still ends that pass and starts another. Each run of a phase is a `takeoffAgentRuns` filed under the pass with its phase, so
 App Takeoff → IA shows cost and turns per phase, and a reloaded page goes on with the pass
 under way. The editor does not ask for the instruction again and again: the dashboard hands it
