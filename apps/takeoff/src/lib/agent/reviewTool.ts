@@ -11,14 +11,14 @@ import { type AgentTool, json, ToolError } from "./toolTypes";
 export const reviewTakeoff: AgentTool = {
   name: "review_takeoff",
   title: "Revisar o levantamento",
-  description: `Check the takeoff for what first passes usually leave out, before you report: what the sheet asks for and is not marked (pass expected), parts of a page you never looked at closely enough to read, equipment with no run of its own system within ${RUN_REACH_M} m (refrigerant lines, drains and ducts are part of the takeoff, not extras), markings outside every location, lines off the catalog while it has similar materials, lines on no discipline tab, and lengths on pages without a scale. Also the totals per discipline (lines, pieces, length). Fix every gap or explain it in your report.`,
+  description: `Check the takeoff for what first passes usually leave out, before you report: what the sheet asks for and is not marked (the inventory saved with update_inventory, or expected when you pass it), parts of a page you never looked at closely enough to read, equipment with no run of its own system within ${RUN_REACH_M} m (refrigerant lines, drains and ducts are part of the takeoff, not extras), markings outside every location, lines off the catalog while it has similar materials, lines on no discipline tab, and lengths on pages without a scale. Also the totals per discipline (lines, pieces, length). Fix every gap or explain it in your report.`,
   inputSchema: {
     type: "object",
     properties: {
       expected: {
         type: "array",
         description:
-          "Your inventory of the sheet: one entry per schedule row and per callout (a note with a leader naming a grille, louver, fan, detector...), including callouts at the foot or side of the sheet.",
+          "Your inventory of the sheet, when it is not saved with update_inventory (the saved one is used when this is left out): one entry per schedule row and per callout (a note with a leader naming a grille, louver, fan, detector...), including callouts at the foot or side of the sheet.",
         items: {
           type: "object",
           properties: {
@@ -45,7 +45,9 @@ export const reviewTakeoff: AgentTool = {
   readOnly: true,
   async run(args, ctx) {
     const project = ctx.project();
-    const expected = expectedEntries(args);
+    // the inventory saved by the pass (update_inventory) stands in when none is passed
+    const saved = project.aiWorkflow?.inventory;
+    const expected = expectedEntries(args) ?? (saved && saved.length > 0 ? saved : undefined);
     // the pages worked on: those with markings, else the one shown
     const keys = new Set(project.measurements.map((m) => `${m.drawingId}#${m.page}`));
     if (keys.size === 0 && project.activeDrawingId) {

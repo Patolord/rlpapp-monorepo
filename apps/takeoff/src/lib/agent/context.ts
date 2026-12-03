@@ -82,6 +82,11 @@ export interface AgentContext {
   proposeMemory(input: AgentMemoryInput): Promise<MemoryAdded>;
   /** A short line for the app's status bar, so the user sees what the agent is doing. */
   notify(message: string): void;
+  /**
+   * True when no person is there to approve the plan of a pass (an evaluation run): the
+   * checkpoint of request_plan_approval then approves itself. False in everyday use.
+   */
+  autoApprovePlan(): boolean;
   /** What the agent has looked at closely enough to read, for review_takeoff. */
   readonly seen: ViewLog;
 }

@@ -29,6 +29,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { estimateTranscriptContext } from "../lib/agent/llm/compaction";
 import type { TranscriptMessage, TranscriptToolItem } from "../lib/agent/llm/transcript";
+import { WORKFLOW_PHASES, workflowStatus } from "../lib/agent/workflow";
 import { buildAiReviewPlan } from "../lib/aiReviewPlan";
 import { useDoc } from "../lib/session";
 import { useStore } from "../store";
@@ -238,6 +239,7 @@ export function AgentPanel() {
     () => (open && !running ? buildAiReviewPlan(project, catalog) : null),
     [open, running, project, catalog],
   );
+  const workflow = useMemo(() => (open ? workflowStatus(project) : null), [open, project]);
   const contextStatus = useMemo(
     () =>
       open
@@ -266,6 +268,7 @@ export function AgentPanel() {
     compactAgentConversation,
     stopAgentRun,
     clearAgentConversation,
+    approveAgentPlan,
     signIn,
   } = useStore.getState();
 
@@ -301,6 +304,8 @@ export function AgentPanel() {
     !userOverBudget;
 
   const busy = running || compacting;
+  const phaseAt = workflow ? WORKFLOW_PHASES.findIndex((p) => p.id === workflow.phase) : -1;
+  const planSummary = project.aiWorkflow?.checkpoint?.summary ?? "";
 
   const submit = (text = draft) => {
     const clean = text.trim();
@@ -438,6 +443,40 @@ export function AgentPanel() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Phases of the pass under way (see lib/agent/workflow.ts) */}
+      {workflow && (
+        <div className="flex flex-col gap-1 border-b border-neutral-800/80 bg-neutral-950/50 px-3 py-1.5 text-[10px]">
+          <ol aria-label="Fases da passada do agente" className="flex items-center gap-1">
+            {WORKFLOW_PHASES.map((p, i) => (
+              <li
+                key={p.id}
+                aria-current={i === phaseAt ? "step" : undefined}
+                className={clsx(
+                  "flex min-w-0 flex-1 items-center justify-center gap-1 rounded px-1 py-0.5",
+                  i < phaseAt
+                    ? "text-emerald-600"
+                    : i === phaseAt
+                      ? "bg-violet-500/15 font-semibold text-violet-700 ring-1 ring-violet-400/60"
+                      : "text-neutral-500",
+                )}
+              >
+                {i < phaseAt && <Check size={10} className="shrink-0" />}
+                <span className="truncate">{p.label}</span>
+              </li>
+            ))}
+          </ol>
+          <span className="text-neutral-400">
+            {workflow.awaitingApproval
+              ? "Plano aguardando a sua aprovação"
+              : `Inventário: ${workflow.inventory} ${workflow.inventory === 1 ? "linha" : "linhas"}${
+                  workflow.pending > 0
+                    ? ` · ${workflow.pending} ${workflow.pending === 1 ? "pendência" : "pendências"}`
+                    : ""
+                }`}
+          </span>
         </div>
       )}
 
@@ -660,6 +699,31 @@ export function AgentPanel() {
             <ListChecks size={12} />
             {aiReviewOpen ? "Ocultar revisão" : "Revisar por local"}
           </button>
+        </div>
+      )}
+
+      {/* Checkpoint of the pass: the plan is approved here before any quantity is marked */}
+      {!busy && workflow?.awaitingApproval && (
+        <div className="flex flex-col gap-1.5 border-t border-violet-300 bg-violet-500/10 px-3 py-2 text-[11px]">
+          <span className="font-medium text-violet-800">
+            Plano do agente: aprove antes de ele marcar as quantidades
+          </span>
+          {planSummary && (
+            <div className="select-text max-h-40 cursor-text overflow-y-auto whitespace-pre-wrap rounded border border-violet-300/60 bg-neutral-950/60 px-2 py-1.5 leading-snug text-neutral-200">
+              {planSummary}
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 text-neutral-400">Para corrigir, responda no chat.</span>
+            <button
+              type="button"
+              onClick={approveAgentPlan}
+              className="flex shrink-0 items-center gap-1 rounded bg-violet-600 px-2 py-1 font-medium text-white hover:bg-violet-700"
+            >
+              <Check size={12} />
+              Aprovar plano
+            </button>
+          </div>
         </div>
       )}
 

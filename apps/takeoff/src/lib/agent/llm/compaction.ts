@@ -211,7 +211,7 @@ const MID_RUN_COMPACTION_SYSTEM = [
   "- Quais páginas/regiões já foram inspecionadas e qual escala está válida.",
   "- Quais ambientes, itens, kits, dutos ou sistemas/trechos VRF já foram criados (cite nomes e IDs relevantes).",
   "- Quais partes da tarefa original ainda faltam executar.",
-  "Máximo 14 linhas, sem repetir JSON bruto. O estado atual do projeto sempre pode ser conferido com get_takeoff.",
+  "Máximo 14 linhas, sem repetir JSON bruto. O estado atual do projeto sempre pode ser conferido com get_takeoff, e o inventário e a fase da passada com get_workflow: não copie o inventário para o resumo.",
 ].join("\n");
 
 /** Split chat messages into `[toCompact, toKeep]`, keeping recent exchanges verbatim. */

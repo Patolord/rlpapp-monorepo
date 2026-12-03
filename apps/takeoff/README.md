@@ -321,7 +321,7 @@ budget.
 **Using the built-in agent.** Sign in with the company account (**Entrar** in the top bar) with
 the `takeoff.agente` permission, then open the **Agente de IA** panel from the sparkles button on
 the tool rail. The agent loop runs inside the app (`src/lib/agent/llm/` on Vercel AI SDK v7) over
-the same 18 local tools (`AGENT_TOOLS`), encodes page crops as WebP (with PNG fallback), keeps a
+the same local tools (`AGENT_TOOLS`), encodes page crops as WebP (with PNG fallback), keeps a
 rolling image window that trims old page images a batch at a time and puts prompt-cache points
 on the conversation (`llm/promptCache.ts`), so each turn reads the history from Anthropic's cache
 instead of paying for it again, saves the text transcript
@@ -351,6 +351,7 @@ in a title block is treated as a claim: `measure` checks it against a written di
 | Tool | What it does |
 | --- | --- |
 | `get_memory`, `propose_memory` | Read the company's conventions; propose a new one (waits for approval) |
+| `get_workflow`, `update_inventory`, `request_plan_approval` | The pass as a workflow (below): its phase and saved inventory; write down what the sheets ask for; put the plan to the user before marking quantities |
 | `get_takeoff`, `list_markings` | The takeoff as it stands: drawings, page sizes and scales, items, locations, markings |
 | `view_page`, `read_text` | Picture of a page or region with the grid; selectable text with positions |
 | `detect_room`, `find_similar`, `measure` | Room outline at a point (`ignore_hatch`: hairlines such as ceiling hatch, text and axes are not walls); symbol matches; a length or area in real units |
@@ -368,6 +369,20 @@ schedule. A catalog material that prices a whole system ("conjunto", "sistema") 
 `package_ok`, so a schedule's units are not swapped for another maker's package. The
 working method handed to the agent on connect is `src/lib/agent/instructions.ts`. Not in this
 version: duct and VRF runs (the specialty tools), tracing a line along the drawing's vectors, OCR.
+
+**The pass as a workflow.** A full pass is tracked by the app, not only described to the model
+(`src/lib/agent/workflow.ts`, state in `Project.aiWorkflow`, saved with the takeoff). The phase is
+derived from what exists, never set by the model: *Leitura* until an inventory entry is tied to
+a budget line, *Plano* until a person approves the plan, *Marcação* while the inventory has gaps,
+then *Conferência*. The agent writes the inventory down as it reads (`update_inventory`: one entry
+per schedule row and callout), so it survives a compacted conversation, a new chat and a reopened
+file, and `review_takeoff` checks that saved inventory. One gate is enforced in code: once a pass
+has started, `add_markings`, `add_kit_run`, `add_duct_runs` and `add_vrf_runs` are refused until
+the plan is approved. `request_plan_approval` only takes a plan the earlier phases prepared (an
+inventory, a scaled page, locations, lines, every entry with its line or a note), shows it in the
+panel and waits: the user clicks **Aprovar plano** or answers with corrections. A small request
+(move a marking, add three grilles) starts no pass and meets no gate. The panel shows the phases
+and the inventory count while a pass is under way.
 
 **Memory.** The model learns nothing between takeoffs; "memory" is data kept and handed back
 (`src/lib/agent/memory.ts`). It is **the company's**: the backend stores it (table
@@ -405,8 +420,9 @@ ANTHROPIC_API_KEY=... pnpm -F takeoff eval --run <referencia.takeoff.json> \
   --save-transcript transcricao.md
 ```
 
-With `--run`, open the case's PDFs in a single browser-dev tab (`http://localhost:1420/?pdf=…`)
-and let the runner drive the built-in loop over `/mcp`, fetch the resulting takeoff from
+With `--run`, open the case's PDFs in a single browser-dev tab
+(`http://localhost:1420/?pdf=…&plan=auto`: `plan=auto`, dev only, approves the plan checkpoint
+of the pass by itself, since no one is there to click) and let the runner drive the built-in loop over `/mcp`, fetch the resulting takeoff from
 `/__eval/project`, and report accuracy alongside turns, tokens, cache reads and estimated USD
 cost — making it straightforward to compare `claude-opus-5-5` (`high` vs `medium`) and
 `claude-sonnet-5-5` (`medium`) on the same sheets. `--save-transcript` writes what the agent said

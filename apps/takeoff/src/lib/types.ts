@@ -391,6 +391,45 @@ export interface Project {
    * lib/aiReview). Omitted or empty when none are pending.
    */
   aiProposals?: AiProposal[];
+  /**
+   * State of the AI agent's pass over this takeoff (see lib/agent/workflow.ts): what it read on
+   * the sheets and whether a person approved its plan. Undefined until an agent starts a pass.
+   */
+  aiWorkflow?: AiWorkflow;
+}
+
+/** One thing a sheet asks for, as the AI agent read it: a schedule row or a callout. */
+export interface AiInventoryEntry {
+  id: string;
+  /** Where it was read and what it says: "Quadro: SS-05 (x3)", "Chamada: grelha 50x30". */
+  source: string;
+  /** The budget line that quantifies it. */
+  itemId?: string;
+  /** Pieces written on the sheet or counted on the plan (count lines). */
+  quantity?: number;
+  /** Why it is not marked: another sheet, by others, a doubt for the user. */
+  note?: string;
+}
+
+/** The plan the AI agent put to the user before marking quantities, and the answer. */
+export interface AiPlanCheckpoint {
+  status: "requested" | "approved";
+  /** The agent's summary of the plan, in Portuguese, as shown to the user. */
+  summary: string;
+  requestedAt: number;
+  approvedAt?: number;
+  /** Approved by the app with no person asked (an evaluation run). */
+  auto?: boolean;
+}
+
+/**
+ * A pass of the AI agent as a workflow: the inventory it read, kept here so it outlives the
+ * conversation, and the checkpoint a person approves before quantities are marked. The phase is
+ * derived from this and the takeoff, never stored (see `workflowPhase`).
+ */
+export interface AiWorkflow {
+  inventory: AiInventoryEntry[];
+  checkpoint?: AiPlanCheckpoint;
 }
 
 export const ZONE_COLORS = ["#38bdf8", "#fb923c", "#a78bfa", "#4ade80", "#f472b6", "#fde047"];

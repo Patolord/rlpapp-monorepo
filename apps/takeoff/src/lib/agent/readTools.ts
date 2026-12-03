@@ -41,6 +41,7 @@ import { reviewTakeoff } from "./reviewTool";
 import { resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError, type ToolResult } from "./toolTypes";
 import { clampRegion, DEFAULT_VIEW_PX, MAX_VIEW_PX, MIN_VIEW_PX } from "./viewMath";
+import { workflowStatus } from "./workflow";
 
 const scaleInfo = (scale: PageScale | null) =>
   scale ? { label: scale.label, points_per_unit: r1(scale.pointsPerUnit), unit: scale.unit } : null;
@@ -62,6 +63,7 @@ const getTakeoff: AgentTool = {
   async run(_args, ctx) {
     const project = ctx.project();
     const totals = itemTotals(project);
+    const workflow = workflowStatus(project);
     const drawings = [];
     for (const d of project.drawings) {
       try {
@@ -118,6 +120,16 @@ const getTakeoff: AgentTool = {
       })),
       systems: projectSystems(project),
       ai_review: aiStats(project),
+      ...(workflow
+        ? {
+            pass: {
+              phase: workflow.phase,
+              awaiting_approval: workflow.awaitingApproval,
+              inventory_entries: workflow.inventory,
+              note: "A pass is under way: get_workflow has its inventory and what to do next.",
+            },
+          }
+        : {}),
       ...(project.aiProposals && project.aiProposals.length > 0
         ? {
             pending_proposals: project.aiProposals.map((pr) => {

@@ -44,7 +44,7 @@ export function inventoryGaps(
       {
         kind: "no_inventory",
         message:
-          'Call review_takeoff again with "expected": one entry per schedule row and per callout on the sheet (a note with a leader naming a grille, louver, fan, detector...), each with the item_id that quantifies it and the quantity written or counted, or a note saying why it is not marked. Callouts away from the plan (at the foot or side of the sheet) are scope too.',
+          'No inventory to check against: record it with update_inventory (or pass "expected" here), one entry per schedule row and per callout on the sheet (a note with a leader naming a grille, louver, fan, detector...), each with the item_id that quantifies it and the quantity written or counted, or a note saying why it is not marked. Callouts away from the plan (at the foot or side of the sheet) are scope too.',
       },
     ];
   }

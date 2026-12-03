@@ -24,6 +24,7 @@ import {
   type TranscriptToolItem,
 } from "../lib/agent/llm/transcript";
 import { ToolError } from "../lib/agent/toolTypes";
+import { approvePlan } from "../lib/agent/workflow";
 import { aiStats } from "../lib/aiReview";
 import type { Slice } from "./shared";
 
@@ -47,9 +48,15 @@ export interface AgentChatSlice {
   stopAgentRun(): void;
   clearAgentConversation(): Promise<void>;
   syncAgentReviewStats(): void;
+  /** Approve the plan the agent put to the user and, when it can run, let it go on. */
+  approveAgentPlan(): void;
 }
 
 const STREAM_CHECKPOINT_DEBOUNCE_MS = 400;
+
+/** What the agent is told when the user approves its plan (see lib/agent/workflow.ts). */
+export const PLAN_APPROVED_PROMPT =
+  "Plano aprovado. Siga para as contagens e os trechos, sem refazer o que já está na planta.";
 
 let activeAbortController: AbortController | null = null;
 let msgSeq = 0;
@@ -156,6 +163,7 @@ export function bindAgentContextToProject(
     notify: (message) => {
       if (isStillOriginProject()) base.notify?.(message);
     },
+    autoApprovePlan: () => base.autoApprovePlan(),
   };
 }
 
@@ -732,6 +740,17 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         runId: agentTranscript.lastRunId,
         reviewStats: aiStats(project),
       }).catch(() => undefined);
+    },
+
+    approveAgentPlan: () => {
+      if (get().project.aiWorkflow?.checkpoint?.status !== "requested") return;
+      get().commit((p) => approvePlan(p, Date.now()));
+      get().setStatus("Plano aprovado: o agente já pode marcar as quantidades");
+      // the built-in agent goes on by itself; an external one (MCP) sees it in get_workflow
+      const { account, agentRunning, agentCompacting } = get();
+      if (account.status === "signedIn" && !account.offline && !agentRunning && !agentCompacting) {
+        void get().sendAgentMessage(PLAN_APPROVED_PROMPT);
+      }
     },
   };
 };

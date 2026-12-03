@@ -1,0 +1,253 @@
+/**
+ * The agent's pass as a workflow the app tracks, instead of an order of work the model only
+ * reads: reading the sheets into an inventory, a plan a person approves, marking, checking. The
+ * state lives in the takeoff (`Project.aiWorkflow`), so it survives a compacted conversation, a
+ * new chat and a reopened file; the phase is derived from that state and the takeoff, never set
+ * by the model. One gate is enforced here: once a pass has started, quantities are refused until
+ * the plan is approved. Pure: the tools (workflowTools.ts) and the store commit the results.
+ */
+import { type AiInventoryEntry, type AiWorkflow, newId, type Project } from "../types";
+import type { CoverageGap } from "./coverage";
+import { inventoryGaps } from "./scope";
+import { type AgentTool, ToolError } from "./toolTypes";
+
+export type WorkflowPhase = "reading" | "planning" | "marking" | "checking";
+
+/** The phases in order, with the name the app shows. */
+export const WORKFLOW_PHASES: readonly { id: WorkflowPhase; label: string }[] = [
+  { id: "reading", label: "Leitura" },
+  { id: "planning", label: "Plano" },
+  { id: "marking", label: "Marcação" },
+  { id: "checking", label: "Conferência" },
+];
+
+/** Tools that mark quantities: refused while a started pass has no approved plan. */
+export const PLAN_GATED_TOOLS: readonly string[] = [
+  "add_markings",
+  "add_kit_run",
+  "add_duct_runs",
+  "add_vrf_runs",
+];
+
+export const MAX_INVENTORY_ENTRIES = 400;
+export const MAX_INVENTORY_TEXT = 300;
+export const MAX_PLAN_SUMMARY = 6000;
+
+const planApproved = (workflow: AiWorkflow | undefined): boolean =>
+  workflow?.checkpoint?.status === "approved";
+
+/** What the saved inventory still lacks on the takeoff (see scope.ts); empty with no inventory. */
+export function workflowGaps(project: Project): CoverageGap[] {
+  const inventory = project.aiWorkflow?.inventory ?? [];
+  return inventory.length === 0 ? [] : inventoryGaps(project, inventory);
+}
+
+/**
+ * Where the pass is, from what exists: reading until an inventory entry is tied to a line,
+ * planning until a person approves the plan, marking while the inventory has gaps, then
+ * checking. Null when no pass was started (the agent is doing a small request, or none).
+ */
+export function workflowPhase(project: Project): WorkflowPhase | null {
+  const workflow = project.aiWorkflow;
+  if (!workflow) return null;
+  if (!planApproved(workflow)) {
+    const planned = workflow.checkpoint || workflow.inventory.some((e) => e.itemId);
+    return planned ? "planning" : "reading";
+  }
+  return workflowGaps(project).length > 0 ? "marking" : "checking";
+}
+
+export interface WorkflowStatus {
+  phase: WorkflowPhase;
+  /** The plan was put to the user and waits for the answer. */
+  awaitingApproval: boolean;
+  /** Entries in the inventory. */
+  inventory: number;
+  /** Entries or lines the inventory still asks for (see `workflowGaps`). */
+  pending: number;
+}
+
+export function workflowStatus(project: Project): WorkflowStatus | null {
+  const phase = workflowPhase(project);
+  if (!phase) return null;
+  return {
+    phase,
+    awaitingApproval: project.aiWorkflow?.checkpoint?.status === "requested",
+    inventory: project.aiWorkflow?.inventory.length ?? 0,
+    pending: workflowGaps(project).length,
+  };
+}
+
+/** A change to one inventory entry: no id adds it; `null` clears an optional field. */
+export interface InventoryChange {
+  id?: string;
+  source?: string;
+  itemId?: string | null;
+  quantity?: number | null;
+  note?: string | null;
+}
+
+/**
+ * Add, change and remove inventory entries, starting the pass when there is none. `restart`
+ * begins a new pass: the inventory is emptied and the plan needs approval again.
+ */
+export function updateInventory(
+  project: Project,
+  changes: readonly InventoryChange[],
+  opts: { remove?: readonly string[]; restart?: boolean } = {},
+): { project: Project; touched: AiInventoryEntry[] } {
+  const current: AiWorkflow = opts.restart
+    ? { inventory: [] }
+    : (project.aiWorkflow ?? { inventory: [] });
+  const gone = new Set(opts.remove ?? []);
+  const inventory = current.inventory.filter((e) => !gone.has(e.id));
+  for (const id of gone) {
+    if (!current.inventory.some((e) => e.id === id)) {
+      throw new ToolError(`No inventory entry has the id ${id}. See get_workflow.`);
+    }
+  }
+  const touched: AiInventoryEntry[] = [];
+  for (const [i, change] of changes.entries()) {
+    const at = change.id ? inventory.findIndex((e) => e.id === change.id) : -1;
+    if (change.id && at < 0) {
+      throw new ToolError(`entries[${i}]: no inventory entry has the id ${change.id}.`);
+    }
+    const base: AiInventoryEntry | null = at >= 0 ? inventory[at] : null;
+    const source = change.source?.trim() || base?.source;
+    if (!source) throw new ToolError(`entries[${i}] needs "source": what the sheet says.`);
+    if (change.itemId && !project.items.some((item) => item.id === change.itemId)) {
+      throw new ToolError(
+        `entries[${i}]: no line has the id ${change.itemId}. Use the item_id create_item returned.`,
+      );
+    }
+    const pick = <T>(next: T | null | undefined, kept: T | undefined): T | undefined =>
+      next === undefined ? kept : (next ?? undefined);
+    const itemId = pick(change.itemId, base?.itemId);
+    const quantity = pick(change.quantity, base?.quantity);
+    const note = pick(change.note, base?.note)?.trim();
+    const entry: AiInventoryEntry = {
+      id: base?.id ?? newId(),
+      source: source.slice(0, MAX_INVENTORY_TEXT),
+      ...(itemId ? { itemId } : {}),
+      ...(quantity !== undefined ? { quantity } : {}),
+      ...(note ? { note: note.slice(0, MAX_INVENTORY_TEXT) } : {}),
+    };
+    if (at >= 0) inventory[at] = entry;
+    else inventory.push(entry);
+    touched.push(entry);
+  }
+  if (inventory.length > MAX_INVENTORY_ENTRIES) {
+    throw new ToolError(
+      `The inventory holds at most ${MAX_INVENTORY_ENTRIES} entries: group identical rows with a quantity.`,
+    );
+  }
+  return { project: { ...project, aiWorkflow: { ...current, inventory } }, touched };
+}
+
+/**
+ * Why the plan cannot be put to the user yet: the earlier phases leave things on the takeoff,
+ * and a plan without them is not one. Empty when it can.
+ */
+export function planBlockers(project: Project): string[] {
+  const inventory = project.aiWorkflow?.inventory ?? [];
+  const blockers: string[] = [];
+  if (inventory.length === 0) {
+    blockers.push(
+      "The inventory is empty: read the sheets and record every schedule row and callout with update_inventory.",
+    );
+  }
+  if (!project.drawings.some((d) => d.pages.some((p) => p?.scale))) {
+    blockers.push("No page has a scale: set it with set_scale and check it with measure.");
+  }
+  if (project.locations.length === 0) {
+    blockers.push("There is no location: create the rooms or zones with create_location.");
+  }
+  if (project.items.length === 0) {
+    blockers.push("There is no budget line: create the lines with create_item, kits first.");
+  }
+  const loose = inventory.filter((e) => !e.itemId && !e.note);
+  if (loose.length > 0) {
+    const shown = loose.slice(0, 8).map((e) => `"${e.source}" (${e.id})`);
+    blockers.push(
+      `${loose.length} inventory ${loose.length === 1 ? "entry has" : "entries have"} neither the line that will quantify it nor a note saying why not: ${shown.join(", ")}${loose.length > shown.length ? "..." : ""}. Set item_id or note with update_inventory.`,
+    );
+  }
+  return blockers;
+}
+
+/** Put the plan to the user; `auto` approves it at once, for a run with no one to ask. */
+export function requestPlanApproval(
+  project: Project,
+  summary: string,
+  now: number,
+  auto = false,
+): Project {
+  const blockers = planBlockers(project);
+  if (blockers.length > 0) {
+    throw new ToolError(`The plan is not ready to be approved:\n- ${blockers.join("\n- ")}`);
+  }
+  return {
+    ...project,
+    aiWorkflow: {
+      inventory: project.aiWorkflow?.inventory ?? [],
+      checkpoint: {
+        status: auto ? "approved" : "requested",
+        summary: summary.slice(0, MAX_PLAN_SUMMARY),
+        requestedAt: now,
+        ...(auto ? { approvedAt: now, auto: true } : {}),
+      },
+    },
+  };
+}
+
+/** The user's approval of the plan waiting; the same project when none waits. */
+export function approvePlan(project: Project, now: number): Project {
+  const workflow = project.aiWorkflow;
+  if (workflow?.checkpoint?.status !== "requested") return project;
+  return {
+    ...project,
+    aiWorkflow: {
+      ...workflow,
+      checkpoint: { ...workflow.checkpoint, status: "approved", approvedAt: now },
+    },
+  };
+}
+
+/** Why a quantity cannot be marked now, for the model; null when it can. */
+export function planGateError(project: Project): string | null {
+  const workflow = project.aiWorkflow;
+  if (!workflow || planApproved(workflow)) return null;
+  return workflow.checkpoint
+    ? "The plan waits for the user's approval: quantities are refused until then. End your turn and tell the user, in Portuguese, to approve the plan in the app or answer with corrections."
+    : "This pass has no approved plan yet, and quantities (add_markings, add_kit_run, add_duct_runs, add_vrf_runs) wait for it. Finish the plan (scale, locations, disciplines, lines, every inventory entry tied to its line), call request_plan_approval and end your turn.";
+}
+
+/** The tool with the plan gate in front of it, for the tools in `PLAN_GATED_TOOLS`. */
+export function withPlanGate(tool: AgentTool): AgentTool {
+  if (!PLAN_GATED_TOOLS.includes(tool.name)) return tool;
+  return {
+    ...tool,
+    async run(args, ctx) {
+      const refusal = planGateError(ctx.project());
+      if (refusal) throw new ToolError(refusal);
+      return tool.run(args, ctx);
+    },
+  };
+}
+
+/** What to do next in each phase, handed to the model with the state. */
+export function nextStep(status: WorkflowStatus): string {
+  if (status.awaitingApproval) {
+    return "The plan waits for the user's approval. Do not mark quantities; if the user asked for changes, fix the plan and call request_plan_approval again.";
+  }
+  switch (status.phase) {
+    case "reading":
+      return "Read every page zoomed in and record each schedule row and callout with update_inventory, with the quantity written or counted.";
+    case "planning":
+      return "Check the scale, create the locations, decide the disciplines and create the lines; tie every inventory entry to its line (item_id) or give it a note, then call request_plan_approval and end your turn.";
+    case "marking":
+      return "The plan is approved: mark counts and runs, one location or discipline at a time, until the gaps listed here are gone.";
+    case "checking":
+      return "The inventory is covered: call review_takeoff, resolve what it lists, and report.";
+  }
+}

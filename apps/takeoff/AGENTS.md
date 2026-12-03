@@ -21,7 +21,8 @@ open a saved `.takeoff.json` with its drawings (the browser has no file dialog).
 here starts that Vite server on 1420 (or 1425). The app needs no Doppler secrets.
 
 To drive the AI agent yourself (no native window, no one turning it on): open browser mode with
-`?pdf=` and call the tools with `POST http://localhost:1420/mcp` (no token; one tab only). Vite
+`?pdf=` and call the tools with `POST http://localhost:1420/mcp` (no token; one tab only; add
+`&plan=auto` when no one will be there to approve the plan checkpoint of a pass). Vite
 serves files only from inside the repo, so copy client PDFs into `samples/` (gitignored: client
 drawings are confidential). The browser cannot sign in, so it has no company catalog: add
 `&catalog=<absolute path>` with a copy of the installed app's
@@ -90,7 +91,10 @@ Full tree in the README's "Layout" section. Where to start:
   MCP server (JSON-RPC over one HTTP POST per message), `readTools.ts` / `writeTools.ts` /
   `memoryTools.ts` the tools, `edits.ts` the pure project edits they make, `context.ts` what
   they need from the app (`appContext.ts` in the running app, `testContext.ts` in tests),
-  `bridge.ts` the transport. Its memory is the company's: stored by the backend
+  `bridge.ts` the transport. A full pass is a workflow the app tracks: `workflow.ts` derives its
+  phase from the takeoff (`Project.aiWorkflow`: the saved inventory and the plan checkpoint) and
+  gates the quantity tools until a person approves the plan; `workflowTools.ts` has its tools.
+  Its memory is the company's: stored by the backend
   (`takeoffAgentMemory.*`, called as the signed-in user from `store/agentMemory.ts`) and only
   cached on the machine. Everything the agent draws is `ai: "suggested"` and reviewed through
   `lib/aiReview.ts`; a new tool is a definition in one of the tool files plus a test in

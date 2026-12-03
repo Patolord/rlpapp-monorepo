@@ -94,4 +94,8 @@ export const appContext: AgentContext = {
   memory: () => useStore.getState().refreshAgentMemory(),
   proposeMemory: (input) => useStore.getState().addAgentMemory(input, true),
   notify: (message) => useStore.getState().setStatus(message),
+  // dev only, as `?pdf=`: `?plan=auto` lets an evaluation run pass the checkpoint with no one
+  // there to approve it. The installed app always asks.
+  autoApprovePlan: () =>
+    import.meta.env.DEV && new URLSearchParams(window.location.search).get("plan") === "auto",
 };

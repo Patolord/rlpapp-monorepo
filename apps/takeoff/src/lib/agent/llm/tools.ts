@@ -105,6 +105,12 @@ export function formatToolStartLabel(toolName: string, args: Record<string, unkn
       return "Configurando parâmetros de VRF…";
     case "review_takeoff":
       return "Revisando cobertura e inventário…";
+    case "get_workflow":
+      return "Conferindo o andamento da passada…";
+    case "update_inventory":
+      return "Anotando o inventário das pranchas…";
+    case "request_plan_approval":
+      return "Preparando o plano para a sua aprovação…";
     default:
       return `Executando ${toolName}…`;
   }
@@ -330,6 +336,18 @@ export function formatToolFinishSummary(
       return "Kits consultados";
     case "review_takeoff":
       return "Revisão concluída";
+    case "get_workflow":
+      return "Andamento da passada lido";
+    case "update_inventory": {
+      const total = typeof data?.total === "number" ? data.total : null;
+      return total === null
+        ? "Inventário anotado"
+        : `Inventário anotado (${total} ${total === 1 ? "linha" : "linhas"})`;
+    }
+    case "request_plan_approval":
+      return data?.status === "approved"
+        ? "Plano aprovado automaticamente"
+        : "Plano pronto: aguardando a sua aprovação";
     default:
       return `${toolName} concluído`;
   }

@@ -65,7 +65,13 @@ export const catalogEntry = (name: string, unit: string, extra: Partial<CatalogE
 });
 
 export function fakeApp(
-  init: { project?: Partial<Project>; catalog?: Partial<CatalogStore>; doc?: FakeDoc } = {},
+  init: {
+    project?: Partial<Project>;
+    catalog?: Partial<CatalogStore>;
+    doc?: FakeDoc;
+    /** No one reviews the plan of a pass, as in an evaluation run. */
+    autoApprovePlan?: boolean;
+  } = {},
 ): FakeApp {
   let project: Project = {
     ...emptyProject(),
@@ -140,6 +146,7 @@ export function fakeApp(
       return stored.result;
     },
     notify: (message) => app.notices.push(message),
+    autoApprovePlan: () => init.autoApprovePlan ?? false,
   };
   return app;
 }
