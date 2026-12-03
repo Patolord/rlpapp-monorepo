@@ -3,13 +3,16 @@
  * starts or resumes, the inventory it writes down as it reads the sheets, and the checkpoint
  * where a person approves the plan before any quantity is marked.
  */
-import { optBool, str } from "./args";
+import type { AiHandoffPhase, Project } from "../types";
+import { DRAWING_SCHEMA, oneOf, optBool, PAGE_SCHEMA, str } from "./args";
+import { type PageSeen, unviewedGaps } from "./scope";
 import { type AgentTool, json, ToolError } from "./toolTypes";
 import {
   type InventoryChange,
   nextStep,
   planGateError,
   requestPlanApproval,
+  saveHandoff,
   updateInventory,
   workflowGaps,
   workflowStatus,
@@ -47,6 +50,8 @@ const getWorkflow: AgentTool = {
         ...(e.note ? { note: e.note } : {}),
       })),
       gaps: workflowGaps(project).map((g) => g.message),
+      ...(project.aiWorkflow?.handoffs ? { handoffs: project.aiWorkflow.handoffs } : {}),
+      ...(status.finished ? { finished: true } : {}),
       next: nextStep(status),
     });
   },
@@ -219,8 +224,104 @@ const requestPlanApprovalTool: AgentTool = {
   },
 };
 
+const HANDOFF_PHASES: readonly AiHandoffPhase[] = ["reading", "planning", "marking"];
+
+/** The pages a reading leaves out on purpose, by "drawingId#page0", with the reason given. */
+function pagesOutOfScope(args: Record<string, unknown>, project: Project): Map<string, string> {
+  const out = new Map<string, string>();
+  if (args.out_of_scope === undefined || args.out_of_scope === null) return out;
+  if (!Array.isArray(args.out_of_scope)) throw new ToolError('"out_of_scope" must be a list.');
+  for (const [i, raw] of args.out_of_scope.entries()) {
+    const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const drawingId =
+      typeof e.drawing === "string" && e.drawing ? e.drawing : project.activeDrawingId;
+    const drawing = project.drawings.find((d) => d.id === drawingId);
+    if (!drawing) throw new ToolError(`out_of_scope[${i}]: no drawing with that id.`);
+    if (typeof e.page !== "number" || !Number.isInteger(e.page) || e.page < 1) {
+      throw new ToolError(`out_of_scope[${i}].page must be a page number, starting at 1.`);
+    }
+    const reason = typeof e.reason === "string" ? e.reason.trim() : "";
+    if (!reason)
+      throw new ToolError(`out_of_scope[${i}] needs "reason": why the page is left out.`);
+    out.set(`${drawing.id}#${e.page - 1}`, `${drawing.name}, página ${e.page}: ${reason}`);
+  }
+  return out;
+}
+
+const writeHandoff: AgentTool = {
+  name: "write_handoff",
+  title: "Nota para a próxima fase",
+  description:
+    'Leave for the next phase of the pass what it needs and cannot read off the takeoff. When the app drives the pass, each phase is its own conversation: only the takeoff, the saved inventory and these notes cross from one to the next, so what is not written here is lost. phase "reading" closes the reading and is only taken once the inventory is recorded and every page of every drawing was seen at a readable zoom (the regions still to read come back otherwise); its note says what the title block claims as scale, what the symbols and tags of the legend stand for, where each system is on the sheets and your doubts. A page that is not part of this takeoff (a cover sheet, another discipline) goes in out_of_scope with the reason, instead of being read. "planning" and "marking" are free notes: decisions taken and why, what is left. Write the note in Portuguese: the user can read it.',
+  inputSchema: {
+    type: "object",
+    properties: {
+      phase: { type: "string", enum: HANDOFF_PHASES, description: "The phase you are closing." },
+      text: { type: "string", description: "The note, in Portuguese." },
+      out_of_scope: {
+        type: "array",
+        description: 'Only with phase "reading": pages left out of the takeoff on purpose.',
+        items: {
+          type: "object",
+          properties: {
+            drawing: DRAWING_SCHEMA,
+            page: PAGE_SCHEMA,
+            reason: { type: "string", description: "Why the page is not part of this takeoff." },
+          },
+          required: ["page", "reason"],
+        },
+      },
+    },
+    required: ["phase", "text"],
+  },
+  readOnly: false,
+  async run(args, ctx) {
+    const phase = oneOf(args, "phase", HANDOFF_PHASES);
+    let note = str(args, "text");
+    if (phase === "reading") {
+      const project = ctx.project();
+      if ((project.aiWorkflow?.inventory.length ?? 0) === 0) {
+        throw new ToolError(
+          "The inventory is empty: record every schedule row and callout with update_inventory before closing the reading.",
+        );
+      }
+      const skipped = pagesOutOfScope(args, project);
+      const pages: PageSeen[] = [];
+      for (const drawing of project.drawings) {
+        const doc = await ctx.doc(drawing);
+        doc.sizes.forEach((size, page) => {
+          if (skipped.has(`${drawing.id}#${page}`)) return;
+          pages.push({
+            drawingId: drawing.id,
+            drawingName: drawing.name,
+            page,
+            coverage: ctx.seen.coverage(drawing.id, page, size),
+          });
+        });
+      }
+      const unread = unviewedGaps(pages);
+      if (unread.length > 0) {
+        const list = unread.map((g) => `${g.message} Regions: ${JSON.stringify(g.regions)}`);
+        throw new ToolError(
+          `The reading is not finished:\n- ${list.join("\n- ")}\nRead those regions, or pass out_of_scope for a page that is not part of this takeoff, then call write_handoff again.`,
+        );
+      }
+      if (skipped.size > 0) {
+        note += `\n\nPáginas fora do escopo:\n- ${[...skipped.values()].join("\n- ")}`;
+      }
+    }
+    ctx.commit((p) => saveHandoff(p, phase, note));
+    const status = workflowStatus(ctx.project());
+    return json({
+      saved: phase,
+      ...(status ? { phase: status.phase, next: nextStep(status) } : {}),
+    });
+  },
+};
+
 export const WORKFLOW_TOOLS: AgentTool[] = [
   getWorkflow,
   updateInventoryTool,
+  writeHandoff,
   requestPlanApprovalTool,
 ];

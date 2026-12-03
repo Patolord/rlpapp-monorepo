@@ -145,6 +145,22 @@ function MessageBubble({
   canContinue: boolean;
   onContinue: () => void;
 }) {
+  if (message.role === "user" && message.phase) {
+    // written by the app to open a phase of a pass: a marker in the chat, not a user's message
+    return (
+      <div
+        title={message.text}
+        className="select-none flex items-center gap-2 text-[10px] font-medium uppercase tracking-wider text-violet-700"
+      >
+        <span className="h-px flex-1 bg-violet-300/70" />
+        <span>
+          Fase: {message.phase.label}
+          {message.phase.attempt > 1 ? ` · ${message.phase.attempt}ª rodada` : ""}
+        </span>
+        <span className="h-px flex-1 bg-violet-300/70" />
+      </div>
+    );
+  }
   if (message.role === "user") {
     return (
       <div className="group flex flex-col items-end gap-0.5">
@@ -226,6 +242,8 @@ export function AgentPanel() {
   const running = useStore((s) => s.agentRunning);
   const compacting = useStore((s) => s.agentCompacting);
   const liveContextTokens = useStore((s) => s.agentLiveContextTokens);
+  const passActive = useStore((s) => s.agentPassActive);
+  const passPhase = useStore((s) => s.agentPassPhase);
   const agentError = useStore((s) => s.agentError);
   const proposals = useStore(
     (s) => s.agentMemory.entries.filter((e) => e.status === "proposta").length,
@@ -270,6 +288,7 @@ export function AgentPanel() {
     clearAgentConversation,
     approveAgentPlan,
     endAgentPass,
+    runAgentPass,
     signIn,
   } = useStore.getState();
 
@@ -304,9 +323,16 @@ export function AgentPanel() {
     !companyOverBudget &&
     !userOverBudget;
 
-  const busy = running || compacting;
-  const phaseAt = workflow ? WORKFLOW_PHASES.findIndex((p) => p.id === workflow.phase) : -1;
+  // a pass holds the panel between its phases too, not only while a turn runs
+  const busy = running || compacting || passActive;
+  // while the app drives the pass, the phase it is running; otherwise where the takeoff stands
+  const phaseShown = passPhase ?? workflow?.phase;
+  const phaseAt = workflow?.finished
+    ? WORKFLOW_PHASES.length
+    : WORKFLOW_PHASES.findIndex((p) => p.id === phaseShown);
   const planSummary = project.aiWorkflow?.checkpoint?.summary ?? "";
+  const canContinuePass =
+    canSend && !busy && Boolean(workflow) && !workflow?.finished && !workflow?.awaitingApproval;
 
   const submit = (text = draft) => {
     const clean = text.trim();
@@ -471,14 +497,27 @@ export function AgentPanel() {
           </ol>
           <div className="flex items-center justify-between gap-2">
             <span className="min-w-0 truncate text-neutral-400">
-              {workflow.awaitingApproval
-                ? "Plano aguardando a sua aprovação"
-                : `Inventário: ${workflow.inventory} ${workflow.inventory === 1 ? "linha" : "linhas"}${
-                    workflow.pending > 0
-                      ? ` · ${workflow.pending} ${workflow.pending === 1 ? "pendência" : "pendências"}`
-                      : ""
-                  }`}
+              {workflow.finished
+                ? "Passada concluída"
+                : workflow.awaitingApproval
+                  ? "Plano aguardando a sua aprovação"
+                  : `Inventário: ${workflow.inventory} ${workflow.inventory === 1 ? "linha" : "linhas"}${
+                      workflow.pending > 0
+                        ? ` · ${workflow.pending} ${workflow.pending === 1 ? "pendência" : "pendências"}`
+                        : ""
+                    }`}
             </span>
+            {canContinuePass && (
+              <button
+                type="button"
+                onClick={() => void runAgentPass()}
+                title="O app retoma a passada da fase em que o takeoff está"
+                className="flex shrink-0 items-center gap-1 rounded bg-violet-600 px-1.5 py-0.5 font-medium text-white hover:bg-violet-700"
+              >
+                <Play size={9} className="fill-current" />
+                Continuar passada
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
@@ -593,6 +632,18 @@ export function AgentPanel() {
                 </p>
                 {numPages > 0 ? (
                   <div className="flex flex-col gap-1.5">
+                    {!workflow && (
+                      <button
+                        type="button"
+                        disabled={!canSend || busy}
+                        onClick={() => void runAgentPass()}
+                        title="O app conduz a passada em fases: leitura, plano (com a sua aprovação), marcação e conferência"
+                        className="select-none flex items-center justify-center gap-1.5 rounded-md bg-violet-600 px-2.5 py-2 text-xs font-medium text-white hover:bg-violet-700 disabled:bg-neutral-800 disabled:text-neutral-500"
+                      >
+                        <Play size={11} className="fill-current" />
+                        Fazer o levantamento completo
+                      </button>
+                    )}
                     <span className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">
                       Sugestões para começar
                     </span>
@@ -621,7 +672,10 @@ export function AgentPanel() {
                   message={m}
                   isStreaming={running && idx === transcript.messages.length - 1}
                   canContinue={canSend && !busy && idx === transcript.messages.length - 1}
-                  onContinue={() => submit(CONTINUE_PROMPT)}
+                  // a pass goes on from the takeoff, through the app; a chat turn, from the chat
+                  onContinue={() =>
+                    canContinuePass ? void runAgentPass() : submit(CONTINUE_PROMPT)
+                  }
                 />
               ))
             )}
@@ -710,6 +764,21 @@ export function AgentPanel() {
           >
             <ListChecks size={12} />
             {aiReviewOpen ? "Ocultar revisão" : "Revisar por local"}
+          </button>
+        </div>
+      )}
+
+      {/* Starting a pass from a chat that already has messages (the empty chat has its own button) */}
+      {!busy && canSend && !workflow && numPages > 0 && transcript.messages.length > 0 && (
+        <div className="flex items-center justify-between gap-2 border-t border-neutral-800 px-3 py-2 text-[11px]">
+          <span className="min-w-0 text-neutral-400">O app conduz a passada em fases.</span>
+          <button
+            type="button"
+            onClick={() => void runAgentPass()}
+            className="flex shrink-0 items-center gap-1 rounded bg-violet-600 px-2 py-1 font-medium text-white hover:bg-violet-700"
+          >
+            <Play size={10} className="fill-current" />
+            Fazer o levantamento completo
           </button>
         </div>
       )}

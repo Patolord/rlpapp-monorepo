@@ -440,7 +440,18 @@ export interface AiPlanCheckpoint {
 export interface AiWorkflow {
   inventory: AiInventoryEntry[];
   checkpoint?: AiPlanCheckpoint;
+  /**
+   * What a phase left for the next one, in the agent's words. When the app drives the pass
+   * (lib/agent/pass) each phase is its own conversation: only the takeoff, the inventory and
+   * these notes cross from one to the next. The reading note also closes the reading phase.
+   */
+  handoffs?: Partial<Record<AiHandoffPhase, string>>;
+  /** When the pass went through its last phase; undefined while it is under way. */
+  finishedAt?: number;
 }
+
+/** The phases that leave a note for the next (the last one leaves the report instead). */
+export type AiHandoffPhase = "reading" | "planning" | "marking";
 
 export const ZONE_COLORS = ["#38bdf8", "#fb923c", "#a78bfa", "#4ade80", "#f472b6", "#fde047"];
 

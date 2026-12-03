@@ -351,7 +351,7 @@ in a title block is treated as a claim: `measure` checks it against a written di
 | Tool | What it does |
 | --- | --- |
 | `get_memory`, `propose_memory` | Read the company's conventions; propose a new one (waits for approval) |
-| `get_workflow`, `update_inventory`, `request_plan_approval` | The pass as a workflow (below): its phase and saved inventory; write down what the sheets ask for; put the plan to the user before marking quantities |
+| `get_workflow`, `update_inventory`, `write_handoff`, `request_plan_approval` | The pass as a workflow (below): its phase and saved inventory; write down what the sheets ask for; close a phase with a note for the next; put the plan to the user before marking quantities |
 | `get_takeoff`, `list_markings` | The takeoff as it stands: drawings, page sizes and scales, items, locations, markings |
 | `view_page`, `read_text` | Picture of a page or region with the grid; selectable text with positions |
 | `detect_room`, `find_similar`, `measure` | Room outline at a point (`ignore_hatch`: hairlines such as ceiling hatch, text and axes are not walls); symbol matches; a length or area in real units |
@@ -392,6 +392,24 @@ pass in *Marcação* until it is measured or the entry gets a note. A small requ
 and the inventory count while a pass is under way, and **Encerrar passada** closes it: the
 phases and the inventory leave the takeoff, the markings stay. While a plan waits for approval
 the review of suggestions does not open over it.
+
+**The pass driven by the app.** **Fazer o levantamento completo** in the panel starts a pass
+that code runs, not the model (`src/lib/agent/pass/`). `phases.ts` is the workflow as plain data:
+the four phases in order, the tools each is offered and how many runs it gets. `runner.ts` is
+the loop: it asks `passStep` (in `workflow.ts`) which phase the takeoff calls for and what it
+still lacks, runs that phase as one bounded conversation, looks at what it left and goes on. A
+phase gets its own system prompt (the principles and only its steps of the method,
+`buildPhaseSystemPrompt`), only its tools (reading cannot draw; nothing before the approval can
+mark a quantity) and a fresh context: what crosses from one phase to the next is the takeoff,
+the saved inventory and the handoff notes (`write_handoff`), never the chat. What ends a phase is
+checked in code: reading, by a handoff that is only accepted once every page of every drawing
+was seen at a readable zoom (a page outside the takeoff is left out with a reason); planning, by
+the plan put to the user; marking, by an inventory with no gap; checking, by `review_takeoff`
+having run. The runner stops at the plan's approval and goes on when it is given, and stops as
+stuck when a phase used its runs without getting done, with what is missing and **Continuar
+passada** to try again. The chat stays for corrections and small requests, which run as before
+with the whole method and every tool. Known limit: what the agent has seen is kept in memory
+only, so closing the app in the middle of the reading means reading again.
 
 **Memory.** The model learns nothing between takeoffs; "memory" is data kept and handed back
 (`src/lib/agent/memory.ts`). It is **the company's**: the backend stores it (table

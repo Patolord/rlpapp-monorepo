@@ -7,6 +7,7 @@
  * the plan is approved. Pure: the tools (workflowTools.ts) and the store commit the results.
  */
 import {
+  type AiHandoffPhase,
   type AiInventoryEntry,
   type AiPlanCheckpoint,
   type AiWorkflow,
@@ -38,6 +39,7 @@ export const PLAN_GATED_TOOLS: readonly string[] = [
 export const MAX_INVENTORY_ENTRIES = 400;
 export const MAX_INVENTORY_TEXT = 300;
 export const MAX_PLAN_SUMMARY = 6000;
+export const MAX_HANDOFF_TEXT = 4000;
 
 const planApproved = (workflow: AiWorkflow | undefined): boolean =>
   workflow?.checkpoint?.status === "approved";
@@ -49,15 +51,19 @@ export function workflowGaps(project: Project): CoverageGap[] {
 }
 
 /**
- * Where the pass is, from what exists: reading until an inventory entry is tied to a line,
- * planning until a person approves the plan, marking while the inventory has gaps, then
- * checking. Null when no pass was started (the agent is doing a small request, or none).
+ * Where the pass is, from what exists: reading until the reading is closed (its handoff note,
+ * an inventory entry tied to a line or kit, or a plan), planning until a person approves the
+ * plan, marking while the inventory has gaps, then checking. Null when no pass was started
+ * (the agent is doing a small request, or none).
  */
 export function workflowPhase(project: Project): WorkflowPhase | null {
   const workflow = project.aiWorkflow;
   if (!workflow) return null;
   if (!planApproved(workflow)) {
-    const planned = workflow.checkpoint || workflow.inventory.some((e) => e.itemId || e.kitId);
+    const planned =
+      workflow.checkpoint ||
+      workflow.handoffs?.reading ||
+      workflow.inventory.some((e) => e.itemId || e.kitId);
     return planned ? "planning" : "reading";
   }
   return workflowGaps(project).length > 0 ? "marking" : "checking";
@@ -71,6 +77,8 @@ export interface WorkflowStatus {
   inventory: number;
   /** Entries or lines the inventory still asks for (see `workflowGaps`). */
   pending: number;
+  /** The pass went through its last phase. */
+  finished: boolean;
 }
 
 export function workflowStatus(project: Project): WorkflowStatus | null {
@@ -81,6 +89,7 @@ export function workflowStatus(project: Project): WorkflowStatus | null {
     awaitingApproval: project.aiWorkflow?.checkpoint?.status === "requested",
     inventory: project.aiWorkflow?.inventory.length ?? 0,
     pending: workflowGaps(project).length,
+    finished: project.aiWorkflow?.finishedAt !== undefined,
   };
 }
 
@@ -165,11 +174,17 @@ export function updateInventory(
   const status = current.checkpoint?.status;
   const same = JSON.stringify(inventory) === JSON.stringify(current.inventory);
   const reopened = status === "requested" ? !same : status === "approved" && scopeChanged;
-  const { checkpoint, ...rest } = current;
+  // a wider scope is a pass under way again, whatever it had finished
+  const { checkpoint, finishedAt, ...rest } = current;
   return {
     project: {
       ...project,
-      aiWorkflow: { ...rest, inventory, ...(checkpoint && !reopened ? { checkpoint } : {}) },
+      aiWorkflow: {
+        ...rest,
+        inventory,
+        ...(checkpoint && !reopened ? { checkpoint } : {}),
+        ...(finishedAt !== undefined && !scopeChanged ? { finishedAt } : {}),
+      },
     },
     touched,
     reopened,
@@ -236,10 +251,11 @@ export function requestPlanApproval(
   if (blockers.length > 0) {
     throw new ToolError(`The plan is not ready to be approved:\n- ${blockers.join("\n- ")}`);
   }
+  const { finishedAt: _reopened, ...kept } = project.aiWorkflow ?? { inventory: [] };
   return {
     ...project,
     aiWorkflow: {
-      inventory: project.aiWorkflow?.inventory ?? [],
+      ...kept,
       checkpoint: {
         status: auto ? "approved" : "requested",
         summary: summary.slice(0, MAX_PLAN_SUMMARY),
@@ -262,6 +278,89 @@ export function approvePlan(project: Project, now: number): Project {
       checkpoint: { ...workflow.checkpoint, status: "approved", approvedAt: now },
     },
   };
+}
+
+/** Start a pass with nothing read yet, so its gate holds from the first call. */
+export function startPass(project: Project): Project {
+  return project.aiWorkflow ? project : { ...project, aiWorkflow: { inventory: [] } };
+}
+
+/** Keep what a phase leaves for the next; the reading note is also what closes the reading. */
+export function saveHandoff(project: Project, phase: AiHandoffPhase, text: string): Project {
+  const workflow = project.aiWorkflow ?? { inventory: [] };
+  return {
+    ...project,
+    aiWorkflow: {
+      ...workflow,
+      handoffs: { ...workflow.handoffs, [phase]: text.trim().slice(0, MAX_HANDOFF_TEXT) },
+    },
+  };
+}
+
+/** The pass went through its last phase. The same project when there is none, or it already had. */
+export function finishPass(project: Project, now: number): Project {
+  const workflow = project.aiWorkflow;
+  if (!workflow || workflow.finishedAt !== undefined) return project;
+  return { ...project, aiWorkflow: { ...workflow, finishedAt: now } };
+}
+
+/** What the app does next with a pass it drives (see pass/runner.ts). */
+export type PassStep =
+  | { kind: "phase"; phase: WorkflowPhase; missing: string[] }
+  | { kind: "approval" }
+  | { kind: "done" };
+
+/**
+ * The next step of a pass, decided here and not by the model: the first phase whose exit the
+ * takeoff does not show yet, with what it still lacks. Reading ends with its handoff note
+ * (write_handoff only takes it once every page was read), planning with the plan put to the
+ * user, the approval with the user, marking with an inventory that has no gaps, checking with
+ * the final review.
+ */
+export function passStep(project: Project): PassStep {
+  const workflow = project.aiWorkflow;
+  const inventory = workflow?.inventory ?? [];
+  // a plan already asked for (a pass begun in the chat) means the reading was done
+  const readingClosed = Boolean(workflow?.handoffs?.reading || workflow?.checkpoint);
+  if (!workflow || inventory.length === 0 || !readingClosed) {
+    const missing: string[] = [];
+    if (inventory.length === 0) {
+      missing.push(
+        "The inventory is empty: record every schedule row and callout with update_inventory.",
+      );
+    }
+    if (!readingClosed) {
+      missing.push(
+        'The reading is not closed: once every page is read, call write_handoff with phase "reading".',
+      );
+    }
+    return { kind: "phase", phase: "reading", missing };
+  }
+  if (!planApproved(workflow)) {
+    if (workflow.checkpoint?.status === "requested") return { kind: "approval" };
+    return {
+      kind: "phase",
+      phase: "planning",
+      missing: [
+        ...planBlockers(project),
+        "The plan has not been put to the user: call request_plan_approval.",
+      ],
+    };
+  }
+  const gaps = workflowGaps(project);
+  if (gaps.length > 0) {
+    return { kind: "phase", phase: "marking", missing: gaps.map((g) => g.message) };
+  }
+  if (workflow.finishedAt === undefined) {
+    return {
+      kind: "phase",
+      phase: "checking",
+      missing: [
+        "The final check has not run: call review_takeoff, resolve or explain what it lists, and write the report.",
+      ],
+    };
+  }
+  return { kind: "done" };
 }
 
 /**
@@ -304,7 +403,7 @@ export function nextStep(status: WorkflowStatus): string {
   }
   switch (status.phase) {
     case "reading":
-      return "Read every page zoomed in and record each schedule row and callout with update_inventory, with the quantity written or counted.";
+      return 'Read every page zoomed in and record each schedule row and callout with update_inventory, with the quantity written or counted. When every page is read, close the reading with write_handoff (phase "reading").';
     case "planning":
       return "Check the scale, create the locations, decide the disciplines and create the lines; tie every inventory entry to its line (item_id) or its kit (kit_id), or give it a note, then call request_plan_approval and end your turn.";
     case "marking":

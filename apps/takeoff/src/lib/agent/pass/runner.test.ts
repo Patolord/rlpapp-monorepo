@@ -1,0 +1,274 @@
+import { describe, expect, it } from "vitest";
+import { AGENT_INSTRUCTIONS, buildPhaseSystemPrompt } from "../instructions";
+import { type FakeApp, fakeApp } from "../testContext";
+import { AGENT_TOOLS } from "../tools";
+import { approvePlan, PLAN_GATED_TOOLS, passStep, type WorkflowPhase } from "../workflow";
+import { PASS_PHASES, type PassPhase } from "./phases";
+import { type PhaseRun, type PhaseTurn, runPass } from "./runner";
+
+/** Call a tool as a phase of the pass would: only the tools that phase is offered exist. */
+async function callIn(
+  phase: PassPhase,
+  app: FakeApp,
+  name: string,
+  args: Record<string, unknown> = {},
+) {
+  if (!phase.tools.includes(name)) throw new Error(`${name} is not offered in ${phase.id}`);
+  const tool = AGENT_TOOLS.find((t) => t.name === name);
+  if (!tool) throw new Error(`no tool ${name}`);
+  const result = await tool.run(args, app.ctx);
+  const text = result.content.find((c) => c.type === "text");
+  return text && text.type === "text" ? JSON.parse(text.text) : null;
+}
+
+const square = (x: number, y: number, side: number) => [
+  { x, y },
+  { x: x + side, y },
+  { x: x + side, y: y + side },
+  { x, y: y + side },
+];
+
+/** The whole page in a picture sharp enough to read, as view_page records it. */
+const readThePage = (app: FakeApp) =>
+  app.ctx.seen.record("d1", 0, { x: 0, y: 0, w: 1000, h: 800 }, 2);
+
+/** What a model that does each phase's work would do, phase by phase. */
+function diligentAgent(app: FakeApp) {
+  const ran: { phase: WorkflowPhase; attempt: number; kickoff: string }[] = [];
+  const runPhase = async ({ phase, attempt, kickoff }: PhaseRun): Promise<PhaseTurn> => {
+    ran.push({ phase: phase.id, attempt, kickoff });
+    const tools: string[] = [];
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const data = await callIn(phase, app, name, args);
+      tools.push(name);
+      return data;
+    };
+    if (phase.id === "reading") {
+      await call("update_inventory", {
+        entries: [{ source: "Quadro: grelha 400x400 (x2)", quantity: 2 }],
+      });
+      readThePage(app);
+      await call("write_handoff", { phase: "reading", text: "Carimbo: escala 1:50." });
+    } else if (phase.id === "planning") {
+      const entry = app.project().aiWorkflow?.inventory[0].id;
+      await call("set_scale", { ratio: 50 });
+      await call("create_location", { name: "Sala", polygon: square(0, 0, 200) });
+      const item = await call("create_item", {
+        name: "Grelha 400x400",
+        kind: "count",
+        discipline: "Exaustão",
+        why_not_catalog: "teste",
+      });
+      await call("update_inventory", { entries: [{ id: entry, item_id: item.item_id }] });
+      await call("request_plan_approval", { summary: "Escala 1:50, 1 local, 1 linha." });
+    } else if (phase.id === "marking") {
+      const itemId = app.project().items[0].id;
+      await call("add_markings", {
+        item_id: itemId,
+        points: [
+          { x: 10, y: 10 },
+          { x: 50, y: 50 },
+        ],
+      });
+    } else {
+      await call("review_takeoff");
+    }
+    return { status: "completed", tools };
+  };
+  return { ran, runPhase };
+}
+
+const deps = (app: FakeApp, runPhase: (run: PhaseRun) => Promise<PhaseTurn>) => ({
+  project: app.project,
+  commit: app.ctx.commit,
+  runPhase,
+  now: () => 42,
+});
+
+describe("the pass as data", () => {
+  it("offers each phase only tools that exist, and no quantity tool before the plan", () => {
+    const names = new Set(AGENT_TOOLS.map((t) => t.name));
+    for (const phase of PASS_PHASES) {
+      for (const tool of phase.tools) expect(names.has(tool), `${phase.id}: ${tool}`).toBe(true);
+      expect(new Set(phase.tools).size).toBe(phase.tools.length);
+    }
+    const before = PASS_PHASES.filter((p) => p.id === "reading" || p.id === "planning");
+    for (const phase of before) {
+      for (const gated of PLAN_GATED_TOOLS) expect(phase.tools).not.toContain(gated);
+    }
+    // reading only reads: nothing that draws on the takeoff
+    const reading = PASS_PHASES[0];
+    for (const tool of ["set_scale", "create_location", "create_item", "request_plan_approval"]) {
+      expect(reading.tools).not.toContain(tool);
+    }
+    expect(PASS_PHASES.map((p) => p.id)).toEqual(["reading", "planning", "marking", "checking"]);
+  });
+
+  it("gives each phase its own steps of the method and none of the others", () => {
+    const reading = buildPhaseSystemPrompt("reading");
+    expect(reading).toContain("read all of it zoomed in");
+    expect(reading).not.toContain("Counts. Zoom on one clean instance");
+    expect(reading).not.toContain("Plan approval.");
+    const marking = buildPhaseSystemPrompt("marking");
+    expect(marking).toContain("Counts. Zoom on one clean instance");
+    expect(marking).toContain("1. Counts.");
+    expect(marking).not.toContain("read all of it zoomed in");
+    expect(buildPhaseSystemPrompt("checking", "Sem dutos flexíveis.")).toContain(
+      "Instruções adicionais da empresa:\nSem dutos flexíveis.",
+    );
+    // an agent walking the pass by itself still gets the whole order of work
+    expect(AGENT_INSTRUCTIONS).toContain("1. get_memory");
+    expect(AGENT_INSTRUCTIONS).toContain("7. Plan approval.");
+    expect(AGENT_INSTRUCTIONS).toContain("10. Check your work");
+  });
+});
+
+describe("running a pass", () => {
+  it("runs the phases in order, stops for the approval and finishes after it", async () => {
+    const app = fakeApp();
+    const agent = diligentAgent(app);
+    expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "awaiting_approval" });
+    expect(agent.ran.map((r) => r.phase)).toEqual(["reading", "planning"]);
+    expect(agent.ran[0].kickoff).toContain("Leitura (reading)");
+    expect(agent.ran[0].kickoff).toContain("The inventory is empty");
+    expect(app.project().measurements).toHaveLength(0);
+
+    // nothing runs while the plan waits: the next step is the user's
+    expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "awaiting_approval" });
+    expect(agent.ran).toHaveLength(2);
+
+    app.ctx.commit((p) => approvePlan(p, 1));
+    expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "done" });
+    expect(agent.ran.map((r) => r.phase)).toEqual(["reading", "planning", "marking", "checking"]);
+    expect(agent.ran[2].kickoff).toContain("Plano aprovado pelo usuário:\nEscala 1:50");
+    expect(agent.ran[2].kickoff).toContain("asks for 2");
+    expect(app.project().measurements).toHaveLength(2);
+    expect(app.project().aiWorkflow?.finishedAt).toBe(42);
+    expect(passStep(app.project())).toEqual({ kind: "done" });
+  });
+
+  it("goes on from where the takeoff stands, whatever was said before", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const agent = diligentAgent(app);
+    // with no one to ask, the plan approves itself and the pass runs through
+    expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "done" });
+    expect(agent.ran.map((r) => r.phase)).toEqual(["reading", "planning", "marking", "checking"]);
+    // run again, it has nothing to do
+    expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "done" });
+    expect(agent.ran).toHaveLength(4);
+  });
+
+  it("runs a phase again while its exit does not hold, then stops as stuck", async () => {
+    const app = fakeApp();
+    const ran: number[] = [];
+    const idle = async ({ attempt }: PhaseRun): Promise<PhaseTurn> => {
+      ran.push(attempt);
+      return { status: "completed", tools: [] };
+    };
+    const outcome = await runPass(deps(app, idle));
+    expect(ran).toEqual([1, 2, 3, 4]);
+    expect(outcome).toMatchObject({ status: "stuck", phase: "reading" });
+    if (outcome.status !== "stuck") throw new Error("not stuck");
+    expect(outcome.missing.join(" ")).toContain("The inventory is empty");
+    expect(outcome.missing.join(" ")).toContain("write_handoff");
+  });
+
+  it("stops where a run was interrupted or could not start", async () => {
+    const app = fakeApp();
+    const aborted = async (): Promise<PhaseTurn> => ({ status: "aborted", tools: [] });
+    expect(await runPass(deps(app, aborted))).toEqual({
+      status: "stopped",
+      phase: "reading",
+      reason: "aborted",
+    });
+  });
+
+  it("does not finish on a check that did not run the review", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const agent = diligentAgent(app);
+    const lazyCheck = async (run: PhaseRun): Promise<PhaseTurn> =>
+      run.phase.id === "checking" ? { status: "completed", tools: [] } : agent.runPhase(run);
+    const outcome = await runPass(deps(app, lazyCheck));
+    expect(outcome).toMatchObject({ status: "stuck", phase: "checking" });
+    expect(app.project().aiWorkflow?.finishedAt).toBeUndefined();
+  });
+
+  it("sends the pass back to marking when the check leaves a gap in the inventory", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const agent = diligentAgent(app);
+    let undone = false;
+    const clumsyCheck = async (run: PhaseRun): Promise<PhaseTurn> => {
+      if (run.phase.id !== "checking" || undone) return agent.runPhase(run);
+      // the check takes back a marking it found wrong: the sheet asks for two again
+      undone = true;
+      app.ctx.commit((p) => ({ ...p, measurements: p.measurements.slice(1) }));
+      return { status: "completed", tools: ["review_takeoff"] };
+    };
+    expect(await runPass(deps(app, clumsyCheck))).toEqual({ status: "done" });
+    expect(agent.ran.map((r) => r.phase)).toEqual([
+      "reading",
+      "planning",
+      "marking",
+      "marking",
+      "checking",
+    ]);
+    expect(agent.ran[3].attempt).toBe(2);
+  });
+});
+
+describe("closing the reading", () => {
+  const reading = PASS_PHASES[0];
+  const failure = async (app: FakeApp, args: Record<string, unknown>) => {
+    try {
+      await callIn(reading, app, "write_handoff", args);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+    throw new Error("write_handoff did not fail");
+  };
+
+  it("takes the handoff only once there is an inventory and every page was read", async () => {
+    const app = fakeApp();
+    const note = { phase: "reading", text: "Carimbo: 1:50." };
+    expect(await failure(app, note)).toContain("inventory is empty");
+    await callIn(reading, app, "update_inventory", { entries: [{ source: "Quadro: VE-01" }] });
+    const unread = await failure(app, note);
+    expect(unread).toContain("The reading is not finished");
+    expect(unread).toContain("Page 1 of planta.pdf");
+    expect(unread).toContain("Regions:");
+    expect(passStep(app.project())).toMatchObject({ kind: "phase", phase: "reading" });
+
+    readThePage(app);
+    expect(await callIn(reading, app, "write_handoff", note)).toMatchObject({ saved: "reading" });
+    expect(app.project().aiWorkflow?.handoffs).toEqual({ reading: "Carimbo: 1:50." });
+    expect(passStep(app.project())).toMatchObject({ kind: "phase", phase: "planning" });
+    expect((await callIn(reading, app, "get_workflow")).handoffs).toEqual({
+      reading: "Carimbo: 1:50.",
+    });
+  });
+
+  it("leaves a page out of the takeoff only with the reason, kept in the note", async () => {
+    const app = fakeApp({
+      doc: {
+        sizes: [
+          { w: 1000, h: 800 },
+          { w: 1000, h: 800 },
+        ],
+      },
+    });
+    await callIn(reading, app, "update_inventory", { entries: [{ source: "Quadro: VE-01" }] });
+    readThePage(app);
+    const note = { phase: "reading", text: "Carimbo: 1:50." };
+    expect(await failure(app, note)).toContain("Page 2 of planta.pdf");
+    expect(await failure(app, { ...note, out_of_scope: [{ page: 2 }] })).toContain(
+      'needs "reason"',
+    );
+    await callIn(reading, app, "write_handoff", {
+      ...note,
+      out_of_scope: [{ page: 2, reason: "folha de elétrica" }],
+    });
+    expect(app.project().aiWorkflow?.handoffs?.reading).toBe(
+      "Carimbo: 1:50.\n\nPáginas fora do escopo:\n- planta.pdf, página 2: folha de elétrica",
+    );
+  });
+});

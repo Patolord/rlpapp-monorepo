@@ -94,6 +94,9 @@ Full tree in the README's "Layout" section. Where to start:
   `bridge.ts` the transport. A full pass is a workflow the app tracks: `workflow.ts` derives its
   phase from the takeoff (`Project.aiWorkflow`: the saved inventory and the plan checkpoint) and
   gates the quantity tools until a person approves the plan; `workflowTools.ts` has its tools.
+  `pass/` is the pass run by the app: `phases.ts` the phases as data (tools and runs of each),
+  `runner.ts` the loop that runs one phase per conversation and checks its exit in code; the
+  method in `instructions.ts` is kept in pieces so each phase gets only its own steps.
   Its memory is the company's: stored by the backend
   (`takeoffAgentMemory.*`, called as the signed-in user from `store/agentMemory.ts`) and only
   cached on the machine. Everything the agent draws is `ai: "suggested"` and reviewed through

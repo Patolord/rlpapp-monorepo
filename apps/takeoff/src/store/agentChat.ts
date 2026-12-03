@@ -23,8 +23,10 @@ import {
   type TranscriptNotice,
   type TranscriptToolItem,
 } from "../lib/agent/llm/transcript";
+import { passPhase } from "../lib/agent/pass/phases";
+import { type PhaseRun, type PhaseTurn, runPass } from "../lib/agent/pass/runner";
 import { ToolError } from "../lib/agent/toolTypes";
-import { approvePlan, endPass } from "../lib/agent/workflow";
+import { approvePlan, endPass, startPass, type WorkflowPhase } from "../lib/agent/workflow";
 import { aiStats } from "../lib/aiReview";
 import type { Slice } from "./shared";
 
@@ -39,11 +41,25 @@ export interface AgentChatSlice {
   agentLiveContextTokens: number | null;
   agentCurrentRunId: string | null;
   agentError: string | null;
+  /** The app is driving a pass (lib/agent/pass): one phase after another until it stops. */
+  agentPassActive: boolean;
+  /** The phase the pass is running now; null between passes. */
+  agentPassPhase: WorkflowPhase | null;
 
   setAgentPanelOpen(open: boolean): void;
   refreshAgentStatus(): Promise<void>;
   loadAgentTranscriptForProject(projectId: string): Promise<void>;
-  sendAgentMessage(prompt: string): Promise<void>;
+  /**
+   * One turn of the agent. A chat message runs with the whole method, every tool and the
+   * conversation so far; with `run`, it is one phase of a pass: that phase's prompt and tools,
+   * and a fresh context. Resolves with how the turn ended.
+   */
+  sendAgentMessage(prompt: string, run?: PhaseRun): Promise<PhaseTurn>;
+  /**
+   * Start or go on with the pass over this takeoff, driven by the app: each phase in its own
+   * turn, until the plan needs approval, a phase does not get done, or the pass is finished.
+   */
+  runAgentPass(): Promise<void>;
   compactAgentConversation(): Promise<boolean>;
   stopAgentRun(): void;
   clearAgentConversation(): Promise<void>;
@@ -56,9 +72,8 @@ export interface AgentChatSlice {
 
 const STREAM_CHECKPOINT_DEBOUNCE_MS = 400;
 
-/** What the agent is told when the user approves its plan (see lib/agent/workflow.ts). */
-export const PLAN_APPROVED_PROMPT =
-  "Plano aprovado. Siga para as contagens e os trechos, sem refazer o que já está na planta.";
+/** A turn that never ran: refused, signed out, or the takeoff was replaced first. */
+const TURN_NOT_RUN: PhaseTurn = { status: "skipped", tools: [] };
 
 let activeAbortController: AbortController | null = null;
 let msgSeq = 0;
@@ -183,6 +198,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
     agentLiveContextTokens: null,
     agentCurrentRunId: null,
     agentError: null,
+    agentPassActive: false,
+    agentPassPhase: null,
 
     setAgentPanelOpen: (agentPanelOpen) => {
       set({ agentPanelOpen });
@@ -233,18 +250,18 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       }
     },
 
-    sendAgentMessage: async (rawPrompt) => {
+    sendAgentMessage: async (rawPrompt, run) => {
       const prompt = rawPrompt.trim();
-      if (!prompt || get().agentRunning || get().agentCompacting) return;
+      if (!prompt || get().agentRunning || get().agentCompacting) return TURN_NOT_RUN;
 
       const { account, project, projectSession: originSession } = get();
       if (account.status !== "signedIn") {
         set({ agentError: "Entre com a sua conta da empresa para usar o agente de IA." });
-        return;
+        return TURN_NOT_RUN;
       }
       if (account.offline) {
         set({ agentError: "Sem conexão com a internet para conversar com o agente de IA." });
-        return;
+        return TURN_NOT_RUN;
       }
 
       const originProjectId = project.id;
@@ -279,12 +296,12 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       } catch (e) {
         releaseLock();
         set({ agentError: friendlyAgentError(e) });
-        return;
+        return TURN_NOT_RUN;
       }
 
       if (abortController.signal.aborted || !isStillOriginProject()) {
         releaseLock();
-        return;
+        return TURN_NOT_RUN;
       }
 
       let runMeta: Awaited<ReturnType<typeof startAgentRunAsUser>>;
@@ -297,12 +314,12 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         if (await get().handleSignedOut(e)) {
           releaseLock();
           set({ agentStatus: null });
-          return;
+          return TURN_NOT_RUN;
         }
         releaseLock();
         set({ agentError: friendlyAgentError(e) });
         void get().refreshAgentStatus();
-        return;
+        return TURN_NOT_RUN;
       }
 
       if (abortController.signal.aborted || !isStillOriginProject()) {
@@ -315,7 +332,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           .finally(() => {
             void get().refreshAgentStatus();
           });
-        return;
+        return TURN_NOT_RUN;
       }
 
       // Auto-compact older history before starting the turn when context is high.
@@ -326,7 +343,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       const preSendContext = estimateTranscriptContext(baseTranscript, runMeta.model, {
         instructionsExtra: runMeta.instructionsExtra,
       });
-      if (preSendContext.shouldAutoCompactBeforeSend) {
+      // a phase of a pass starts with a fresh context: there is no history to compact for it
+      if (!run && preSendContext.shouldAutoCompactBeforeSend) {
         const { toCompact, toKeep } = splitMessagesForChatCompaction(baseTranscript.messages);
         if (toCompact.length > 0) {
           set({ agentCompacting: true, agentCurrentRunId: runMeta.runId });
@@ -363,7 +381,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
                 .finally(() => {
                   void get().refreshAgentStatus();
                 });
-              return;
+              return TURN_NOT_RUN;
             }
           } finally {
             set({ agentCompacting: false });
@@ -378,7 +396,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           .finally(() => {
             void get().refreshAgentStatus();
           });
-        return;
+        return TURN_NOT_RUN;
       }
 
       const historyBefore = baseTranscript.messages;
@@ -387,6 +405,9 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         id: nextId("u"),
         role: "user",
         text: prompt,
+        ...(run
+          ? { phase: { id: run.phase.id, label: run.phase.label, attempt: run.attempt } }
+          : {}),
         createdAt: Date.now(),
       };
       const assistantId = nextId("a");
@@ -458,11 +479,14 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       let errorMessage: string | undefined;
       let runNotice: TranscriptNotice | undefined;
       let latestContextTokens: number | undefined;
+      const toolsDone: string[] = [];
 
       try {
         const result = await runTakeoffAgentTurn({
-          history: historyBefore,
-          summary: summaryBefore,
+          // a phase reads the takeoff, the inventory and the handoff notes, not the chat
+          history: run ? [] : historyBefore,
+          summary: run ? undefined : summaryBefore,
+          phase: run?.phase,
           prompt,
           ctx: boundCtx,
           modelId: runMeta.model,
@@ -496,6 +520,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
             );
           },
           onToolFinish: ({ toolName, isError, summary }) => {
+            if (!isError) toolsDone.push(toolName);
             updateAssistantMessage((m) => {
               const tools = [...(m.tools ?? [])];
               // Complete the latest running entry for this toolName.
@@ -600,7 +625,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           return {
             ...m,
             ...(tools && tools.length > 0 ? { tools } : {}),
-            ...(runNotice ? { notice: runNotice } : {}),
+            // a phase that ran out of turns is run again by the pass: no "Continuar" to click
+            ...(runNotice && !run ? { notice: runNotice } : {}),
           };
         }, "none");
 
@@ -620,7 +646,14 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         // review of markings would open over the plan the user is asked to read
         const planAwaits =
           isStillOriginProject() && get().project.aiWorkflow?.checkpoint?.status === "requested";
-        if (finalStatus === "completed" && stats !== null && stats.pending > 0 && !planAwaits) {
+        // nor between the phases of a pass: it opens once, when the pass stops (runAgentPass)
+        if (
+          finalStatus === "completed" &&
+          stats !== null &&
+          stats.pending > 0 &&
+          !planAwaits &&
+          !run
+        ) {
           get().setAiReviewOpen(true);
         }
         const hasAnyAi =
@@ -639,6 +672,74 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           .finally(() => {
             void get().refreshAgentStatus();
           });
+      }
+      return { status: finalStatus, unfinished: runNotice !== undefined, tools: toolsDone };
+    },
+
+    runAgentPass: async () => {
+      if (get().agentPassActive || get().agentRunning || get().agentCompacting) return;
+      const { account, project, projectSession: originSession } = get();
+      if (account.status !== "signedIn") {
+        set({ agentError: "Entre com a sua conta da empresa para usar o agente de IA." });
+        return;
+      }
+      if (account.offline) {
+        set({ agentError: "Sem conexão com a internet para conversar com o agente de IA." });
+        return;
+      }
+      const originProjectId = project.id;
+      const sameProject = () =>
+        get().projectSession === originSession && get().project.id === originProjectId;
+
+      set({ agentPassActive: true, agentError: null });
+      try {
+        // started here, not by the model: the plan gate holds from the first tool call
+        get().commit(startPass);
+        const outcome = await runPass({
+          project: () => get().project,
+          commit: (mutate) => {
+            if (sameProject()) get().commit(mutate);
+          },
+          runPhase: async (phaseRun) => {
+            // another takeoff was opened between two phases: the pass ends with the one it began on
+            if (!sameProject()) return TURN_NOT_RUN;
+            set({ agentPassPhase: phaseRun.phase.id });
+            return get().sendAgentMessage(phaseRun.kickoff, phaseRun);
+          },
+        });
+        if (!sameProject()) return;
+        if (outcome.status === "stuck") {
+          const phase = passPhase(outcome.phase);
+          const missing = outcome.missing.slice(0, 3).join(" · ");
+          const notice: TranscriptNotice = {
+            kind: "warning",
+            text: `A fase ${phase.label} não terminou depois de ${phase.maxAttempts} rodadas. Falta: ${missing}`.slice(
+              0,
+              480,
+            ),
+            canContinue: true,
+          };
+          const transcript = get().agentTranscript;
+          const last = [...transcript.messages].reverse().find((m) => m.role === "assistant");
+          if (last) {
+            const next: AgentTranscript = {
+              ...transcript,
+              messages: transcript.messages.map((m) => (m.id === last.id ? { ...m, notice } : m)),
+              updatedAt: Date.now(),
+            };
+            transcriptRev += 1;
+            set({ agentTranscript: next });
+            void saveAgentTranscript(next);
+          }
+        }
+        if (outcome.status === "done") {
+          get().setStatus("Passada do agente concluída: revise as sugestões");
+        }
+        if (outcome.status === "done" || outcome.status === "stuck") {
+          if (aiStats(get().project).pending > 0) get().setAiReviewOpen(true);
+        }
+      } finally {
+        set({ agentPassActive: false, agentPassPhase: null });
       }
     },
 
@@ -759,10 +860,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       // agent (MCP) reads the approval in get_workflow and marks, and starting a built-in run
       // beside it would have two agents marking the same drawing.
       if (checkpoint.requestedBy !== "builtin") return;
-      const { account, agentRunning, agentCompacting } = get();
-      if (account.status === "signedIn" && !account.offline && !agentRunning && !agentCompacting) {
-        void get().sendAgentMessage(PLAN_APPROVED_PROMPT);
-      }
+      // the pass goes on from the takeoff, not from the chat: the marking phase starts fresh
+      void get().runAgentPass();
     },
 
     endAgentPass: () => {

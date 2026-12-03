@@ -452,15 +452,73 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
     mocks.runTakeoffAgentTurn.mockResolvedValue({ text: "ok", steps: 1, aborted: false });
   };
 
-  it("continues the built-in agent when the user approves the plan it asked for", async () => {
+  it("goes on with the pass when the user approves the plan the built-in agent asked for", async () => {
     withPlanAwaiting("builtin");
     useStore.getState().approveAgentPlan();
     expect(useStore.getState().project.aiWorkflow?.checkpoint?.status).toBe("approved");
-    await vi.waitFor(() => expect(mocks.runTakeoffAgentTurn).toHaveBeenCalledTimes(1));
-    expect(mocks.runTakeoffAgentTurn.mock.calls[0][0]).toMatchObject({
-      prompt: expect.stringContaining("Plano aprovado"),
+    await vi.waitFor(() => expect(useStore.getState().agentPassActive).toBe(false));
+    // the inventory has no gap (its entry carries a note), so the pass goes to the last phase:
+    // a turn of its own, with that phase's tools and none of the chat's history
+    const first = mocks.runTakeoffAgentTurn.mock.calls[0][0];
+    expect(first.phase).toMatchObject({ id: "checking" });
+    expect(first.history).toEqual([]);
+    expect(first.prompt).toContain("Conferência (checking)");
+    expect(first.prompt).toContain("Plano aprovado pelo usuário:\nPlano");
+    expect(useStore.getState().agentRunning).toBe(false);
+  });
+
+  it("drives a pass from the button: starts it, runs the phase and stops when it is stuck", async () => {
+    useStore.setState({ agentTranscript: transcriptOf("proj-a"), aiReviewOpen: false });
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_pass",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 10,
+      maxTokensPerTurn: 4096,
+      promptVersion: "v1",
     });
-    await vi.waitFor(() => expect(useStore.getState().agentRunning).toBe(false));
+    // a model that does nothing: the reading never closes
+    mocks.runTakeoffAgentTurn.mockResolvedValue({ text: "ok", steps: 1, aborted: false });
+
+    await useStore.getState().runAgentPass();
+    // the pass exists from the first call, so the plan gate holds even if the model strays
+    expect(useStore.getState().project.aiWorkflow).toEqual({ inventory: [] });
+    const turns = mocks.runTakeoffAgentTurn.mock.calls.map((c) => c[0]);
+    expect(turns).toHaveLength(4);
+    expect(turns.every((t) => t.phase.id === "reading" && t.history.length === 0)).toBe(true);
+    expect(turns[0].phase.tools).not.toContain("add_markings");
+    expect(turns[1].prompt).toContain("2ª rodada");
+
+    const { agentTranscript, agentPassActive, agentPassPhase } = useStore.getState();
+    expect(agentPassActive).toBe(false);
+    expect(agentPassPhase).toBeNull();
+    const users = agentTranscript.messages.filter((m) => m.role === "user");
+    expect(users.every((m) => m.phase?.id === "reading")).toBe(true);
+    expect(users.map((m) => m.phase?.attempt)).toEqual([1, 2, 3, 4]);
+    expect(agentTranscript.messages.at(-1)?.notice).toMatchObject({
+      kind: "warning",
+      canContinue: true,
+      text: expect.stringContaining("A fase Leitura não terminou"),
+    });
+  });
+
+  it("stops the pass when the user stops the phase that is running", async () => {
+    useStore.setState({ agentTranscript: transcriptOf("proj-a") });
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_pass_stop",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 10,
+      maxTokensPerTurn: 4096,
+      promptVersion: "v1",
+    });
+    mocks.runTakeoffAgentTurn.mockImplementation(async () => {
+      useStore.getState().stopAgentRun();
+      return { text: "", steps: 1, aborted: true };
+    });
+    await useStore.getState().runAgentPass();
+    expect(mocks.runTakeoffAgentTurn).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().agentPassActive).toBe(false);
   });
 
   it("starts no built-in run when the approved plan is an external agent's", async () => {

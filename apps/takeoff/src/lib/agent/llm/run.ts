@@ -13,7 +13,9 @@ import { type LanguageModel, type ModelMessage, stepCountIs, streamText } from "
 import { getConvexSiteUrl } from "../../account/config";
 import { getJwt } from "../../account/session";
 import type { AgentContext } from "../context";
-import { buildAgentSystemPrompt } from "../instructions";
+import { buildAgentSystemPrompt, buildPhaseSystemPrompt } from "../instructions";
+import type { PassPhase } from "../pass/phases";
+import { AGENT_TOOLS } from "../tools";
 import { compactStepMessagesIfNeeded } from "./compaction";
 import { prepareStepMessages } from "./promptCache";
 import { buildAiSdkTools, type ToolActivityHooks } from "./tools";
@@ -36,6 +38,11 @@ export interface RunTakeoffAgentOptions {
   maxTokensPerTurn: number;
   /** Optional extra company instructions appended to `AGENT_INSTRUCTIONS`. */
   instructionsExtra?: string;
+  /**
+   * One phase of a pass the app drives (pass/runner.ts): its own system prompt and only its
+   * tools, in place of the whole method and every tool.
+   */
+  phase?: PassPhase;
   /** Convex `takeoffAgentRuns` id attached via `x-takeoff-run-id`. */
   runId?: string;
   /** Optional model override for tests (`MockLanguageModelV4`). */
@@ -140,12 +147,16 @@ export async function runTakeoffAgentTurn(
   const model = options.modelOverride ?? createProxyAnthropicModel(options.modelId, options.runId);
   const contextWindowTokens = contextWindowForAgentModel(options.modelId);
 
-  const tools = buildAiSdkTools(options.ctx, {
-    onToolStart: options.onToolStart,
-    onToolFinish: options.onToolFinish,
-  });
+  const phase = options.phase;
+  const tools = buildAiSdkTools(
+    options.ctx,
+    { onToolStart: options.onToolStart, onToolFinish: options.onToolFinish },
+    phase ? AGENT_TOOLS.filter((t) => phase.tools.includes(t.name)) : AGENT_TOOLS,
+  );
 
-  const systemText = buildAgentSystemPrompt(options.instructionsExtra);
+  const systemText = phase
+    ? buildPhaseSystemPrompt(phase.id, options.instructionsExtra)
+    : buildAgentSystemPrompt(options.instructionsExtra);
   const messages = transcriptToModelMessages(options.history, options.prompt, options.summary);
 
   let stepCount = 0;
