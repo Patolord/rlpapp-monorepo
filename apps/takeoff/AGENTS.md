@@ -94,9 +94,14 @@ Full tree in the README's "Layout" section. Where to start:
   `bridge.ts` the transport. A full pass is a workflow the app tracks: `workflow.ts` derives its
   phase from the takeoff (`Project.aiWorkflow`: the saved inventory and the plan checkpoint) and
   gates the quantity tools until a person approves the plan; `workflowTools.ts` has its tools.
-  `pass/` is the pass run by the app: `phases.ts` the phases as data (tools and runs of each),
-  `runner.ts` the loop that runs one phase per conversation and checks its exit in code; the
-  method in `instructions.ts` is kept in pieces so each phase gets only its own steps.
+  `pass/` is the pass run by code: the phases as data live in
+  `@rlpapp/shared/takeoff/agentPass` (shared with the backend), `runner.ts` is the editor's loop
+  (one phase per conversation, its exit checked in code), and `serverDriver.ts` hands the
+  decisions to the backend's workflow on the web (`takeoffAgentPass`, a durable Convex workflow
+  that owns the sequence, the run counts and the approval); `localPassDriver` applies the same
+  rule where there is no backend pass. The method in `instructions.ts` is kept in pieces so each
+  phase gets only its own steps. The web is where this is developed: the desktop app stays on
+  its released version.
   Its memory is the company's: stored by the backend
   (`takeoffAgentMemory.*`, called as the signed-in user from `store/agentMemory.ts`) and only
   cached on the machine. Everything the agent draws is `ai: "suggested"` and reviewed through

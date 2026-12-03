@@ -393,11 +393,24 @@ and the inventory count while a pass is under way, and **Encerrar passada** clos
 phases and the inventory leave the takeoff, the markings stay. While a plan waits for approval
 the review of suggestions does not open over it.
 
-**The pass driven by the app.** **Fazer o levantamento completo** in the panel starts a pass
-that code runs, not the model (`src/lib/agent/pass/`). `phases.ts` is the workflow as plain data:
-the four phases in order, the tools each is offered and how many runs it gets. `runner.ts` is
-the loop: it asks `passStep` (in `workflow.ts`) which phase the takeoff calls for and what it
-still lacks, runs that phase as one bounded conversation, looks at what it left and goes on. A
+**The pass as a workflow that code runs.** **Fazer o levantamento completo** in the panel starts
+a pass that code runs, not the model (`src/lib/agent/pass/`). The workflow as plain data, the
+four phases in order, the tools each is offered and how many runs it gets, is
+`@rlpapp/shared/takeoff/agentPass` (`phases.ts` gives it the editor's names). `runner.ts` is the
+editor's side: it works out which phase the takeoff calls for and what it still lacks
+(`passStep` in `workflow.ts`), asks the driver what to do, runs the phase it is told to as one
+bounded conversation and reports how it ended.
+
+On the web the driver is the backend (`serverDriver.ts`): the pass is a durable Convex workflow
+(`takeoffAgentPass` in the backend, on the `@convex-dev/workflow` component) that owns the
+sequence. The editor is the only one that can see the drawing and the takeoff, so it sends
+where the takeoff stands; the workflow decides the next step, counts the runs of each phase and
+leaves the instruction on the pass (`takeoffAgentPasses`); the editor runs the phase and sends
+how it ended; the plan's approval is an event the workflow waits for, recorded with who
+approved. Each run of a phase is a `takeoffAgentRuns` filed under the pass with its phase, so
+App Takeoff → IA shows cost and turns per phase, and a reloaded page goes on with the pass
+under way. With no backend pass (the desktop app, the tests) the same rule,
+`decideTakeoffPassStep`, runs in the editor (`localPassDriver`). A
 phase gets its own system prompt (the principles and only its steps of the method,
 `buildPhaseSystemPrompt`), only its tools (reading cannot draw; nothing before the approval can
 mark a quantity) and a fresh context: what crosses from one phase to the next is the takeoff,
@@ -405,7 +418,7 @@ the saved inventory and the handoff notes (`write_handoff`), never the chat. Wha
 checked in code: reading, by a handoff that is only accepted once every page of every drawing
 was seen at a readable zoom (a page outside the takeoff is left out with a reason); planning, by
 the plan put to the user; marking, by an inventory with no gap; checking, by `review_takeoff`
-having run. The runner stops at the plan's approval and goes on when it is given, and stops as
+having run. The pass stops at the plan's approval and goes on when it is given, and stops as
 stuck when a phase used its runs without getting done, with what is missing and **Continuar
 passada** to try again. The chat stays for corrections and small requests, which run as before
 with the whole method and every tool. Known limit: what the agent has seen is kept in memory

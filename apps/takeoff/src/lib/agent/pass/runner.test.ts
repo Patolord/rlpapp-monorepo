@@ -4,7 +4,7 @@ import { type FakeApp, fakeApp } from "../testContext";
 import { AGENT_TOOLS } from "../tools";
 import { approvePlan, PLAN_GATED_TOOLS, passStep, type WorkflowPhase } from "../workflow";
 import { PASS_PHASES, type PassPhase } from "./phases";
-import { type PhaseRun, type PhaseTurn, runPass } from "./runner";
+import { localPassDriver, type PhaseRun, type PhaseTurn, runPass } from "./runner";
 
 /** Call a tool as a phase of the pass would: only the tools that phase is offered exist. */
 async function callIn(
@@ -82,6 +82,8 @@ const deps = (app: FakeApp, runPhase: (run: PhaseRun) => Promise<PhaseTurn>) => 
   project: app.project,
   commit: app.ctx.commit,
   runPhase,
+  // no backend pass here: the same rule the backend's workflow applies, run locally
+  driver: localPassDriver(),
   now: () => 42,
 });
 

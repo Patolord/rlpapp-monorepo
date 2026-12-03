@@ -342,6 +342,17 @@ agent reads on every takeoff), `takeoffAgentRuns` (one per message sent),
 The AI assistant inside the takeoff app, called through the backend proxy so
 usage and memory are shared and measured.
 
+### Takeoff agent pass
+UI: "Passada" (the full takeoff the agent does when the user clicks "Fazer o
+levantamento completo"), with its phases "Leitura", "Plano", "Marcação",
+"Conferência". Code: `takeoffAgentPasses` (one per pass, driven by a durable
+workflow in `takeoffAgentPass.ts`), `passPhase` on `takeoffAgentRuns` (each run
+of a phase is one run).
+The backend owns the sequence (which phase runs, how many times, the wait for
+the plan's approval); the editor sees the drawing and the takeoff, so it
+reports where the takeoff stands and runs the phase it is told to. Distinct
+from a run: a pass is made of several runs, one per run of a phase.
+
 ## Inventory
 
 ### Inventory location

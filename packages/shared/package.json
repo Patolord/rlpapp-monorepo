@@ -23,6 +23,7 @@
     "./takeoff/agentDiagnostics": "./src/takeoff/agentDiagnostics.ts",
     "./takeoff/agentMemory": "./src/takeoff/agentMemory.ts",
     "./takeoff/agentModels": "./src/takeoff/agentModels.ts",
+    "./takeoff/agentPass": "./src/takeoff/agentPass.ts",
     "./takeoff/desktopBudget": "./src/takeoff/desktopBudget.ts",
     "./takeoff/estimate": "./src/takeoff/estimate.ts",
     "./takeoff/estimatePricing": "./src/takeoff/estimatePricing.ts",

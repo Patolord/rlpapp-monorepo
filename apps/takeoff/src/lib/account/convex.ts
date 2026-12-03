@@ -1,6 +1,11 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { errorMessage } from "@rlpapp/shared/errors";
+import type {
+  TakeoffPassPhaseId,
+  TakeoffPassPhaseReport,
+  TakeoffPassState,
+} from "@rlpapp/shared/takeoff/agentPass";
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -222,11 +227,87 @@ export function fetchAgentStatusAsUser(): Promise<AgentStatus> {
 export function startAgentRunAsUser(args: {
   takeoffName?: string;
   takeoffExternalId?: string;
+  /** The pass (`takeoffAgentPass`) and phase this run belongs to, when the backend drives one. */
+  passId?: string;
+  passPhase?: TakeoffPassPhaseId;
 }): Promise<AgentRunStartResult> {
   return asUser((c) =>
     c.mutation(api.takeoffAgent.startRun, {
       takeoffName: args.takeoffName,
       takeoffExternalId: args.takeoffExternalId,
+      ...(args.passId
+        ? { passId: args.passId as Id<"takeoffAgentPasses">, passPhase: args.passPhase }
+        : {}),
+    }),
+  );
+}
+
+// The agent's pass as the backend's workflow drives it (see lib/agent/pass/serverDriver.ts)
+
+export type AgentPassView = FunctionReturnType<typeof api.takeoffAgentPass.get>;
+
+export function startAgentPassAsUser(args: {
+  takeoffName?: string;
+  takeoffExternalId?: string;
+  workspaceId?: string;
+}): Promise<{ passId: string }> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.startPass, {
+      takeoffName: args.takeoffName,
+      takeoffExternalId: args.takeoffExternalId,
+      ...(args.workspaceId ? { workspaceId: args.workspaceId as Id<"takeoffWorkspaces"> } : {}),
+    }),
+  );
+}
+
+export function getAgentPassAsUser(passId: string): Promise<AgentPassView> {
+  return asUser((c) =>
+    c.query(api.takeoffAgentPass.get, { passId: passId as Id<"takeoffAgentPasses"> }),
+  );
+}
+
+/** The pass under way for this takeoff, to go on with it after the page was reloaded. */
+export function activeAgentPassAsUser(takeoffExternalId: string): Promise<AgentPassView | null> {
+  return asUser((c) => c.query(api.takeoffAgentPass.active, { takeoffExternalId }));
+}
+
+export function reportAgentPassStateAsUser(passId: string, state: TakeoffPassState): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.reportState, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      state,
+    }),
+  );
+}
+
+export function reportAgentPassPhaseAsUser(
+  passId: string,
+  seq: number,
+  report: TakeoffPassPhaseReport,
+): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.reportPhase, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      seq,
+      status: report.status,
+      unfinished: report.unfinished ?? false,
+      tools: [...report.tools],
+    }),
+  );
+}
+
+export function approveAgentPassPlanAsUser(passId: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.approvePlan, {
+      passId: passId as Id<"takeoffAgentPasses">,
+    }),
+  );
+}
+
+export function cancelAgentPassAsUser(passId: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.cancelPass, {
+      passId: passId as Id<"takeoffAgentPasses">,
     }),
   );
 }

@@ -51,6 +51,20 @@ convex/
   mcp/                  Function catalog for the MCP server and `/api/v1`
 ```
 
+## Components
+
+`convex.config.ts` mounts `@convex-dev/workflow` (and, under it, `@convex-dev/workpool`) for
+durable workflows. The one in use is the AI agent's pass over a takeoff
+(`takeoffAgentPass.ts`): the workflow waits for the editor's reports as events and applies each
+step through the plain model functions in `model/procurement/takeoffAgentPass.ts`. A workflow
+definition references `internal.*`, so it lives in the root file, not in `model/`.
+
+Both packages are pinned to the newest versions that accept the Convex version of the catalog
+(`pnpm-workspace.yaml`); newer ones need a newer `convex`, so they move together with it.
+
+In tests, register the component (`workflowTest.register(t)` from `@convex-dev/workflow/test`)
+and see `tests/takeoffAgentPass.test.ts` for why writes to `process` are intercepted there.
+
 ## Model conventions
 
 - Use English for backend folders, files, types, and function names.

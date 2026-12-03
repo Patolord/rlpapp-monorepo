@@ -1,38 +1,73 @@
 /**
- * Runs a pass as a workflow: the code here decides the next phase from the takeoff, runs it as
- * one bounded conversation with that phase's prompt and tools, checks what it left and goes on,
- * stopping where a person decides (the plan's approval) or where a phase does not get done. The
- * model works inside a phase; it never chooses the phase or declares it finished.
+ * Runs a pass as a workflow. The editor is the only one that can see the drawing and the
+ * takeoff, so this loop reports where the takeoff stands (`passStep`), asks the driver what to do
+ * next, runs the phase it is told to as one bounded conversation with that phase's prompt and
+ * tools, and reports how it ended. The model works inside a phase; it never chooses the phase or
+ * declares it finished.
+ *
+ * Who decides is the driver. On the web it is the backend's workflow, which owns the pass
+ * (serverDriver.ts): the runs are counted there, the approval is an event there, and the pass
+ * survives a reloaded page. With no backend pass (the desktop app, the tests) the same rule runs
+ * here (`localPassDriver`).
  *
  * How a phase is actually run (the model call, the chat, the run's bookkeeping) is the caller's:
  * `runPhase` is injected, so this loop is the same in the app and under test.
  */
+import {
+  decideTakeoffPassStep,
+  type TakeoffPassAttempts,
+  type TakeoffPassDecision,
+  type TakeoffPassPhaseReport,
+  type TakeoffPassState,
+} from "@rlpapp/shared/takeoff/agentPass";
 import type { Project } from "../../types";
 import { finishPass, passStep, type WorkflowPhase, workflowGaps } from "../workflow";
 import { type PassPhase, passPhase } from "./phases";
 
 /** How one run of a phase ended, as the caller saw it. */
-export interface PhaseTurn {
-  /** completed: the model stopped by itself; the others end the pass here. */
-  status: "completed" | "aborted" | "error" | "skipped";
-  /** It ran out of turns or tokens before stopping, or said nothing at the end. */
-  unfinished?: boolean;
-  /** Names of the tools that ran without error. */
-  tools: readonly string[];
-}
+export type PhaseTurn = TakeoffPassPhaseReport;
 
 export interface PhaseRun {
   phase: PassPhase;
-  /** 1 for the first run of the phase in this go of the runner. */
+  /** 1 for the first run of the phase in this pass. */
   attempt: number;
   /** The user message that opens the phase's conversation: the phase and what is missing. */
   kickoff: string;
+  /** The backend's pass this run belongs to, when it drives one: the run is filed under it. */
+  passId?: string;
+}
+
+/** Decides what the pass does next, from where the takeoff stands. */
+export interface PassDriver {
+  /** The backend's pass, when there is one. */
+  readonly passId?: string;
+  decide(state: TakeoffPassState): Promise<TakeoffPassDecision>;
+  /** How the run the last decision asked for ended. */
+  report(turn: PhaseTurn): Promise<void>;
+}
+
+/** The rule run in the editor, for a pass no backend drives. */
+export function localPassDriver(): PassDriver {
+  const attempts: TakeoffPassAttempts = {};
+  let runs = 0;
+  return {
+    async decide(state) {
+      const decision = decideTakeoffPassStep(state, attempts, runs);
+      if (decision.kind === "run") {
+        attempts[decision.phase] = decision.attempt;
+        runs++;
+      }
+      return decision;
+    },
+    async report() {},
+  };
 }
 
 export interface PassDeps {
   project(): Project;
   commit(mutate: (p: Project) => Project): void;
   runPhase(run: PhaseRun): Promise<PhaseTurn>;
+  driver: PassDriver;
   now?(): number;
 }
 
@@ -45,9 +80,6 @@ export type PassOutcome =
   | { status: "stopped"; phase: WorkflowPhase; reason: PhaseTurn["status"] }
   /** A phase used its runs and its exit still does not hold. */
   | { status: "stuck"; phase: WorkflowPhase; missing: string[] };
-
-/** Runs of phases in one go, whatever the phase: marking and checking can hand back and forth. */
-export const MAX_PASS_RUNS = 10;
 
 /** What the phase is told when it starts: where the pass stands and what the app finds missing. */
 export function phaseKickoff(
@@ -72,35 +104,37 @@ export function phaseKickoff(
 
 export async function runPass(deps: PassDeps): Promise<PassOutcome> {
   const now = deps.now ?? Date.now;
-  const attempts = new Map<WorkflowPhase, number>();
-  for (let runs = 0; ; runs++) {
-    const step = passStep(deps.project());
-    if (step.kind === "done") return { status: "done" };
-    if (step.kind === "approval") return { status: "awaiting_approval" };
-    const phase = passPhase(step.phase);
-    const attempt = (attempts.get(phase.id) ?? 0) + 1;
-    if (attempt > phase.maxAttempts || runs >= MAX_PASS_RUNS) {
-      return { status: "stuck", phase: phase.id, missing: step.missing };
+  for (;;) {
+    const state = passStep(deps.project());
+    const decision = await deps.driver.decide(state);
+    if (decision.kind === "done") return { status: "done" };
+    if (decision.kind === "approval") return { status: "awaiting_approval" };
+    if (decision.kind === "stuck") {
+      return { status: "stuck", phase: decision.phase, missing: decision.missing };
     }
-    attempts.set(phase.id, attempt);
+    const phase = passPhase(decision.phase);
+    const missing = state.kind === "phase" ? state.missing : [];
     const turn = await deps.runPhase({
       phase,
-      attempt,
-      kickoff: phaseKickoff(phase, attempt, step.missing, deps.project()),
+      attempt: decision.attempt,
+      kickoff: phaseKickoff(phase, decision.attempt, missing, deps.project()),
+      ...(deps.driver.passId ? { passId: deps.driver.passId } : {}),
     });
-    if (turn.status !== "completed") {
-      return { status: "stopped", phase: phase.id, reason: turn.status };
-    }
     // the last phase has no state of its own to show it ran: the review having run, and the
     // model having stopped by itself with its report, is what closes the pass. A gap it left
     // in the inventory sends the pass back to marking, and the check runs again after it.
     if (
+      turn.status === "completed" &&
       phase.id === "checking" &&
       !turn.unfinished &&
       turn.tools.includes("review_takeoff") &&
       workflowGaps(deps.project()).length === 0
     ) {
       deps.commit((p) => finishPass(p, now()));
+    }
+    await deps.driver.report(turn);
+    if (turn.status !== "completed") {
+      return { status: "stopped", phase: phase.id, reason: turn.status };
     }
   }
 }

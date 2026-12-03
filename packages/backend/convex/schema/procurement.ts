@@ -117,6 +117,48 @@ export const takeoffAgentRunStatus = v.union(
   v.literal("error")
 );
 
+/** Fases da passada do agente (`TakeoffPassPhaseId` em @rlpapp/shared/takeoff/agentPass). */
+export const takeoffAgentPassPhase = v.union(
+  v.literal("reading"),
+  v.literal("planning"),
+  v.literal("marking"),
+  v.literal("checking")
+);
+
+export const takeoffAgentPassStatus = v.union(
+  /** O workflow espera o editor: o estado do takeoff ou o resultado de uma fase. */
+  v.literal("running"),
+  /** O plano foi apresentado e espera a aprovação de uma pessoa. */
+  v.literal("awaiting_approval"),
+  /** Uma fase usou as rodadas que tinha sem terminar. */
+  v.literal("stuck"),
+  /** Uma rodada foi interrompida, falhou ou não pôde começar. */
+  v.literal("stopped"),
+  v.literal("done"),
+  v.literal("canceled"),
+  /** O próprio workflow falhou (defeito, não uma recusa). */
+  v.literal("error")
+);
+
+/**
+ * O que o editor deve fazer agora, decidido pelo workflow. `seq` cresce a
+ * cada decisão: o editor sabe que a resposta ao que ele relatou chegou quando
+ * vê um `seq` novo.
+ */
+export const takeoffAgentPassInstruction = v.object({
+  seq: v.number(),
+  kind: v.union(
+    v.literal("run"),
+    v.literal("approval"),
+    v.literal("done"),
+    v.literal("stuck"),
+    v.literal("stopped")
+  ),
+  phase: v.optional(takeoffAgentPassPhase),
+  attempt: v.optional(v.number()),
+  missing: v.optional(v.array(v.string())),
+});
+
 export const takeoffAgentCallStatus = v.union(
   v.literal("ok"),
   v.literal("aborted"),
@@ -501,13 +543,49 @@ export const procurementTables = {
     inFlightCalls: v.number(),
     reviewStats: v.optional(takeoffAgentReviewStats),
     errorMessage: v.optional(v.string()),
+    /** Passada (`takeoffAgentPasses`) e fase a que esta execução pertence, quando há. */
+    passId: v.optional(v.id("takeoffAgentPasses")),
+    passPhase: v.optional(takeoffAgentPassPhase),
     startedAt: v.number(),
     updatedAt: v.number(),
     endedAt: v.optional(v.number()),
   })
     .index("by_month_startedAt", ["month", "startedAt"])
     .index("by_user_month", ["userId", "month"])
-    .index("by_takeoff_external", ["takeoffExternalId", "startedAt"]),
+    .index("by_takeoff_external", ["takeoffExternalId", "startedAt"])
+    .index("by_passId_and_startedAt", ["passId", "startedAt"]),
+  // Passadas do agente de IA conduzidas pelo workflow (takeoffAgentPass.ts): o
+  // backend decide a próxima fase e espera o editor, que é quem enxerga a
+  // planta e o takeoff. Cada rodada de fase é uma `takeoffAgentRuns`.
+  takeoffAgentPasses: defineTable({
+    userId: v.id("users"),
+    takeoffExternalId: v.optional(v.string()),
+    takeoffName: v.optional(v.string()),
+    workspaceId: v.optional(v.id("takeoffWorkspaces")),
+    /** Id do workflow no componente (ausente só entre criar a linha e iniciá-lo). */
+    workflowId: v.optional(v.string()),
+    status: takeoffAgentPassStatus,
+    /** Fase da última decisão. */
+    phase: v.optional(takeoffAgentPassPhase),
+    /** Rodadas de cada fase nesta passada. */
+    attempts: v.object({
+      reading: v.optional(v.number()),
+      planning: v.optional(v.number()),
+      marking: v.optional(v.number()),
+      checking: v.optional(v.number()),
+    }),
+    /** Rodadas de fase ao todo. */
+    runs: v.number(),
+    instruction: v.optional(takeoffAgentPassInstruction),
+    approvedAt: v.optional(v.number()),
+    approvedByUserId: v.optional(v.id("users")),
+    errorMessage: v.optional(v.string()),
+    startedAt: v.number(),
+    updatedAt: v.number(),
+    endedAt: v.optional(v.number()),
+  })
+    .index("by_takeoffExternalId_and_startedAt", ["takeoffExternalId", "startedAt"])
+    .index("by_userId_and_startedAt", ["userId", "startedAt"]),
   // Chamadas individuais ao modelo dentro de uma execução (`takeoffAgentRuns`),
   // gravadas pelo proxy HTTP ao fim de cada stream (inclusive aborto ou erro).
   takeoffAgentCalls: defineTable({

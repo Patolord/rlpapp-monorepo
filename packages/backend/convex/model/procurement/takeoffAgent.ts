@@ -32,6 +32,7 @@ import { hasPermission } from "../../lib/rbac";
 import {
   takeoffAgentCallStatus,
   takeoffAgentEffort,
+  takeoffAgentPassPhase,
   takeoffAgentReviewStats,
   takeoffAgentRunStatus,
 } from "../../schema/procurement";
@@ -104,6 +105,8 @@ export const takeoffAgentRunSummaryValidator = v.object({
   model: v.string(),
   effort: takeoffAgentEffort,
   promptVersion: v.string(),
+  /** Fase da passada a que a execução pertence; null fora de uma passada. */
+  passPhase: v.union(takeoffAgentPassPhase, v.null()),
   status: takeoffAgentRunStatus,
   turns: v.number(),
   inputTokens: v.number(),
@@ -514,8 +517,20 @@ export async function startTakeoffAgentRun(
   args: {
     takeoffExternalId?: string;
     takeoffName?: string;
+    passId?: Id<"takeoffAgentPasses">;
+    passPhase?: Doc<"takeoffAgentRuns">["passPhase"];
   }
 ) {
+  // uma rodada de fase só entra na passada de quem a iniciou
+  if (args.passId) {
+    const pass = await ctx.db.get("takeoffAgentPasses", args.passId);
+    if (!pass || pass.userId !== user._id) {
+      throw new ConvexError({
+        code: "NOT_FOUND",
+        message: "Passada do agente não encontrada.",
+      });
+    }
+  }
   const settings = await getTakeoffAgentSettings(ctx);
   if (!settings.enabled) {
     throw new ConvexError({
@@ -563,6 +578,7 @@ export async function startTakeoffAgentRun(
     cacheCreationTokens: 0,
     costMicroUsd: 0,
     inFlightCalls: 0,
+    ...(args.passId ? { passId: args.passId, passPhase: args.passPhase } : {}),
     startedAt: now,
     updatedAt: now,
   });
@@ -1121,6 +1137,8 @@ export async function getTakeoffAgentDashboard(
           model: run.model,
           effort: run.effort,
           promptVersion: run.promptVersion,
+
+          passPhase: run.passPhase ?? null,
           status: run.status,
           turns: run.turns,
           inputTokens: run.inputTokens,
@@ -1322,6 +1340,8 @@ export async function getTakeoffAgentRunDetail(
       model: run.model,
       effort: run.effort,
       promptVersion: run.promptVersion,
+
+      passPhase: run.passPhase ?? null,
       status: run.status,
       turns: run.turns,
       inputTokens: run.inputTokens,

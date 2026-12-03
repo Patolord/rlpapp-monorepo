@@ -23,7 +23,7 @@ import {
   takeoffAgentRunDetailValidator,
   takeoffAgentSettingsValidator,
 } from "./model/procurement/takeoffAgent";
-import { takeoffAgentEffort } from "./schema/procurement";
+import { takeoffAgentEffort, takeoffAgentPassPhase } from "./schema/procurement";
 
 /**
  * Agente de IA integrado do RLP Takeoff: configurações da empresa, orçamentos
@@ -46,6 +46,9 @@ export const startRun = takeoffAgentMutation({
   args: {
     takeoffExternalId: v.optional(v.string()),
     takeoffName: v.optional(v.string()),
+    /** Passada (`takeoffAgentPass`) e fase a que esta execução pertence, quando há. */
+    passId: v.optional(v.id("takeoffAgentPasses")),
+    passPhase: v.optional(takeoffAgentPassPhase),
   },
   returns: v.object({
     runId: v.id("takeoffAgentRuns"),

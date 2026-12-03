@@ -24,10 +24,20 @@ import {
   type TranscriptToolItem,
 } from "../lib/agent/llm/transcript";
 import { passPhase } from "../lib/agent/pass/phases";
-import { type PhaseRun, type PhaseTurn, runPass } from "../lib/agent/pass/runner";
+import { localPassDriver, type PhaseRun, type PhaseTurn, runPass } from "../lib/agent/pass/runner";
+import { serverPassApi } from "../lib/agent/pass/serverApi";
+import { openServerPass } from "../lib/agent/pass/serverDriver";
 import { ToolError } from "../lib/agent/toolTypes";
-import { approvePlan, endPass, startPass, type WorkflowPhase } from "../lib/agent/workflow";
+import {
+  approvePlan,
+  endPass,
+  passStep,
+  startPass,
+  type WorkflowPhase,
+} from "../lib/agent/workflow";
 import { aiStats } from "../lib/aiReview";
+import { isWebMode } from "../lib/webHost";
+import { getActiveWebWorkspace } from "../lib/webWorkspace";
 import type { Slice } from "./shared";
 
 export interface AgentChatSlice {
@@ -309,6 +319,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         runMeta = await startAgentRunAsUser({
           takeoffName: originProjectName,
           takeoffExternalId: originProjectId,
+          ...(run?.passId ? { passId: run.passId, passPhase: run.phase.id } : {}),
         });
       } catch (e) {
         if (await get().handleSignedOut(e)) {
@@ -695,7 +706,19 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       try {
         // started here, not by the model: the plan gate holds from the first tool call
         get().commit(startPass);
+        // On the web the backend's workflow owns the pass: it decides each step, counts the
+        // runs and waits for the approval, and the pass survives a reloaded page. Elsewhere
+        // (the desktop app, with no backend pass) the same rule runs here.
+        const driver = isWebMode()
+          ? await openServerPass(serverPassApi, {
+              takeoffExternalId: originProjectId,
+              takeoffName: project.name,
+              workspaceId: getActiveWebWorkspace()?.id,
+              state: passStep(get().project),
+            })
+          : localPassDriver();
         const outcome = await runPass({
+          driver,
           project: () => get().project,
           commit: (mutate) => {
             if (sameProject()) get().commit(mutate);
@@ -737,6 +760,14 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         }
         if (outcome.status === "done" || outcome.status === "stuck") {
           if (aiStats(get().project).pending > 0) get().setAiReviewOpen(true);
+        }
+      } catch (e) {
+        // the backend refused or did not answer: what is on the takeoff stays, and the user
+        // goes on with Continuar passada
+        if (await get().handleSignedOut(e)) {
+          set({ agentStatus: null });
+        } else if (sameProject()) {
+          set({ agentError: friendlyAgentError(e) });
         }
       } finally {
         set({ agentPassActive: false, agentPassPhase: null });
@@ -867,8 +898,16 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
     endAgentPass: () => {
       // not under a run: the agent would go on marking with the gate gone
       if (get().agentRunning || get().agentCompacting || !get().project.aiWorkflow) return;
+      const takeoffId = get().project.id;
       get().commit(endPass);
       get().setStatus("Passada do agente encerrada: as marcações continuam na planta");
+      // the backend's pass ends with it; the takeoff is what counts, so a failure here is silent
+      if (isWebMode() && takeoffId) {
+        void serverPassApi
+          .active(takeoffId)
+          .then((pass) => (pass ? serverPassApi.cancel(pass.id) : null))
+          .catch(() => undefined);
+      }
     },
   };
 };

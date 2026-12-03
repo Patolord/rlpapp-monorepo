@@ -11,6 +11,7 @@ import {
   MAX_AGENT_TOKENS_PER_TURN,
   MAX_AGENT_TURNS_PER_RUN,
 } from "@rlpapp/shared/takeoff/agentModels";
+import { takeoffPassPhase } from "@rlpapp/shared/takeoff/agentPass";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -462,6 +463,9 @@ export function AiDiagnosticsSection({
                           </div>
                           <div className="truncate text-[11px] text-muted-foreground">
                             {run.userName} · {modelLabel} ({run.effort})
+                            {run.passPhase
+                              ? ` · Fase: ${takeoffPassPhase(run.passPhase).label}`
+                              : ""}
                           </div>
                         </TableCell>
                         <TableCell className="max-w-60 space-y-1">

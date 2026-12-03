@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 55 módulos, 422 funções públicas.
+// 56 módulos, 429 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -44,20 +44,21 @@ import * as m37 from "../suppliers";
 import * as m38 from "../systems";
 import * as m39 from "../takeoffAgent";
 import * as m40 from "../takeoffAgentMemory";
-import * as m41 from "../takeoffAuth";
-import * as m42 from "../takeoffCatalog";
-import * as m43 from "../takeoffEstimates";
-import * as m44 from "../takeoffKits";
-import * as m45 from "../takeoffMaterials";
-import * as m46 from "../takeoffSettings";
-import * as m47 from "../takeoffWorkspaces";
-import * as m48 from "../takeoffs";
-import * as m49 from "../technicianActivity";
-import * as m50 from "../technicianPortal";
-import * as m51 from "../timeClock";
-import * as m52 from "../timeClockPunch";
-import * as m53 from "../towers";
-import * as m54 from "../users";
+import * as m41 from "../takeoffAgentPass";
+import * as m42 from "../takeoffAuth";
+import * as m43 from "../takeoffCatalog";
+import * as m44 from "../takeoffEstimates";
+import * as m45 from "../takeoffKits";
+import * as m46 from "../takeoffMaterials";
+import * as m47 from "../takeoffSettings";
+import * as m48 from "../takeoffWorkspaces";
+import * as m49 from "../takeoffs";
+import * as m50 from "../technicianActivity";
+import * as m51 from "../technicianPortal";
+import * as m52 from "../timeClock";
+import * as m53 from "../timeClockPunch";
+import * as m54 from "../towers";
+import * as m55 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -109,20 +110,21 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   systems: m38,
   takeoffAgent: m39,
   takeoffAgentMemory: m40,
-  takeoffAuth: m41,
-  takeoffCatalog: m42,
-  takeoffEstimates: m43,
-  takeoffKits: m44,
-  takeoffMaterials: m45,
-  takeoffSettings: m46,
-  takeoffWorkspaces: m47,
-  takeoffs: m48,
-  technicianActivity: m49,
-  technicianPortal: m50,
-  timeClock: m51,
-  timeClockPunch: m52,
-  towers: m53,
-  users: m54,
+  takeoffAgentPass: m41,
+  takeoffAuth: m42,
+  takeoffCatalog: m43,
+  takeoffEstimates: m44,
+  takeoffKits: m45,
+  takeoffMaterials: m46,
+  takeoffSettings: m47,
+  takeoffWorkspaces: m48,
+  takeoffs: m49,
+  technicianActivity: m50,
+  technicianPortal: m51,
+  timeClock: m52,
+  timeClockPunch: m53,
+  towers: m54,
+  users: m55,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -455,6 +457,13 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "takeoffAgentMemory:approve": { kind: "permission", permission: "takeoff.use" },
   "takeoffAgentMemory:list": { kind: "permission", permission: "takeoff.use" },
   "takeoffAgentMemory:remove": { kind: "permission", permission: "takeoff.use" },
+  "takeoffAgentPass:active": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:approvePlan": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:cancelPass": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:get": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:reportPhase": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:reportState": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:startPass": { kind: "permission", permission: "takeoff.agente" },
   "takeoffAuth:createCode": { kind: "public" },
   "takeoffCatalog:current": { kind: "permission", permission: "suprimentos.read" },
   "takeoffEstimates:bathroomExhaust": { kind: "permission", permission: "suprimentos.read" },

@@ -16,6 +16,7 @@ function makeRun(id: string, diagnostic: RunRow["diagnostic"]): RunRow {
     model: "claude-opus-5-5",
     effort: "high",
     promptVersion: "v1",
+    passPhase: null,
     status: "completed",
     turns: 10,
     inputTokens: 1000,
