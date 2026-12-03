@@ -54,6 +54,9 @@ export async function runAgentPass(set: SetState, get: () => State): Promise<voi
       if (sameProject()) set({ agentError: PASS_HELD_ELSEWHERE });
       return;
     }
+    // another takeoff was opened, or the user stopped, while the backend was asked: no pass
+    // begins, on the takeoff open now or on the backend
+    if (!sameProject() || passAbort.signal.aborted) return;
     // started here, not by the model: the plan gate holds from the first tool call
     get().commit(startPass);
     // with the company's setting on, a pass that starts hands its reading to the server
@@ -82,6 +85,9 @@ export async function runAgentPass(set: SetState, get: () => State): Promise<voi
     if (serverPassId && serverReading) {
       await runAgentServerReading(get, serverPassId, passAbort.signal, sameProject);
     }
+    // another takeoff was opened while the backend's pass was opened or its reading saved: the
+    // pass ends with the takeoff it began on, before the other one's state is reported as its own
+    if (!sameProject() || passAbort.signal.aborted) throw new PassAbortedError("stopped");
     const outcome = await runPass({
       driver,
       project: () => get().project,
@@ -125,7 +131,8 @@ export async function runAgentPass(set: SetState, get: () => State): Promise<voi
       if (aiStats(get().project).pending > 0) get().setAiReviewOpen(true);
     }
   } catch (e) {
-    // the user stopped the pass while it waited for the backend: nothing to report
+    // the user stopped the pass, or opened another takeoff, while it waited for the backend:
+    // nothing to report
     if (e instanceof PassAbortedError || passAbort.signal.aborted) {
       if (serverPassId) void serverPassApi.cancel(serverPassId).catch(() => undefined);
       return;

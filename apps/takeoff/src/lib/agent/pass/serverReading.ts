@@ -140,6 +140,8 @@ export async function readOnServer(deps: ServerReadingDeps): Promise<ServerReadi
       pass = await waitForReading(deps, pages);
     } catch (e) {
       if (e instanceof ReadingTimedOut) {
+        // another takeoff was opened while the server read: it is not the one given up on
+        stopIfAborted();
         // the next pass reads in the browser instead of sending the sheets again
         ctx.commit((p) => giveUpServerReading(p, now()));
         throw new PassServerError(NOT_IN_TIME);

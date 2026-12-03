@@ -317,6 +317,91 @@ describe("agentPass: the pass the app drives, its plan approved and the pass end
     await pass;
   });
 
+  /** A backend pass that ended by itself: a driver that still asked it would not wait. */
+  const endedPass = {
+    id: "pass_1",
+    status: "canceled",
+    instruction: null,
+    expects: null,
+    errorMessage: null,
+  };
+
+  it("on the web, starts no pass on a takeoff opened while it asked whether another tab drives one", async () => {
+    mocks.web.on = true;
+    useStore.setState({ agentTranscript: transcriptOf("proj-a") });
+    let answer!: (pass: null) => void;
+    mocks.activeAgentPassAsUser.mockResolvedValue(null);
+    mocks.activeAgentPassAsUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    mocks.startAgentPassAsUser.mockResolvedValue({ passId: "pass_1" });
+    mocks.reportAgentPassStateAsUser.mockResolvedValue(null);
+    mocks.getAgentPassAsUser.mockResolvedValue(endedPass);
+
+    const pass = useStore.getState().runAgentPass();
+    await vi.waitFor(() => expect(mocks.activeAgentPassAsUser).toHaveBeenCalledWith("proj-a"));
+    expect(useStore.getState().agentPassActive).toBe(true);
+    // the user opens another takeoff before the backend answers that nobody drives a pass
+    useStore.getState().resetProject({ ...emptyProject(), id: "proj-b", name: "Obra B" }, null);
+    answer(null);
+    await pass;
+
+    // the takeoff open now got nothing of a pass
+    expect(useStore.getState().project.id).toBe("proj-b");
+    expect(useStore.getState().project.aiWorkflow).toBeUndefined();
+    // and the backend's pass was not opened: it would ask for the active pass again and start one
+    expect(mocks.activeAgentPassAsUser).toHaveBeenCalledTimes(1);
+    expect(mocks.startAgentPassAsUser).not.toHaveBeenCalled();
+    expect(mocks.reportAgentPassStateAsUser).not.toHaveBeenCalled();
+    expect(mocks.runTakeoffAgentTurn).not.toHaveBeenCalled();
+    expect(useStore.getState().agentError).toBeNull();
+    expect(useStore.getState().agentPassActive).toBe(false);
+  });
+
+  it("on the web, ends the pass it opened when another takeoff was opened meanwhile, reporting nothing of that one", async () => {
+    mocks.web.on = true;
+    useStore.setState({ agentTranscript: transcriptOf("proj-a") });
+    mocks.activeAgentPassAsUser.mockResolvedValue(null);
+    let started!: (res: { passId: string }) => void;
+    mocks.startAgentPassAsUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        started = resolve;
+      }),
+    );
+    mocks.reportAgentPassStateAsUser.mockResolvedValue(null);
+    mocks.cancelAgentPassAsUser.mockResolvedValue(null);
+    mocks.getAgentPassAsUser.mockResolvedValue(endedPass);
+
+    const pass = useStore.getState().runAgentPass();
+    await vi.waitFor(() => expect(mocks.startAgentPassAsUser).toHaveBeenCalledTimes(1));
+    expect(mocks.startAgentPassAsUser).toHaveBeenCalledWith(
+      expect.objectContaining({ takeoffExternalId: "proj-a" }),
+    );
+    // the user opens another takeoff, with a pass of its own, while the backend starts this one
+    const other: Project = {
+      ...emptyProject(),
+      id: "proj-b",
+      name: "Obra B",
+      aiWorkflow: {
+        inventory: [{ id: "e1", source: "Quadro: VE-01", note: "outra prancha" }],
+        checkpoint: { status: "approved", summary: "Plano", requestedAt: 1, approvedAt: 2 },
+      },
+    };
+    useStore.getState().resetProject(other, null);
+    started({ passId: "pass_1" });
+    await pass;
+
+    // where the other takeoff stands was not reported as the state of this pass
+    expect(mocks.reportAgentPassStateAsUser).not.toHaveBeenCalled();
+    expect(mocks.cancelAgentPassAsUser).toHaveBeenCalledWith("pass_1");
+    expect(mocks.runTakeoffAgentTurn).not.toHaveBeenCalled();
+    expect(useStore.getState().project.aiWorkflow).toEqual(other.aiWorkflow);
+    expect(useStore.getState().agentError).toBeNull();
+    expect(useStore.getState().agentPassActive).toBe(false);
+  });
+
   /** A takeoff with an approved plan over two disciplines, nothing marked yet. */
   const withTwoDisciplinesPlanned = () => {
     const line = (id: string, name: string, system: string) => ({

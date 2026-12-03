@@ -376,4 +376,21 @@ describe("the editor's side of the reading on the server", () => {
     );
     expect(other.project().aiWorkflow).toBeUndefined();
   });
+
+  it("gives up on no other takeoff when the server does not finish in time", async () => {
+    // another takeoff was opened while the server read, and the reading never ended: the one
+    // open now is not marked as given up on (which would also start a pass on it)
+    const other = fakeApp();
+    let same = true;
+    const { api } = stubApi({ after: [{ expects: null, reading: readingOf("running") }] });
+    const waiting = run(other, api, {
+      timeoutMs: 9000,
+      sameTakeoff: () => same,
+      sleep: async () => {
+        same = false;
+      },
+    });
+    await expect(waiting).rejects.toBeInstanceOf(PassAbortedError);
+    expect(other.project().aiWorkflow).toBeUndefined();
+  });
 });
