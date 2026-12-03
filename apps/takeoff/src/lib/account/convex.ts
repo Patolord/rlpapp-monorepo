@@ -261,12 +261,15 @@ export function startAgentPassAsUser(args: {
   takeoffName?: string;
   takeoffExternalId?: string;
   workspaceId?: string;
+  /** Ask for the reading on the server; the backend only grants it with the setting on. */
+  serverReading?: boolean;
 }): Promise<{ passId: string }> {
   return asUser((c) =>
     c.mutation(api.takeoffAgentPass.startPass, {
       takeoffName: args.takeoffName,
       takeoffExternalId: args.takeoffExternalId,
       ...(args.workspaceId ? { workspaceId: args.workspaceId as Id<"takeoffWorkspaces"> } : {}),
+      ...(args.serverReading ? { serverReading: true } : {}),
     }),
   );
 }
@@ -337,6 +340,62 @@ export function cancelAgentPassAsUser(passId: string): Promise<null> {
     c.mutation(api.takeoffAgentPass.cancelPass, {
       passId: passId as Id<"takeoffAgentPasses">,
     }),
+  );
+}
+
+// The reading phase of a pass run on the server (see lib/agent/pass/serverReading.ts)
+
+type AgentReadingPageArgs = FunctionArgs<typeof api.takeoffAgentReading.registerPage>;
+
+/** Upload URLs for the pictures of one page of a pass that waits for its pages. */
+export function agentReadingUploadUrlsAsUser(passId: string, count: number): Promise<string[]> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentReading.uploadUrls, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      count,
+    }),
+  );
+}
+
+export function registerAgentReadingPageAsUser(
+  page: Omit<AgentReadingPageArgs, "passId" | "tiles"> & {
+    passId: string;
+    tiles: (Omit<AgentReadingPageArgs["tiles"][number], "storageId"> & { storageId: string })[];
+  },
+): Promise<FunctionReturnType<typeof api.takeoffAgentReading.registerPage>> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentReading.registerPage, {
+      ...page,
+      passId: page.passId as Id<"takeoffAgentPasses">,
+      tiles: page.tiles.map((t) => ({ ...t, storageId: t.storageId as Id<"_storage"> })),
+    }),
+  );
+}
+
+/** Every page is registered: the pass's workflow reads them. */
+export function reportAgentReadingPagesAsUser(passId: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentReading.reportPages, {
+      passId: passId as Id<"takeoffAgentPasses">,
+    }),
+  );
+}
+
+/** The pages will not be sent: the pass reads in the browser. */
+export function skipAgentReadingAsUser(passId: string, reason: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentReading.skip, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      reason,
+    }),
+  );
+}
+
+export type AgentReadingResult = FunctionReturnType<typeof api.takeoffAgentReading.result>;
+
+export function fetchAgentReadingResultAsUser(passId: string): Promise<AgentReadingResult> {
+  return asUser((c) =>
+    c.query(api.takeoffAgentReading.result, { passId: passId as Id<"takeoffAgentPasses"> }),
   );
 }
 

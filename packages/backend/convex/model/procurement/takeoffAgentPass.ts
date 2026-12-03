@@ -20,6 +20,7 @@ import {
   takeoffAgentPassInstruction,
   takeoffAgentPassPhase,
   takeoffAgentPassPlanSnapshot,
+  takeoffAgentPassReading,
   takeoffAgentPassStatus,
   takeoffAgentPassUnit,
   takeoffAgentPassUnitProgress,
@@ -132,6 +133,17 @@ export const takeoffAgentPassViewValidator = v.object({
    */
   lastActivityAt: v.number(),
   endedAt: v.union(v.number(), v.null()),
+  /** The reading phase run on the server, when this pass asked for it; null otherwise. */
+  reading: v.union(
+    v.object({
+      status: takeoffAgentPassReading.fields.status,
+      pages: v.number(),
+      done: v.number(),
+      failed: v.number(),
+      message: v.union(v.string(), v.null()),
+    }),
+    v.null()
+  ),
 });
 
 /**
@@ -194,6 +206,15 @@ async function passView(ctx: QueryCtx, pass: Doc<"takeoffAgentPasses">) {
     startedAt: pass.startedAt,
     lastActivityAt: Math.max(pass.updatedAt, lastRun?.updatedAt ?? 0),
     endedAt: pass.endedAt ?? null,
+    reading: pass.reading
+      ? {
+          status: pass.reading.status,
+          pages: pass.reading.pages,
+          done: pass.reading.done,
+          failed: pass.reading.failed,
+          message: pass.reading.message ?? null,
+        }
+      : null,
   };
 }
 
@@ -258,6 +279,8 @@ export async function openTakeoffAgentPass(
     takeoffExternalId?: string;
     takeoffName?: string;
     workspaceId?: Id<"takeoffWorkspaces">;
+    /** The reading runs on the server: the pass begins by waiting for the editor's pages. */
+    serverReading?: boolean;
   }
 ): Promise<{ passId: Id<"takeoffAgentPasses">; supersededWorkflowIds: string[] }> {
   const now = Date.now();
@@ -283,8 +306,12 @@ export async function openTakeoffAgentPass(
     status: "running",
     attempts: {},
     runs: 0,
-    // o workflow começa esperando o editor dizer em que pé o takeoff está
-    expectedEvent: "takeoffState",
+    // o workflow começa esperando o editor dizer em que pé o takeoff está, ou, com a
+    // leitura no servidor, as páginas que ele envia (takeoffAgentReading.ts)
+    expectedEvent: args.serverReading ? "readingPages" : "takeoffState",
+    ...(args.serverReading
+      ? { reading: { status: "uploading" as const, pages: 0, done: 0, failed: 0 } }
+      : {}),
     startedAt: now,
     updatedAt: now,
   });

@@ -54,6 +54,8 @@ export interface AiSettingsDraft {
   phases: AiPhaseDrafts;
   /** The editor runs the lessons of a review by itself when the review is completed. */
   autoReviewLessons: boolean;
+  /** The reading phase of a pass runs on the server (off unless turned on). */
+  serverReading: boolean;
 }
 
 export function settingsToDraft(s: {
@@ -68,6 +70,7 @@ export function settingsToDraft(s: {
   instructionsExtra?: string;
   phaseOverrides?: TakeoffAgentPhaseOverridesInput;
   autoReviewLessons?: boolean;
+  serverReading?: boolean;
 }): AiSettingsDraft {
   return {
     enabled: s.enabled,
@@ -81,6 +84,7 @@ export function settingsToDraft(s: {
     instructionsExtra: s.instructionsExtra ?? "",
     phases: phaseOverridesToDraft(s.phaseOverrides),
     autoReviewLessons: s.autoReviewLessons === true,
+    serverReading: s.serverReading === true,
   };
 }
 
@@ -157,6 +161,7 @@ export function validateAiSettingsDraft(
       ...(phaseOverrides ? { phaseOverrides } : {}),
       // off is the absence of the field, as the backend stores it
       ...(d.autoReviewLessons ? { autoReviewLessons: true } : {}),
+      ...(d.serverReading ? { serverReading: true } : {}),
     },
   };
 }
@@ -387,6 +392,26 @@ export function AiSettingsCard({
               lições para a memória da empresa. Nada passa a valer sem aprovação. Desmarcado, o
               editor só oferece o botão &ldquo;Aprender com esta revisão&rdquo;. A execução aparece
               no diagnóstico como &ldquo;Lições da revisão&rdquo; e conta no orçamento.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-start gap-3 rounded-lg border border-control-border bg-muted/30 p-3.5">
+          <Checkbox
+            id="ai-server-reading"
+            checked={draft.serverReading}
+            disabled={!canWrite}
+            onCheckedChange={(checked) => patch({ serverReading: checked === true })}
+            className="mt-0.5"
+          />
+          <div className="space-y-0.5">
+            <Label htmlFor="ai-server-reading" className="cursor-pointer font-medium">
+              Leitura das plantas no servidor (Takeoff Web)
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              O editor envia as páginas uma vez e o servidor lê todas em paralelo, uma chamada ao
+              modelo por página, contando nos orçamentos acima; se algo falhar, a leitura segue no
+              navegador como hoje.
             </p>
           </div>
         </div>

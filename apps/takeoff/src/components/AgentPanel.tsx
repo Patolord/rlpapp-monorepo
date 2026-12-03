@@ -37,6 +37,7 @@ import { useStore } from "../store";
 import { AgentMarkingUnits } from "./AgentMarkingUnits";
 import { AgentPassElsewhereNotice, useAgentPassElsewhere } from "./AgentPassElsewhere";
 import { AgentPlanCard } from "./AgentPlanCard";
+import { AgentReadingNotice } from "./AgentReadingNotice";
 import { Button } from "./ui";
 
 const CONTINUE_PROMPT =
@@ -545,6 +546,7 @@ export function AgentPanel() {
       )}
 
       <AgentPassElsewhereNotice elsewhere={passElsewhere} />
+      <AgentReadingNotice />
 
       {/* Body */}
       <div

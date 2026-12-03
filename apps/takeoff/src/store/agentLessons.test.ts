@@ -87,6 +87,7 @@ const STATUS = {
   maxTokensPerTurn: 4096,
   promptVersion: "v1",
   autoReviewLessons: false,
+  serverReading: false,
   month: "2026-12",
   companyUsedMicroUsd: 0,
   companyBudgetUsdCents: 0,

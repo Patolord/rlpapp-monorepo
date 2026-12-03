@@ -10,11 +10,13 @@ import {
   takeoffPassPhase,
   tallyTakeoffPassDecision,
 } from "@rlpapp/shared/takeoff/agentPass";
+import { mergeServerReading } from "@rlpapp/shared/takeoff/agentServerReading";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { planSnapshot } from "../planOverview";
-import { type FakeApp, fakeApp } from "../testContext";
+import { type FakeApp, type FakeDoc, fakeApp } from "../testContext";
 import { AGENT_TOOLS } from "../tools";
-import { approvePlan, passStep, requestPlanRevision } from "../workflow";
+import { approvePlan, passStep, requestPlanRevision, startPass } from "../workflow";
+import type { ReadingApi, RegisteredPage } from "./pageUpload";
 import { type PhaseRun, type PhaseTurn, runPass } from "./runner";
 import {
   openServerPass,
@@ -23,6 +25,12 @@ import {
   PassServerError,
   type ServerPass,
 } from "./serverDriver";
+import {
+  type ReadingProgress,
+  readOnServer,
+  type ServerReadingOutcome,
+  wantsServerReading,
+} from "./serverReading";
 import { SAFETY_READ_MS } from "./watch";
 
 const reading: TakeoffPassState = {
@@ -75,6 +83,12 @@ function fakeServer(
     attempts?: TakeoffPassAttempts;
     /** Runs of each unit of the marking the existing pass already made. */
     unitRuns?: TakeoffPassUnitRuns[];
+    /**
+     * The company turned the reading on the server on: a pass that asks for it starts by
+     * waiting for the editor's pages. `unreadable` are the pages (by index) the model fails
+     * on, `refusal` a reading refused before any page is read (the kill switch, a budget).
+     */
+    serverReading?: { unreadable?: number[]; refusal?: string };
   } = {},
 ) {
   const calls: string[] = [];
@@ -92,11 +106,28 @@ function fakeServer(
   let lagLeft = 0;
   const started: Record<string, unknown>[] = [];
   const active = () => pass?.status === "running" || pass?.status === "awaiting_approval";
+  /** The pages the editor registered for the reading on the server, and the pictures stored. */
+  const sent: RegisteredPage[] = [];
+  const stored = new Set<string>();
+  const unreadable = (page: RegisteredPage) =>
+    Boolean(opts.serverReading?.refusal) ||
+    (opts.serverReading?.unreadable ?? []).includes(page.index);
+  const readingState = (
+    status: NonNullable<ServerPass["reading"]>["status"],
+    message: string | null = null,
+  ) => {
+    const failed = sent.filter((p) => unreadable(p)).length;
+    return { status, pages: sent.length, done: sent.length - failed, failed, message };
+  };
   const api: PassApi = {
     async start(args) {
       calls.push("start");
       started.push(args);
       pass = existing({ id: `pass${started.length}` });
+      // granted only with the setting on, whatever the editor asks
+      if (args.serverReading && opts.serverReading) {
+        pass = { ...pass, expects: "readingPages", reading: readingState("uploading") };
+      }
       return { passId: pass.id };
     },
     async active() {
@@ -174,9 +205,82 @@ function fakeServer(
     async cancel() {
       calls.push("cancel");
       if (pass) pass = { ...pass, status: "canceled", expects: null };
+      // the pictures of a pass leave with it, however it ends
+      stored.clear();
     },
   };
-  return { api, calls, reports, started, plan, pass: () => pass };
+
+  const uploading = () => {
+    if (pass?.expects !== "readingPages") throw new Error("pages not expected");
+  };
+  const reading: ReadingApi = {
+    get: (id) => api.get(id),
+    async uploadUrls(_id, count) {
+      uploading();
+      return Array.from({ length: count }, (_, i) => `url:${stored.size + i}`);
+    },
+    async upload(url) {
+      const id = `file:${url}`;
+      stored.add(id);
+      return id;
+    },
+    async registerPage(page) {
+      uploading();
+      if (!page.tiles.every((t) => stored.has(t.storageId) && /^[0-9a-f]{64}$/.test(t.sha256))) {
+        throw new Error("not the pictures just uploaded");
+      }
+      sent.push(page);
+      return { ok: true };
+    },
+    async reportPages() {
+      uploading();
+      calls.push("pages");
+      // the workflow reads the pages, closes the reading and deletes the pictures
+      const refusal = opts.serverReading?.refusal ?? null;
+      const read = sent.some((p) => !unreadable(p));
+      pass = pass && {
+        ...pass,
+        expects: "takeoffState",
+        reading: readingState(read ? "ready" : "failed", refusal),
+      };
+      stored.clear();
+    },
+    async skip(_id, reason) {
+      uploading();
+      calls.push("skip");
+      pass = pass && { ...pass, expects: "takeoffState", reading: readingState("skipped", reason) };
+      stored.clear();
+    },
+    // the backend's own merge, over one schedule row per page read
+    async result() {
+      return mergeServerReading(
+        sent.map((p) => ({
+          index: p.index,
+          drawingKey: p.drawingKey,
+          drawingName: p.drawingName,
+          page: p.page,
+          ...(unreadable(p)
+            ? { status: "failed" as const, error: "O modelo respondeu com erro (HTTP 500)." }
+            : {
+                status: "done" as const,
+                extraction: {
+                  titleBlock: { scale: "1:50" },
+                  legend: [],
+                  scheduleRows: [
+                    {
+                      source: "grelha (x1)",
+                      quantity: 1,
+                      region: { x: 10, y: 20, w: 200, h: 40 },
+                    },
+                  ],
+                  callouts: [],
+                },
+              }),
+        })),
+      );
+    },
+  };
+  return { api, reading, sent, stored, calls, reports, started, plan, pass: () => pass };
 }
 
 const noSleep = async () => {};
@@ -948,5 +1052,285 @@ describe("a whole pass through the backend's driver", () => {
     expect(ran.every((r) => r.passId === "pass1")).toBe(true);
     expect(server.counts.reads).toBe(0);
     expect(server.counts.unsubscribed).toBe(server.counts.subscribed);
+  });
+});
+
+describe("a pass whose reading runs on the server", () => {
+  const sheet = { w: 1000, h: 800 };
+  const twoPages: FakeDoc = { sizes: [sheet, sheet] };
+
+  /**
+   * A takeoff of two sheets, the backend's pass with the reading on the server granted, and the
+   * steps the store takes (`runAgentPass`): the pass starts, asks for the server's reading when
+   * it may, the editor hands the pages over and applies what comes back, and the phases run.
+   * The model here only does the reading conversation; the pass stops at the plan.
+   */
+  function readingUnderTest(
+    opts: {
+      /** The company's setting as the editor knows it. */
+      enabled?: boolean;
+      server?: Parameters<typeof fakeServer>[0];
+      doc?: FakeDoc;
+      signal?: AbortSignal;
+      onProgress?: (progress: ReadingProgress) => void;
+    } = {},
+  ) {
+    const server = fakeServer({ serverReading: {}, ...opts.server });
+    const app = fakeApp({ origin: "builtin", doc: opts.doc ?? twoPages });
+    const ran: { phase: string; kickoff: string; seenBefore: number[] }[] = [];
+    const outcomes: ServerReadingOutcome[] = [];
+    const progress: ReadingProgress[] = [];
+    const seen = async () => {
+      const { sizes } = await app.ctx.doc(app.project().drawings[0]);
+      return sizes.map((size, page) => app.ctx.seen.coverage("d1", page, size).seen);
+    };
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const tool = AGENT_TOOLS.find((t) => t.name === name);
+      if (!tool) throw new Error(`no tool ${name}`);
+      await tool.run(args, app.ctx);
+    };
+    const runPhase = async (run: PhaseRun): Promise<PhaseTurn> => {
+      ran.push({ phase: run.phase.id, kickoff: run.kickoff, seenBefore: await seen() });
+      if (run.phase.id !== "reading") return { status: "aborted", tools: [] };
+      // reads every sheet (what was seen already costs nothing), records what the inventory
+      // lacks and closes the reading
+      const { sizes } = await app.ctx.doc(app.project().drawings[0]);
+      for (const [page, size] of sizes.entries()) {
+        app.ctx.seen.record("d1", page, { x: 0, y: 0, ...size }, 2, size);
+      }
+      if (!app.project().aiWorkflow?.inventory.length) {
+        await call("update_inventory", {
+          entries: [{ source: "Quadro: grelha (x1)", quantity: 1 }],
+        });
+      }
+      await call("write_handoff", { phase: "reading", text: "Carimbo: 1:50." });
+      return { status: "completed", tools: ["write_handoff"] };
+    };
+    const go = async () => {
+      app.ctx.commit(startPass);
+      const serverReading = wantsServerReading(app.project(), opts.enabled ?? true);
+      const driver = await openServerPass(server.api, {
+        ...base,
+        takeoffExternalId: "proj-a",
+        state: passStep(app.project()),
+        signal: opts.signal,
+        serverReading,
+      });
+      if (driver.passId && serverReading) {
+        outcomes.push(
+          await readOnServer({
+            api: server.reading,
+            passId: driver.passId,
+            ctx: app.ctx,
+            signal: opts.signal,
+            sleep: noSleep,
+            now: () => 7,
+            onProgress: (p) => {
+              progress.push(p);
+              opts.onProgress?.(p);
+            },
+          }),
+        );
+      }
+      return runPass({ project: app.project, runPhase, driver });
+    };
+    return { app, server, ran, outcomes, progress, go };
+  }
+
+  it("applies what the server read in one edit and plans with no reading conversation", async () => {
+    const { app, server, ran, outcomes, progress, go } = readingUnderTest();
+    expect(await go()).toMatchObject({ status: "stopped", phase: "planning" });
+
+    // every page went once, as readable pictures of the whole sheet
+    expect(server.started).toEqual([{ takeoffExternalId: "proj-a", serverReading: true }]);
+    expect(server.sent.map((p) => [p.drawingKey, p.page, p.tiles.length])).toEqual([
+      ["d1", 0, 4],
+      ["d1", 1, 4],
+    ]);
+    expect(app.views).toHaveLength(8);
+    expect(app.views.every((v) => v.opts.maxPx / Math.max(v.region.w, v.region.h) >= 1.5)).toBe(
+      true,
+    );
+    expect(progress).toEqual([
+      { stage: "uploading", done: 0, total: 2 },
+      { stage: "uploading", done: 1, total: 2 },
+      { stage: "uploading", done: 2, total: 2 },
+      { stage: "reading", total: 2 },
+    ]);
+    // the pictures do not outlive the reading
+    expect(server.stored.size).toBe(0);
+
+    expect(outcomes).toEqual([{ kind: "applied", read: 2, unread: 0, entries: 1, closed: true }]);
+    const workflow = app.project().aiWorkflow;
+    expect(workflow?.inventory).toEqual([
+      {
+        id: expect.any(String),
+        source: "Quadro: grelha (x1)",
+        quantity: 1,
+        origin: { drawingId: "d1", page: 0, region: { x: 10, y: 20, w: 200, h: 40 } },
+      },
+    ]);
+    expect(workflow?.handoffs?.reading).toContain("1:50");
+    expect(workflow?.serverReading).toEqual({ at: 7, read: 2, unread: [] });
+    // one undo step for the pass's start, one for everything the server read
+    expect(app.commits).toBe(2);
+
+    // the reading's exit holds: the first conversation of the pass is the plan's
+    expect(ran.map((r) => r.phase)).toEqual(["planning"]);
+    expect(ran[0].seenBefore).toEqual([1, 1]);
+    expect(server.calls).toEqual(["active", "start", "pages", "state:planning", "phase:aborted"]);
+  });
+
+  it("leaves to the reading conversation the page the server could not read", async () => {
+    const { app, server, ran, outcomes, go } = readingUnderTest({
+      server: { serverReading: { unreadable: [1] } },
+    });
+    expect(await go()).toMatchObject({ status: "stopped", phase: "planning" });
+
+    expect(outcomes).toEqual([{ kind: "applied", read: 1, unread: 1, entries: 1, closed: false }]);
+    expect(ran.map((r) => r.phase)).toEqual(["reading", "planning"]);
+    // the page that failed is not marked as read, and the conversation is told what is left
+    expect(ran[0].seenBefore).toEqual([1, 0]);
+    expect(ran[0].kickoff).toContain("A leitura no servidor já leu 1 página(s)");
+    expect(ran[0].kickoff).toContain("planta.pdf, página 2");
+    expect(ran[0].kickoff).toContain("1:50");
+    expect(server.calls).toEqual([
+      "active",
+      "start",
+      "pages",
+      "state:reading",
+      "phase:completed",
+      "state:planning",
+      "phase:aborted",
+    ]);
+    // the reading was closed by the conversation, over the inventory the server left
+    const workflow = app.project().aiWorkflow;
+    expect(workflow?.inventory).toHaveLength(1);
+    expect(workflow?.inventory[0].origin).toMatchObject({ drawingId: "d1", page: 0 });
+    expect(workflow?.handoffs?.reading).toBe("Carimbo: 1:50.");
+    expect(workflow?.serverReading).toMatchObject({
+      read: 1,
+      unread: [{ drawingId: "d1", page: 1 }],
+    });
+  });
+
+  it("changes nothing with the company's setting off", async () => {
+    const { app, server, ran, outcomes, go } = readingUnderTest({ enabled: false });
+    expect(await go()).toMatchObject({ status: "stopped", phase: "planning" });
+
+    expect(server.started).toHaveLength(1);
+    expect(server.started[0]).not.toHaveProperty("serverReading");
+    expect(server.pass()?.reading).toBeUndefined();
+    expect(outcomes).toEqual([]);
+    expect(server.sent).toEqual([]);
+    // no picture was rendered by the editor itself, and the pass ran as it always did
+    expect(app.views).toEqual([]);
+    expect(ran.map((r) => r.phase)).toEqual(["reading", "planning"]);
+    expect(ran[0].kickoff).not.toContain("servidor");
+    expect(server.calls).toEqual([
+      "active",
+      "start",
+      "state:reading",
+      "phase:completed",
+      "state:planning",
+      "phase:aborted",
+    ]);
+    expect(app.project().aiWorkflow?.serverReading).toBeUndefined();
+  });
+
+  it("changes nothing when the backend does not grant what the editor asked for", async () => {
+    // the setting was turned off after the editor last fetched the agent's status
+    const { app, server, ran, outcomes, go } = readingUnderTest({
+      server: { serverReading: undefined },
+    });
+    expect(await go()).toMatchObject({ status: "stopped", phase: "planning" });
+    expect(outcomes).toEqual([{ kind: "not_asked" }]);
+    expect(server.sent).toEqual([]);
+    expect(app.views).toEqual([]);
+    expect(ran.map((r) => r.phase)).toEqual(["reading", "planning"]);
+    expect(app.project().aiWorkflow?.serverReading).toBeUndefined();
+  });
+
+  it("reads in the browser, saying why, when the takeoff is over the bounds", async () => {
+    const { app, server, ran, outcomes, go } = readingUnderTest({
+      doc: { sizes: Array.from({ length: 41 }, () => sheet) },
+    });
+    expect(await go()).toMatchObject({ status: "stopped", phase: "planning" });
+
+    expect(outcomes).toEqual([
+      {
+        kind: "not_used",
+        reason: "o takeoff tem 41 páginas e a leitura no servidor lê até 40 por passada",
+      },
+    ]);
+    // known from the pages' sizes: nothing was rendered or sent
+    expect(app.views).toEqual([]);
+    expect(server.sent).toEqual([]);
+    expect(server.pass()?.reading).toMatchObject({ status: "skipped" });
+    expect(server.calls.slice(0, 4)).toEqual(["active", "start", "skip", "state:reading"]);
+    expect(ran.map((r) => r.phase)).toEqual(["reading", "planning"]);
+    expect(ran[0].kickoff).not.toContain("servidor");
+  });
+
+  it("reads in the browser when the server refuses the reading, and does not ask again", async () => {
+    // the message the proxy gives for the same refusal
+    const refusal = "Orçamento mensal da empresa esgotado (US$ 100,00).";
+    const { app, server, ran, outcomes, go } = readingUnderTest({
+      server: { serverReading: { refusal } },
+    });
+    expect(await go()).toMatchObject({ status: "stopped", phase: "planning" });
+
+    expect(outcomes).toEqual([
+      {
+        kind: "not_used",
+        reason: "orçamento mensal da empresa esgotado (US$ 100,00)",
+      },
+    ]);
+    expect(ran.map((r) => r.phase)).toEqual(["reading", "planning"]);
+    expect(ran[0].seenBefore).toEqual([0, 0]);
+    expect(ran[0].kickoff).not.toContain("servidor");
+    expect(app.project().aiWorkflow?.serverReading).toEqual({ at: 7, read: 0, unread: [] });
+
+    // Continuar passada: the next pass of this takeoff does not send the sheets a second time
+    await go();
+    expect(server.started).toHaveLength(2);
+    expect(server.started[1]).not.toHaveProperty("serverReading");
+    expect(outcomes).toHaveLength(1);
+  });
+
+  it("stops sending the pages the moment the user stops the pass", async () => {
+    const stop = new AbortController();
+    const { app, server, ran, go } = readingUnderTest({
+      signal: stop.signal,
+      onProgress: (p) => {
+        if (p.stage === "uploading" && p.done === 1) stop.abort();
+      },
+    });
+    await expect(go()).rejects.toBeInstanceOf(PassAbortedError);
+
+    expect(server.sent).toHaveLength(1);
+    // nothing was handed to the workflow, nothing reached the takeoff, no phase ran
+    expect(server.calls).toEqual(["active", "start"]);
+    expect(ran).toEqual([]);
+    expect(app.project().aiWorkflow).toEqual({ inventory: [] });
+    // the store then ends the pass, and its pictures leave with it
+    await server.api.cancel("pass1");
+    expect(server.stored.size).toBe(0);
+  });
+
+  it("ends a pass caught waiting for its pages by a reloaded page, and starts another", async () => {
+    const { server, outcomes, go } = readingUnderTest({
+      server: {
+        existing: existing({
+          expects: "readingPages",
+          reading: { status: "uploading", pages: 3, done: 0, failed: 0, message: null },
+        }),
+      },
+    });
+    await go();
+    // the pages of the pass that was left are not picked up half sent: all go again
+    expect(server.calls.slice(0, 4)).toEqual(["active", "cancel", "start", "pages"]);
+    expect(server.sent).toHaveLength(2);
+    expect(outcomes).toMatchObject([{ kind: "applied", read: 2, closed: true }]);
   });
 });

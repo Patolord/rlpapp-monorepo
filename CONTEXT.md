@@ -373,6 +373,20 @@ what was approved on the pass as `approvedPlan`) or "Pedir ajustes"
 (`requestPlanRevision`: the same pass plans again with the user's text, and
 nothing is recorded as approved).
 
+### Reading on the server
+UI: "Leitura das plantas no servidor" (App Takeoff → IA, off by default), and
+in the agent panel "Enviando as plantas para leitura: 3 de 12". Code:
+`serverReading` on the agent settings, `reading` on `takeoffAgentPasses`,
+`takeoffAgentPassPages` (one per page the editor sent: its pictures in storage
+while the reading lasts, then what the model read on it), `takeoffAgentReading.ts`.
+The "Leitura" phase of a pass done by the backend instead of a conversation in
+the browser: the editor uploads readable pictures of every page once, the
+workflow reads the pages in parallel with one model call each, and the editor
+applies the merged result to the inventory. The reading in the browser is the
+default and what every failure falls back to. The pictures are client
+drawings: they belong to the pass and are deleted when the reading or the pass
+ends.
+
 ### Review lessons
 UI: "Lições da revisão" (the run, in App Takeoff → IA and in the editor's
 chat), "Aprender com esta revisão" (the offer when a review of the agent's

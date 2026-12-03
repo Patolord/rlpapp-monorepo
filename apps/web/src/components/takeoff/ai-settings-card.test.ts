@@ -91,6 +91,17 @@ describe("ai-settings-card budget validation", () => {
     expect(box(render(true))).not.toContain("disabled");
   });
 
+  test("the reading on the server is off unless turned on, and is only sent when on", () => {
+    const off = settingsToDraft(DEFAULT_TAKEOFF_AGENT_SETTINGS);
+    expect(off.serverReading).toBe(false);
+    expect(draftToSettings(off)).not.toHaveProperty("serverReading");
+
+    const on = draftToSettings({ ...off, serverReading: true });
+    expect(on.serverReading).toBe(true);
+    // and it comes back checked from what the backend returns
+    expect(settingsToDraft(on).serverReading).toBe(true);
+  });
+
   test("recentMonthOptions steps backwards across year boundaries", () => {
     expect(recentMonthOptions("2026-02", 4)).toEqual([
       "2026-02",

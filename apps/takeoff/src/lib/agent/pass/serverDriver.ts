@@ -46,7 +46,15 @@ export interface ServerPass {
    */
   markingUnits?: (TakeoffPassUnitProgress & { attempts: number })[];
   /** The one event the pass takes now; null while the workflow decides, or once it ended. */
-  expects: "takeoffState" | "phaseReport" | "planApproval" | null;
+  expects: "takeoffState" | "phaseReport" | "planApproval" | "readingPages" | null;
+  /** The reading run on the server, when this pass asked for it (see serverReading.ts). */
+  reading?: {
+    status: "uploading" | "running" | "ready" | "failed" | "skipped";
+    pages: number;
+    done: number;
+    failed: number;
+    message: string | null;
+  } | null;
   errorMessage: string | null;
   /**
    * When the pass last showed it is being driven (an event of the pass, or a model call of its
@@ -60,6 +68,7 @@ export interface PassApi {
     takeoffExternalId?: string;
     takeoffName?: string;
     workspaceId?: string;
+    serverReading?: boolean;
   }): Promise<{ passId: string }>;
   /** The pass under way for this takeoff, or null. */
   active(takeoffExternalId: string): Promise<ServerPass | null>;
@@ -103,6 +112,8 @@ export interface ServerDriverOptions extends DriverTiming {
    * plan again; a plan reopened any other way was not answered by the user.
    */
   planRevision?: string;
+  /** A pass started here asks for the reading on the server (serverReading.ts). */
+  serverReading?: boolean;
 }
 
 const POLL_FIRST_MS = 150;
@@ -169,6 +180,7 @@ export async function openServerPass(api: PassApi, opts: ServerDriverOptions): P
     takeoffExternalId: opts.takeoffExternalId,
     takeoffName: opts.takeoffName,
     workspaceId: opts.workspaceId,
+    ...(opts.serverReading ? { serverReading: true } : {}),
   });
   return serverPassDriver(api, passId, timing);
 }

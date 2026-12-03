@@ -116,7 +116,14 @@ Full tree in the README's "Layout" section. Where to start:
   takeoff (one per discipline of the budget, plus "Kits" and "Sem disciplina"), their progress
   and what the conversation of one is told, with `inventoryGaps` as the only rule for what is
   missing; `passStep` names the next unit, the shared rule counts the runs per unit, and
-  `components/AgentMarkingUnits.tsx` shows the units under the phases in the panel. The method in `instructions.ts` is kept in pieces so each
+  `components/AgentMarkingUnits.tsx` shows the units under the phases in the panel.
+  The reading phase can run on the server instead of as a conversation (web only, behind the
+  company's `serverReading` setting, off by default): `serverReading.ts` is the sequence (ask,
+  send, wait, apply, and every fallback to the reading in the browser), `readingPages.ts` the
+  pictures and text of a page and the bounds, `pageUpload.ts` the upload, `serverReadingApply.ts`
+  the one edit that puts the result on the takeoff and what the reading conversation is told,
+  and `store/agentServerReading.ts` binds it to the app between starting the backend's pass and
+  running its phases. The method in `instructions.ts` is kept in pieces so each
   phase gets only its own steps. The web is where this is developed: the desktop app stays on
   its released version.
   Its memory is the company's: stored by the backend

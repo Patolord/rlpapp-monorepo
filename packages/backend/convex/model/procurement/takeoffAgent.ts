@@ -70,7 +70,7 @@ const MAX_ERROR_MESSAGE_LEN = 400;
  * Small budget buffer reserved per concurrent in-flight turn (US$ 0.25) so two
  * simultaneous turns cannot both pass a nearly-empty budget check.
  */
-const IN_FLIGHT_RESERVATION_MICRO_USD = 250_000;
+export const IN_FLIGHT_RESERVATION_MICRO_USD = 250_000;
 
 export const takeoffAgentSettingsValidator = v.object({
   enabled: v.boolean(),
@@ -86,6 +86,8 @@ export const takeoffAgentSettingsValidator = v.object({
   phaseOverrides: v.optional(takeoffAgentPhaseOverrides),
   /** Run the lessons of a review by itself when the review is completed; absent = off. */
   autoReviewLessons: v.optional(v.boolean()),
+  /** The reading phase runs on the server (takeoffAgentReading.ts); absent = off. */
+  serverReading: v.optional(v.boolean()),
 });
 
 export const takeoffAgentClientStatusValidator = v.object({
@@ -99,6 +101,8 @@ export const takeoffAgentClientStatusValidator = v.object({
   instructionsExtra: v.optional(v.string()),
   /** The editor runs the lessons of a review by itself when the review is completed. */
   autoReviewLessons: v.boolean(),
+  /** The company turned the server reading on: a pass on the web may ask for it. */
+  serverReading: v.boolean(),
   month: v.string(),
   companyUsedMicroUsd: v.number(),
   companyBudgetUsdCents: v.number(),
@@ -275,6 +279,7 @@ export async function getTakeoffAgentSettings(
     ...(doc.instructionsExtra ? { instructionsExtra: doc.instructionsExtra } : {}),
     ...(phaseOverrides ? { phaseOverrides } : {}),
     ...(doc.autoReviewLessons ? { autoReviewLessons: true } : {}),
+    ...(doc.serverReading ? { serverReading: true } : {}),
   };
 }
 
@@ -290,6 +295,7 @@ export function sanitizeTakeoffAgentSettings(input: {
   instructionsExtra?: string;
   phaseOverrides?: TakeoffAgentPhaseOverridesInput;
   autoReviewLessons?: boolean;
+  serverReading?: boolean;
 }): TakeoffAgentSettings {
   const model = input.model.trim();
   if (!isTakeoffAgentModelId(model)) {
@@ -381,6 +387,8 @@ export function sanitizeTakeoffAgentSettings(input: {
     ...(phaseOverrides ? { phaseOverrides } : {}),
     // stored only when on: off is the absence of the field, as before it existed
     ...(input.autoReviewLessons === true ? { autoReviewLessons: true } : {}),
+    // left out when off, so the stored settings of a company that never used it stay as they were
+    ...(input.serverReading === true ? { serverReading: true } : {}),
   };
 }
 
@@ -401,7 +409,8 @@ export async function saveTakeoffAgentSettings(
       (phasesWithOverride > 0
         ? ` · ${phasesWithOverride} ${phasesWithOverride === 1 ? "fase com ajuste próprio" : "fases com ajuste próprio"}`
         : "") +
-      (clean.autoReviewLessons ? " · lições da revisão automáticas" : "")
+      (clean.autoReviewLessons ? " · lições da revisão automáticas" : "") +
+      (clean.serverReading ? " · leitura no servidor" : "")
   );
 }
 
@@ -419,7 +428,7 @@ interface MonthlyUsageDelta {
   rejectedCount?: number;
 }
 
-async function bumpMonthlyUsage(
+export async function bumpMonthlyUsage(
   ctx: MutationCtx,
   args: {
     month: string;
@@ -476,7 +485,7 @@ async function bumpMonthlyUsage(
   });
 }
 
-async function listMonthlyUsageRows(
+export async function listMonthlyUsageRows(
   ctx: QueryCtx,
   month: string
 ): Promise<Doc<"takeoffAgentMonthlyUsage">[]> {
@@ -499,7 +508,7 @@ async function listRecentMonthlyRuns(
     .take(MAX_DASHBOARD_RECENT_RUNS);
 }
 
-function summarizeMonthlySpend(
+export function summarizeMonthlySpend(
   rows: readonly Doc<"takeoffAgentMonthlyUsage">[],
   userId: Id<"users">
 ): {
@@ -546,6 +555,7 @@ export async function getTakeoffAgentClientStatus(
       ? { instructionsExtra: settings.instructionsExtra }
       : {}),
     autoReviewLessons: settings.autoReviewLessons === true,
+    serverReading: settings.serverReading === true,
     month,
     companyUsedMicroUsd: company.costMicroUsd,
     companyBudgetUsdCents: settings.monthlyCompanyBudgetUsdCents,

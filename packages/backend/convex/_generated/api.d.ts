@@ -202,6 +202,9 @@ import type * as model_procurement_takeoffAgentMemory from "../model/procurement
 import type * as model_procurement_takeoffAgentPass from "../model/procurement/takeoffAgentPass.js";
 import type * as model_procurement_takeoffAgentPhaseSettings from "../model/procurement/takeoffAgentPhaseSettings.js";
 import type * as model_procurement_takeoffAgentPolicy from "../model/procurement/takeoffAgentPolicy.js";
+import type * as model_procurement_takeoffAgentReading from "../model/procurement/takeoffAgentReading.js";
+import type * as model_procurement_takeoffAgentReadingCalls from "../model/procurement/takeoffAgentReadingCalls.js";
+import type * as model_procurement_takeoffAgentReadingPrompt from "../model/procurement/takeoffAgentReadingPrompt.js";
 import type * as model_procurement_takeoffCatalog from "../model/procurement/takeoffCatalog.js";
 import type * as model_procurement_takeoffEstimate from "../model/procurement/takeoffEstimate.js";
 import type * as model_procurement_takeoffItems from "../model/procurement/takeoffItems.js";
@@ -246,6 +249,7 @@ import type * as systems from "../systems.js";
 import type * as takeoffAgent from "../takeoffAgent.js";
 import type * as takeoffAgentMemory from "../takeoffAgentMemory.js";
 import type * as takeoffAgentPass from "../takeoffAgentPass.js";
+import type * as takeoffAgentReading from "../takeoffAgentReading.js";
 import type * as takeoffAuth from "../takeoffAuth.js";
 import type * as takeoffCatalog from "../takeoffCatalog.js";
 import type * as takeoffEstimates from "../takeoffEstimates.js";
@@ -464,6 +468,9 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffAgentPass": typeof model_procurement_takeoffAgentPass;
   "model/procurement/takeoffAgentPhaseSettings": typeof model_procurement_takeoffAgentPhaseSettings;
   "model/procurement/takeoffAgentPolicy": typeof model_procurement_takeoffAgentPolicy;
+  "model/procurement/takeoffAgentReading": typeof model_procurement_takeoffAgentReading;
+  "model/procurement/takeoffAgentReadingCalls": typeof model_procurement_takeoffAgentReadingCalls;
+  "model/procurement/takeoffAgentReadingPrompt": typeof model_procurement_takeoffAgentReadingPrompt;
   "model/procurement/takeoffCatalog": typeof model_procurement_takeoffCatalog;
   "model/procurement/takeoffEstimate": typeof model_procurement_takeoffEstimate;
   "model/procurement/takeoffItems": typeof model_procurement_takeoffItems;
@@ -508,6 +515,7 @@ declare const fullApi: ApiFromModules<{
   takeoffAgent: typeof takeoffAgent;
   takeoffAgentMemory: typeof takeoffAgentMemory;
   takeoffAgentPass: typeof takeoffAgentPass;
+  takeoffAgentReading: typeof takeoffAgentReading;
   takeoffAuth: typeof takeoffAuth;
   takeoffCatalog: typeof takeoffCatalog;
   takeoffEstimates: typeof takeoffEstimates;

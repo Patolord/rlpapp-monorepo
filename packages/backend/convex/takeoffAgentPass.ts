@@ -37,6 +37,10 @@ import {
   takeoffPassPhaseReportValidator,
   takeoffPassStateValidator,
 } from "./model/procurement/takeoffAgentPass";
+import {
+  runTakeoffAgentServerReading,
+  takeoffAgentServerReadingEnabled,
+} from "./model/procurement/takeoffAgentReading";
 import { takeoffAgentPassPlanSnapshot } from "./schema/procurement";
 
 /**
@@ -86,8 +90,13 @@ const MAX_LOOPS =
   takeoffPassMaxRuns(TAKEOFF_PASS_MAX_UNITS, TAKEOFF_PASS_MAX_PLAN_REVISIONS) * 3;
 
 export const passWorkflow = workflow
-  .define({ args: { passId: v.id("takeoffAgentPasses") } })
-  .handler(async (step, { passId }): Promise<void> => {
+  .define({
+    args: { passId: v.id("takeoffAgentPasses"), serverReading: v.optional(v.boolean()) },
+  })
+  .handler(async (step, { passId, serverReading }): Promise<void> => {
+    // A leitura no servidor vem antes do laço: a passada começa esperando as páginas
+    // que o editor envia, e depois segue como qualquer outra (takeoffAgentReading.ts).
+    if (serverReading) await runTakeoffAgentServerReading(step, passId);
     for (let loop = 0; loop < MAX_LOOPS; loop++) {
       const state = await step.awaitEvent(takeoffStateEvent);
       const decision: TakeoffPassDecision = await step.runMutation(
@@ -145,6 +154,10 @@ export const onWorkflowComplete = internalMutation({
           ? { kind: "canceled" }
           : { kind: "success" }
     );
+    // as imagens das páginas enviadas para a leitura no servidor saem com a passada
+    await ctx.scheduler.runAfter(0, internal.takeoffAgentReading.release, {
+      passId: context.passId,
+    });
     return null;
   },
 });
@@ -155,17 +168,24 @@ export const startPass = takeoffAgentMutation({
     takeoffExternalId: v.optional(v.string()),
     takeoffName: v.optional(v.string()),
     workspaceId: v.optional(v.id("takeoffWorkspaces")),
+    /** O editor pede a leitura no servidor; só vale com a configuração da empresa ligada. */
+    serverReading: v.optional(v.boolean()),
   },
   returns: v.object({ passId: v.id("takeoffAgentPasses") }),
   handler: async (ctx, args) => {
-    const { passId, supersededWorkflowIds } = await openTakeoffAgentPass(ctx, ctx.user, args);
+    const serverReading =
+      args.serverReading === true && (await takeoffAgentServerReadingEnabled(ctx));
+    const { passId, supersededWorkflowIds } = await openTakeoffAgentPass(ctx, ctx.user, {
+      ...args,
+      serverReading,
+    });
     for (const old of supersededWorkflowIds) {
       await cancel(ctx, components.workflow, old as WorkflowId);
     }
     const workflowId = await start(
       ctx,
       internal.takeoffAgentPass.passWorkflow,
-      { passId },
+      { passId, ...(serverReading ? { serverReading: true } : {}) },
       { onComplete: internal.takeoffAgentPass.onWorkflowComplete, context: { passId } }
     );
     await ctx.db.patch("takeoffAgentPasses", passId, { workflowId });

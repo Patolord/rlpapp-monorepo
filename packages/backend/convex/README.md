@@ -121,6 +121,42 @@ tab, `active`), not by polling. The view carries `lastActivityAt`, the latest of
 model call starts and ends): a phase runs for minutes without an event reaching the pass, and
 this is how another tab tells a pass that is being driven from one a closed tab left `running`.
 
+**The reading phase on the server** (`takeoffAgentReading.ts`, off unless the agent settings
+carry `serverReading`). A pass started with it (`startPass({ serverReading: true })`, granted
+only with the setting on) begins by waiting for one more event, `readingPages`, before the loop:
+the editor asks for upload URLs (`uploadUrls`), stores readable pictures of every page and
+registers each page with its text (`registerPage`, table `takeoffAgentPassPages`), then says the
+pages are there (`reportPages`) or that it will read in the browser after all (`skip`). The
+workflow then runs `begin` (kill switch, budgets, the run), reads the pages a few at a time
+(`SERVER_READING_PARALLEL_PAGES`), one action per call to the model (`readPage`, a raw `fetch`
+to the Messages API with the pictures, the page text and a fixed extraction prompt, answered
+through a tool: `model/procurement/takeoffAgentReadingPrompt.ts`), and closes the reading in
+one mutation (`finish`). The pass view carries `reading` (status and counts), and `result`
+hands the pass's owner the merge of what was read (`mergeServerReading` in
+`@rlpapp/shared/takeoff/agentServerReading`, deterministic, computed when asked). Nothing here
+fails the pass: a refusal and a failed page are states of the reading, and the pass goes on to
+wait for where the takeoff stands, as always.
+
+- Ledger: a reading is one `takeoffAgentRuns` (with `passId` and `passPhase: "reading"`) and each
+  call one `takeoffAgentCalls`, priced and counted against the monthly budgets like a proxy
+  call. Leave is checked in a mutation before the fan-out and before every call (`authorizeCall`:
+  the user's access, the kill switch, the reading phase's turn limit over the whole reading, both
+  budgets with the same reservation per call in flight), and a refusal carries the message the
+  proxy gives. A page gets up to `SERVER_READING_MAX_ATTEMPTS` calls, each one its own step of
+  the workflow with a `step.sleep` between them; a page that fails does not fail the others.
+- Bounds (`@rlpapp/shared/takeoff/agentServerReading`, checked by the editor and again here): 40
+  pages per pass, 24 pictures per page, 1.5 MB per picture, 6 MB per page, 24 000 characters of
+  text. A page's request is built in memory inside the action (the pictures, their base64 and
+  the JSON body: about 30 MB at the 6 MB cap, a third of that for a usual sheet, against the
+  64 MiB an action has), and only ids cross the function arguments and the workflow's journal.
+- The pictures are client drawings. Only the pass's owner registers pages, and only with files
+  it can describe byte for byte (content type, size, SHA-256, stored a moment ago): a storage id
+  alone is never taken. They are deleted (`release`) when the reading ends, again when the
+  pass's workflow completes (every way a pass ends goes through `onWorkflowComplete`), and by an
+  hourly cron (`sweep`) that releases the pages of ended passes and anything older than six
+  hours. What stays in `takeoffAgentPassPages` is what the model read on each page, with no
+  picture and no page text.
+
 Both packages are pinned to the newest versions that accept the Convex version of the catalog
 (`pnpm-workspace.yaml`); newer ones need a newer `convex`, so they move together with it.
 

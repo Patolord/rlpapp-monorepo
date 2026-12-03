@@ -528,6 +528,30 @@ that was under way runs as the first run of it in the new pass. A pass started b
 existed has only its per-phase count: its units start from their first run, and the total it
 already used still bounds it.
 
+**The reading can run on the server (web only, off by default).** With **Leitura das plantas no
+servidor** turned on in App Takeoff → IA, a pass that starts on the web hands its reading to the
+backend instead of opening the reading conversation (`pass/serverReading.ts`,
+`takeoffAgentReading` in the backend). The editor renders every page of every drawing as
+pictures that cover it whole at the zoom the agent reads at (the same render as `view_page`, in
+regions of at most 710 points drawn 1072 pixels wide, so at least 1.5 pixels per point: an A1
+sheet is 12 pictures; `pass/readingPages.ts`), sends them once with the page's text
+(`pass/pageUpload.ts`; the panel shows "Enviando as plantas para leitura: 3 de 12"), and the
+pass's workflow reads the pages in parallel, one model call per page. What comes back is merged
+with no model in it and applied in one undo step (`pass/serverReadingApply.ts`): the inventory
+entries with where each was read, the pages read marked in the view log, and the reading's
+note. When every page was read the note closes the reading and the pass goes straight to the
+plan; when something is left (a page the model failed on, more entries than the inventory
+holds, nothing found) the reading conversation runs in the browser for the rest, told what the
+server already read and what it noted. The reading in the browser is what every failure falls
+back to, with one line in the panel and the status bar saying why: more than 40 pages, a page
+over 24 pictures, a PDF that does not open, an upload that failed, the agent turned off or a
+budget reached. Stop interrupts the upload and the wait. The server is tried once per pass on a
+takeoff (`aiWorkflow.serverReading`), and only for a reading that has not begun, so **Continuar
+passada** never sends the sheets a second time. Each page call is a `takeoffAgentCalls` of a
+reading run, so it shows and counts in App Takeoff → IA like any other. The pictures are deleted
+from the backend when the reading ends and when the pass ends, whatever way it ends. The desktop
+app, standalone dev mode and the eval never ask for it.
+
 **What the agent read is saved with the pass.** `view_page` records each picture sharp enough to
 read (`src/lib/agent/viewLog.ts`), and the pass keeps, per drawing page, the cells of the page
 seen that way (`Project.aiWorkflow.viewed`, one bit per 150-point cell in base64, tens of bytes

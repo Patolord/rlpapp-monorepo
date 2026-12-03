@@ -52,6 +52,7 @@ import { aiStats } from "../lib/aiReview";
 import { isWebMode } from "../lib/webHost";
 import { getActiveWebWorkspace, saveWebWorkspace } from "../lib/webWorkspace";
 import { sendAgentPlanBack } from "./agentPlanRevision";
+import { agentWantsServerReading, runAgentServerReading } from "./agentServerReading";
 import type { Slice } from "./shared";
 
 export interface AgentChatSlice {
@@ -762,6 +763,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         }
         // started here, not by the model: the plan gate holds from the first tool call
         get().commit(startPass);
+        // with the company's setting on, a pass that starts hands its reading to the server
+        const serverReading = agentWantsServerReading(get);
         // On the web the backend's workflow owns the pass: it decides each step, counts the
         // runs and waits for the approval, and the pass survives a reloaded page. Elsewhere
         // (the desktop app, with no backend pass) the same rule runs here.
@@ -778,10 +781,14 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
               // and goes back to planning only when the user sent the plan back
               planRevision: get().project.aiWorkflow?.planRevision?.feedback,
               signal: passAbort.signal,
+              serverReading,
             })
           : localPassDriver();
         serverPassId = driver.passId;
         if (serverPassId) notePassDrivenHere(serverPassId);
+        if (serverPassId && serverReading) {
+          await runAgentServerReading(get, serverPassId, passAbort.signal, sameProject);
+        }
         const outcome = await runPass({
           driver,
           project: () => get().project,

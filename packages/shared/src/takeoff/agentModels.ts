@@ -159,6 +159,12 @@ export interface TakeoffAgentSettings {
    * Off, the editor only offers it.
    */
   autoReviewLessons?: boolean;
+  /**
+   * The reading phase of a pass runs on the server, every page in parallel
+   * (`./agentServerReading`), instead of as a conversation in the browser.
+   * Absent = off.
+   */
+  serverReading?: boolean;
 }
 
 export const DEFAULT_TAKEOFF_AGENT_SETTINGS: TakeoffAgentSettings = {

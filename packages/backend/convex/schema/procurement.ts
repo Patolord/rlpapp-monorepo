@@ -225,7 +225,86 @@ export const takeoffAgentPassExpectedEvent = v.union(
   /** O editor diz como terminou a rodada de fase em andamento. */
   v.literal("phaseReport"),
   /** Uma pessoa responde ao plano: aprova, ou devolve pedindo ajustes. */
-  v.literal("planApproval")
+  v.literal("planApproval"),
+  /**
+   * The editor says the pages of the server reading are registered, or that it
+   * will not send them (`takeoffAgentReading.ts`). Only a pass started with the
+   * server reading begins by waiting for this.
+   */
+  v.literal("readingPages")
+);
+
+/**
+ * The reading phase run on the server (`takeoffAgentPassPages`), as the pass
+ * tells the editor: while the pages are uploaded, while they are read, and how
+ * it ended. Absent on a pass that reads in the browser.
+ */
+export const takeoffAgentPassReading = v.object({
+  status: v.union(
+    /** The editor is uploading the pages. */
+    v.literal("uploading"),
+    /** The pages are being read, a few at a time. */
+    v.literal("running"),
+    /** It ended with at least one page read: the editor fetches the result. */
+    v.literal("ready"),
+    /** It ended with no page read (refused, or every page failed). */
+    v.literal("failed"),
+    /** The editor did not send the pages (over the bounds, an upload failed). */
+    v.literal("skipped")
+  ),
+  /** Pages registered, read and given up on. */
+  pages: v.number(),
+  done: v.number(),
+  failed: v.number(),
+  /** Why it was not used or stopped early, in pt-BR, for the editor's status line. */
+  message: v.optional(v.string()),
+  /** The run (`takeoffAgentRuns`) the page calls are filed under. */
+  runId: v.optional(v.id("takeoffAgentRuns")),
+  endedAt: v.optional(v.number()),
+});
+
+const takeoffAgentPageRegion = v.object({
+  x: v.number(),
+  y: v.number(),
+  w: v.number(),
+  h: v.number(),
+});
+
+const takeoffAgentPageItem = v.object({
+  source: v.string(),
+  quantity: v.optional(v.number()),
+  region: v.optional(takeoffAgentPageRegion),
+});
+
+/** One picture of a page in Convex Storage and the part of the page it shows, in page points. */
+export const takeoffAgentPageTile = v.object({
+  storageId: v.id("_storage"),
+  region: takeoffAgentPageRegion,
+  bytes: v.number(),
+});
+
+/**
+ * What one model call read on one page (`ServerReadingExtraction` in
+ * @rlpapp/shared/takeoff/agentServerReading).
+ */
+export const takeoffAgentPageExtraction = v.object({
+  titleBlock: v.optional(
+    v.object({
+      sheetName: v.optional(v.string()),
+      discipline: v.optional(v.string()),
+      scale: v.optional(v.string()),
+    })
+  ),
+  legend: v.array(v.object({ symbol: v.string(), meaning: v.string() })),
+  scheduleRows: v.array(takeoffAgentPageItem),
+  callouts: v.array(takeoffAgentPageItem),
+  outOfScope: v.optional(v.string()),
+});
+
+export const takeoffAgentPassPageStatus = v.union(
+  v.literal("pending"),
+  v.literal("done"),
+  v.literal("failed")
 );
 
 /**
@@ -567,6 +646,11 @@ export const procurementTables = {
          * as sugestões; ausente = desligado (o editor só oferece).
          */
         autoReviewLessons: v.optional(v.boolean()),
+        /**
+         * The reading phase runs on the server, every page in parallel
+         * (`takeoffAgentReading.ts`); absent or false = in the browser.
+         */
+        serverReading: v.optional(v.boolean()),
         updatedAt: v.number(),
         updatedByUserId: v.optional(v.id("users")),
       })
@@ -693,6 +777,8 @@ export const procurementTables = {
     /** O último pedido de ajustes, nas palavras do usuário, e quando foi feito. */
     planRevisionFeedback: v.optional(v.string()),
     planRevisionAt: v.optional(v.number()),
+    /** The reading phase run on the server, when this pass asked for it. */
+    reading: v.optional(takeoffAgentPassReading),
     errorMessage: v.optional(v.string()),
     startedAt: v.number(),
     updatedAt: v.number(),
@@ -704,6 +790,41 @@ export const procurementTables = {
       "startedAt",
     ])
     .index("by_userId_and_startedAt", ["userId", "startedAt"]),
+  // Pages of a pass whose reading phase runs on the server
+  // (takeoffAgentReading.ts): the editor uploads readable pictures of each page
+  // to Convex Storage and registers them here; one model call per page reads
+  // them and leaves what it found (`extraction`). The pictures are client
+  // drawings: they belong to the pass, only its owner registers or reads them,
+  // and they are deleted as soon as the reading ends, again when the pass ends
+  // in any way, and by a sweep (`stored` is what the sweep looks for).
+  takeoffAgentPassPages: defineTable({
+    passId: v.id("takeoffAgentPasses"),
+    userId: v.id("users"),
+    /** Order of the page in the pass: the drawings in the takeoff's order, then their pages. */
+    index: v.number(),
+    /** The drawing's id in the takeoff, and its name for the notes. */
+    drawingKey: v.string(),
+    drawingName: v.string(),
+    /** 0-based page of the drawing's PDF. */
+    page: v.number(),
+    /** Page size in page points. */
+    width: v.number(),
+    height: v.number(),
+    tiles: v.array(takeoffAgentPageTile),
+    /** The page's selectable text with positions, clipped; emptied with the pictures. */
+    text: v.string(),
+    status: takeoffAgentPassPageStatus,
+    /** Model calls made for this page. */
+    attempts: v.number(),
+    extraction: v.optional(takeoffAgentPageExtraction),
+    error: v.optional(v.string()),
+    /** True while the pictures are still in storage. */
+    stored: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_passId_and_index", ["passId", "index"])
+    .index("by_stored_and_createdAt", ["stored", "createdAt"]),
   // Chamadas individuais ao modelo dentro de uma execução (`takeoffAgentRuns`),
   // gravadas pelo proxy HTTP ao fim de cada stream (inclusive aborto ou erro).
   takeoffAgentCalls: defineTable({

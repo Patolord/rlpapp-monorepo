@@ -28,6 +28,7 @@ import type { Project } from "../../types";
 import { unitKickoff } from "../markingUnits";
 import { passStep, type WorkflowPhase } from "../workflow";
 import { type PassPhase, passPhase } from "./phases";
+import { serverReadingKickoff } from "./serverReadingApply";
 
 /** How one run of a phase ended, as the caller saw it. */
 export type PhaseTurn = TakeoffPassPhaseReport;
@@ -120,6 +121,8 @@ export function phaseKickoff(
       ? `Esta é a ${attempt}ª rodada ${unit ? "desta unidade" : "desta fase"}: continue do ponto em que o takeoff está, sem refazer o que já foi feito.`
       : "",
     missing.length > 0 ? `O que o app ainda encontra faltando:\n- ${missing.join("\n- ")}` : "",
+    // the server read part of the sheets before this conversation: what it left to read
+    phase.id === "reading" ? serverReadingKickoff(project) : "",
     phase.id !== "reading" && workflow?.checkpoint?.status === "approved"
       ? `Plano aprovado pelo usuário:\n${workflow.checkpoint.summary}`
       : "",

@@ -50,4 +50,14 @@ crons.cron(
   {},
 );
 
+// Leitura no servidor do agente do Takeoff: apaga as imagens de páginas que
+// sobraram de uma passada encerrada ou abandonada (takeoffAgentReading.ts). A
+// limpeza normal acontece no fim da leitura e da passada; isto é a rede de baixo.
+crons.interval(
+  "takeoff agent: imagens de paginas esquecidas",
+  { hours: 1 },
+  internal.takeoffAgentReading.sweep,
+  {},
+);
+
 export default crons;

@@ -559,6 +559,12 @@ export interface AiWorkflow {
    * from what was read. It belongs to the pass: it leaves with it, and with the drawing.
    */
   viewed?: Record<string, AiViewedDrawing>;
+  /**
+   * The reading of this pass was handed to the server (lib/agent/pass/serverReading.ts): set
+   * once its result was applied or given up on, so a pass that goes on does not send the sheets
+   * and pay for them again. Undefined when the reading was only ever done in the browser.
+   */
+  serverReading?: AiServerReading;
   /** When the pass went through its last phase; undefined while it is under way. */
   finishedAt?: number;
   /**
@@ -567,6 +573,22 @@ export interface AiWorkflow {
    * closing of its own.
    */
   closing?: AiPassClosing;
+}
+
+/** What the reading run on the server left on the takeoff. */
+export interface AiServerReading {
+  /** When its result was applied, or the reading was given up on. */
+  at: number;
+  /** Pages the server read (the ones it found out of scope included). */
+  read: number;
+  /** Pages it was sent and did not read (0-based): the reading in the browser reads them. */
+  unread: { drawingId: string; page: number }[];
+  /**
+   * What the server noted of the sheets it read (title blocks, legends), in Portuguese, kept
+   * while the reading is still open: the conversation that closes it is told them. When the
+   * server's reading closed the phase by itself, they are the reading's handoff instead.
+   */
+  notes?: string;
 }
 
 /** A gap of the final review the agent left open on purpose, with its reason for the estimator. */
