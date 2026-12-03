@@ -1,8 +1,11 @@
 import { v } from "convex/values";
 import {
   decideTakeoffPassStep,
+  TAKEOFF_PASS_PLAN_FEEDBACK_MAX,
+  TAKEOFF_PASS_PLAN_SUMMARY_MAX,
   type TakeoffPassDecision,
   type TakeoffPassPhaseReport,
+  type TakeoffPassPlanSnapshot,
   type TakeoffPassState,
 } from "@rlpapp/shared/takeoff/agentPass";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -12,6 +15,7 @@ import {
   takeoffAgentPassExpectedEvent,
   takeoffAgentPassInstruction,
   takeoffAgentPassPhase,
+  takeoffAgentPassPlanSnapshot,
   takeoffAgentPassStatus,
 } from "../../schema/procurement";
 
@@ -35,6 +39,8 @@ const MAX_NAME_LEN = 200;
 const MAX_MISSING = 12;
 const MAX_MISSING_LEN = 600;
 const MAX_TOOLS = 200;
+/** Teto das contagens de um plano aprovado: nenhum takeoff chega perto, e o campo fica limitado. */
+const MAX_PLAN_COUNT = 10_000;
 
 /** Em que pé o takeoff está, como o editor relata (`TakeoffPassState`). */
 export const takeoffPassStateValidator = v.union(
@@ -85,10 +91,34 @@ export const takeoffAgentPassViewValidator = v.object({
   /** O evento que a passada aceita agora; null enquanto o workflow decide ou depois do fim. */
   expects: v.union(takeoffAgentPassExpectedEvent, v.null()),
   approvedAt: v.union(v.number(), v.null()),
+  /** Vezes que o usuário devolveu o plano pedindo ajustes. */
+  planRevisions: v.number(),
   errorMessage: v.union(v.string(), v.null()),
   startedAt: v.number(),
   endedAt: v.union(v.number(), v.null()),
 });
+
+/**
+ * O que a passada guarda sobre o plano, para quem audita uma execução: o que
+ * foi aprovado e quando, e os ajustes pedidos antes disso.
+ */
+export const takeoffAgentPassPlanAuditValidator = v.object({
+  approvedAt: v.union(v.number(), v.null()),
+  approvedPlan: v.union(takeoffAgentPassPlanSnapshot, v.null()),
+  revisions: v.number(),
+  lastRevisionFeedback: v.union(v.string(), v.null()),
+  lastRevisionAt: v.union(v.number(), v.null()),
+});
+
+export function takeoffAgentPassPlanAudit(pass: Doc<"takeoffAgentPasses">) {
+  return {
+    approvedAt: pass.approvedAt ?? null,
+    approvedPlan: pass.approvedPlan ?? null,
+    revisions: pass.planRevisions ?? 0,
+    lastRevisionFeedback: pass.planRevisionFeedback ?? null,
+    lastRevisionAt: pass.planRevisionAt ?? null,
+  };
+}
 
 const ACTIVE: ReadonlySet<Doc<"takeoffAgentPasses">["status"]> = new Set([
   "running",
@@ -112,6 +142,7 @@ function passView(pass: Doc<"takeoffAgentPasses">) {
     instruction: pass.instruction ?? null,
     expects: pass.expectedEvent ?? null,
     approvedAt: pass.approvedAt ?? null,
+    planRevisions: pass.planRevisions ?? 0,
     errorMessage: pass.errorMessage ?? null,
     startedAt: pass.startedAt,
     endedAt: pass.endedAt ?? null,
@@ -380,27 +411,87 @@ export async function recordTakeoffAgentPassReport(
  * A aprovação do plano, com quem aprovou. Só se aprova o plano que a passada
  * está esperando, e uma vez: na mesma transação a passada volta a rodar e a
  * esperar o estado do takeoff, então um segundo clique não enfileira outra
- * aprovação (que aprovaria sozinha um plano reaberto mais tarde). Devolve o
- * workflow a que o evento vai.
+ * aprovação (que aprovaria sozinha um plano reaberto mais tarde). `plan` é o
+ * que o editor diz que o plano continha: fica na passada, para se saber
+ * depois o que foi aprovado. Devolve o workflow a que o evento vai.
  */
 export async function approveTakeoffAgentPass(
   ctx: MutationCtx,
   user: Doc<"users">,
-  passId: Id<"takeoffAgentPasses">
+  passId: Id<"takeoffAgentPasses">,
+  plan?: TakeoffPassPlanSnapshot
 ): Promise<string | null> {
-  const pass = await ownedTakeoffAgentPass(ctx, user, passId);
-  if (pass.status !== "awaiting_approval" || pass.expectedEvent !== "planApproval") {
-    throw ruleViolation("Esta passada não tem um plano aguardando aprovação.");
-  }
+  const pass = await planAwaitingAnswer(ctx, user, passId);
   const now = Date.now();
   await ctx.db.patch("takeoffAgentPasses", passId, {
     status: "running",
     expectedEvent: "takeoffState",
     approvedAt: now,
     approvedByUserId: user._id,
+    ...(plan ? { approvedPlan: clipPlanSnapshot(plan) } : {}),
     updatedAt: now,
   });
   return pass.workflowId ?? null;
+}
+
+/**
+ * O usuário devolve o plano pedindo ajustes, em vez de aprovar. Vale para o
+ * mesmo plano que a aprovação valeria, e também uma vez só: na mesma transação
+ * a passada volta a rodar e a esperar o estado do takeoff, que agora é a fase
+ * de plano outra vez. Nada é gravado como aprovado.
+ *
+ * As rodadas de plano recomeçam do zero: quem pediu a rodada a mais foi o
+ * usuário, então ela não gasta as tentativas que a fase tem para terminar
+ * sozinha. O total de rodadas da passada (`TAKEOFF_PASS_MAX_RUNS`) continua
+ * valendo, e é o que limita quantas vezes um plano pode ser devolvido.
+ * Devolve o workflow a que o evento vai.
+ */
+export async function requestTakeoffAgentPassPlanRevision(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  passId: Id<"takeoffAgentPasses">,
+  feedback: string
+): Promise<string | null> {
+  const pass = await planAwaitingAnswer(ctx, user, passId);
+  const text = clip(feedback, TAKEOFF_PASS_PLAN_FEEDBACK_MAX);
+  if (!text) throw ruleViolation("Descreva o que precisa mudar no plano.");
+  const now = Date.now();
+  await ctx.db.patch("takeoffAgentPasses", passId, {
+    status: "running",
+    expectedEvent: "takeoffState",
+    attempts: { ...pass.attempts, planning: 0 },
+    planRevisions: (pass.planRevisions ?? 0) + 1,
+    planRevisionFeedback: text,
+    planRevisionAt: now,
+    updatedAt: now,
+  });
+  return pass.workflowId ?? null;
+}
+
+/** A passada, quando ela tem um plano esperando a resposta de quem a iniciou. */
+async function planAwaitingAnswer(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  passId: Id<"takeoffAgentPasses">
+): Promise<Doc<"takeoffAgentPasses">> {
+  const pass = await ownedTakeoffAgentPass(ctx, user, passId);
+  if (pass.status !== "awaiting_approval" || pass.expectedEvent !== "planApproval") {
+    throw ruleViolation("Esta passada não tem um plano aguardando aprovação.");
+  }
+  return pass;
+}
+
+/** O plano aprovado vem do cliente: resumo aparado e contagens inteiras dentro de um teto. */
+function clipPlanSnapshot(plan: TakeoffPassPlanSnapshot): TakeoffPassPlanSnapshot {
+  const count = (n: number) =>
+    Number.isFinite(n) ? Math.min(MAX_PLAN_COUNT, Math.max(0, Math.trunc(n))) : 0;
+  return {
+    summary: plan.summary.trim().slice(0, TAKEOFF_PASS_PLAN_SUMMARY_MAX),
+    locations: count(plan.locations),
+    disciplines: count(plan.disciplines),
+    inventory: count(plan.inventory),
+    notes: count(plan.notes),
+  };
 }
 
 /** Encerra uma passada em andamento a pedido do usuário. Devolve o workflow a cancelar. */

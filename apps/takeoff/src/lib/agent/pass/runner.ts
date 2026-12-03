@@ -97,6 +97,18 @@ export function phaseKickoff(
     phase.id !== "reading" && workflow?.checkpoint?.status === "approved"
       ? `Plano aprovado pelo usuário:\n${workflow.checkpoint.summary}`
       : "",
+    // the plan came back from the user: what they asked for is the reason this phase runs again
+    phase.id === "planning" && workflow?.planRevision
+      ? [
+          `O usuário não aprovou o plano e pediu estes ajustes:\n"""\n${workflow.planRevision.feedback}\n"""`,
+          workflow.planRevision.summary
+            ? `Plano que ele recebeu:\n${workflow.planRevision.summary}`
+            : "",
+          "Aplique os ajustes, mantenha o resto do plano como estava e apresente o plano de novo com request_plan_approval.",
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      : "",
   ];
   return lines.filter(Boolean).join("\n\n");
 }

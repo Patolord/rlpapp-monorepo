@@ -187,9 +187,24 @@ export const takeoffAgentPassExpectedEvent = v.union(
   v.literal("takeoffState"),
   /** O editor diz como terminou a rodada de fase em andamento. */
   v.literal("phaseReport"),
-  /** Uma pessoa aprova o plano. */
+  /** Uma pessoa responde ao plano: aprova, ou devolve pedindo ajustes. */
   v.literal("planApproval")
 );
+
+/**
+ * O que o plano continha quando foi aprovado, como o editor informou
+ * (`TakeoffPassPlanSnapshot` em @rlpapp/shared/takeoff/agentPass): o resumo
+ * que a pessoa leu e quanto o plano cobria. Fica na passada para auditoria.
+ */
+export const takeoffAgentPassPlanSnapshot = v.object({
+  summary: v.string(),
+  locations: v.number(),
+  disciplines: v.number(),
+  /** Linhas do inventário (quadros e chamadas da prancha). */
+  inventory: v.number(),
+  /** Linhas com uma nota no lugar de uma linha de orçamento ou kit. */
+  notes: v.number(),
+});
 
 export const takeoffAgentCallStatus = v.union(
   v.literal("ok"),
@@ -616,6 +631,13 @@ export const procurementTables = {
     expectedEvent: v.optional(takeoffAgentPassExpectedEvent),
     approvedAt: v.optional(v.number()),
     approvedByUserId: v.optional(v.id("users")),
+    /** O plano que foi aprovado, como o editor informou ao aprovar. */
+    approvedPlan: v.optional(takeoffAgentPassPlanSnapshot),
+    /** Vezes que o usuário devolveu o plano pedindo ajustes, em vez de aprovar. */
+    planRevisions: v.optional(v.number()),
+    /** O último pedido de ajustes, nas palavras do usuário, e quando foi feito. */
+    planRevisionFeedback: v.optional(v.string()),
+    planRevisionAt: v.optional(v.number()),
     errorMessage: v.optional(v.string()),
     startedAt: v.number(),
     updatedAt: v.number(),

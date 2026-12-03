@@ -359,6 +359,10 @@ from a run: a pass is made of several runs, one per run of a phase.
 agente": the gaps of the final review it left open, each with a reason the
 estimator reads in the review of suggestions (`aiWorkflow.closing` on the
 takeoff).
+The plan gets one of two answers: "Aprovar plano" (`approvePlan`, which keeps
+what was approved on the pass as `approvedPlan`) or "Pedir ajustes"
+(`requestPlanRevision`: the same pass plans again with the user's text, and
+nothing is recorded as approved).
 
 ## Inventory
 

@@ -100,6 +100,9 @@ Full tree in the README's "Layout" section. Where to start:
   The last phase is an audit that only `finish_check` ends (`finishCheck.ts`): it runs the review
   of `reviewTool.ts` and closes the pass when every gap is fixed or justified; `closing.ts` says
   which gaps a reason can settle and what the review of suggestions shows of them.
+  `planOverview.ts` derives what the plan card shows (`components/AgentPlanCard.tsx`) and the
+  small snapshot sent with the approval; a plan sent back with adjustments is
+  `requestPlanRevision` in `workflow.ts` and `store/agentPlanRevision.ts`.
   `pass/` is the pass run by code: the phases as data live in
   `@rlpapp/shared/takeoff/agentPass` (shared with the backend), `runner.ts` is the editor's loop
   (one phase per conversation, its exit checked in code), and `serverDriver.ts` hands the

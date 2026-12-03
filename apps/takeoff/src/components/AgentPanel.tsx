@@ -33,6 +33,7 @@ import { WORKFLOW_PHASES, workflowStatus } from "../lib/agent/workflow";
 import { buildAiReviewPlan } from "../lib/aiReviewPlan";
 import { useDoc } from "../lib/session";
 import { useStore } from "../store";
+import { AgentPlanCard } from "./AgentPlanCard";
 import { Button } from "./ui";
 
 const CONTINUE_PROMPT =
@@ -286,7 +287,6 @@ export function AgentPanel() {
     compactAgentConversation,
     stopAgentRun,
     clearAgentConversation,
-    approveAgentPlan,
     endAgentPass,
     runAgentPass,
     signIn,
@@ -330,7 +330,6 @@ export function AgentPanel() {
   const phaseAt = workflow?.finished
     ? WORKFLOW_PHASES.length
     : WORKFLOW_PHASES.findIndex((p) => p.id === phaseShown);
-  const planSummary = project.aiWorkflow?.checkpoint?.summary ?? "";
   const canContinuePass =
     canSend && !busy && Boolean(workflow) && !workflow?.finished && !workflow?.awaitingApproval;
 
@@ -501,11 +500,13 @@ export function AgentPanel() {
                 ? "Passada concluída"
                 : workflow.awaitingApproval
                   ? "Plano aguardando a sua aprovação"
-                  : `Inventário: ${workflow.inventory} ${workflow.inventory === 1 ? "linha" : "linhas"}${
-                      workflow.pending > 0
-                        ? ` · ${workflow.pending} ${workflow.pending === 1 ? "pendência" : "pendências"}`
-                        : ""
-                    }`}
+                  : workflow.revisionRequested
+                    ? "Plano devolvido com ajustes"
+                    : `Inventário: ${workflow.inventory} ${workflow.inventory === 1 ? "linha" : "linhas"}${
+                        workflow.pending > 0
+                          ? ` · ${workflow.pending} ${workflow.pending === 1 ? "pendência" : "pendências"}`
+                          : ""
+                      }`}
             </span>
             {canContinuePass && (
               <button
@@ -784,29 +785,7 @@ export function AgentPanel() {
       )}
 
       {/* Checkpoint of the pass: the plan is approved here before any quantity is marked */}
-      {!busy && workflow?.awaitingApproval && (
-        <div className="flex flex-col gap-1.5 border-t border-violet-300 bg-violet-500/10 px-3 py-2 text-[11px]">
-          <span className="font-medium text-violet-800">
-            Plano do agente: aprove antes de ele marcar as quantidades
-          </span>
-          {planSummary && (
-            <div className="select-text max-h-40 cursor-text overflow-y-auto whitespace-pre-wrap rounded border border-violet-300/60 bg-neutral-950/60 px-2 py-1.5 leading-snug text-neutral-200">
-              {planSummary}
-            </div>
-          )}
-          <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 text-neutral-400">Para corrigir, responda no chat.</span>
-            <button
-              type="button"
-              onClick={approveAgentPlan}
-              className="flex shrink-0 items-center gap-1 rounded bg-violet-600 px-2 py-1 font-medium text-white hover:bg-violet-700"
-            >
-              <Check size={12} />
-              Aprovar plano
-            </button>
-          </div>
-        </div>
-      )}
+      {!busy && workflow?.awaitingApproval && <AgentPlanCard canRun={canSend} />}
 
       {/* Composer */}
       <div className="border-t border-neutral-800 p-2.5">

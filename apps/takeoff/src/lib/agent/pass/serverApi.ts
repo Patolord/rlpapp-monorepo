@@ -10,6 +10,7 @@ import {
   getAgentPassAsUser,
   reportAgentPassPhaseAsUser,
   reportAgentPassStateAsUser,
+  requestAgentPassPlanRevisionAsUser,
   startAgentPassAsUser,
 } from "../../account/convex";
 import type { PassApi } from "./serverDriver";
@@ -20,6 +21,7 @@ export const serverPassApi: PassApi = {
   get: (passId) => getAgentPassAsUser(passId),
   reportState: (passId, state) => reportAgentPassStateAsUser(passId, state),
   reportPhase: (passId, seq, report) => reportAgentPassPhaseAsUser(passId, seq, report),
-  approvePlan: (passId) => approveAgentPassPlanAsUser(passId),
+  approvePlan: (passId, plan) => approveAgentPassPlanAsUser(passId, plan),
+  requestPlanRevision: (passId, feedback) => requestAgentPassPlanRevisionAsUser(passId, feedback),
   cancel: (passId) => cancelAgentPassAsUser(passId),
 };

@@ -387,7 +387,16 @@ has started, `add_markings`, `add_kit_run`, `add_duct_runs` and `add_vrf_runs` a
 the plan is approved. `request_plan_approval` only takes a plan the earlier phases prepared (an
 inventory, a scaled page, locations, lines or kits, every entry tied to a line that exists
 (`item_id`), to a kit (`kit_id`: a kit's lines are only created when its run is marked) or
-carrying a note), shows it in the panel and waits: the user clicks **Aprovar plano** or answers with corrections. The plan is the
+carrying a note), shows it in the panel and waits. The card (`components/AgentPlanCard.tsx`) shows
+what the plan settled, read from the takeoff and not from the model's text (`planOverview.ts`):
+the scale of each page, the locations, the disciplines and every inventory entry with what it
+is tied to and the written quantity, the entries nothing accounts for first and marked; the
+agent's summary stays above it. The user clicks **Aprovar plano** or **Pedir ajustes**, which
+takes a short text, reopens the plan with nothing recorded as approved (`requestPlanRevision`,
+the text kept in `aiWorkflow.planRevision`) and runs the planning phase again with that text
+quoted in its opening message and returned by `get_workflow` (`plan_revision`), until a new
+plan is put up. **Pedir ajustes** is for the built-in agent's plan; an external agent's plan is
+corrected by answering that agent. The plan is the
 inventory the user saw: changing it while the answer is awaited, or adding an entry or tying one
 to another line after the approval, reopens the plan; a quantity or note corrected while marking
 does not. Approving continues the built-in agent only when the plan is its own: an external
@@ -433,8 +442,12 @@ On the web the driver is the backend (`serverDriver.ts`): the pass is a durable 
 sequence. The editor is the only one that can see the drawing and the takeoff, so it sends
 where the takeoff stands; the workflow decides the next step, counts the runs of each phase and
 leaves the instruction on the pass (`takeoffAgentPasses`); the editor runs the phase and sends
-how it ended; the plan's approval is an event the workflow waits for, recorded with who
-approved. Each run of a phase is a `takeoffAgentRuns` filed under the pass with its phase, so
+how it ended; the answer to the plan is an event the workflow waits for. An approval is
+recorded with who approved and what the plan held (its summary and the counts of locations,
+disciplines and inventory entries, sent by the editor); a request for adjustments records no
+approval, keeps the same pass, counts the plans sent back and gives the planning phase its
+runs again (the pass as a whole still stops at `TAKEOFF_PASS_MAX_RUNS`). A plan reopened some
+other way (the inventory changed in the chat) still ends that pass and starts another. Each run of a phase is a `takeoffAgentRuns` filed under the pass with its phase, so
 App Takeoff → IA shows cost and turns per phase, and a reloaded page goes on with the pass
 under way. With no backend pass (the desktop app, the tests) the same rule,
 `decideTakeoffPassStep`, runs in the editor (`localPassDriver`). A

@@ -33,6 +33,8 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
+import { AiRunPassPlan, hasPassPlanHistory } from "./ai-run-pass-plan";
+
 function formatDateTimeBrt(ts: number): string {
   return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
@@ -256,6 +258,8 @@ export function AiRunInspectorSheet({
                 </p>
               </div>
             </div>
+
+            {hasPassPlanHistory(detail.passPlan) && <AiRunPassPlan plan={detail.passPlan} />}
 
             {/* Tool frequency */}
             {detail.metrics.toolCounts.length > 0 && (

@@ -44,6 +44,10 @@ import {
   takeoffAgentRunStatus,
 } from "../../schema/procurement";
 import {
+  takeoffAgentPassPlanAudit,
+  takeoffAgentPassPlanAuditValidator,
+} from "./takeoffAgentPass";
+import {
   sanitizeTakeoffAgentPhaseOverrides,
   takeoffAgentSettingsForRun,
 } from "./takeoffAgentPhaseSettings";
@@ -182,6 +186,8 @@ export const takeoffAgentCallDetailValidator = v.object({
 
 export const takeoffAgentRunDetailValidator = v.object({
   run: takeoffAgentRunSummaryValidator,
+  /** O plano da passada a que a execução pertence: o aprovado e os ajustes pedidos. */
+  passPlan: v.union(takeoffAgentPassPlanAuditValidator, v.null()),
   settings: v.object({
     maxTurnsPerRun: v.number(),
     maxTokensPerTurn: v.number(),
@@ -1297,7 +1303,7 @@ export async function getTakeoffAgentRunDetail(
     });
   }
 
-  const [user, settings, callDocs] = await Promise.all([
+  const [user, settings, callDocs, pass] = await Promise.all([
     ctx.db.get("users", run.userId),
     getTakeoffAgentSettings(ctx),
     ctx.db
@@ -1305,6 +1311,7 @@ export async function getTakeoffAgentRunDetail(
       .withIndex("by_run", (q) => q.eq("runId", run._id))
       .order("asc")
       .take(MAX_RUN_DETAIL_CALLS),
+    run.passId ? ctx.db.get("takeoffAgentPasses", run.passId) : null,
   ]);
 
   const runSettings = resolveTakeoffAgentRunSettings(settings, run.passPhase);
@@ -1397,6 +1404,7 @@ export async function getTakeoffAgentRunDetail(
       lastOutputTokens: lastCall ? lastCall.outputTokens : null,
       lastDurationMs: lastCall ? lastCall.durationMs : null,
     },
+    passPlan: pass ? takeoffAgentPassPlanAudit(pass) : null,
     // the limits this run is measured against: its phase's, when it has one
     settings: {
       maxTurnsPerRun: runSettings.maxTurnsPerRun,

@@ -2,12 +2,15 @@ import {
   decideTakeoffPassStep,
   type TakeoffPassAttempts,
   type TakeoffPassPhaseReport,
+  type TakeoffPassPlanSnapshot,
   type TakeoffPassState,
+  takeoffPassPhase,
 } from "@rlpapp/shared/takeoff/agentPass";
 import { describe, expect, it } from "vitest";
+import { planSnapshot } from "../planOverview";
 import { type FakeApp, fakeApp } from "../testContext";
 import { AGENT_TOOLS } from "../tools";
-import { approvePlan, passStep } from "../workflow";
+import { approvePlan, passStep, requestPlanRevision } from "../workflow";
 import { type PhaseRun, type PhaseTurn, runPass } from "./runner";
 import {
   openServerPass,
@@ -39,11 +42,23 @@ const existing = (over: Partial<ServerPass>): ServerPass => ({
  * and its guards: each event is taken once, and only when it is the one the pass expects.
  * `lag` reads of the pass go by before a decision shows, as the workflow takes a moment to run.
  */
-function fakeServer(opts: { lag?: number; existing?: ServerPass } = {}) {
+function fakeServer(
+  opts: {
+    lag?: number;
+    existing?: ServerPass;
+    /** Runs of each phase the existing pass already made. */
+    attempts?: TakeoffPassAttempts;
+  } = {},
+) {
   const calls: string[] = [];
   const reports: { seq: number; report: TakeoffPassPhaseReport }[] = [];
-  const attempts: TakeoffPassAttempts = {};
-  let runs = 0;
+  const attempts: TakeoffPassAttempts = { ...opts.attempts };
+  /** What the pass keeps of the user's answers to its plan. */
+  const plan: { approved: (TakeoffPassPlanSnapshot | null)[]; revisions: string[] } = {
+    approved: [],
+    revisions: [],
+  };
+  let runs = Object.values(attempts).reduce((sum, n) => sum + (n ?? 0), 0);
   let pass: ServerPass | null = opts.existing ?? null;
   let pending: ServerPass["instruction"] = null;
   let lagLeft = 0;
@@ -95,9 +110,20 @@ function fakeServer(opts: { lag?: number; existing?: ServerPass } = {}) {
           ? { ...pass, expects: "takeoffState" }
           : { ...pass, status: "stopped", expects: null };
     },
-    async approvePlan() {
+    async approvePlan(_id, snapshot) {
       if (pass?.expects !== "planApproval") throw new Error("no plan awaits approval");
       calls.push("approve");
+      plan.approved.push(snapshot ?? null);
+      pass = { ...pass, status: "running", expects: "takeoffState" };
+    },
+    async requestPlanRevision(_id, feedback) {
+      // the same guard as the approval, and no approval recorded
+      if (pass?.expects !== "planApproval") throw new Error("no plan awaits approval");
+      if (!feedback.trim()) throw new Error("nothing asked");
+      calls.push("revise");
+      plan.revisions.push(feedback);
+      // the run the user asked for does not count against the phase's own attempts
+      attempts.planning = 0;
       pass = { ...pass, status: "running", expects: "takeoffState" };
     },
     async cancel() {
@@ -105,7 +131,7 @@ function fakeServer(opts: { lag?: number; existing?: ServerPass } = {}) {
       if (pass) pass = { ...pass, status: "canceled", expects: null };
     },
   };
-  return { api, calls, reports, started, pass: () => pass };
+  return { api, calls, reports, started, plan, pass: () => pass };
 }
 
 const noSleep = async () => {};
@@ -192,6 +218,60 @@ describe("the pass driven by the backend", () => {
       expect(server.calls).toEqual(["active", "approve", "state:marking"]);
       await driver.report({ status: "completed", tools: [] });
       expect(server.reports[0].seq).toBe(5);
+    });
+
+    it("is approved with what the plan held, for the pass to keep", async () => {
+      const server = fakeServer({ existing: waiting() });
+      const approvedPlan = {
+        summary: "Escala 1:50.",
+        locations: 3,
+        disciplines: 2,
+        inventory: 9,
+        notes: 1,
+      };
+      await openServerPass(server.api, {
+        ...base,
+        takeoffExternalId: "proj-a",
+        state: marking,
+        planApproved: true,
+        approvedPlan,
+      });
+      expect(server.plan.approved).toEqual([approvedPlan]);
+      expect(server.plan.revisions).toEqual([]);
+    });
+
+    it("goes back to planning in the same pass when the user sent the plan back", async () => {
+      // the planning phase had used every run it gets before the plan was put up
+      const max = takeoffPassPhase("planning").maxAttempts;
+      const server = fakeServer({ existing: waiting(), attempts: { planning: max } });
+      const driver = await openServerPass(server.api, {
+        ...base,
+        takeoffExternalId: "proj-a",
+        state: planning,
+        planRevision: "  A escala da prancha 2 é 1:75.  ",
+      });
+      // no cancel and restart, and nothing approved
+      expect(server.calls).toEqual(["active", "revise"]);
+      expect(driver.passId).toBe("pass9");
+      expect(server.plan).toEqual({ approved: [], revisions: ["A escala da prancha 2 é 1:75."] });
+      expect(server.started).toHaveLength(0);
+      // the run the user asked for is a first attempt, not one past the phase's limit
+      expect(await driver.decide(planning)).toEqual({ kind: "run", phase: "planning", attempt: 1 });
+      expect(server.calls).toEqual(["active", "revise", "state:planning"]);
+      await driver.report({ status: "completed", tools: ["request_plan_approval"] });
+      expect(server.reports[0].seq).toBe(5);
+      expect(await driver.decide({ kind: "approval" })).toEqual({ kind: "approval" });
+    });
+
+    it("still waits while the plan waits on the takeoff, whatever feedback it kept", async () => {
+      const server = fakeServer({ existing: waiting() });
+      await openServerPass(server.api, {
+        ...base,
+        takeoffExternalId: "proj-a",
+        state: { kind: "approval" },
+        planRevision: "Falta o térreo",
+      });
+      expect(server.calls).toEqual(["active"]);
     });
 
     it("is ended, with no approval recorded, when the plan was reopened instead", async () => {
@@ -324,12 +404,13 @@ describe("a whole pass through the backend's driver", () => {
     return text && text.type === "text" ? JSON.parse(text.text) : null;
   };
 
-  it("runs the same phases, with each run filed under the pass", async () => {
-    const app = fakeApp();
+  /** A takeoff, the backend's pass and a model that does each phase's work, driven together. */
+  function passUnderTest() {
+    const app = fakeApp({ origin: "builtin" });
     const server = fakeServer({ lag: 1 });
-    const ran: { phase: string; passId?: string }[] = [];
+    const ran: { phase: string; passId?: string; kickoff: string }[] = [];
     const runPhase = async (run: PhaseRun): Promise<PhaseTurn> => {
-      ran.push({ phase: run.phase.id, passId: run.passId });
+      ran.push({ phase: run.phase.id, passId: run.passId, kickoff: run.kickoff });
       const tools: string[] = [];
       const call = async (name: string, args: Record<string, unknown> = {}) => {
         const data = await callIn(run, app, name, args);
@@ -342,6 +423,10 @@ describe("a whole pass through the backend's driver", () => {
         });
         app.ctx.seen.record("d1", 0, { x: 0, y: 0, w: 1000, h: 800 }, 2);
         await call("write_handoff", { phase: "reading", text: "Carimbo: 1:50." });
+      } else if (run.phase.id === "planning" && app.project().locations.length > 0) {
+        // planning again: when the plan came back from the user, only what they asked changes
+        if (app.project().aiWorkflow?.planRevision) await call("set_scale", { ratio: 75 });
+        await call("request_plan_approval", { summary: "Plano revisto" });
       } else if (run.phase.id === "planning") {
         await call("set_scale", { ratio: 50 });
         await call("create_location", {
@@ -382,9 +467,15 @@ describe("a whole pass through the backend's driver", () => {
           takeoffExternalId: "proj-a",
           state: passStep(app.project()),
           planApproved: app.project().aiWorkflow?.checkpoint?.status === "approved",
+          approvedPlan: planSnapshot(app.project()),
+          planRevision: app.project().aiWorkflow?.planRevision?.feedback,
         }),
       });
+    return { app, server, ran, go };
+  }
 
+  it("runs the same phases, with each run filed under the pass", async () => {
+    const { app, server, ran, go } = passUnderTest();
     expect(await go()).toEqual({ status: "awaiting_approval" });
     expect(server.pass()?.status).toBe("awaiting_approval");
     app.ctx.commit((p) => approvePlan(p, 1));
@@ -402,5 +493,67 @@ describe("a whole pass through the backend's driver", () => {
       "completed",
       "completed",
     ]);
+    // what the user approved is kept on the pass
+    expect(server.plan.approved).toEqual([
+      { summary: "Plano", locations: 1, disciplines: 1, inventory: 1, notes: 0 },
+    ]);
+  });
+
+  it("plans again in the same pass when the user sends the plan back, then goes on once approved", async () => {
+    const { app, server, ran, go } = passUnderTest();
+    expect(await go()).toEqual({ status: "awaiting_approval" });
+
+    // the user's answer is not an approval: what to change, in their words
+    app.ctx.commit((p) => requestPlanRevision(p, "A escala é 1:75.", 2));
+    expect(await go()).toEqual({ status: "awaiting_approval" });
+    expect(ran.map((r) => r.phase)).toEqual(["reading", "planning", "planning"]);
+    expect(ran[2].kickoff).toContain("A escala é 1:75.");
+    expect(server.plan).toEqual({ approved: [], revisions: ["A escala é 1:75."] });
+    expect(server.calls).not.toContain("cancel");
+    expect(server.calls).not.toContain("approve");
+    expect(server.pass()).toMatchObject({ id: "pass1", status: "awaiting_approval" });
+    // the new plan answered the feedback: it is not sent to the backend a second time
+    expect(app.project().aiWorkflow?.planRevision).toBeUndefined();
+    expect(app.project().aiWorkflow?.checkpoint).toMatchObject({
+      status: "requested",
+      summary: "Plano revisto",
+    });
+
+    app.ctx.commit((p) => approvePlan(p, 3));
+    expect(await go()).toEqual({ status: "done" });
+    expect(ran.map((r) => r.phase)).toEqual([
+      "reading",
+      "planning",
+      "planning",
+      "marking",
+      "checking",
+    ]);
+    // one pass from the first reading to the end
+    expect(server.started).toHaveLength(1);
+    expect(ran.every((r) => r.passId === "pass1")).toBe(true);
+    expect(server.plan.revisions).toHaveLength(1);
+    expect(server.plan.approved).toEqual([
+      { summary: "Plano revisto", locations: 1, disciplines: 1, inventory: 1, notes: 0 },
+    ]);
+  });
+
+  it("starts another pass for a plan reopened in the chat, even after one was sent back", async () => {
+    const { app, server, go } = passUnderTest();
+    expect(await go()).toEqual({ status: "awaiting_approval" });
+    app.ctx.commit((p) => requestPlanRevision(p, "A escala é 1:75.", 2));
+    expect(await go()).toEqual({ status: "awaiting_approval" });
+
+    // corrected in the free chat instead: the inventory changes under the plan that waits
+    const tool = AGENT_TOOLS.find((t) => t.name === "update_inventory");
+    await tool?.run({ entries: [{ source: "Chamada: veneziana", note: "por outros" }] }, app.ctx);
+    expect(app.project().aiWorkflow?.checkpoint).toBeUndefined();
+    expect(app.project().aiWorkflow?.planRevision).toBeUndefined();
+
+    expect(await go()).toEqual({ status: "awaiting_approval" });
+    // nobody answered that plan: its pass ends and another takes over
+    expect(server.calls.filter((c) => c === "revise")).toHaveLength(1);
+    expect(server.calls).toContain("cancel");
+    expect(server.started).toHaveLength(2);
+    expect(server.plan.approved).toEqual([]);
   });
 });

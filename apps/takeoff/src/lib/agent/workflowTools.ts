@@ -36,7 +36,7 @@ const getWorkflow: AgentTool = {
   name: "get_workflow",
   title: "Andamento da passada",
   description:
-    "Where the pass over this takeoff stands, as the app tracks it: the phase (reading, planning, marking, checking), whether the plan waits for the user's approval, the inventory saved so far (each schedule row and callout, with the line that quantifies it and its origin, the drawing, page and region it was read at), what the inventory still lacks on the takeoff, while the reading is open the parts of each page not seen at a readable zoom yet (unread: what earlier conversations of this pass saw is saved with the takeoff and counts, so read those regions and not the whole sheets again; empty when every page was read), and what to do next. Call it when you start, and again after a long stretch of work or a new chat: it is saved with the takeoff, so trust it over your memory of the conversation. started: false means no pass is under way (a small request needs none).",
+    "Where the pass over this takeoff stands, as the app tracks it: the phase (reading, planning, marking, checking), whether the plan waits for the user's approval, the adjustments the user asked for when they sent a plan back instead of approving it (plan_revision: their feedback and the summary of the plan it is about), the inventory saved so far (each schedule row and callout, with the line that quantifies it and its origin, the drawing, page and region it was read at), what the inventory still lacks on the takeoff, while the reading is open the parts of each page not seen at a readable zoom yet (unread: what earlier conversations of this pass saw is saved with the takeoff and counts, so read those regions and not the whole sheets again; empty when every page was read), and what to do next. Call it when you start, and again after a long stretch of work or a new chat: it is saved with the takeoff, so trust it over your memory of the conversation. started: false means no pass is under way (a small request needs none).",
   inputSchema: { type: "object", properties: {} },
   readOnly: true,
   async run(_args, ctx) {
@@ -49,12 +49,22 @@ const getWorkflow: AgentTool = {
       });
     }
     const checkpoint = project.aiWorkflow?.checkpoint;
+    const revision = project.aiWorkflow?.planRevision;
     return json({
       started: true,
       phase: status.phase,
       awaiting_approval: status.awaitingApproval,
       quantities_allowed: planGateError(project) === null,
       ...(checkpoint ? { plan: { status: checkpoint.status, summary: checkpoint.summary } } : {}),
+      // the user's own words: what to change in the plan they did not approve
+      ...(revision
+        ? {
+            plan_revision: {
+              feedback: revision.feedback,
+              ...(revision.summary ? { previous_summary: revision.summary } : {}),
+            },
+          }
+        : {}),
       inventory: (project.aiWorkflow?.inventory ?? []).map((e) => ({
         id: e.id,
         source: e.source,

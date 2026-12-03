@@ -27,6 +27,7 @@ import { passPhase } from "../lib/agent/pass/phases";
 import { localPassDriver, type PhaseRun, type PhaseTurn, runPass } from "../lib/agent/pass/runner";
 import { serverPassApi } from "../lib/agent/pass/serverApi";
 import { openServerPass, PassAbortedError } from "../lib/agent/pass/serverDriver";
+import { planSnapshot } from "../lib/agent/planOverview";
 import { ToolError } from "../lib/agent/toolTypes";
 import {
   approvePlan,
@@ -38,6 +39,7 @@ import {
 import { aiStats } from "../lib/aiReview";
 import { isWebMode } from "../lib/webHost";
 import { getActiveWebWorkspace, saveWebWorkspace } from "../lib/webWorkspace";
+import { sendAgentPlanBack } from "./agentPlanRevision";
 import type { Slice } from "./shared";
 
 export interface AgentChatSlice {
@@ -76,6 +78,11 @@ export interface AgentChatSlice {
   syncAgentReviewStats(): void;
   /** Approve the plan the agent put to the user and, when it can run, let it go on. */
   approveAgentPlan(): void;
+  /**
+   * Send the plan back with what to change instead of approving it: the planning phase of the
+   * same pass runs again with the user's words (see store/agentPlanRevision.ts).
+   */
+  requestAgentPlanRevision(feedback: string): Promise<boolean>;
   /** Close the pass under way: its phases and inventory leave the takeoff, the markings stay. */
   endAgentPass(): void;
 }
@@ -725,6 +732,9 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
               // a pass that waits for the approval is approved only when the takeoff shows
               // the user approved the plan, never because the plan stopped waiting
               planApproved: get().project.aiWorkflow?.checkpoint?.status === "approved",
+              approvedPlan: planSnapshot(get().project),
+              // and goes back to planning only when the user sent the plan back
+              planRevision: get().project.aiWorkflow?.planRevision?.feedback,
               signal: passAbort.signal,
             })
           : localPassDriver();
@@ -917,6 +927,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       // the pass goes on from the takeoff, not from the chat: the marking phase starts fresh
       void get().runAgentPass();
     },
+
+    requestAgentPlanRevision: (feedback) => sendAgentPlanBack(get, feedback),
 
     endAgentPass: () => {
       // not under a run: the agent would go on marking with the gate gone

@@ -22,6 +22,11 @@ const marking: TakeoffPassState = {
   missing: ["Grelha: the sheet asks for 2 and 0 are marked"],
 };
 const checking: TakeoffPassState = { kind: "phase", phase: "checking", missing: [] };
+const planning: TakeoffPassState = {
+  kind: "phase",
+  phase: "planning",
+  missing: ["The plan has not been put to the user"],
+};
 
 describe("decideTakeoffPassStep", () => {
   test("runs the phase the takeoff calls for, counting its attempts", () => {
@@ -98,7 +103,7 @@ describe("takeoffAgentPass workflow", () => {
     });
     /** Deixa o workflow andar até esperar o próximo evento. */
     const settle = () => t.finishAllScheduledFunctions(() => vi.runAllTimers());
-    return { t, asAna, asBia, asDenied, settle };
+    return { t, asAdmin, asAna, asBia, asDenied, settle };
   }
 
   type Client = Awaited<ReturnType<typeof seed>>["asAna"];
@@ -311,6 +316,210 @@ describe("takeoffAgentPass workflow", () => {
     pass = await view(asAna, passId);
     expect(pass).toMatchObject({ status: "awaiting_approval", expects: "planApproval" });
     expect(pass.instruction).toEqual({ seq: 4, kind: "approval" });
+  });
+
+  /** A pass taken up to the point where its plan waits for the user's answer. */
+  async function passAwaitingPlan(asAna: Client, settle: () => Promise<void>) {
+    const { passId } = await asAna.mutation(api.takeoffAgentPass.startPass, {
+      takeoffExternalId: "proj-plan",
+    });
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: planning });
+    await settle();
+    await asAna.mutation(api.takeoffAgentPass.reportPhase, {
+      passId,
+      seq: 1,
+      status: "completed",
+      unfinished: false,
+      tools: ["request_plan_approval"],
+    });
+    await asAna.mutation(api.takeoffAgentPass.reportState, {
+      passId,
+      state: { kind: "approval" },
+    });
+    await settle();
+    return passId;
+  }
+
+  test("takes a request for adjustments once, records no approval and plans again", async () => {
+    const { t, asAna, asBia, settle } = await seed();
+    const passId = await passAwaitingPlan(asAna, settle);
+    expect(await view(asAna, passId)).toMatchObject({
+      status: "awaiting_approval",
+      expects: "planApproval",
+      runs: 1,
+      planRevisions: 0,
+    });
+
+    // only the pass's own user, and only with something to change
+    await expect(
+      asBia.mutation(api.takeoffAgentPass.requestPlanRevision, { passId, feedback: "x" })
+    ).rejects.toThrow("não encontrada");
+    await expect(
+      asAna.mutation(api.takeoffAgentPass.requestPlanRevision, { passId, feedback: "   " })
+    ).rejects.toThrow("Descreva o que precisa mudar");
+
+    await asAna.mutation(api.takeoffAgentPass.requestPlanRevision, {
+      passId,
+      feedback: `  A escala da prancha 2 é 1:75. ${"x".repeat(5000)}`,
+    });
+    // the same transaction puts the pass back to running: a second click asks for nothing
+    let pass = await view(asAna, passId);
+    expect(pass).toMatchObject({
+      status: "running",
+      expects: "takeoffState",
+      planRevisions: 1,
+      approvedAt: null,
+    });
+    await expect(
+      asAna.mutation(api.takeoffAgentPass.requestPlanRevision, { passId, feedback: "de novo" })
+    ).rejects.toThrow("aguardando aprovação");
+    // nor is the plan that was sent back approved afterwards
+    await expect(asAna.mutation(api.takeoffAgentPass.approvePlan, { passId })).rejects.toThrow(
+      "aguardando aprovação"
+    );
+
+    const stored = await t.run((ctx) => ctx.db.get("takeoffAgentPasses", passId));
+    expect(stored?.approvedAt).toBeUndefined();
+    expect(stored?.approvedByUserId).toBeUndefined();
+    expect(stored?.approvedPlan).toBeUndefined();
+    expect(stored?.planRevisionFeedback).toHaveLength(2000);
+    expect(stored?.planRevisionFeedback?.startsWith("A escala da prancha 2 é 1:75.")).toBe(true);
+    expect(stored?.planRevisionAt).toBeTypeOf("number");
+
+    // the same pass goes on: the editor reports the planning phase again, and it runs
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: planning });
+    await settle();
+    pass = await view(asAna, passId);
+    expect(pass).toMatchObject({ status: "running", phase: "planning", runs: 2 });
+    // the run the user asked for does not count against the phase's own attempts
+    expect(pass.instruction).toEqual({ seq: 3, kind: "run", phase: "planning", attempt: 1 });
+
+    await asAna.mutation(api.takeoffAgentPass.reportPhase, {
+      passId,
+      seq: 3,
+      status: "completed",
+      unfinished: false,
+      tools: ["request_plan_approval"],
+    });
+    await asAna.mutation(api.takeoffAgentPass.reportState, {
+      passId,
+      state: { kind: "approval" },
+    });
+    await settle();
+    expect(await view(asAna, passId)).toMatchObject({
+      status: "awaiting_approval",
+      expects: "planApproval",
+      approvedAt: null,
+    });
+
+    // the new plan is approved, with what it held kept on the pass
+    await asAna.mutation(api.takeoffAgentPass.approvePlan, {
+      passId,
+      plan: {
+        summary: `Escala 1:75 nas duas pranchas. ${"y".repeat(7000)}`,
+        locations: 4,
+        disciplines: 2,
+        inventory: 12.7,
+        notes: -3,
+      },
+    });
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: marking });
+    await settle();
+    pass = await view(asAna, passId);
+    expect(pass).toMatchObject({ status: "running", phase: "marking", planRevisions: 1 });
+    expect(pass.approvedAt).not.toBeNull();
+    const approved = await t.run((ctx) => ctx.db.get("takeoffAgentPasses", passId));
+    expect(approved?.approvedPlan).toMatchObject({
+      locations: 4,
+      disciplines: 2,
+      inventory: 12,
+      notes: 0,
+    });
+    expect(approved?.approvedPlan?.summary).toHaveLength(6000);
+    expect(approved?.approvedByUserId).toBeDefined();
+  });
+
+  test("bounds the plans sent back by the runs of the pass, not by the phase's attempts", async () => {
+    const { asAna, settle } = await seed();
+    const passId = await passAwaitingPlan(asAna, settle);
+    // each plan sent back is one more planning run; the pass's total still stops it
+    for (let run = 2; run <= TAKEOFF_PASS_MAX_RUNS; run++) {
+      await asAna.mutation(api.takeoffAgentPass.requestPlanRevision, {
+        passId,
+        feedback: `Ajuste ${run}`,
+      });
+      await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: planning });
+      await settle();
+      const { instruction } = await view(asAna, passId);
+      expect(instruction).toMatchObject({ kind: "run", phase: "planning", attempt: 1 });
+      await asAna.mutation(api.takeoffAgentPass.reportPhase, {
+        passId,
+        seq: instruction?.seq ?? -1,
+        status: "completed",
+        unfinished: false,
+        tools: ["request_plan_approval"],
+      });
+      await asAna.mutation(api.takeoffAgentPass.reportState, {
+        passId,
+        state: { kind: "approval" },
+      });
+      await settle();
+    }
+    expect(await view(asAna, passId)).toMatchObject({
+      status: "awaiting_approval",
+      runs: TAKEOFF_PASS_MAX_RUNS,
+      planRevisions: TAKEOFF_PASS_MAX_RUNS - 1,
+    });
+    await asAna.mutation(api.takeoffAgentPass.requestPlanRevision, { passId, feedback: "Mais um" });
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: planning });
+    await settle();
+    expect(await view(asAna, passId)).toMatchObject({ status: "stuck", phase: "planning" });
+  });
+
+  test("shows the approved plan with the run it belongs to", async () => {
+    const { asAna, asAdmin, settle } = await seed();
+    const passId = await passAwaitingPlan(asAna, settle);
+    const run = await asAna.mutation(api.takeoffAgent.startRun, {
+      takeoffExternalId: "proj-plan",
+      passId,
+      passPhase: "planning",
+    });
+    const loose = await asAna.mutation(api.takeoffAgent.startRun, {
+      takeoffExternalId: "proj-plan",
+    });
+    const now = Date.now();
+    expect(
+      (await asAdmin.query(api.takeoffAgent.getRunDetail, { runId: run.runId, now })).passPlan
+    ).toEqual({
+      approvedAt: null,
+      approvedPlan: null,
+      revisions: 0,
+      lastRevisionFeedback: null,
+      lastRevisionAt: null,
+    });
+    // a run outside a pass has no plan to show
+    expect(
+      (await asAdmin.query(api.takeoffAgent.getRunDetail, { runId: loose.runId, now })).passPlan
+    ).toBeNull();
+
+    await asAna.mutation(api.takeoffAgentPass.requestPlanRevision, {
+      passId,
+      feedback: "Falta o térreo",
+    });
+    await asAna.mutation(api.takeoffAgentPass.reportState, {
+      passId,
+      state: { kind: "approval" },
+    });
+    await settle();
+    const plan = { summary: "Plano", locations: 3, disciplines: 1, inventory: 8, notes: 2 };
+    await asAna.mutation(api.takeoffAgentPass.approvePlan, { passId, plan });
+    const detail = await asAdmin.query(api.takeoffAgent.getRunDetail, { runId: run.runId, now });
+    expect(detail.passPlan).toMatchObject({
+      approvedPlan: plan,
+      revisions: 1,
+      lastRevisionFeedback: "Falta o térreo",
+    });
+    expect(detail.passPlan?.approvedAt).not.toBeNull();
   });
 
   test("keeps one pass per takeoff and user, and resumes the one under way", async () => {

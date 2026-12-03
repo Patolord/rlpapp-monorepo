@@ -74,6 +74,14 @@ on every turn, so the model sent upstream is the one `takeoffAgentCalls` prices.
 switch, the budgets, the tokens per turn and the turn limit (the phase's, or the company's) are
 read from the current settings on every turn.
 
+`awaitEvent` waits on one event name, so the two answers to the plan are one event,
+`planApproval`, with the answer in its payload: `approvePlan` sends `approved` and records who
+approved and what the plan held (`approvedPlan`, a clipped summary and counts);
+`requestPlanRevision` sends `revision`, records no approval, counts the plan sent back
+(`planRevisions`) and gives the planning phase its runs again. Either way the workflow goes
+back to waiting for where the takeoff stands. The run detail (`takeoffAgent.getRunDetail`,
+`passPlan`) hands the approved plan and the last request for adjustments to the dashboard.
+
 Both packages are pinned to the newest versions that accept the Convex version of the catalog
 (`pnpm-workspace.yaml`); newer ones need a newer `convex`, so they move together with it.
 

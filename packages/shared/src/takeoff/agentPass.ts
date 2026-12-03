@@ -166,6 +166,26 @@ export function decideTakeoffPassStep(
   return { kind: "run", phase: phase.id, attempt };
 }
 
+/**
+ * What the plan held when a person approved it, as the editor saw it: the agent's summary and
+ * how much it covered. The backend keeps it on the pass, so what was approved can be read later.
+ */
+export interface TakeoffPassPlanSnapshot {
+  /** The agent's summary of the plan, as the user read it. */
+  summary: string;
+  locations: number;
+  disciplines: number;
+  /** Entries of the inventory (schedule rows and callouts). */
+  inventory: number;
+  /** Entries explained by a note instead of tied to a line or kit: left out of the marking. */
+  notes: number;
+}
+
+/** Longest plan summary kept: what `request_plan_approval` takes in the editor. */
+export const TAKEOFF_PASS_PLAN_SUMMARY_MAX = 6000;
+/** Longest text of adjustments the user can send back with a plan. */
+export const TAKEOFF_PASS_PLAN_FEEDBACK_MAX = 2000;
+
 /** How one run of a phase ended, as the editor saw it. */
 export interface TakeoffPassPhaseReport {
   /** completed: the model stopped by itself; the others end the pass here. */

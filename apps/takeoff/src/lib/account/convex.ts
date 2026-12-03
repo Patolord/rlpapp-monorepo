@@ -4,6 +4,7 @@ import { errorMessage } from "@rlpapp/shared/errors";
 import type {
   TakeoffPassPhaseId,
   TakeoffPassPhaseReport,
+  TakeoffPassPlanSnapshot,
   TakeoffPassState,
 } from "@rlpapp/shared/takeoff/agentPass";
 import { ConvexHttpClient } from "convex/browser";
@@ -296,10 +297,27 @@ export function reportAgentPassPhaseAsUser(
   );
 }
 
-export function approveAgentPassPlanAsUser(passId: string): Promise<null> {
+export function approveAgentPassPlanAsUser(
+  passId: string,
+  plan?: TakeoffPassPlanSnapshot,
+): Promise<null> {
   return asUser((c) =>
     c.mutation(api.takeoffAgentPass.approvePlan, {
       passId: passId as Id<"takeoffAgentPasses">,
+      ...(plan ? { plan } : {}),
+    }),
+  );
+}
+
+/** The user sent the plan back with adjustments: the same pass goes back to planning. */
+export function requestAgentPassPlanRevisionAsUser(
+  passId: string,
+  feedback: string,
+): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.requestPlanRevision, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      feedback,
     }),
   );
 }

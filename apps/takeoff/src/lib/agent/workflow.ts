@@ -6,6 +6,7 @@
  * by the model. One gate is enforced here: once a pass has started, quantities are refused until
  * the plan is approved. Pure: the tools (workflowTools.ts) and the store commit the results.
  */
+import { TAKEOFF_PASS_PLAN_FEEDBACK_MAX } from "@rlpapp/shared/takeoff/agentPass";
 import {
   type AiHandoffPhase,
   type AiInventoryEntry,
@@ -44,6 +45,7 @@ export const MAX_PLAN_SUMMARY = 6000;
 export const MAX_HANDOFF_TEXT = 4000;
 export const MAX_CLOSING_REPORT = 8000;
 export const MAX_JUSTIFICATION_TEXT = 400;
+export const MAX_PLAN_FEEDBACK = TAKEOFF_PASS_PLAN_FEEDBACK_MAX;
 
 const planApproved = (workflow: AiWorkflow | undefined): boolean =>
   workflow?.checkpoint?.status === "approved";
@@ -56,9 +58,9 @@ export function workflowGaps(project: Project): CoverageGap[] {
 
 /**
  * Where the pass is, from what exists: reading until the reading is closed (its handoff note,
- * an inventory entry tied to a line or kit, or a plan), planning until a person approves the
- * plan, marking while the inventory has gaps, then checking. Null when no pass was started
- * (the agent is doing a small request, or none).
+ * an inventory entry tied to a line or kit, or a plan, waiting or sent back), planning until a
+ * person approves the plan, marking while the inventory has gaps, then checking. Null when no
+ * pass was started (the agent is doing a small request, or none).
  */
 export function workflowPhase(project: Project): WorkflowPhase | null {
   const workflow = project.aiWorkflow;
@@ -66,6 +68,7 @@ export function workflowPhase(project: Project): WorkflowPhase | null {
   if (!planApproved(workflow)) {
     const planned =
       workflow.checkpoint ||
+      workflow.planRevision ||
       workflow.handoffs?.reading ||
       workflow.inventory.some((e) => e.itemId || e.kitId);
     return planned ? "planning" : "reading";
@@ -77,6 +80,8 @@ export interface WorkflowStatus {
   phase: WorkflowPhase;
   /** The plan was put to the user and waits for the answer. */
   awaitingApproval: boolean;
+  /** The user sent the plan back with adjustments, and no new plan was put up yet. */
+  revisionRequested: boolean;
   /** Entries in the inventory. */
   inventory: number;
   /** Entries or lines the inventory still asks for (see `workflowGaps`). */
@@ -91,6 +96,7 @@ export function workflowStatus(project: Project): WorkflowStatus | null {
   return {
     phase,
     awaitingApproval: project.aiWorkflow?.checkpoint?.status === "requested",
+    revisionRequested: phase === "planning" && project.aiWorkflow?.planRevision !== undefined,
     inventory: project.aiWorkflow?.inventory.length ?? 0,
     pending: workflowGaps(project).length,
     finished: project.aiWorkflow?.finishedAt !== undefined,
@@ -275,9 +281,11 @@ export function requestPlanApproval(
   if (blockers.length > 0) {
     throw new ToolError(`The plan is not ready to be approved:\n- ${blockers.join("\n- ")}`);
   }
+  // a new plan answers the adjustments the user asked for: they leave with it
   const {
     finishedAt: _reopened,
     closing: _closed,
+    planRevision: _answered,
     ...kept
   } = project.aiWorkflow ?? { inventory: [] };
   return {
@@ -304,6 +312,26 @@ export function approvePlan(project: Project, now: number): Project {
     aiWorkflow: {
       ...workflow,
       checkpoint: { ...workflow.checkpoint, status: "approved", approvedAt: now },
+    },
+  };
+}
+
+/**
+ * The user sending the plan back instead of approving it: the plan stops waiting, nothing is
+ * recorded as approved, and what they asked to change is kept for the planning phase, which
+ * reads it (get_workflow, the phase's first message) and puts a new plan up. The same project
+ * when no plan waits or nothing was asked.
+ */
+export function requestPlanRevision(project: Project, feedback: string, now: number): Project {
+  const workflow = project.aiWorkflow;
+  const text = feedback.trim().slice(0, MAX_PLAN_FEEDBACK);
+  if (workflow?.checkpoint?.status !== "requested" || !text) return project;
+  const { checkpoint, ...rest } = workflow;
+  return {
+    ...project,
+    aiWorkflow: {
+      ...rest,
+      planRevision: { feedback: text, requestedAt: now, summary: checkpoint.summary },
     },
   };
 }
@@ -365,8 +393,10 @@ export type PassStep =
 export function passStep(project: Project): PassStep {
   const workflow = project.aiWorkflow;
   const inventory = workflow?.inventory ?? [];
-  // a plan already asked for (a pass begun in the chat) means the reading was done
-  const readingClosed = Boolean(workflow?.handoffs?.reading || workflow?.checkpoint);
+  // a plan already asked for (a pass begun in the chat), or sent back, means the reading was done
+  const readingClosed = Boolean(
+    workflow?.handoffs?.reading || workflow?.checkpoint || workflow?.planRevision,
+  );
   if (!workflow || inventory.length === 0 || !readingClosed) {
     const missing: string[] = [];
     if (inventory.length === 0) {
@@ -388,7 +418,9 @@ export function passStep(project: Project): PassStep {
       phase: "planning",
       missing: [
         ...planBlockers(project),
-        "The plan has not been put to the user: call request_plan_approval.",
+        workflow.planRevision
+          ? "The user sent the plan back with adjustments: apply them, then call request_plan_approval with the plan as it is now."
+          : "The plan has not been put to the user: call request_plan_approval.",
       ],
     };
   }
@@ -450,6 +482,9 @@ export function nextStep(status: WorkflowStatus): string {
     case "reading":
       return 'Read every page zoomed in and record each schedule row and callout with update_inventory, with the quantity written or counted. When every page is read, close the reading with write_handoff (phase "reading").';
     case "planning":
+      if (status.revisionRequested) {
+        return "The user sent the plan back with adjustments (plan_revision in get_workflow): apply what they asked to the scale, locations, disciplines, lines and inventory, keep the rest of the plan as it was, then call request_plan_approval with the plan as it is now and end your turn.";
+      }
       return "Check the scale, create the locations, decide the disciplines and create the lines; tie every inventory entry to its line (item_id) or its kit (kit_id), or give it a note, then call request_plan_approval and end your turn.";
     case "marking":
       return "The plan is approved: mark counts and runs, one location or discipline at a time, until the gaps listed here are gone.";

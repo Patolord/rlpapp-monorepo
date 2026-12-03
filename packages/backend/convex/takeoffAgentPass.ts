@@ -29,11 +29,13 @@ import {
   getTakeoffAgentPass,
   openTakeoffAgentPass,
   recordTakeoffAgentPassReport,
+  requestTakeoffAgentPassPlanRevision,
   takeoffAgentPassViewValidator,
   takeoffPassDecisionValidator,
   takeoffPassPhaseReportValidator,
   takeoffPassStateValidator,
 } from "./model/procurement/takeoffAgentPass";
+import { takeoffAgentPassPlanSnapshot } from "./schema/procurement";
 
 /**
  * A passada do agente de IA do RLP Takeoff como workflow durável.
@@ -58,13 +60,22 @@ const phaseReportEvent = defineEvent({
   name: "phaseReport",
   validator: takeoffPassPhaseReportValidator,
 });
-/** Uma pessoa aprovou o plano. */
-const planApprovalEvent = defineEvent({ name: "planApproval", validator: v.null() });
+/**
+ * A resposta de uma pessoa ao plano: aprovou, ou devolveu pedindo ajustes.
+ * É um evento só, com as duas respostas no valor, porque uma espera do
+ * workflow (`step.awaitEvent`, @convex-dev/workflow 0.4.8) é por um evento
+ * de um nome só: não há como uma espera terminar com um de dois eventos.
+ */
+const planApprovalEvent = defineEvent({
+  name: "planApproval",
+  validator: v.object({ answer: v.union(v.literal("approved"), v.literal("revision")) }),
+});
 
 /**
- * Voltas do laço: cada rodada de fase é uma, e a espera por uma aprovação
- * também. O limite de rodadas é aplicado em `decide`; este teto só garante que
- * o workflow termina mesmo que o plano seja reaberto e aprovado várias vezes.
+ * Voltas do laço: cada rodada de fase é uma, e a espera por uma resposta ao
+ * plano também. O limite de rodadas é aplicado em `decide`; este teto só
+ * garante que o workflow termina mesmo que o plano seja reaberto, devolvido
+ * ou aprovado várias vezes.
  */
 const MAX_LOOPS = TAKEOFF_PASS_MAX_RUNS * 3;
 
@@ -79,7 +90,9 @@ export const passWorkflow = workflow
       );
       if (decision.kind === "done" || decision.kind === "stuck") return;
       if (decision.kind === "approval") {
-        // quem aprova já pôs a passada de volta a rodar, na mesma transação do evento
+        // Aprovado ou devolvido para ajustes, o laço segue igual: quem respondeu já pôs a
+        // passada de volta a rodar, na mesma transação do evento, e o editor relata em
+        // seguida em que pé o takeoff está (a marcação, ou o plano outra vez).
         await step.awaitEvent(planApprovalEvent);
         continue;
       }
@@ -190,17 +203,48 @@ export const reportPhase = takeoffAgentMutation({
   },
 });
 
-/** Aprova o plano que a passada apresentou; o workflow segue para a marcação. */
+/**
+ * Aprova o plano que a passada apresentou; o workflow segue para a marcação.
+ * `plan` é o que o editor diz que o plano continha, guardado para auditoria.
+ */
 export const approvePlan = takeoffAgentMutation({
-  args: { passId: v.id("takeoffAgentPasses") },
+  args: {
+    passId: v.id("takeoffAgentPasses"),
+    plan: v.optional(takeoffAgentPassPlanSnapshot),
+  },
   returns: v.null(),
-  handler: async (ctx, { passId }) => {
-    const workflowId = await approveTakeoffAgentPass(ctx, ctx.user, passId);
+  handler: async (ctx, { passId, plan }) => {
+    const workflowId = await approveTakeoffAgentPass(ctx, ctx.user, passId, plan);
     if (workflowId) {
       await sendEvent(ctx, components.workflow, {
         ...planApprovalEvent,
         workflowId: workflowId as WorkflowId,
-        value: null,
+        value: { answer: "approved" },
+      });
+    }
+    return null;
+  },
+});
+
+/**
+ * Devolve o plano que a passada apresentou, com o que o usuário pede para
+ * mudar; a mesma passada volta para a fase de plano. Nada fica aprovado.
+ */
+export const requestPlanRevision = takeoffAgentMutation({
+  args: { passId: v.id("takeoffAgentPasses"), feedback: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { passId, feedback }) => {
+    const workflowId = await requestTakeoffAgentPassPlanRevision(
+      ctx,
+      ctx.user,
+      passId,
+      feedback
+    );
+    if (workflowId) {
+      await sendEvent(ctx, components.workflow, {
+        ...planApprovalEvent,
+        workflowId: workflowId as WorkflowId,
+        value: { answer: "revision" },
       });
     }
     return null;

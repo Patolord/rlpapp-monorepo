@@ -469,6 +469,15 @@ export interface AiPlanCheckpoint {
   auto?: boolean;
 }
 
+/** The adjustments a person asked for instead of approving the plan put to them. */
+export interface AiPlanRevision {
+  /** What to change, in the user's words. */
+  feedback: string;
+  requestedAt: number;
+  /** The summary of the plan that was sent back: what the feedback is about. */
+  summary?: string;
+}
+
 /**
  * A pass of the AI agent as a workflow: the inventory it read, kept here so it outlives the
  * conversation, and the checkpoint a person approves before quantities are marked. The phase is
@@ -477,6 +486,11 @@ export interface AiPlanCheckpoint {
 export interface AiWorkflow {
   inventory: AiInventoryEntry[];
   checkpoint?: AiPlanCheckpoint;
+  /**
+   * The user sent the plan back asking for adjustments (see `requestPlanRevision`): what the
+   * planning phase reads before it plans again. Gone once a new plan is put up for approval.
+   */
+  planRevision?: AiPlanRevision;
   /**
    * What a phase left for the next one, in the agent's words. When the app drives the pass
    * (lib/agent/pass) each phase is its own conversation: only the takeoff, the inventory and

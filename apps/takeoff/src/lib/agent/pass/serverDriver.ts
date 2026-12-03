@@ -14,6 +14,7 @@ import type {
   TakeoffPassDecision,
   TakeoffPassPhaseId,
   TakeoffPassPhaseReport,
+  TakeoffPassPlanSnapshot,
   TakeoffPassState,
 } from "@rlpapp/shared/takeoff/agentPass";
 import type { PassDriver } from "./runner";
@@ -45,7 +46,10 @@ export interface PassApi {
   get(passId: string): Promise<ServerPass>;
   reportState(passId: string, state: TakeoffPassState): Promise<unknown>;
   reportPhase(passId: string, seq: number, report: TakeoffPassPhaseReport): Promise<unknown>;
-  approvePlan(passId: string): Promise<unknown>;
+  /** `plan`: what the user approved, kept on the pass for audit. */
+  approvePlan(passId: string, plan?: TakeoffPassPlanSnapshot): Promise<unknown>;
+  /** The user sent the plan back with adjustments: the same pass plans again. */
+  requestPlanRevision(passId: string, feedback: string): Promise<unknown>;
   cancel(passId: string): Promise<unknown>;
 }
 
@@ -69,6 +73,14 @@ export interface ServerDriverOptions extends DriverTiming {
    * waits for the approval approved here: a plan that was reopened was not approved.
    */
   planApproved: boolean;
+  /** What the approved plan held, sent with the approval so the pass keeps it. */
+  approvedPlan?: TakeoffPassPlanSnapshot | null;
+  /**
+   * The adjustments the user asked for when they sent the plan back (the takeoff keeps them
+   * until a new plan is put up). Only then does a pass that waits for the approval go on to
+   * plan again; a plan reopened any other way was not answered by the user.
+   */
+  planRevision?: string;
 }
 
 const POLL_FIRST_MS = 150;
@@ -86,8 +98,10 @@ export class PassAbortedError extends Error {}
  *
  * - the takeoff's state: go on with it;
  * - the plan's approval: wait while the plan still waits on the takeoff; approve it when the
- *   takeoff shows the user approved; and when the plan was reopened instead (corrected in the
- *   chat), end that pass and start another, so no approval is recorded that nobody gave;
+ *   takeoff shows the user approved; when the user sent it back with adjustments, tell the pass
+ *   so and go on with it (it plans again); and when the plan was reopened some other way
+ *   (corrected in the chat), end that pass and start another, so nothing is recorded that
+ *   nobody answered;
  * - a phase run's report (the page was reloaded during the run): close that run as interrupted,
  *   which ends the pass, and start another;
  * - nothing (the workflow was deciding when the page was reloaded): end it and start another.
@@ -111,7 +125,12 @@ export async function openServerPass(api: PassApi, opts: ServerDriverOptions): P
       });
     }
     if (opts.planApproved) {
-      await api.approvePlan(pass.id);
+      await api.approvePlan(pass.id, opts.approvedPlan ?? undefined);
+      return serverPassDriver(api, pass.id, { ...timing, lastSeq: pass.instruction?.seq ?? 0 });
+    }
+    const feedback = opts.planRevision?.trim();
+    if (feedback && opts.state.kind === "phase" && opts.state.phase === "planning") {
+      await api.requestPlanRevision(pass.id, feedback);
       return serverPassDriver(api, pass.id, { ...timing, lastSeq: pass.instruction?.seq ?? 0 });
     }
   }
