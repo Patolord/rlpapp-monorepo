@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { kitMode } from "../kits";
 import { migrateProject } from "../types";
 import { type FakeApp, fakeApp } from "./testContext";
 import { AGENT_TOOLS } from "./tools";
-import { approvePlan, PLAN_GATED_TOOLS, workflowPhase, workflowStatus } from "./workflow";
+import { approvePlan, endPass, PLAN_GATED_TOOLS, workflowPhase, workflowStatus } from "./workflow";
 
 /** Call a tool as the protocol does; the result's JSON text parsed. */
 async function call(app: FakeApp, name: string, args: Record<string, unknown> = {}) {
@@ -287,6 +288,60 @@ describe("the pass as a workflow", () => {
     });
     expect(added.plan_reopened).toBeDefined();
     expect(workflowPhase(app.project())).toBe("planning");
+  });
+
+  it("plans with kits, whose lines only exist once a run is marked", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const kit = app.ctx.catalog().kits.find((k) => kitMode(k) === "linear");
+    if (!kit) throw new Error("no linear factory kit");
+    expect(
+      await failure(app, "update_inventory", { entries: [{ source: "Quadro", kit_id: "nope" }] }),
+    ).toContain("no kit has the id nope");
+    await call(app, "update_inventory", {
+      entries: [{ source: "Quadro: split 9.000 BTU (x2)", kit_id: kit.id, quantity: 2 }],
+    });
+    expect(workflowPhase(app.project())).toBe("planning");
+    await call(app, "set_scale", { ratio: 50 });
+    await call(app, "create_location", { name: "Sala", polygon: square(0, 0, 200) });
+    // no budget line yet, and none is needed: the kit creates them when it is marked
+    expect(app.project().items).toHaveLength(0);
+    expect(await call(app, "request_plan_approval", { summary: "Plano" })).toMatchObject({
+      status: "approved",
+    });
+    const state = await call(app, "get_workflow");
+    expect(state.phase).toBe("marking");
+    expect(state.inventory[0]).toMatchObject({ kit_id: kit.id, quantity: 2 });
+    expect(state.gaps[0]).toContain("no run of it is marked");
+
+    const run = (y: number) => [
+      { x: 10, y },
+      { x: 110, y },
+    ];
+    await call(app, "add_kit_run", { kit_id: kit.id, points: run(10) });
+    expect((await call(app, "get_workflow")).gaps[0]).toContain("asks for 2");
+    await call(app, "add_kit_run", { kit_id: kit.id, points: run(60) });
+    expect(await call(app, "get_workflow")).toMatchObject({ phase: "checking", gaps: [] });
+  });
+
+  it("does not take a plan tied to a line that was deleted", async () => {
+    const app = fakeApp();
+    const { itemId } = await plannedPass(app);
+    app.ctx.commit((p) => ({ ...p, items: p.items.filter((i) => i.id !== itemId) }));
+    const why = await failure(app, "request_plan_approval", { summary: "Plano" });
+    expect(why).toContain("tied to a line that no longer exists");
+    expect(why).toContain("Quadro: grelha 400x400 (x2)");
+  });
+
+  it("ends when the user closes it, keeping the markings", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const { itemId } = await plannedPass(app);
+    await call(app, "request_plan_approval", { summary: "Plano" });
+    await call(app, "add_markings", { item_id: itemId, points: [{ x: 10, y: 10 }] });
+    app.ctx.commit(endPass);
+    expect(app.project().aiWorkflow).toBeUndefined();
+    expect(app.project().measurements).toHaveLength(1);
+    expect(workflowPhase(app.project())).toBeNull();
+    expect(endPass(app.project())).toBe(app.project());
   });
 
   it("records which agent asked for the approval", async () => {

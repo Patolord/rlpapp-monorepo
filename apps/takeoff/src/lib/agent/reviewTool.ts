@@ -28,6 +28,10 @@ export const reviewTakeoff: AgentTool = {
                 'Where you read it and what it says: "Quadro: SS-05 (x3)", "Chamada: grelha 50x30 insuflamento antecâmara".',
             },
             item_id: { type: "string", description: "The line that quantifies it." },
+            kit_id: {
+              type: "string",
+              description: "The kit that quantifies it, in place of a line.",
+            },
             quantity: {
               type: "number",
               description: "Pieces written on the sheet or counted on the plan (count lines).",
@@ -90,6 +94,7 @@ function expectedEntries(args: Record<string, unknown>): ExpectedEntry[] | undef
     return {
       source,
       ...(text("item_id") ? { itemId: text("item_id") } : {}),
+      ...(text("kit_id") ? { kitId: text("kit_id") } : {}),
       ...(quantity !== undefined ? { quantity } : {}),
       ...(text("note") ? { note: text("note") } : {}),
     };

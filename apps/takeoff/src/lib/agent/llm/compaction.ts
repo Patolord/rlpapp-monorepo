@@ -203,6 +203,7 @@ const CHAT_COMPACTION_SYSTEM = [
   "- O que já foi lançado no orçamento/planta e o que ficou pendente.",
   "- Correções ou preferências explícitas do usuário.",
   "Use tópicos curtos (máximo 12 linhas). Não invente dados.",
+  "O inventário e a fase da passada ficam salvos no takeoff (get_workflow): não os copie para o resumo.",
 ].join("\n");
 
 const MID_RUN_COMPACTION_SYSTEM = [
@@ -456,7 +457,7 @@ export async function compactStepMessagesIfNeeded(opts: {
           {
             role: "user",
             content:
-              "Continue a execução a partir do resumo acima, sem refazer o que já foi criado. Se precisar confirmar IDs ou marcações atuais, consulte get_takeoff.",
+              "Continue a execução a partir do resumo acima, sem refazer o que já foi criado. Se precisar confirmar IDs ou marcações atuais, consulte get_takeoff; para o inventário e a fase da passada, get_workflow.",
           },
         ]
       : [summaryAssistant];

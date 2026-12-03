@@ -269,6 +269,7 @@ export function AgentPanel() {
     stopAgentRun,
     clearAgentConversation,
     approveAgentPlan,
+    endAgentPass,
     signIn,
   } = useStore.getState();
 
@@ -468,15 +469,26 @@ export function AgentPanel() {
               </li>
             ))}
           </ol>
-          <span className="text-neutral-400">
-            {workflow.awaitingApproval
-              ? "Plano aguardando a sua aprovação"
-              : `Inventário: ${workflow.inventory} ${workflow.inventory === 1 ? "linha" : "linhas"}${
-                  workflow.pending > 0
-                    ? ` · ${workflow.pending} ${workflow.pending === 1 ? "pendência" : "pendências"}`
-                    : ""
-                }`}
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-neutral-400">
+              {workflow.awaitingApproval
+                ? "Plano aguardando a sua aprovação"
+                : `Inventário: ${workflow.inventory} ${workflow.inventory === 1 ? "linha" : "linhas"}${
+                    workflow.pending > 0
+                      ? ` · ${workflow.pending} ${workflow.pending === 1 ? "pendência" : "pendências"}`
+                      : ""
+                  }`}
+            </span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={endAgentPass}
+              title="Encerrar a passada: as fases e o inventário saem do takeoff, as marcações ficam"
+              className="shrink-0 rounded px-1.5 py-0.5 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100 disabled:opacity-30"
+            >
+              Encerrar passada
+            </button>
+          </div>
         </div>
       )}
 
@@ -682,8 +694,8 @@ export function AgentPanel() {
         </div>
       )}
 
-      {/* Pending suggestions bridge into structured per-location review */}
-      {!busy && reviewPlan && reviewPlan.totalPending > 0 && (
+      {/* Pending suggestions bridge into structured per-location review; the plan comes first */}
+      {!busy && !workflow?.awaitingApproval && reviewPlan && reviewPlan.totalPending > 0 && (
         <div className="flex items-center justify-between gap-2 border-t border-violet-300 bg-violet-500/10 px-3 py-2 text-[11px]">
           <span className="min-w-0 truncate text-violet-800">
             <strong>{reviewPlan.totalPending}</strong>{" "}

@@ -24,7 +24,7 @@ import {
   type TranscriptToolItem,
 } from "../lib/agent/llm/transcript";
 import { ToolError } from "../lib/agent/toolTypes";
-import { approvePlan } from "../lib/agent/workflow";
+import { approvePlan, endPass } from "../lib/agent/workflow";
 import { aiStats } from "../lib/aiReview";
 import type { Slice } from "./shared";
 
@@ -50,6 +50,8 @@ export interface AgentChatSlice {
   syncAgentReviewStats(): void;
   /** Approve the plan the agent put to the user and, when it can run, let it go on. */
   approveAgentPlan(): void;
+  /** Close the pass under way: its phases and inventory leave the takeoff, the markings stay. */
+  endAgentPass(): void;
 }
 
 const STREAM_CHECKPOINT_DEBOUNCE_MS = 400;
@@ -614,7 +616,11 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         void saveAgentTranscript(runTranscript);
 
         const stats = isStillOriginProject() ? aiStats(get().project) : null;
-        if (finalStatus === "completed" && stats !== null && stats.pending > 0) {
+        // a plan waiting for approval comes first: its locations are suggestions too, and the
+        // review of markings would open over the plan the user is asked to read
+        const planAwaits =
+          isStillOriginProject() && get().project.aiWorkflow?.checkpoint?.status === "requested";
+        if (finalStatus === "completed" && stats !== null && stats.pending > 0 && !planAwaits) {
           get().setAiReviewOpen(true);
         }
         const hasAnyAi =
@@ -757,6 +763,13 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       if (account.status === "signedIn" && !account.offline && !agentRunning && !agentCompacting) {
         void get().sendAgentMessage(PLAN_APPROVED_PROMPT);
       }
+    },
+
+    endAgentPass: () => {
+      // not under a run: the agent would go on marking with the gate gone
+      if (get().agentRunning || get().agentCompacting || !get().project.aiWorkflow) return;
+      get().commit(endPass);
+      get().setStatus("Passada do agente encerrada: as marcações continuam na planta");
     },
   };
 };

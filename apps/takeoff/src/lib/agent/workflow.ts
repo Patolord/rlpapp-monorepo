@@ -57,7 +57,7 @@ export function workflowPhase(project: Project): WorkflowPhase | null {
   const workflow = project.aiWorkflow;
   if (!workflow) return null;
   if (!planApproved(workflow)) {
-    const planned = workflow.checkpoint || workflow.inventory.some((e) => e.itemId);
+    const planned = workflow.checkpoint || workflow.inventory.some((e) => e.itemId || e.kitId);
     return planned ? "planning" : "reading";
   }
   return workflowGaps(project).length > 0 ? "marking" : "checking";
@@ -89,6 +89,8 @@ export interface InventoryChange {
   id?: string;
   source?: string;
   itemId?: string | null;
+  /** Checked against the catalog by the caller: this module only sees the takeoff. */
+  kitId?: string | null;
   quantity?: number | null;
   note?: string | null;
 }
@@ -100,7 +102,7 @@ export interface InventoryChange {
  * A plan is the inventory a person saw, so changing it afterwards reopens the plan
  * (`reopened`): while the answer is awaited, any change does, since the user would approve a
  * summary that no longer holds; once approved, a change of scope does (an entry added, or tied
- * to another line). Quantities and notes corrected while marking do not: each marking is
+ * to another line or kit). Quantities and notes corrected while marking do not: each marking is
  * reviewed by itself.
  */
 export function updateInventory(
@@ -136,16 +138,21 @@ export function updateInventory(
     const pick = <T>(next: T | null | undefined, kept: T | undefined): T | undefined =>
       next === undefined ? kept : (next ?? undefined);
     const itemId = pick(change.itemId, base?.itemId);
+    const kitId = pick(change.kitId, base?.kitId);
     const quantity = pick(change.quantity, base?.quantity);
     const note = pick(change.note, base?.note)?.trim();
     const entry: AiInventoryEntry = {
       id: base?.id ?? newId(),
       source: source.slice(0, MAX_INVENTORY_TEXT),
       ...(itemId ? { itemId } : {}),
+      ...(kitId ? { kitId } : {}),
       ...(quantity !== undefined ? { quantity } : {}),
       ...(note ? { note: note.slice(0, MAX_INVENTORY_TEXT) } : {}),
     };
-    if (!base || (entry.itemId && entry.itemId !== base.itemId)) scopeChanged = true;
+    const retied =
+      (entry.itemId && entry.itemId !== base?.itemId) ||
+      (entry.kitId && entry.kitId !== base?.kitId);
+    if (!base || retied) scopeChanged = true;
     if (at >= 0) inventory[at] = entry;
     else inventory.push(entry);
     touched.push(entry);
@@ -187,14 +194,28 @@ export function planBlockers(project: Project): string[] {
   if (project.locations.length === 0) {
     blockers.push("There is no location: create the rooms or zones with create_location.");
   }
-  if (project.items.length === 0) {
-    blockers.push("There is no budget line: create the lines with create_item, kits first.");
-  }
-  const loose = inventory.filter((e) => !e.itemId && !e.note);
-  if (loose.length > 0) {
-    const shown = loose.slice(0, 8).map((e) => `"${e.source}" (${e.id})`);
+  // a kit's lines are created when its run is marked: a plan made of kits has none yet
+  if (project.items.length === 0 && !inventory.some((e) => e.kitId)) {
     blockers.push(
-      `${loose.length} inventory ${loose.length === 1 ? "entry has" : "entries have"} neither the line that will quantify it nor a note saying why not: ${shown.join(", ")}${loose.length > shown.length ? "..." : ""}. Set item_id or note with update_inventory.`,
+      "There is no budget line: create the lines with create_item, or tie the inventory to kits (kit_id).",
+    );
+  }
+  const listed = (entries: readonly AiInventoryEntry[]) => {
+    const shown = entries.slice(0, 8).map((e) => `"${e.source}" (${e.id})`);
+    return `${shown.join(", ")}${entries.length > shown.length ? "..." : ""}`;
+  };
+  const loose = inventory.filter((e) => !e.itemId && !e.kitId && !e.note);
+  if (loose.length > 0) {
+    blockers.push(
+      `${loose.length} inventory ${loose.length === 1 ? "entry has" : "entries have"} neither the line or kit that will quantify it nor a note saying why not: ${listed(loose)}. Set item_id, kit_id or note with update_inventory.`,
+    );
+  }
+  // a line deleted after the entry was tied to it: the plan would point at nothing
+  const lines = new Set(project.items.map((item) => item.id));
+  const orphans = inventory.filter((e) => e.itemId && !lines.has(e.itemId));
+  if (orphans.length > 0) {
+    blockers.push(
+      `${orphans.length} inventory ${orphans.length === 1 ? "entry is" : "entries are"} tied to a line that no longer exists: ${listed(orphans)}. Tie ${orphans.length === 1 ? "it" : "them"} to a current line or kit with update_inventory.`,
     );
   }
   return blockers;
@@ -243,13 +264,24 @@ export function approvePlan(project: Project, now: number): Project {
   };
 }
 
+/**
+ * The user closing the pass: its state leaves the takeoff (the markings stay), so the panel
+ * stops showing a pass that is over and later requests meet no gate. The same project when
+ * there is none.
+ */
+export function endPass(project: Project): Project {
+  if (!project.aiWorkflow) return project;
+  const { aiWorkflow: _ended, ...rest } = project;
+  return rest;
+}
+
 /** Why a quantity cannot be marked now, for the model; null when it can. */
 export function planGateError(project: Project): string | null {
   const workflow = project.aiWorkflow;
   if (!workflow || planApproved(workflow)) return null;
   return workflow.checkpoint
     ? "The plan waits for the user's approval: quantities are refused until then. End your turn and tell the user, in Portuguese, to approve the plan in the app or answer with corrections."
-    : "This pass has no approved plan yet, and quantities (add_markings, add_kit_run, add_duct_runs, add_vrf_runs) wait for it. Finish the plan (scale, locations, disciplines, lines, every inventory entry tied to its line), call request_plan_approval and end your turn.";
+    : "This pass has no approved plan yet, and quantities (add_markings, add_kit_run, add_duct_runs, add_vrf_runs) wait for it. Finish the plan (scale, locations, disciplines, lines, every inventory entry tied to its line or kit), call request_plan_approval and end your turn.";
 }
 
 /** The tool with the plan gate in front of it, for the tools in `PLAN_GATED_TOOLS`. */
@@ -274,7 +306,7 @@ export function nextStep(status: WorkflowStatus): string {
     case "reading":
       return "Read every page zoomed in and record each schedule row and callout with update_inventory, with the quantity written or counted.";
     case "planning":
-      return "Check the scale, create the locations, decide the disciplines and create the lines; tie every inventory entry to its line (item_id) or give it a note, then call request_plan_approval and end your turn.";
+      return "Check the scale, create the locations, decide the disciplines and create the lines; tie every inventory entry to its line (item_id) or its kit (kit_id), or give it a note, then call request_plan_approval and end your turn.";
     case "marking":
       return "The plan is approved: mark counts and runs, one location or discipline at a time, until the gaps listed here are gone.";
     case "checking":

@@ -15,7 +15,9 @@ export interface ExpectedEntry {
   source: string;
   /** The budget line that quantifies it. */
   itemId?: string;
-  /** Pieces the sheet says or the agent counted (count lines only). */
+  /** The kit that quantifies it, when its lines only exist once a run of the kit is marked. */
+  kitId?: string;
+  /** Pieces the sheet says or the agent counted (count lines only; runs of the kit for a kit). */
   quantity?: number;
   /** Why it is not marked (another sheet, by others, a doubt for the user). */
   note?: string;
@@ -53,7 +55,17 @@ export function inventoryGaps(
   const wanted = new Map<string, { quantity: number; sources: string[] }>();
   // lines the inventory counts on with no written quantity to compare: runs, areas, loose counts
   const relied = new Map<string, string[]>();
+  // kits the inventory counts on: their lines are only created when a run of the kit is marked
+  const kits = new Map<string, { quantity?: number; sources: string[]; explained: boolean }>();
   for (const e of expected) {
+    if (!e.itemId && e.kitId) {
+      const k = kits.get(e.kitId) ?? { sources: [], explained: true };
+      if (e.quantity !== undefined) k.quantity = (k.quantity ?? 0) + e.quantity;
+      k.sources.push(e.source);
+      k.explained = k.explained && Boolean(e.note?.trim());
+      kits.set(e.kitId, k);
+      continue;
+    }
     if (!e.itemId) {
       if (!e.note?.trim()) {
         gaps.push({
@@ -106,6 +118,28 @@ export function inventoryGaps(
       item: item.name,
       message: `${item.name}: the inventory ties it to the sheet (${sources.join("; ")}) and nothing is marked on it. Mark it (a run is measured along the drawn line), or give the entry a note saying why not.`,
     });
+  }
+  // a kit is covered by its runs: the measurements of one run share a link
+  const kitRuns = new Map<string, Set<string>>();
+  for (const m of project.measurements) {
+    if (!m.kitId) continue;
+    const runs = kitRuns.get(m.kitId) ?? new Set<string>();
+    runs.add(m.linkId ?? m.id);
+    kitRuns.set(m.kitId, runs);
+  }
+  for (const [kitId, k] of kits) {
+    const runs = kitRuns.get(kitId)?.size ?? 0;
+    if (runs === 0 && !k.explained) {
+      gaps.push({
+        kind: "inventory",
+        message: `The inventory counts on the kit ${kitId} (${k.sources.join("; ")}) and no run of it is marked. Mark it with add_kit_run, or give the entry a note saying why not.`,
+      });
+    } else if (runs > 0 && k.quantity !== undefined && runs !== k.quantity) {
+      gaps.push({
+        kind: "inventory",
+        message: `Kit ${kitId}: the sheet asks for ${k.quantity} (${k.sources.join("; ")}) and ${runs} ${runs === 1 ? "run is" : "runs are"} marked. Find the missing ones or correct the count.`,
+      });
+    }
   }
   return gaps;
 }

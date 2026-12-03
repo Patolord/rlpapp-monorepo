@@ -301,6 +301,64 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
     expect(useStore.getState().aiReviewOpen).toBe(true);
   });
 
+  it("leaves the review panel closed when the turn ends on a plan waiting for approval", async () => {
+    useStore.setState({ agentTranscript: transcriptOf("proj-a"), aiReviewOpen: false });
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_plan_wait",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 10,
+      maxTokensPerTurn: 4096,
+      promptVersion: "v1",
+    });
+    mocks.runTakeoffAgentTurn.mockImplementation(async (opts) => {
+      // the plan's locations are suggestions too, but the plan is what the user reads first
+      opts.ctx.commit((p: Project) => ({
+        ...p,
+        locations: [{ id: "l1", name: "Sala 1", color: "#2563eb" }],
+        zones: [
+          {
+            id: "z1",
+            locationId: "l1",
+            drawingId: "d1",
+            page: 0,
+            points: [
+              { x: 0, y: 0 },
+              { x: 50, y: 0 },
+              { x: 50, y: 50 },
+            ],
+            ai: "suggested",
+          },
+        ],
+        aiWorkflow: {
+          inventory: [{ id: "e1", source: "Quadro: VE-01", note: "outra prancha" }],
+          checkpoint: { status: "requested", summary: "Plano", requestedAt: 1 },
+        },
+      }));
+      return { text: "Plano pronto para a sua aprovação", steps: 3, aborted: false };
+    });
+
+    await useStore.getState().sendAgentMessage("Faça o levantamento");
+    expect(useStore.getState().project.aiWorkflow?.checkpoint?.status).toBe("requested");
+    expect(useStore.getState().aiReviewOpen).toBe(false);
+  });
+
+  it("ends the pass on request, keeping what was marked, but not under a run", () => {
+    const proj: Project = {
+      ...emptyProject(),
+      id: "proj-a",
+      name: "Obra A",
+      aiWorkflow: { inventory: [{ id: "e1", source: "Quadro: VE-01", note: "outra prancha" }] },
+    };
+    useStore.getState().resetProject(proj, null);
+    useStore.setState({ agentRunning: true });
+    useStore.getState().endAgentPass();
+    expect(useStore.getState().project.aiWorkflow).toBeDefined();
+    useStore.setState({ agentRunning: false });
+    useStore.getState().endAgentPass();
+    expect(useStore.getState().project.aiWorkflow).toBeUndefined();
+  });
+
   it("attaches a continuable warning notice when the agent hits maxTurns without final text", async () => {
     useStore.setState({
       agentTranscript: transcriptOf("proj-a"),

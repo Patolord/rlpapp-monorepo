@@ -197,4 +197,25 @@ describe("AI SDK tool adapter", () => {
       ),
     ).toBe("1 trecho VRF sugerido");
   });
+
+  it("names the steps of the pass as a workflow", () => {
+    const result = (data: unknown) => ({
+      content: [{ type: "text" as const, text: JSON.stringify(data) }],
+    });
+    expect(formatToolStartLabel("get_workflow", {})).toContain("passada");
+    expect(formatToolStartLabel("update_inventory", {})).toContain("inventário");
+    expect(formatToolStartLabel("request_plan_approval", {})).toContain("aprovação");
+    expect(formatToolFinishSummary("update_inventory", {}, result({ total: 1 }))).toBe(
+      "Inventário anotado (1 linha)",
+    );
+    expect(formatToolFinishSummary("update_inventory", {}, result({ total: 12 }))).toBe(
+      "Inventário anotado (12 linhas)",
+    );
+    expect(
+      formatToolFinishSummary("request_plan_approval", {}, result({ status: "awaiting_approval" })),
+    ).toBe("Plano pronto: aguardando a sua aprovação");
+    expect(
+      formatToolFinishSummary("request_plan_approval", {}, result({ status: "approved" })),
+    ).toBe("Plano aprovado automaticamente");
+  });
 });

@@ -405,7 +405,12 @@ export interface AiInventoryEntry {
   source: string;
   /** The budget line that quantifies it. */
   itemId?: string;
-  /** Pieces written on the sheet or counted on the plan (count lines). */
+  /**
+   * The kit that quantifies it instead of a line: a kit's lines are only created when a run of
+   * it is marked, so a plan made of kits has no line to point at yet.
+   */
+  kitId?: string;
+  /** Pieces written on the sheet or counted on the plan (count lines; runs, for a kit). */
   quantity?: number;
   /** Why it is not marked: another sheet, by others, a doubt for the user. */
   note?: string;

@@ -42,6 +42,7 @@ const getWorkflow: AgentTool = {
         id: e.id,
         source: e.source,
         ...(e.itemId ? { item_id: e.itemId } : {}),
+        ...(e.kitId ? { kit_id: e.kitId } : {}),
         ...(e.quantity !== undefined ? { quantity: e.quantity } : {}),
         ...(e.note ? { note: e.note } : {}),
       })),
@@ -71,6 +72,8 @@ function inventoryChange(raw: unknown, i: number): InventoryChange {
   if (source) change.source = source;
   const itemId = text("item_id");
   if (itemId !== undefined) change.itemId = itemId;
+  const kitId = text("kit_id");
+  if (kitId !== undefined) change.kitId = kitId;
   const note = text("note");
   if (note !== undefined) change.note = note;
   if (e.quantity !== undefined) {
@@ -88,7 +91,7 @@ const updateInventoryTool: AgentTool = {
   name: "update_inventory",
   title: "Anotar o inventário",
   description:
-    "Write down what the sheets ask for, as you read them: one entry per schedule row and per callout (a note with a leader naming a grille, louver, fan, detector...), including the ones at the foot or side of the sheet, each with the quantity written or counted. The first call starts the pass. Later, tie each entry to the budget line that will quantify it (item_id from create_item) or give it a note saying why it is not marked (another sheet, by others, a doubt for the user): the plan can only be approved once every entry has one or the other. An entry sent with id changes that entry (null clears a field); without id it is added. The inventory is saved with the takeoff and is what review_takeoff checks, so it survives a long conversation: what stays only in your head does not. The plan the user approves is this inventory: changing it while the approval is awaited, or adding an entry or tying one to another line after it was given, reopens the plan (ask again with request_plan_approval); correcting a quantity or a note while marking does not. restart: true begins a new pass (empties the inventory; the plan needs approval again).",
+    "Write down what the sheets ask for, as you read them: one entry per schedule row and per callout (a note with a leader naming a grille, louver, fan, detector...), including the ones at the foot or side of the sheet, each with the quantity written or counted. The first call starts the pass. Later, tie each entry to what will quantify it, the budget line (item_id from create_item) or the kit (kit_id from list_kits, whose lines only exist once its run is marked), or give it a note saying why it is not marked (another sheet, by others, a doubt for the user): the plan can only be approved once every entry has one or the other. An entry sent with id changes that entry (null clears a field); without id it is added. The inventory is saved with the takeoff and is what review_takeoff checks, so it survives a long conversation: what stays only in your head does not. The plan the user approves is this inventory: changing it while the approval is awaited, or adding an entry or tying one to another line or kit after it was given, reopens the plan (ask again with request_plan_approval); correcting a quantity or a note while marking does not. restart: true begins a new pass (empties the inventory; the plan needs approval again).",
   inputSchema: {
     type: "object",
     properties: {
@@ -107,6 +110,11 @@ const updateInventoryTool: AgentTool = {
             item_id: {
               type: ["string", "null"],
               description: "The line that quantifies it.",
+            },
+            kit_id: {
+              type: ["string", "null"],
+              description:
+                "The kit that quantifies it (id from list_kits), in place of a line: for a kit, quantity is the number of its runs (one per piece for a count kit).",
             },
             quantity: {
               type: ["number", "null"],
@@ -143,6 +151,12 @@ const updateInventoryTool: AgentTool = {
       throw new ToolError('Nothing to do: pass "entries", "remove" or "restart".');
     }
     const changes = rawEntries.map(inventoryChange);
+    const kits = new Set(ctx.catalog().kits.map((k) => k.id));
+    for (const [i, change] of changes.entries()) {
+      if (change.kitId && !kits.has(change.kitId)) {
+        throw new ToolError(`entries[${i}]: no kit has the id ${change.kitId}. Call list_kits.`);
+      }
+    }
     // checked against the takeoff as it is when committed, not as it was when the call started
     let touched: { id: string; source: string }[] = [];
     let reopened = false;
