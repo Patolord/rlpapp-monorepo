@@ -88,7 +88,7 @@ const updateInventoryTool: AgentTool = {
   name: "update_inventory",
   title: "Anotar o inventário",
   description:
-    "Write down what the sheets ask for, as you read them: one entry per schedule row and per callout (a note with a leader naming a grille, louver, fan, detector...), including the ones at the foot or side of the sheet, each with the quantity written or counted. The first call starts the pass. Later, tie each entry to the budget line that will quantify it (item_id from create_item) or give it a note saying why it is not marked (another sheet, by others, a doubt for the user): the plan can only be approved once every entry has one or the other. An entry sent with id changes that entry (null clears a field); without id it is added. The inventory is saved with the takeoff and is what review_takeoff checks, so it survives a long conversation: what stays only in your head does not. restart: true begins a new pass (empties the inventory; the plan needs approval again).",
+    "Write down what the sheets ask for, as you read them: one entry per schedule row and per callout (a note with a leader naming a grille, louver, fan, detector...), including the ones at the foot or side of the sheet, each with the quantity written or counted. The first call starts the pass. Later, tie each entry to the budget line that will quantify it (item_id from create_item) or give it a note saying why it is not marked (another sheet, by others, a doubt for the user): the plan can only be approved once every entry has one or the other. An entry sent with id changes that entry (null clears a field); without id it is added. The inventory is saved with the takeoff and is what review_takeoff checks, so it survives a long conversation: what stays only in your head does not. The plan the user approves is this inventory: changing it while the approval is awaited, or adding an entry or tying one to another line after it was given, reopens the plan (ask again with request_plan_approval); correcting a quantity or a note while marking does not. restart: true begins a new pass (empties the inventory; the plan needs approval again).",
   inputSchema: {
     type: "object",
     properties: {
@@ -145,16 +145,25 @@ const updateInventoryTool: AgentTool = {
     const changes = rawEntries.map(inventoryChange);
     // checked against the takeoff as it is when committed, not as it was when the call started
     let touched: { id: string; source: string }[] = [];
+    let reopened = false;
     ctx.commit((p) => {
       const next = updateInventory(p, changes, { remove: rawRemove as string[], restart });
       touched = next.touched.map((e) => ({ id: e.id, source: e.source }));
+      reopened = next.reopened;
       return next.project;
     });
     const project = ctx.project();
     const status = workflowStatus(project);
+    if (reopened) ctx.notify("IA: o plano mudou e vai precisar de nova aprovação");
     return json({
       entries: touched,
       total: project.aiWorkflow?.inventory.length ?? 0,
+      ...(reopened
+        ? {
+            plan_reopened:
+              "The inventory is no longer the plan the user saw, so its approval no longer stands: call request_plan_approval again with the plan as it is now. Quantities are refused until it is approved.",
+          }
+        : {}),
       ...(status ? { phase: status.phase, next: nextStep(status) } : {}),
     });
   },
@@ -179,7 +188,9 @@ const requestPlanApprovalTool: AgentTool = {
   async run(args, ctx) {
     const summary = str(args, "summary");
     const auto = ctx.autoApprovePlan();
-    ctx.commit((p) => requestPlanApproval(p, summary, Date.now(), auto));
+    ctx.commit((p) =>
+      requestPlanApproval(p, summary, Date.now(), { auto, requestedBy: ctx.origin }),
+    );
     if (auto) {
       return json({
         status: "approved",

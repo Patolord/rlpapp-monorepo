@@ -164,6 +164,8 @@ export function bindAgentContextToProject(
       if (isStillOriginProject()) base.notify?.(message);
     },
     autoApprovePlan: () => base.autoApprovePlan(),
+    // only the built-in agent's run is bound to a project this way
+    origin: "builtin",
   };
 }
 
@@ -743,10 +745,14 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
     },
 
     approveAgentPlan: () => {
-      if (get().project.aiWorkflow?.checkpoint?.status !== "requested") return;
+      const checkpoint = get().project.aiWorkflow?.checkpoint;
+      if (checkpoint?.status !== "requested") return;
       get().commit((p) => approvePlan(p, Date.now()));
       get().setStatus("Plano aprovado: o agente já pode marcar as quantidades");
-      // the built-in agent goes on by itself; an external one (MCP) sees it in get_workflow
+      // The built-in agent goes on by itself, but only with a plan of its own: an external
+      // agent (MCP) reads the approval in get_workflow and marks, and starting a built-in run
+      // beside it would have two agents marking the same drawing.
+      if (checkpoint.requestedBy !== "builtin") return;
       const { account, agentRunning, agentCompacting } = get();
       if (account.status === "signedIn" && !account.offline && !agentRunning && !agentCompacting) {
         void get().sendAgentMessage(PLAN_APPROVED_PROMPT);

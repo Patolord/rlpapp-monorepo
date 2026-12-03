@@ -417,6 +417,11 @@ export interface AiPlanCheckpoint {
   /** The agent's summary of the plan, in Portuguese, as shown to the user. */
   summary: string;
   requestedAt: number;
+  /**
+   * Which agent asked: the one built into the app, or an external client of the local MCP
+   * server. The approval continues the built-in agent only when the plan is its own.
+   */
+  requestedBy?: "builtin" | "external";
   approvedAt?: number;
   /** Approved by the app with no person asked (an evaluation run). */
   auto?: boolean;

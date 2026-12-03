@@ -370,4 +370,49 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
       expect.objectContaining({ runId: "run_compact", status: "completed" }),
     );
   });
+
+  const withPlanAwaiting = (requestedBy: "builtin" | "external") => {
+    const proj: Project = {
+      ...emptyProject(),
+      id: "proj-a",
+      name: "Obra A",
+      aiWorkflow: {
+        inventory: [{ id: "e1", source: "Quadro: VE-01", note: "outra prancha" }],
+        checkpoint: { status: "requested", summary: "Plano", requestedAt: 1, requestedBy },
+      },
+    };
+    useStore.getState().resetProject(proj, null);
+    useStore.setState({ agentTranscript: transcriptOf("proj-a") });
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_plan",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 10,
+      maxTokensPerTurn: 4096,
+      promptVersion: "v1",
+    });
+    mocks.runTakeoffAgentTurn.mockResolvedValue({ text: "ok", steps: 1, aborted: false });
+  };
+
+  it("continues the built-in agent when the user approves the plan it asked for", async () => {
+    withPlanAwaiting("builtin");
+    useStore.getState().approveAgentPlan();
+    expect(useStore.getState().project.aiWorkflow?.checkpoint?.status).toBe("approved");
+    await vi.waitFor(() => expect(mocks.runTakeoffAgentTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.runTakeoffAgentTurn.mock.calls[0][0]).toMatchObject({
+      prompt: expect.stringContaining("Plano aprovado"),
+    });
+    await vi.waitFor(() => expect(useStore.getState().agentRunning).toBe(false));
+  });
+
+  it("starts no built-in run when the approved plan is an external agent's", async () => {
+    withPlanAwaiting("external");
+    useStore.getState().approveAgentPlan();
+    expect(useStore.getState().project.aiWorkflow?.checkpoint?.status).toBe("approved");
+    // the external agent marks from here: a built-in run beside it would mark the same drawing
+    await Promise.resolve();
+    expect(useStore.getState().agentRunning).toBe(false);
+    expect(mocks.startAgentRunAsUser).not.toHaveBeenCalled();
+    expect(mocks.runTakeoffAgentTurn).not.toHaveBeenCalled();
+  });
 });

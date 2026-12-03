@@ -51,6 +51,8 @@ export function inventoryGaps(
   const gaps: CoverageGap[] = [];
   const items = new Map(project.items.map((i) => [i.id, i]));
   const wanted = new Map<string, { quantity: number; sources: string[] }>();
+  // lines the inventory counts on with no written quantity to compare: runs, areas, loose counts
+  const relied = new Map<string, string[]>();
   for (const e of expected) {
     if (!e.itemId) {
       if (!e.note?.trim()) {
@@ -69,7 +71,11 @@ export function inventoryGaps(
       });
       continue;
     }
-    if (e.quantity === undefined || item.kind !== "count") continue;
+    if (e.quantity === undefined || item.kind !== "count") {
+      // a note says why nothing is drawn for it (by estimate, a riser off the sheet)
+      if (!e.note?.trim()) relied.set(item.id, [...(relied.get(item.id) ?? []), e.source]);
+      continue;
+    }
     const w = wanted.get(item.id) ?? { quantity: 0, sources: [] };
     w.quantity += e.quantity;
     w.sources.push(e.source);
@@ -86,6 +92,20 @@ export function inventoryGaps(
         message: `${item.name}: the sheet asks for ${w.quantity} (${w.sources.join("; ")}) and ${marked} are marked. Find the missing ones (the same callout often points at several places) or correct the count.`,
       });
     }
+  }
+  // a line the inventory ties to the sheet with nothing drawn on it is not quantified: a run
+  // has no written count to miss, so without this an unmeasured line would pass as covered
+  const drawnOn = new Set(project.measurements.map((m) => m.itemId));
+  for (const [id, sources] of relied) {
+    const item = items.get(id);
+    if (!item || wanted.has(id) || drawnOn.has(id)) continue;
+    // typed by hand: quantified without a marking (app-kept systems take their runs instead)
+    if (!item.derived && (item.manualQty ?? 0) > 0) continue;
+    gaps.push({
+      kind: "inventory",
+      item: item.name,
+      message: `${item.name}: the inventory ties it to the sheet (${sources.join("; ")}) and nothing is marked on it. Mark it (a run is measured along the drawn line), or give the entry a note saying why not.`,
+    });
   }
   return gaps;
 }

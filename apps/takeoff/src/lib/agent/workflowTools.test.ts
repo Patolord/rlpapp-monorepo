@@ -173,6 +173,134 @@ describe("the pass as a workflow", () => {
     expect(app.project().measurements).toHaveLength(1);
   });
 
+  it("stays in marking while a line the inventory counts on has nothing drawn", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    await call(app, "set_scale", { ratio: 50 });
+    await call(app, "create_location", { name: "Sala", polygon: square(0, 0, 200) });
+    const tubo = await call(app, "create_item", {
+      name: "Tubo de cobre 3/8",
+      kind: "linear",
+      discipline: "Infra AC",
+      why_not_catalog: "teste",
+    });
+    // a run has no written count to compare: only what is drawn says it was measured
+    await call(app, "update_inventory", {
+      entries: [{ source: "Quadro: linha frigorígena 3/8", item_id: tubo.item_id }],
+    });
+    await call(app, "request_plan_approval", { summary: "Plano" });
+    const state = await call(app, "get_workflow");
+    expect(state.phase).toBe("marking");
+    expect(state.gaps[0]).toContain("nothing is marked on it");
+    expect((await call(app, "review_takeoff")).gaps.map((g: { kind: string }) => g.kind)).toContain(
+      "inventory",
+    );
+
+    await call(app, "add_markings", {
+      item_id: tubo.item_id,
+      paths: [
+        [
+          { x: 10, y: 10 },
+          { x: 110, y: 10 },
+        ],
+      ],
+    });
+    expect(await call(app, "get_workflow")).toMatchObject({ phase: "checking", gaps: [] });
+  });
+
+  it("takes a note or a typed quantity for a line with nothing drawn", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const { entryId } = await plannedPass(app);
+    const tubo = await call(app, "create_item", {
+      name: "Prumada de cobre",
+      kind: "linear",
+      discipline: "Infra AC",
+      why_not_catalog: "teste",
+    });
+    await call(app, "update_inventory", {
+      entries: [
+        { id: entryId, quantity: 0 },
+        { source: "Chamada: prumada até a cobertura", item_id: tubo.item_id },
+      ],
+    });
+    await call(app, "request_plan_approval", { summary: "Plano" });
+    expect(workflowPhase(app.project())).toBe("marking");
+    const riser = app.project().aiWorkflow?.inventory[1].id;
+    await call(app, "update_inventory", {
+      entries: [{ id: riser, note: "Vertical: sai da prancha, por estimativa" }],
+    });
+    expect(workflowPhase(app.project())).toBe("checking");
+  });
+
+  it("reopens the plan when the inventory changes under an approval being awaited", async () => {
+    const app = fakeApp();
+    const { entryId, itemId } = await plannedPass(app);
+    await call(app, "request_plan_approval", { summary: "Plano com 2 grelhas" });
+    // the same inventory sent again changes nothing: the request stands
+    const same = await call(app, "update_inventory", { entries: [{ id: entryId, quantity: 2 }] });
+    expect(same.plan_reopened).toBeUndefined();
+    expect(workflowStatus(app.project())).toMatchObject({ awaitingApproval: true });
+
+    const changed = await call(app, "update_inventory", {
+      entries: [{ id: entryId, quantity: 20 }],
+    });
+    expect(changed.plan_reopened).toContain("request_plan_approval");
+    expect(app.notices.at(-1)).toContain("nova aprovação");
+    expect(app.project().aiWorkflow?.checkpoint).toBeUndefined();
+    // the user has nothing stale to approve, and quantities stay refused
+    approve(app);
+    expect(
+      await failure(app, "add_markings", { item_id: itemId, points: [{ x: 10, y: 10 }] }),
+    ).toContain("no approved plan");
+  });
+
+  it("reopens an approved plan when its scope changes, not when a count is corrected", async () => {
+    const app = fakeApp();
+    const { entryId, itemId } = await plannedPass(app);
+    await call(app, "request_plan_approval", { summary: "Plano" });
+    approve(app);
+
+    const corrected = await call(app, "update_inventory", {
+      entries: [{ id: entryId, quantity: 3, note: "uma a mais na planta" }],
+    });
+    expect(corrected.plan_reopened).toBeUndefined();
+    expect(app.project().aiWorkflow?.checkpoint).toMatchObject({ status: "approved" });
+
+    const other = await call(app, "create_item", {
+      name: "Grelha 600x600",
+      kind: "count",
+      discipline: "Exaustão",
+      why_not_catalog: "teste",
+    });
+    const retied = await call(app, "update_inventory", {
+      entries: [{ id: entryId, item_id: other.item_id }],
+    });
+    expect(retied.plan_reopened).toBeDefined();
+    expect(app.project().aiWorkflow?.checkpoint).toBeUndefined();
+    expect(
+      await failure(app, "add_markings", { item_id: itemId, points: [{ x: 10, y: 10 }] }),
+    ).toContain("no approved plan");
+
+    await call(app, "request_plan_approval", { summary: "Plano com a grelha maior" });
+    approve(app);
+    const added = await call(app, "update_inventory", {
+      entries: [{ source: "Chamada: veneziana 30x30", note: "a confirmar" }],
+    });
+    expect(added.plan_reopened).toBeDefined();
+    expect(workflowPhase(app.project())).toBe("planning");
+  });
+
+  it("records which agent asked for the approval", async () => {
+    const external = fakeApp();
+    await plannedPass(external);
+    await call(external, "request_plan_approval", { summary: "Plano" });
+    expect(external.project().aiWorkflow?.checkpoint?.requestedBy).toBe("external");
+
+    const builtin = fakeApp({ origin: "builtin" });
+    await plannedPass(builtin);
+    await call(builtin, "request_plan_approval", { summary: "Plano" });
+    expect(builtin.project().aiWorkflow?.checkpoint?.requestedBy).toBe("builtin");
+  });
+
   it("closes the gate again when the plan is asked anew or the pass restarts", async () => {
     const app = fakeApp();
     const { itemId } = await plannedPass(app);

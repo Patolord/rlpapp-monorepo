@@ -71,6 +71,8 @@ export function fakeApp(
     doc?: FakeDoc;
     /** No one reviews the plan of a pass, as in an evaluation run. */
     autoApprovePlan?: boolean;
+    /** Which agent calls the tools; an external MCP client unless said otherwise. */
+    origin?: AgentContext["origin"];
   } = {},
 ): FakeApp {
   let project: Project = {
@@ -147,6 +149,7 @@ export function fakeApp(
     },
     notify: (message) => app.notices.push(message),
     autoApprovePlan: () => init.autoApprovePlan ?? false,
+    origin: init.origin ?? "external",
   };
   return app;
 }

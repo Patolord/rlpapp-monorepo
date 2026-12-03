@@ -380,7 +380,13 @@ file, and `review_takeoff` checks that saved inventory. One gate is enforced in 
 has started, `add_markings`, `add_kit_run`, `add_duct_runs` and `add_vrf_runs` are refused until
 the plan is approved. `request_plan_approval` only takes a plan the earlier phases prepared (an
 inventory, a scaled page, locations, lines, every entry with its line or a note), shows it in the
-panel and waits: the user clicks **Aprovar plano** or answers with corrections. A small request
+panel and waits: the user clicks **Aprovar plano** or answers with corrections. The plan is the
+inventory the user saw: changing it while the answer is awaited, or adding an entry or tying one
+to another line after the approval, reopens the plan; a quantity or note corrected while marking
+does not. Approving continues the built-in agent only when the plan is its own: an external
+agent (MCP) reads the approval in `get_workflow`, so the two never mark side by side. A line the
+inventory counts on with nothing drawn on it (a run has no written count to compare) keeps the
+pass in *Marcação* until it is measured or the entry gets a note. A small request
 (move a marking, add three grilles) starts no pass and meets no gate. The panel shows the phases
 and the inventory count while a pass is under way.
 

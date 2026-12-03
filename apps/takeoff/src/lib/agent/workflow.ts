@@ -6,7 +6,13 @@
  * by the model. One gate is enforced here: once a pass has started, quantities are refused until
  * the plan is approved. Pure: the tools (workflowTools.ts) and the store commit the results.
  */
-import { type AiInventoryEntry, type AiWorkflow, newId, type Project } from "../types";
+import {
+  type AiInventoryEntry,
+  type AiPlanCheckpoint,
+  type AiWorkflow,
+  newId,
+  type Project,
+} from "../types";
 import type { CoverageGap } from "./coverage";
 import { inventoryGaps } from "./scope";
 import { type AgentTool, ToolError } from "./toolTypes";
@@ -90,12 +96,18 @@ export interface InventoryChange {
 /**
  * Add, change and remove inventory entries, starting the pass when there is none. `restart`
  * begins a new pass: the inventory is emptied and the plan needs approval again.
+ *
+ * A plan is the inventory a person saw, so changing it afterwards reopens the plan
+ * (`reopened`): while the answer is awaited, any change does, since the user would approve a
+ * summary that no longer holds; once approved, a change of scope does (an entry added, or tied
+ * to another line). Quantities and notes corrected while marking do not: each marking is
+ * reviewed by itself.
  */
 export function updateInventory(
   project: Project,
   changes: readonly InventoryChange[],
   opts: { remove?: readonly string[]; restart?: boolean } = {},
-): { project: Project; touched: AiInventoryEntry[] } {
+): { project: Project; touched: AiInventoryEntry[]; reopened: boolean } {
   const current: AiWorkflow = opts.restart
     ? { inventory: [] }
     : (project.aiWorkflow ?? { inventory: [] });
@@ -107,6 +119,7 @@ export function updateInventory(
     }
   }
   const touched: AiInventoryEntry[] = [];
+  let scopeChanged = false;
   for (const [i, change] of changes.entries()) {
     const at = change.id ? inventory.findIndex((e) => e.id === change.id) : -1;
     if (change.id && at < 0) {
@@ -132,6 +145,7 @@ export function updateInventory(
       ...(quantity !== undefined ? { quantity } : {}),
       ...(note ? { note: note.slice(0, MAX_INVENTORY_TEXT) } : {}),
     };
+    if (!base || (entry.itemId && entry.itemId !== base.itemId)) scopeChanged = true;
     if (at >= 0) inventory[at] = entry;
     else inventory.push(entry);
     touched.push(entry);
@@ -141,7 +155,18 @@ export function updateInventory(
       `The inventory holds at most ${MAX_INVENTORY_ENTRIES} entries: group identical rows with a quantity.`,
     );
   }
-  return { project: { ...project, aiWorkflow: { ...current, inventory } }, touched };
+  const status = current.checkpoint?.status;
+  const same = JSON.stringify(inventory) === JSON.stringify(current.inventory);
+  const reopened = status === "requested" ? !same : status === "approved" && scopeChanged;
+  const { checkpoint, ...rest } = current;
+  return {
+    project: {
+      ...project,
+      aiWorkflow: { ...rest, inventory, ...(checkpoint && !reopened ? { checkpoint } : {}) },
+    },
+    touched,
+    reopened,
+  };
 }
 
 /**
@@ -175,13 +200,17 @@ export function planBlockers(project: Project): string[] {
   return blockers;
 }
 
-/** Put the plan to the user; `auto` approves it at once, for a run with no one to ask. */
+/**
+ * Put the plan to the user; `auto` approves it at once, for a run with no one to ask.
+ * `requestedBy` says which agent asked, so the approval continues that one and no other.
+ */
 export function requestPlanApproval(
   project: Project,
   summary: string,
   now: number,
-  auto = false,
+  opts: { auto?: boolean; requestedBy?: AiPlanCheckpoint["requestedBy"] } = {},
 ): Project {
+  const { auto = false, requestedBy } = opts;
   const blockers = planBlockers(project);
   if (blockers.length > 0) {
     throw new ToolError(`The plan is not ready to be approved:\n- ${blockers.join("\n- ")}`);
@@ -194,6 +223,7 @@ export function requestPlanApproval(
         status: auto ? "approved" : "requested",
         summary: summary.slice(0, MAX_PLAN_SUMMARY),
         requestedAt: now,
+        ...(requestedBy ? { requestedBy } : {}),
         ...(auto ? { approvedAt: now, auto: true } : {}),
       },
     },

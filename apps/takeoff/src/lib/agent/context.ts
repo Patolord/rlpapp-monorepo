@@ -87,6 +87,11 @@ export interface AgentContext {
    * checkpoint of request_plan_approval then approves itself. False in everyday use.
    */
   autoApprovePlan(): boolean;
+  /**
+   * Who is calling the tools: the agent built into the app (its chat panel) or an external
+   * client of the local MCP server. Recorded on a plan so its approval continues that agent only.
+   */
+  readonly origin: "builtin" | "external";
   /** What the agent has looked at closely enough to read, for review_takeoff. */
   readonly seen: ViewLog;
 }
