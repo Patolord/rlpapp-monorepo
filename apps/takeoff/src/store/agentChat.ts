@@ -6,7 +6,7 @@ import {
   reportAgentReviewStatsAsUser,
   startAgentRunAsUser,
 } from "../lib/account/convex";
-import { appContext } from "../lib/agent/appContext";
+import { appContext, saveAgentViews } from "../lib/agent/appContext";
 import type { AgentContext } from "../lib/agent/context";
 import {
   estimateTranscriptContext,
@@ -653,6 +653,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
 
         releaseLock();
         void saveAgentTranscript(runTranscript);
+        // what the agent saw this turn goes into the takeoff before anything saves it
+        saveAgentViews();
 
         const stats = isStillOriginProject() ? aiStats(get().project) : null;
         // a plan waiting for approval comes first: its locations are suggestions too, and the

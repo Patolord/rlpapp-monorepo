@@ -157,6 +157,27 @@ describe("migration", () => {
     expect(p.sentToApp).toEqual(sentToApp);
   });
 
+  it("loads an agent pass saved before its reading and origins were kept unchanged, and keeps them in newer files", () => {
+    const old = {
+      inventory: [{ id: "e1", source: "Quadro: grelha 400x400 (x2)", itemId: "i1", quantity: 2 }],
+      checkpoint: { status: "approved", summary: "Plano", requestedAt: 1, approvedAt: 2 },
+      handoffs: { reading: "Carimbo: 1:50." },
+    };
+    const p = migrateProject(JSON.parse(JSON.stringify({ ...emptyProject(), aiWorkflow: old })));
+    expect(p.version).toBe(4);
+    expect(p.aiWorkflow).toEqual(old);
+    expect("viewed" in (p.aiWorkflow ?? {})).toBe(false);
+    expect("origin" in (p.aiWorkflow?.inventory[0] ?? {})).toBe(false);
+
+    const origin = { drawingId: "d", page: 0, region: { x: 10, y: 20, w: 30, h: 40 } };
+    const viewed = {
+      d: { pdf: "/obra/planta.pdf", pages: { 0: { cell: 150, cols: 2, rows: 2, seen: "Dw==" } } },
+    };
+    const newer = { ...old, inventory: [{ ...old.inventory[0], origin }], viewed };
+    const q = migrateProject(JSON.parse(JSON.stringify({ ...emptyProject(), aiWorkflow: newer })));
+    expect(q.aiWorkflow).toEqual(newer);
+  });
+
   it("drops a malformed app identity instead of sending to a wrong place", () => {
     const p = migrateProject({ ...emptyProject(), id: 42, sentToApp: { obraId: "o1" } });
     expect("id" in p).toBe(false);

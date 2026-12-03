@@ -250,7 +250,7 @@ const viewPage: AgentTool = {
       grid: optBool(args, "grid") ?? true,
       markings: optBool(args, "markings") ?? true,
     });
-    ctx.seen.record(drawing.id, page, view.region, view.pxPerPt);
+    ctx.seen.record(drawing.id, page, view.region, view.pxPerPt, size);
     return {
       content: [
         { type: "image", data: view.png, mimeType: view.mimeType ?? "image/png" },

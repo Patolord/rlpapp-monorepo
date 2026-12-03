@@ -1,4 +1,5 @@
 import type { DuctSettings, DuctSpec } from "@rlpapp/shared/engenharia/ducts";
+import type { Region } from "./agent/context";
 import type { PageMap, Similarity } from "./align";
 import type { Pt } from "./geom";
 import type { Kind, PageScale, Unit } from "./units";
@@ -414,6 +415,42 @@ export interface AiInventoryEntry {
   quantity?: number;
   /** Why it is not marked: another sheet, by others, a doubt for the user. */
   note?: string;
+  /** Where on the sheets it was read, so a person can jump to it; undefined when not recorded. */
+  origin?: AiInventoryOrigin;
+}
+
+/** The place on a sheet an inventory entry was read from. */
+export interface AiInventoryOrigin {
+  drawingId: string;
+  /** 0-based page of the drawing's PDF. */
+  page: number;
+  /** The part of the page it is written on, in page points; undefined = the page as a whole. */
+  region?: Region;
+}
+
+/**
+ * What the AI agent saw of one page at a readable zoom, as the grid of cells the page is checked
+ * in (see lib/agent/viewLog.ts). The grid is saved with the cells: an entry whose grid is not the
+ * page's today (another page size, another cell size) counts as not seen.
+ */
+export interface AiViewedPage {
+  /** Side of a cell, in page points. */
+  cell: number;
+  cols: number;
+  rows: number;
+  /** One bit per cell, row by row from the top-left corner, in base64. */
+  seen: string;
+}
+
+/** The pages of one drawing the AI agent read, and the PDF it read them on. */
+export interface AiViewedDrawing {
+  /**
+   * The PDF behind the drawing when it was read (`viewedPdfKey` in lib/agent/viewedCells.ts): a
+   * drawing that points at another file since, or at a newer revision, was not read.
+   */
+  pdf: string;
+  /** By 0-based page number. */
+  pages: Record<string, AiViewedPage>;
 }
 
 /** The plan the AI agent put to the user before marking quantities, and the answer. */
@@ -446,6 +483,12 @@ export interface AiWorkflow {
    * these notes cross from one to the next. The reading note also closes the reading phase.
    */
   handoffs?: Partial<Record<AiHandoffPhase, string>>;
+  /**
+   * What the agent saw of each drawing at a readable zoom, by drawing id. The reading closes only
+   * when every page was seen, and this is what lets a reloaded page or a reopened takeoff go on
+   * from what was read. It belongs to the pass: it leaves with it, and with the drawing.
+   */
+  viewed?: Record<string, AiViewedDrawing>;
   /** When the pass went through its last phase; undefined while it is under way. */
   finishedAt?: number;
   /**

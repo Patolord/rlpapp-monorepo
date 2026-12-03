@@ -357,7 +357,7 @@ in a title block is treated as a claim: `measure` checks it against a written di
 | Tool | What it does |
 | --- | --- |
 | `get_memory`, `propose_memory` | Read the company's conventions; propose a new one (waits for approval) |
-| `get_workflow`, `update_inventory`, `write_handoff`, `request_plan_approval`, `finish_check` | The pass as a workflow (below): its phase and saved inventory; write down what the sheets ask for; close a phase with a note for the next; put the plan to the user before marking quantities; close the check, and the pass, with the report and a reason for each gap left open |
+| `get_workflow`, `update_inventory`, `write_handoff`, `request_plan_approval`, `finish_check` | The pass as a workflow (below): its phase and saved inventory; write down what the sheets ask for and where each entry was read; close a phase with a note for the next; put the plan to the user before marking quantities; close the check, and the pass, with the report and a reason for each gap left open |
 | `get_takeoff`, `list_markings` | The takeoff as it stands: drawings, page sizes and scales, items, locations, markings |
 | `view_page`, `read_text` | Picture of a page or region with the grid; selectable text with positions |
 | `detect_room`, `find_similar`, `measure` | Room outline at a point (`ignore_hatch`: hairlines such as ceiling hatch, text and axes are not walls); symbol matches; a length or area in real units |
@@ -448,8 +448,33 @@ the plan put to the user; marking, by an inventory with no gap; checking, by `fi
 accepted (the runner infers nothing from the tools a run called). The pass stops at the plan's approval and goes on when it is given, and stops as
 stuck when a phase used its runs without getting done, with what is missing and **Continuar
 passada** to try again. The chat stays for corrections and small requests, which run as before
-with the whole method and every tool. Known limit: what the agent has seen is kept in memory
-only, so closing the app in the middle of the reading means reading again.
+with the whole method and every tool.
+
+**What the agent read is saved with the pass.** `view_page` records each picture sharp enough to
+read (`src/lib/agent/viewLog.ts`), and the pass keeps, per drawing page, the cells of the page
+seen that way (`Project.aiWorkflow.viewed`, one bit per 150-point cell in base64, tens of bytes
+per sheet; `viewedCells.ts`). The log reads them from the takeoff open now, so a reloaded page or
+a takeoff reopened the next day goes on with the reading where it stopped (while the reading is
+open `get_workflow` lists what is left in `unread`, so the conversation that resumes reads only
+that), `review_takeoff` still knows which pages were read, an undo goes back to what was read by then, and another
+takeoff opened in its place shows its own. Pictures are not written one by one: they ride on the
+undo step of the next pass tool (`update_inventory`, `write_handoff`, `request_plan_approval`),
+and whatever is left at the end of a turn is written then with no undo step, before the web
+workspace is saved. With no pass under way they stay in memory and join the pass that starts.
+The saved cells carry what they depend on: the PDF behind the drawing (its path and, after a
+revision, when it was replaced) and the page's grid. A drawing removed, pointed at another file
+or replaced by a revision loses its pages in that same edit, and a page of another size counts
+as not read. The reading belongs to the pass: **Encerrar passada** and `restart` drop it with the
+inventory, since a new pass has to read the sheets again to rebuild it. An external agent (MCP)
+only saves through the pass tools: what it saw after its last one is lost on a reload.
+
+**Where each inventory entry was read.** `update_inventory` takes an `origin` per entry (the
+drawing, the page and optionally the region in page points, as `view_page` reports them),
+checked against the takeoff's drawings and the PDF's pages, and `get_workflow` hands it back.
+It is not part of what the user approves: changing it never reopens the plan.
+`showInventoryOrigin` (`src/components/AiInventoryFocus.ts`) opens that drawing and page and
+frames the region with the review's navigation, and `AiInventoryOriginButton` is the "Ver na
+planta" button for a list of entries.
 
 **Memory.** The model learns nothing between takeoffs; "memory" is data kept and handed back
 (`src/lib/agent/memory.ts`). It is **the company's**: the backend stores it (table

@@ -83,6 +83,8 @@ export function fakeApp(
     activeDrawingId: "d1",
     ...init.project,
   };
+  // counts the takeoffs opened, as the store does: the view log tells one from the next by it
+  let session = 0;
   let memory = emptyMemory();
   const catalog: CatalogStore = { ...emptyCatalogStore(), ...init.catalog };
   const app: FakeApp = {
@@ -97,6 +99,7 @@ export function fakeApp(
     },
     open(next) {
       project = next;
+      session++;
     },
     ctx: undefined as unknown as AgentContext,
   };
@@ -121,7 +124,7 @@ export function fakeApp(
       (init.doc?.hits ?? []).filter((h) => h.score >= minScore),
   };
   app.ctx = {
-    seen: new ViewLog(),
+    seen: new ViewLog(() => ({ session, project })),
     project: () => project,
     commit(mutate) {
       const next = mutate(project);

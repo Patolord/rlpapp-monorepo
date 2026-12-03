@@ -10,6 +10,7 @@ import { canJustify, type Justification, settleReview } from "./closing";
 import type { CoverageGap } from "./coverage";
 import { reviewTakeoffNow } from "./reviewTool";
 import { type AgentTool, json, ToolError } from "./toolTypes";
+import { commitWithViews } from "./viewLog";
 import { finishPass, nextStep, workflowStatus } from "./workflow";
 
 /** The justifications of finish_check, checked one by one; none when left out. */
@@ -108,7 +109,8 @@ export const finishCheck: AgentTool = {
       throw new ToolError(lines.join("\n"));
     }
     const now = Date.now();
-    ctx.commit((p) => {
+    // with the pictures the audit took, so a reload after the closing still knows what was read
+    commitWithViews(ctx, (p) => {
       // the review held for the takeoff as it was: a change made meanwhile was not reviewed
       if (p !== reviewed) {
         throw new ToolError(

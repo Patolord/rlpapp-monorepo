@@ -457,3 +457,223 @@ describe("the inventory", () => {
     expect(workflowStatus(reopened)).toMatchObject({ phase: "planning", awaitingApproval: true });
   });
 });
+
+/** The page of the fake drawing read in two pictures sharp enough, as a model reading it does. */
+async function readPage(app: FakeApp, page = 1) {
+  await call(app, "view_page", { page, region: { x: 0, y: 0, w: 500, h: 800 }, max_px: 1400 });
+  await call(app, "view_page", { page, region: { x: 500, y: 0, w: 500, h: 800 }, max_px: 1400 });
+}
+
+/** The takeoff as a reloaded page or a reopened file gets it, in an app that saw nothing yet. */
+const reloaded = (app: FakeApp, init: Parameters<typeof fakeApp>[0] = {}) =>
+  fakeApp({ ...init, project: migrateProject(JSON.parse(JSON.stringify(app.project()))) });
+
+describe("what the agent read, kept with the takeoff", () => {
+  const note = { phase: "reading", text: "Carimbo: escala 1:50." };
+
+  it("closes the reading after a reload when every page was read before it", async () => {
+    const app = fakeApp();
+    await readPage(app);
+    // the pictures ride on the inventory's undo step: looking at the sheet makes none
+    expect(app.commits).toBe(0);
+    await call(app, "update_inventory", { entries: [{ source: "Quadro: VE-01" }] });
+    expect(app.commits).toBe(1);
+    expect(app.project().aiWorkflow?.viewed?.d1.pages[0]).toMatchObject({ cols: 7, rows: 6 });
+
+    const next = reloaded(app);
+    expect(await call(next, "write_handoff", note)).toMatchObject({ saved: "reading" });
+    expect(workflowPhase(next.project())).toBe("planning");
+  });
+
+  it("still asks, after a reload, for what was not read before it", async () => {
+    const app = fakeApp();
+    await call(app, "view_page", { region: { x: 0, y: 0, w: 500, h: 800 }, max_px: 1400 });
+    await call(app, "update_inventory", { entries: [{ source: "Quadro: VE-01" }] });
+    // seen after the last pass tool and never saved: a reload loses it
+    await call(app, "view_page", { region: { x: 500, y: 0, w: 500, h: 800 }, max_px: 1400 });
+
+    const next = reloaded(app);
+    const unread = await failure(next, "write_handoff", note);
+    expect(unread).toContain("The reading is not finished");
+    expect(unread).toContain('"x":450');
+    expect(unread).not.toContain('"x":0,');
+    // and get_workflow says what is left, so the conversation that resumes reads only that
+    const left = (await call(next, "get_workflow")).unread;
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatchObject({ drawing_id: "d1", page: 1 });
+    expect(left[0].message).toContain("43% seen");
+    expect(left[0].regions[0]).toEqual({ x: 450, y: 0, w: 550, h: 150 });
+    expect("kind" in left[0]).toBe(false);
+    await call(next, "view_page", { region: { x: 500, y: 0, w: 500, h: 800 }, max_px: 1400 });
+    expect((await call(next, "get_workflow")).unread).toEqual([]);
+    expect(await call(next, "write_handoff", note)).toMatchObject({ saved: "reading" });
+    // once the reading is closed there is nothing to list
+    expect("unread" in (await call(next, "get_workflow"))).toBe(false);
+    // the handoff saved what it had just checked
+    const again = reloaded(next);
+    expect(again.ctx.seen.coverage("d1", 0, { w: 1000, h: 800 }).seen).toBe(1);
+  });
+
+  it("tells review_takeoff after a reload which pages were read", async () => {
+    const app = fakeApp();
+    await readPage(app);
+    await call(app, "update_inventory", { entries: [{ source: "Quadro: VE-01", note: "outros" }] });
+    const kinds = async (of: FakeApp) =>
+      (await call(of, "review_takeoff")).gaps.map((g: { kind: string }) => g.kind);
+    expect(await kinds(reloaded(app))).not.toContain("unviewed_area");
+    // the same takeoff with the pass closed: its reading left with it
+    const closed = reloaded(app);
+    closed.ctx.commit(endPass);
+    expect(await kinds(closed)).toContain("unviewed_area");
+  });
+
+  it("starts the reading over when the pass restarts", async () => {
+    const app = fakeApp();
+    await readPage(app);
+    await call(app, "update_inventory", { entries: [{ source: "Quadro: VE-01" }] });
+    await call(app, "update_inventory", { restart: true });
+    expect(app.project().aiWorkflow).toEqual({ inventory: [] });
+    await call(app, "update_inventory", { entries: [{ source: "Quadro: VE-01" }] });
+    expect(await failure(app, "write_handoff", note)).toContain("The reading is not finished");
+  });
+
+  it("does not take the reading of a page whose size changed since", async () => {
+    const app = fakeApp();
+    await readPage(app);
+    await call(app, "update_inventory", { entries: [{ source: "Quadro: VE-01" }] });
+    // the same PDF path now holds a sheet of another size
+    const next = reloaded(app, { doc: { sizes: [{ w: 1400, h: 800 }] } });
+    expect(await failure(next, "write_handoff", note)).toContain("0% seen");
+  });
+
+  it("opens a takeoff saved before the reading was kept as it was", async () => {
+    const app = fakeApp();
+    await call(app, "update_inventory", { entries: [{ source: "Quadro: VE-01" }] });
+    const old = JSON.parse(JSON.stringify(app.project()));
+    expect("viewed" in old.aiWorkflow).toBe(false);
+    const next = fakeApp({ project: migrateProject(old) });
+    expect(next.project().aiWorkflow).toEqual(old.aiWorkflow);
+    // nothing was kept, so the sheet is to be read: the miss is on the safe side
+    expect(await failure(next, "write_handoff", note)).toContain("0% seen");
+  });
+});
+
+describe("where an inventory entry was read", () => {
+  const twoPages = {
+    sizes: [
+      { w: 1000, h: 800 },
+      { w: 1000, h: 800 },
+    ],
+  };
+
+  it("is recorded with the entry and handed back by get_workflow", async () => {
+    const app = fakeApp({ doc: twoPages });
+    await call(app, "update_inventory", {
+      entries: [
+        {
+          source: "Quadro: grelha 400x400 (x2)",
+          quantity: 2,
+          origin: { drawing: "d1", page: 2, region: { x: 700.04, y: 40, w: 250, h: 120 } },
+        },
+        // the drawing shown in the app when none is named, and the page alone
+        { source: "Chamada: veneziana 600x600", origin: { page: 1 } },
+        { source: "Nota geral" },
+      ],
+    });
+    const [grille, louver, general] = app.project().aiWorkflow?.inventory ?? [];
+    expect(grille.origin).toEqual({
+      drawingId: "d1",
+      page: 1,
+      region: { x: 700, y: 40, w: 250, h: 120 },
+    });
+    expect(louver.origin).toEqual({ drawingId: "d1", page: 0 });
+    expect("origin" in general).toBe(false);
+
+    const workflow = await call(app, "get_workflow");
+    expect(workflow.inventory.map((e: { origin?: unknown }) => e.origin)).toEqual([
+      { drawing: "d1", page: 2, region: { x: 700, y: 40, w: 250, h: 120 } },
+      { drawing: "d1", page: 1 },
+      undefined,
+    ]);
+    // and it is saved with the takeoff
+    expect(reloaded(app).project().aiWorkflow?.inventory).toEqual(
+      app.project().aiWorkflow?.inventory,
+    );
+  });
+
+  it("is kept when the entry changes, replaced when sent again and cleared with null", async () => {
+    const app = fakeApp({ doc: twoPages });
+    const added = await call(app, "update_inventory", {
+      entries: [{ source: "Quadro: VE-01", origin: { page: 2 } }],
+    });
+    const id = added.entries[0].id;
+    await call(app, "update_inventory", { entries: [{ id, quantity: 3 }] });
+    expect(app.project().aiWorkflow?.inventory[0].origin).toEqual({ drawingId: "d1", page: 1 });
+    await call(app, "update_inventory", {
+      entries: [{ id, origin: { page: 1, region: { x: 10, y: 10, w: 50, h: 20 } } }],
+    });
+    expect(app.project().aiWorkflow?.inventory[0].origin).toEqual({
+      drawingId: "d1",
+      page: 0,
+      region: { x: 10, y: 10, w: 50, h: 20 },
+    });
+    await call(app, "update_inventory", { entries: [{ id, origin: null }] });
+    expect(app.project().aiWorkflow?.inventory[0]).toEqual({
+      id,
+      source: "Quadro: VE-01",
+      quantity: 3,
+    });
+  });
+
+  it("refuses a place the takeoff's drawings do not have", async () => {
+    const app = fakeApp({ doc: twoPages });
+    const at = (origin: unknown) =>
+      failure(app, "update_inventory", { entries: [{ source: "Quadro: VE-01", origin }] });
+    expect(await at({ drawing: "nope", page: 1 })).toContain("no drawing has the id nope");
+    expect(await at({ page: 3 })).toContain("planta.pdf has 2 pages, not a page 3");
+    expect(await at({ page: 0 })).toContain("page must be a page number, starting at 1");
+    expect(await at({})).toContain("entries[0].origin.page");
+    expect(await at("página 2")).toContain('must be {"drawing", "page", "region"}');
+    expect(await at({ page: 1, region: { x: 0, y: 0, w: 0, h: 10 } })).toContain(
+      "entries[0].origin.region must be",
+    );
+    expect(await at({ page: 1, region: { x: 5000, y: 0, w: 10, h: 10 } })).toContain(
+      "outside the page, which is 1000 × 800 points",
+    );
+    // nothing of a refused call is kept
+    expect(app.project().aiWorkflow).toBeUndefined();
+    // a region partly off the page is cut to it
+    await call(app, "update_inventory", {
+      entries: [
+        { source: "Rodapé", origin: { page: 1, region: { x: 900, y: 700, w: 400, h: 400 } } },
+      ],
+    });
+    expect(app.project().aiWorkflow?.inventory[0].origin?.region).toEqual({
+      x: 900,
+      y: 700,
+      w: 100,
+      h: 100,
+    });
+  });
+
+  it("does not reopen a plan that waits for the answer: it is not what the user approves", async () => {
+    const app = fakeApp();
+    const { entryId } = await plannedPass(app);
+    await call(app, "request_plan_approval", { summary: "Plano" });
+    const placed = await call(app, "update_inventory", {
+      entries: [{ id: entryId, origin: { page: 1, region: { x: 10, y: 10, w: 50, h: 20 } } }],
+    });
+    expect(placed.plan_reopened).toBeUndefined();
+    expect(app.project().aiWorkflow?.checkpoint?.status).toBe("requested");
+    expect(app.project().aiWorkflow?.inventory[0].origin?.page).toBe(0);
+  });
+
+  it("is not handed back once its drawing left the takeoff", async () => {
+    const app = fakeApp();
+    await call(app, "update_inventory", {
+      entries: [{ source: "Quadro: VE-01", origin: { page: 1 } }],
+    });
+    app.ctx.commit((p) => ({ ...p, drawings: [], activeDrawingId: null }));
+    expect((await call(app, "get_workflow")).inventory[0].origin).toBeUndefined();
+  });
+});

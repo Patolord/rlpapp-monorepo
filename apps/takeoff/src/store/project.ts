@@ -1,3 +1,4 @@
+import { pruneViewed } from "../lib/agent/viewedCells";
 import { pruneAiProposals } from "../lib/aiProposals";
 import { applyRevision, type PageMap, type Similarity } from "../lib/align";
 import { withIdentityOf } from "../lib/appLink";
@@ -240,7 +241,7 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
     const mutated = mutate(project);
     if (mutated === project) return;
     // derived prices follow their sources: duct items from the runs, weight lines from R$/kg
-    const next = pruneAiProposals(
+    const synced = pruneAiProposals(
       syncWeightItems(
         syncVrfItems(
           syncDuctItems(
@@ -255,6 +256,8 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
         get().catalog.basePrices,
       ),
     );
+    // what the agent read on a drawing leaves with it, or with the PDF it was read on
+    const next = pruneViewed(synced);
     const { activeItemId, selection, zoneFilter } = get();
     const nextActiveItemId =
       activeItemId && !next.items.some((i) => i.id === activeItemId)

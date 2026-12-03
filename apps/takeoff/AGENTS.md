@@ -94,6 +94,9 @@ Full tree in the README's "Layout" section. Where to start:
   `bridge.ts` the transport. A full pass is a workflow the app tracks: `workflow.ts` derives its
   phase from the takeoff (`Project.aiWorkflow`: the saved inventory and the plan checkpoint) and
   gates the quantity tools until a person approves the plan; `workflowTools.ts` has its tools.
+  What the agent saw at a readable zoom is part of that state (`aiWorkflow.viewed`, cells per
+  page in `viewedCells.ts`): `viewLog.ts` reads it from the takeoff open now and only holds the
+  pictures not saved yet, which a pass tool commits with its own edit (`commitWithViews`).
   The last phase is an audit that only `finish_check` ends (`finishCheck.ts`): it runs the review
   of `reviewTool.ts` and closes the pass when every gap is fixed or justified; `closing.ts` says
   which gaps a reason can settle and what the review of suggestions shows of them.

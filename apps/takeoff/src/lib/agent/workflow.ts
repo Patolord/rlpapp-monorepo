@@ -9,6 +9,7 @@
 import {
   type AiHandoffPhase,
   type AiInventoryEntry,
+  type AiInventoryOrigin,
   type AiPassClosing,
   type AiPlanCheckpoint,
   type AiWorkflow,
@@ -105,6 +106,8 @@ export interface InventoryChange {
   kitId?: string | null;
   quantity?: number | null;
   note?: string | null;
+  /** Where it was read; its page and region are checked against the PDF by the caller. */
+  origin?: AiInventoryOrigin | null;
 }
 
 /**
@@ -159,6 +162,11 @@ export function updateInventory(
     const kitId = change.itemId ? undefined : pick(change.kitId, base?.kitId);
     const quantity = pick(change.quantity, base?.quantity);
     const note = pick(change.note, base?.note)?.trim();
+    const drawingId = change.origin?.drawingId;
+    if (drawingId && !project.drawings.some((d) => d.id === drawingId)) {
+      throw new ToolError(`entries[${i}]: no drawing has the id ${drawingId}. See get_takeoff.`);
+    }
+    const origin = pick(change.origin, base?.origin);
     const entry: AiInventoryEntry = {
       id: base?.id ?? newId(),
       source: source.slice(0, MAX_INVENTORY_TEXT),
@@ -166,6 +174,7 @@ export function updateInventory(
       ...(kitId ? { kitId } : {}),
       ...(quantity !== undefined ? { quantity } : {}),
       ...(note ? { note: note.slice(0, MAX_INVENTORY_TEXT) } : {}),
+      ...(origin ? { origin } : {}),
     };
     const retied =
       (entry.itemId && entry.itemId !== base?.itemId) ||
@@ -181,7 +190,10 @@ export function updateInventory(
     );
   }
   const status = current.checkpoint?.status;
-  const same = JSON.stringify(inventory) === JSON.stringify(current.inventory);
+  // where an entry was read is not part of what the user approves
+  const plan = (entries: readonly AiInventoryEntry[]) =>
+    JSON.stringify(entries.map(({ origin: _where, ...asked }) => asked));
+  const same = plan(inventory) === plan(current.inventory);
   const reopened = status === "requested" ? !same : status === "approved" && scopeChanged;
   // a wider scope is a pass under way again, whatever it had finished: the closing of the check
   // goes with it, since it was given for a scope that no longer holds
