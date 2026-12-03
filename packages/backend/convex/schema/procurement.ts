@@ -159,6 +159,20 @@ export const takeoffAgentPassInstruction = v.object({
   missing: v.optional(v.array(v.string())),
 });
 
+/**
+ * O único evento que o workflow da passada aceita agora. Quem envia o evento
+ * confere e troca este campo na mesma mutation, então um envio repetido ou
+ * fora de hora nunca entra na fila do workflow.
+ */
+export const takeoffAgentPassExpectedEvent = v.union(
+  /** O editor diz em que pé o takeoff está. */
+  v.literal("takeoffState"),
+  /** O editor diz como terminou a rodada de fase em andamento. */
+  v.literal("phaseReport"),
+  /** Uma pessoa aprova o plano. */
+  v.literal("planApproval")
+);
+
 export const takeoffAgentCallStatus = v.union(
   v.literal("ok"),
   v.literal("aborted"),
@@ -577,6 +591,8 @@ export const procurementTables = {
     /** Rodadas de fase ao todo. */
     runs: v.number(),
     instruction: v.optional(takeoffAgentPassInstruction),
+    /** Ausente enquanto o workflow decide, e depois que a passada termina. */
+    expectedEvent: v.optional(takeoffAgentPassExpectedEvent),
     approvedAt: v.optional(v.number()),
     approvedByUserId: v.optional(v.id("users")),
     errorMessage: v.optional(v.string()),
@@ -584,7 +600,11 @@ export const procurementTables = {
     updatedAt: v.number(),
     endedAt: v.optional(v.number()),
   })
-    .index("by_takeoffExternalId_and_startedAt", ["takeoffExternalId", "startedAt"])
+    .index("by_takeoffExternalId_and_userId_and_startedAt", [
+      "takeoffExternalId",
+      "userId",
+      "startedAt",
+    ])
     .index("by_userId_and_startedAt", ["userId", "startedAt"]),
   // Chamadas individuais ao modelo dentro de uma execução (`takeoffAgentRuns`),
   // gravadas pelo proxy HTTP ao fim de cada stream (inclusive aborto ou erro).

@@ -205,6 +205,20 @@ describe("AI SDK tool adapter", () => {
     expect(formatToolStartLabel("get_workflow", {})).toContain("passada");
     expect(formatToolStartLabel("update_inventory", {})).toContain("inventário");
     expect(formatToolStartLabel("request_plan_approval", {})).toContain("aprovação");
+    expect(formatToolStartLabel("write_handoff", { phase: "reading" })).toBe(
+      "Fechando a leitura das pranchas…",
+    );
+    expect(formatToolStartLabel("write_handoff", { phase: "marking" })).toContain("próxima fase");
+    expect(
+      formatToolFinishSummary("write_handoff", { phase: "reading" }, result({ saved: "reading" })),
+    ).toBe("Leitura fechada");
+    expect(
+      formatToolFinishSummary(
+        "write_handoff",
+        { phase: "planning" },
+        result({ saved: "planning" }),
+      ),
+    ).toBe("Nota para a próxima fase salva");
     expect(formatToolFinishSummary("update_inventory", {}, result({ total: 1 }))).toBe(
       "Inventário anotado (1 linha)",
     );

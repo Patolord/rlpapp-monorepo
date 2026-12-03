@@ -52,14 +52,19 @@ const MARKING = [
   "add_duct_runs",
   "update_duct_runs",
   "get_duct_summary",
+  "set_duct_settings",
   "create_vrf_system",
   "add_vrf_runs",
   "update_vrf_runs",
   "update_vrf_system",
   "get_vrf_summary",
+  "set_vrf_settings",
   "update_markings",
   "remove_suggestions",
 ] as const;
+
+/** What the final review points at and marking does not touch: a line, a location, a scale. */
+const CHECK_FIXES = ["update_item", "update_location", "update_system", "set_scale"] as const;
 
 export const TAKEOFF_PASS_PHASES: readonly TakeoffPassPhase[] = [
   {
@@ -109,7 +114,7 @@ export const TAKEOFF_PASS_PHASES: readonly TakeoffPassPhase[] = [
     id: "checking",
     label: "Conferência",
     goal: "Rever o que foi marcado, rodar a revisão e escrever o relatório",
-    tools: [...MARKING, "review_takeoff", "propose_memory"],
+    tools: [...MARKING, ...CHECK_FIXES, "review_takeoff", "propose_memory"],
     maxAttempts: 2,
   },
 ];

@@ -119,6 +119,11 @@ const PHASE_BRIEF: Record<WorkflowPhase, string> = {
     "Checking: the inventory is covered. Look again at what was marked, call review_takeoff, resolve what it lists or explain what you leave, and write the final report. It ends when review_takeoff has run and the report is written.",
 };
 
+/** The steps of the method a phase is given, as it reads them: what it is told to do. */
+export function phaseSteps(phase: WorkflowPhase): string {
+  return numbered(STEPS.filter((s) => s.phase === phase && !s.text.startsWith("get_memory")));
+}
+
 /**
  * The system prompt of one phase of a pass the app drives: the principles, that phase's steps
  * and nothing of the others, so the model works on one thing with the tools for it.
@@ -130,14 +135,13 @@ export function buildPhaseSystemPrompt(phase: WorkflowPhase, instructionsExtra?:
 - What the next phase needs and cannot read off the takeoff goes in write_handoff before you stop: what is not saved is lost.
 - The user's message says which phase this is and what the app still finds missing. When the phase is done, stop: say in two or three lines in Portuguese what it did and what is left open.
 - ${PHASE_BRIEF[phase]}`;
-  const steps = STEPS.filter((s) => s.phase === phase && !s.text.startsWith("get_memory"));
   return withCompanyExtra(
     [
       INTRO,
       `${APP_MODEL_HEAD}\n${REVIEW_FLOW}`,
       frame,
       TRUTH,
-      `This phase's work\n${numbered(steps)}`,
+      `This phase's work\n${phaseSteps(phase)}`,
       JUDGEMENT,
       ...(phase === "checking" ? [REPORT] : []),
     ].join("\n\n"),

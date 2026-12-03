@@ -24,13 +24,30 @@ const mocks = vi.hoisted(() => ({
   runTakeoffAgentTurn: vi.fn(),
   createProxyAnthropicModel: vi.fn(),
   summarizeChatMessages: vi.fn(),
+  // the editor on the web, where the backend's workflow owns the pass
+  web: { on: false },
+  startAgentPassAsUser: vi.fn(),
+  activeAgentPassAsUser: vi.fn(),
+  getAgentPassAsUser: vi.fn(),
+  reportAgentPassStateAsUser: vi.fn(),
+  cancelAgentPassAsUser: vi.fn(),
 }));
+
+vi.mock("../lib/webHost", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/webHost")>();
+  return { ...actual, isWebMode: () => mocks.web.on };
+});
 
 vi.mock("../lib/account/convex", () => ({
   fetchAgentStatusAsUser: mocks.fetchAgentStatusAsUser,
   startAgentRunAsUser: mocks.startAgentRunAsUser,
   finishAgentRunAsUser: mocks.finishAgentRunAsUser,
   reportAgentReviewStatsAsUser: mocks.reportAgentReviewStatsAsUser,
+  startAgentPassAsUser: mocks.startAgentPassAsUser,
+  activeAgentPassAsUser: mocks.activeAgentPassAsUser,
+  getAgentPassAsUser: mocks.getAgentPassAsUser,
+  reportAgentPassStateAsUser: mocks.reportAgentPassStateAsUser,
+  cancelAgentPassAsUser: mocks.cancelAgentPassAsUser,
   refusalMessage: (e: unknown) => (e instanceof Error ? e.message : String(e)),
 }));
 
@@ -84,6 +101,7 @@ function resetSignedInStore() {
 describe("agentChat store concurrency, cancellation, checkpoints, and project binding", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.web.on = false;
     mocks.fetchAgentStatusAsUser.mockResolvedValue(null);
     mocks.finishAgentRunAsUser.mockResolvedValue(undefined);
     mocks.reportAgentReviewStatsAsUser.mockResolvedValue(undefined);
@@ -354,7 +372,11 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
     useStore.setState({ agentRunning: true });
     useStore.getState().endAgentPass();
     expect(useStore.getState().project.aiWorkflow).toBeDefined();
-    useStore.setState({ agentRunning: false });
+    // nor between two phases of a pass the app is driving: the next phase would run ungated
+    useStore.setState({ agentRunning: false, agentPassActive: true });
+    useStore.getState().endAgentPass();
+    expect(useStore.getState().project.aiWorkflow).toBeDefined();
+    useStore.setState({ agentPassActive: false });
     useStore.getState().endAgentPass();
     expect(useStore.getState().project.aiWorkflow).toBeUndefined();
   });
@@ -518,6 +540,40 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
     });
     await useStore.getState().runAgentPass();
     expect(mocks.runTakeoffAgentTurn).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().agentPassActive).toBe(false);
+  });
+
+  it("on the web, Stop ends a pass that waits for the backend and closes it there", async () => {
+    mocks.web.on = true;
+    useStore.setState({ agentTranscript: transcriptOf("proj-a") });
+    mocks.activeAgentPassAsUser.mockResolvedValue(null);
+    mocks.startAgentPassAsUser.mockResolvedValue({ passId: "pass_1" });
+    mocks.reportAgentPassStateAsUser.mockResolvedValue(null);
+    mocks.cancelAgentPassAsUser.mockResolvedValue(null);
+    // a workflow that never decides: the editor would wait for it until the timeout
+    mocks.getAgentPassAsUser.mockResolvedValue({
+      id: "pass_1",
+      status: "running",
+      instruction: null,
+      expects: null,
+      errorMessage: null,
+    });
+
+    const pass = useStore.getState().runAgentPass();
+    await vi.waitFor(() => expect(mocks.getAgentPassAsUser).toHaveBeenCalled());
+    expect(useStore.getState().agentPassActive).toBe(true);
+    useStore.getState().stopAgentRun();
+    await pass;
+
+    expect(mocks.reportAgentPassStateAsUser).toHaveBeenCalledWith("pass_1", {
+      kind: "phase",
+      phase: "reading",
+      missing: expect.any(Array),
+    });
+    expect(mocks.cancelAgentPassAsUser).toHaveBeenCalledWith("pass_1");
+    expect(mocks.runTakeoffAgentTurn).not.toHaveBeenCalled();
+    // the user asked for it: nothing to report
+    expect(useStore.getState().agentError).toBeNull();
     expect(useStore.getState().agentPassActive).toBe(false);
   });
 

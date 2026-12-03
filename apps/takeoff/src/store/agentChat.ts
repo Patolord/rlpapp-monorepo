@@ -26,7 +26,7 @@ import {
 import { passPhase } from "../lib/agent/pass/phases";
 import { localPassDriver, type PhaseRun, type PhaseTurn, runPass } from "../lib/agent/pass/runner";
 import { serverPassApi } from "../lib/agent/pass/serverApi";
-import { openServerPass } from "../lib/agent/pass/serverDriver";
+import { openServerPass, PassAbortedError } from "../lib/agent/pass/serverDriver";
 import { ToolError } from "../lib/agent/toolTypes";
 import {
   approvePlan,
@@ -37,7 +37,7 @@ import {
 } from "../lib/agent/workflow";
 import { aiStats } from "../lib/aiReview";
 import { isWebMode } from "../lib/webHost";
-import { getActiveWebWorkspace } from "../lib/webWorkspace";
+import { getActiveWebWorkspace, saveWebWorkspace } from "../lib/webWorkspace";
 import type { Slice } from "./shared";
 
 export interface AgentChatSlice {
@@ -86,6 +86,8 @@ const STREAM_CHECKPOINT_DEBOUNCE_MS = 400;
 const TURN_NOT_RUN: PhaseTurn = { status: "skipped", tools: [] };
 
 let activeAbortController: AbortController | null = null;
+/** The pass under way, for Stop to end it between two phases too, not only during a turn. */
+let activePassAbort: AbortController | null = null;
 let msgSeq = 0;
 let transcriptRev = 0;
 const nextId = (prefix: string) => `${prefix}_${Date.now()}_${++msgSeq}`;
@@ -702,7 +704,10 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       const sameProject = () =>
         get().projectSession === originSession && get().project.id === originProjectId;
 
+      const passAbort = new AbortController();
+      activePassAbort = passAbort;
       set({ agentPassActive: true, agentError: null });
+      let serverPassId: string | undefined;
       try {
         // started here, not by the model: the plan gate holds from the first tool call
         get().commit(startPass);
@@ -715,8 +720,13 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
               takeoffName: project.name,
               workspaceId: getActiveWebWorkspace()?.id,
               state: passStep(get().project),
+              // a pass that waits for the approval is approved only when the takeoff shows
+              // the user approved the plan, never because the plan stopped waiting
+              planApproved: get().project.aiWorkflow?.checkpoint?.status === "approved",
+              signal: passAbort.signal,
             })
           : localPassDriver();
+        serverPassId = driver.passId;
         const outcome = await runPass({
           driver,
           project: () => get().project,
@@ -725,9 +735,15 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           },
           runPhase: async (phaseRun) => {
             // another takeoff was opened between two phases: the pass ends with the one it began on
-            if (!sameProject()) return TURN_NOT_RUN;
+            if (!sameProject() || passAbort.signal.aborted) return TURN_NOT_RUN;
             set({ agentPassPhase: phaseRun.phase.id });
-            return get().sendAgentMessage(phaseRun.kickoff, phaseRun);
+            const turn = await get().sendAgentMessage(phaseRun.kickoff, phaseRun);
+            // On the web the takeoff is what a reloaded page comes back to: saved here, a
+            // reload right after a phase does not lose its handoff, plan or markings.
+            if (isWebMode() && sameProject() && getActiveWebWorkspace() && get().dirty) {
+              await saveWebWorkspace({ silent: true }).catch(() => false);
+            }
+            return turn;
           },
         });
         if (!sameProject()) return;
@@ -762,6 +778,11 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           if (aiStats(get().project).pending > 0) get().setAiReviewOpen(true);
         }
       } catch (e) {
+        // the user stopped the pass while it waited for the backend: nothing to report
+        if (e instanceof PassAbortedError || passAbort.signal.aborted) {
+          if (serverPassId) void serverPassApi.cancel(serverPassId).catch(() => undefined);
+          return;
+        }
         // the backend refused or did not answer: what is on the takeoff stays, and the user
         // goes on with Continuar passada
         if (await get().handleSignedOut(e)) {
@@ -770,6 +791,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           set({ agentError: friendlyAgentError(e) });
         }
       } finally {
+        if (activePassAbort === passAbort) activePassAbort = null;
         set({ agentPassActive: false, agentPassPhase: null });
       }
     },
@@ -860,6 +882,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
     },
 
     stopAgentRun: () => {
+      // the pass first: a turn that ends as interrupted is then not followed by another phase
+      activePassAbort?.abort();
       activeAbortController?.abort();
     },
 
@@ -897,7 +921,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
 
     endAgentPass: () => {
       // not under a run: the agent would go on marking with the gate gone
-      if (get().agentRunning || get().agentCompacting || !get().project.aiWorkflow) return;
+      const { agentRunning, agentCompacting, agentPassActive } = get();
+      if (agentRunning || agentCompacting || agentPassActive || !get().project.aiWorkflow) return;
       const takeoffId = get().project.id;
       get().commit(endPass);
       get().setStatus("Passada do agente encerrada: as marcações continuam na planta");

@@ -15,9 +15,10 @@ import {
 } from "@rlpapp/shared/takeoff/agentPass";
 import { components, internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
-import { ruleViolation } from "./lib/domainErrors";
 import { takeoffAgentMutation, takeoffAgentQuery } from "./lib/rbac";
 import {
+  acceptPhaseReport,
+  acceptTakeoffState,
   approveTakeoffAgentPass,
   cancelTakeoffAgentPass,
   clipPassState,
@@ -26,11 +27,8 @@ import {
   decideTakeoffAgentPass,
   findActiveTakeoffAgentPass,
   getTakeoffAgentPass,
-  isActivePass,
   openTakeoffAgentPass,
-  ownedTakeoffAgentPass,
   recordTakeoffAgentPassReport,
-  resumeTakeoffAgentPassAfterApproval,
   takeoffAgentPassViewValidator,
   takeoffPassDecisionValidator,
   takeoffPassPhaseReportValidator,
@@ -81,8 +79,8 @@ export const passWorkflow = workflow
       );
       if (decision.kind === "done" || decision.kind === "stuck") return;
       if (decision.kind === "approval") {
+        // quem aprova já pôs a passada de volta a rodar, na mesma transação do evento
         await step.awaitEvent(planApprovalEvent);
-        await step.runMutation(internal.takeoffAgentPass.resumeAfterApproval, { passId });
         continue;
       }
       const report = await step.awaitEvent(phaseReportEvent);
@@ -108,16 +106,6 @@ export const recordReport = internalMutation({
   returns: v.boolean(),
   handler: async (ctx, { passId, report }) =>
     await recordTakeoffAgentPassReport(ctx, passId, report),
-});
-
-/** Uso interno do workflow: a aprovação chegou e a passada volta a esperar o editor. */
-export const resumeAfterApproval = internalMutation({
-  args: { passId: v.id("takeoffAgentPasses") },
-  returns: v.null(),
-  handler: async (ctx, { passId }) => {
-    await resumeTakeoffAgentPassAfterApproval(ctx, passId);
-    return null;
-  },
 });
 
 /** Uso interno: o workflow terminou; fecha a passada se ela ficou sem um fim próprio. */
@@ -171,13 +159,11 @@ export const reportState = takeoffAgentMutation({
   args: { passId: v.id("takeoffAgentPasses"), state: takeoffPassStateValidator },
   returns: v.null(),
   handler: async (ctx, { passId, state }) => {
-    const pass = await ownedTakeoffAgentPass(ctx, ctx.user, passId);
-    if (!isActivePass(pass) || !pass.workflowId) {
-      throw ruleViolation("Esta passada já foi encerrada.");
-    }
+    // recusa um envio repetido ou fora de hora antes de ele entrar na fila do workflow
+    const workflowId = await acceptTakeoffState(ctx, ctx.user, passId);
     await sendEvent(ctx, components.workflow, {
       ...takeoffStateEvent,
-      workflowId: pass.workflowId as WorkflowId,
+      workflowId: workflowId as WorkflowId,
       value: clipPassState(state),
     });
     return null;
@@ -192,20 +178,12 @@ export const reportPhase = takeoffAgentMutation({
   },
   returns: v.null(),
   handler: async (ctx, { passId, seq, status, unfinished, tools }) => {
-    const pass = await ownedTakeoffAgentPass(ctx, ctx.user, passId);
     // um relato repetido ou atrasado não é de nenhuma rodada em andamento: sem efeito
-    const current = pass.instruction;
-    if (
-      pass.status !== "running" ||
-      !pass.workflowId ||
-      current?.kind !== "run" ||
-      current.seq !== seq
-    ) {
-      return null;
-    }
+    const workflowId = await acceptPhaseReport(ctx, ctx.user, passId, { seq, status });
+    if (!workflowId) return null;
     await sendEvent(ctx, components.workflow, {
       ...phaseReportEvent,
-      workflowId: pass.workflowId as WorkflowId,
+      workflowId: workflowId as WorkflowId,
       value: { seq, status, unfinished, tools: clipPassTools(tools) },
     });
     return null;
@@ -217,11 +195,11 @@ export const approvePlan = takeoffAgentMutation({
   args: { passId: v.id("takeoffAgentPasses") },
   returns: v.null(),
   handler: async (ctx, { passId }) => {
-    const pass = await approveTakeoffAgentPass(ctx, ctx.user, passId);
-    if (pass.workflowId) {
+    const workflowId = await approveTakeoffAgentPass(ctx, ctx.user, passId);
+    if (workflowId) {
       await sendEvent(ctx, components.workflow, {
         ...planApprovalEvent,
-        workflowId: pass.workflowId as WorkflowId,
+        workflowId: workflowId as WorkflowId,
         value: null,
       });
     }

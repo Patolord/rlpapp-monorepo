@@ -323,6 +323,26 @@ describe("the pass as a workflow", () => {
     expect(await call(app, "get_workflow")).toMatchObject({ phase: "checking", gaps: [] });
   });
 
+  it("ties an entry to a line or to a kit, never both", async () => {
+    const app = fakeApp();
+    const { entryId, itemId } = await plannedPass(app);
+    const kit = app.ctx.catalog().kits.find((k) => kitMode(k) === "linear");
+    if (!kit) throw new Error("no linear factory kit");
+    expect(
+      await failure(app, "update_inventory", {
+        entries: [{ id: entryId, item_id: itemId, kit_id: kit.id }],
+      }),
+    ).toContain("not both");
+    // moved to the kit: the line it was tied to is dropped, or the kit would be ignored
+    await call(app, "update_inventory", { entries: [{ id: entryId, kit_id: kit.id }] });
+    expect(app.project().aiWorkflow?.inventory[0]).toMatchObject({ kitId: kit.id });
+    expect(app.project().aiWorkflow?.inventory[0].itemId).toBeUndefined();
+    // and back to the line
+    await call(app, "update_inventory", { entries: [{ id: entryId, item_id: itemId }] });
+    expect(app.project().aiWorkflow?.inventory[0]).toMatchObject({ itemId });
+    expect(app.project().aiWorkflow?.inventory[0].kitId).toBeUndefined();
+  });
+
   it("does not take a plan tied to a line that was deleted", async () => {
     const app = fakeApp();
     const { itemId } = await plannedPass(app);

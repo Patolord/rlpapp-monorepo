@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_INSTRUCTIONS, buildPhaseSystemPrompt } from "../instructions";
+import { AGENT_INSTRUCTIONS, buildPhaseSystemPrompt, phaseSteps } from "../instructions";
 import { type FakeApp, fakeApp } from "../testContext";
 import { AGENT_TOOLS } from "../tools";
 import { approvePlan, PLAN_GATED_TOOLS, passStep, type WorkflowPhase } from "../workflow";
@@ -104,6 +104,28 @@ describe("the pass as data", () => {
       expect(reading.tools).not.toContain(tool);
     }
     expect(PASS_PHASES.map((p) => p.id)).toEqual(["reading", "planning", "marking", "checking"]);
+  });
+
+  it("offers each phase every tool its own steps tell it to use", () => {
+    // a step that names a tool the phase does not have sends the model after something that
+    // is not there. The plan step names the quantity tools only to say they are refused.
+    for (const phase of PASS_PHASES) {
+      const steps = phaseSteps(phase.id);
+      const named = AGENT_TOOLS.map((t) => t.name).filter((name) =>
+        new RegExp(`\b${name}\b`).test(steps),
+      );
+      const missing = named.filter(
+        (name) =>
+          !phase.tools.includes(name) &&
+          !(phase.id === "planning" && PLAN_GATED_TOOLS.includes(name)),
+      );
+      expect(missing, `${phase.id} is told to use tools it is not offered`).toEqual([]);
+    }
+    // what the final review points at can be fixed in the phase that runs it
+    const checking = PASS_PHASES[3];
+    for (const tool of ["update_item", "update_location", "update_system", "set_scale"]) {
+      expect(checking.tools).toContain(tool);
+    }
   });
 
   it("gives each phase its own steps of the method and none of the others", () => {

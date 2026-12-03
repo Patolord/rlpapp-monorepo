@@ -251,6 +251,68 @@ describe("takeoffAgentPass workflow", () => {
     expect(pass.instruction).toMatchObject({ seq: 2, kind: "stopped", phase: "reading" });
   });
 
+  test("takes each event once and only when it is the one expected", async () => {
+    const { asAna, settle } = await seed();
+    const { passId } = await asAna.mutation(api.takeoffAgentPass.startPass, {
+      takeoffExternalId: "proj-a",
+    });
+    expect((await view(asAna, passId)).expects).toBe("takeoffState");
+
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: reading });
+    // sent twice before the workflow decided: the second never reaches the queue
+    await expect(
+      asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: reading })
+    ).rejects.toThrow("não espera o estado do takeoff");
+    await settle();
+    expect(await view(asAna, passId)).toMatchObject({ runs: 1, expects: "phaseReport" });
+    // nor while a phase run is under way
+    await expect(
+      asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: reading })
+    ).rejects.toThrow("não espera o estado do takeoff");
+
+    const done = { passId, seq: 1, status: "completed" as const, unfinished: false, tools: [] };
+    await asAna.mutation(api.takeoffAgentPass.reportPhase, done);
+    expect((await view(asAna, passId)).expects).toBe("takeoffState");
+    // a retry of the same report is not a second report: the next phase is not ended by it
+    await asAna.mutation(api.takeoffAgentPass.reportPhase, done);
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: marking });
+    await settle();
+    let pass = await view(asAna, passId);
+    expect(pass).toMatchObject({ status: "running", runs: 2, expects: "phaseReport" });
+    expect(pass.instruction).toEqual({ seq: 2, kind: "run", phase: "marking", attempt: 1 });
+
+    await asAna.mutation(api.takeoffAgentPass.reportPhase, { ...done, seq: 2 });
+    await asAna.mutation(api.takeoffAgentPass.reportState, {
+      passId,
+      state: { kind: "approval" },
+    });
+    await settle();
+    expect(await view(asAna, passId)).toMatchObject({
+      status: "awaiting_approval",
+      expects: "planApproval",
+    });
+    await expect(
+      asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: marking })
+    ).rejects.toThrow("espera a aprovação do plano");
+
+    // the approval puts the pass back to running at once, so a second click approves nothing
+    await asAna.mutation(api.takeoffAgentPass.approvePlan, { passId });
+    expect(await view(asAna, passId)).toMatchObject({ status: "running", expects: "takeoffState" });
+    await expect(asAna.mutation(api.takeoffAgentPass.approvePlan, { passId })).rejects.toThrow(
+      "aguardando aprovação"
+    );
+
+    // the plan is reopened later and put to the user again: it waits for a new approval
+    await asAna.mutation(api.takeoffAgentPass.reportState, {
+      passId,
+      state: { kind: "approval" },
+    });
+    await settle();
+    pass = await view(asAna, passId);
+    expect(pass).toMatchObject({ status: "awaiting_approval", expects: "planApproval" });
+    expect(pass.instruction).toEqual({ seq: 4, kind: "approval" });
+  });
+
   test("keeps one pass per takeoff and user, and resumes the one under way", async () => {
     const { asAna, asBia, settle } = await seed();
     const first = await asAna.mutation(api.takeoffAgentPass.startPass, {

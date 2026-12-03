@@ -5,6 +5,9 @@
  * then sends how the phase run ended. Each exchange is an event of the workflow, so the pass is
  * a durable record with the runs of each phase, and a reloaded page goes on with it.
  *
+ * The backend takes each event once and only when it is the one it expects (`expects` on the
+ * pass), so what this file sends is decided from that field, never guessed.
+ *
  * The backend calls are injected (`PassApi`), so this is tested with no server.
  */
 import type {
@@ -26,6 +29,8 @@ export interface ServerPass {
     attempt?: number;
     missing?: string[];
   } | null;
+  /** The one event the pass takes now; null while the workflow decides, or once it ended. */
+  expects: "takeoffState" | "phaseReport" | "planApproval" | null;
   errorMessage: string | null;
 }
 
@@ -44,16 +49,26 @@ export interface PassApi {
   cancel(passId: string): Promise<unknown>;
 }
 
-export interface ServerDriverOptions {
+interface DriverTiming {
+  /** Waits between two reads of the pass, in ms; a test passes a no-op. */
+  sleep?: (ms: number) => Promise<void>;
+  /** How long the workflow has to answer a report before the pass is given up on, in ms. */
+  timeoutMs?: number;
+  /** The user stopped the pass: the wait for the workflow ends at once. */
+  signal?: AbortSignal;
+}
+
+export interface ServerDriverOptions extends DriverTiming {
   takeoffExternalId?: string;
   takeoffName?: string;
   workspaceId?: string;
   /** Where the takeoff stands now, to decide how to go on with a pass already under way. */
   state: TakeoffPassState;
-  /** Waits between two reads of the pass, in ms; a test passes a no-op. */
-  sleep?: (ms: number) => Promise<void>;
-  /** How long the workflow has to answer a report before the pass is given up on, in ms. */
-  timeoutMs?: number;
+  /**
+   * The takeoff shows the plan approved by the user (its checkpoint). Only then is a pass that
+   * waits for the approval approved here: a plan that was reopened was not approved.
+   */
+  planApproved: boolean;
 }
 
 const POLL_FIRST_MS = 150;
@@ -63,51 +78,83 @@ const DEFAULT_TIMEOUT_MS = 45_000;
 /** The backend did not answer, or ended the pass by itself. Written for the user. */
 export class PassServerError extends Error {}
 
+/** The user stopped the pass while it waited for the backend. */
+export class PassAbortedError extends Error {}
+
 /**
- * Take up the pass under way for this takeoff, or start one. A pass left in the middle of a
- * phase run (the page was reloaded) is closed and a new one started: the workflow waits for
- * that run's report, which will never come. A pass waiting for the plan's approval is kept, and
- * approved here when the takeoff shows the user already approved the plan.
+ * Take up the pass under way for this takeoff, or start one, from what the pass expects:
+ *
+ * - the takeoff's state: go on with it;
+ * - the plan's approval: wait while the plan still waits on the takeoff; approve it when the
+ *   takeoff shows the user approved; and when the plan was reopened instead (corrected in the
+ *   chat), end that pass and start another, so no approval is recorded that nobody gave;
+ * - a phase run's report (the page was reloaded during the run): close that run as interrupted,
+ *   which ends the pass, and start another;
+ * - nothing (the workflow was deciding when the page was reloaded): end it and start another.
  */
 export async function openServerPass(api: PassApi, opts: ServerDriverOptions): Promise<PassDriver> {
-  let pass = opts.takeoffExternalId ? await api.active(opts.takeoffExternalId) : null;
-  if (pass?.status === "running" && pass.instruction?.kind === "run") {
-    await api.reportPhase(pass.id, pass.instruction.seq, { status: "aborted", tools: [] });
-    pass = null;
-  }
-  if (pass?.status === "awaiting_approval" && opts.state.kind !== "approval") {
-    await api.approvePlan(pass.id);
-  }
-  const passId =
-    pass?.id ??
-    (
-      await api.start({
-        takeoffExternalId: opts.takeoffExternalId,
-        takeoffName: opts.takeoffName,
-        workspaceId: opts.workspaceId,
-      })
-    ).passId;
-  return serverPassDriver(api, passId, {
-    lastSeq: pass?.instruction?.seq ?? 0,
-    awaitingApproval: pass?.status === "awaiting_approval" && opts.state.kind === "approval",
+  const timing: DriverTiming = {
     sleep: opts.sleep,
     timeoutMs: opts.timeoutMs,
+    signal: opts.signal,
+  };
+  const pass = opts.takeoffExternalId ? await api.active(opts.takeoffExternalId) : null;
+  if (pass?.expects === "takeoffState") {
+    return serverPassDriver(api, pass.id, { ...timing, lastSeq: pass.instruction?.seq ?? 0 });
+  }
+  if (pass?.expects === "planApproval") {
+    if (opts.state.kind === "approval") {
+      return serverPassDriver(api, pass.id, {
+        ...timing,
+        lastSeq: pass.instruction?.seq ?? 0,
+        awaitingApproval: true,
+      });
+    }
+    if (opts.planApproved) {
+      await api.approvePlan(pass.id);
+      return serverPassDriver(api, pass.id, { ...timing, lastSeq: pass.instruction?.seq ?? 0 });
+    }
+  }
+  if (pass?.expects === "phaseReport" && pass.instruction) {
+    await api.reportPhase(pass.id, pass.instruction.seq, { status: "aborted", tools: [] });
+  } else if (pass) {
+    await api.cancel(pass.id);
+  }
+  const { passId } = await api.start({
+    takeoffExternalId: opts.takeoffExternalId,
+    takeoffName: opts.takeoffName,
+    workspaceId: opts.workspaceId,
   });
+  return serverPassDriver(api, passId, timing);
 }
 
 export function serverPassDriver(
   api: PassApi,
   passId: string,
-  opts: {
+  opts: DriverTiming & {
     lastSeq?: number;
     /** The workflow already waits for the approval: it has nothing to be told. */
     awaitingApproval?: boolean;
-    sleep?: (ms: number) => Promise<void>;
-    timeoutMs?: number;
   } = {},
 ): PassDriver {
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const signal = opts.signal;
+  const wait = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  /** The wait between two reads, cut short when the user stops the pass. */
+  const sleep = (ms: number): Promise<void> => {
+    if (!signal) return wait(ms);
+    return new Promise<void>((resolve, reject) => {
+      const stop = () => reject(new PassAbortedError("stopped"));
+      signal.addEventListener("abort", stop, { once: true });
+      wait(ms).then(() => {
+        signal.removeEventListener("abort", stop);
+        resolve();
+      }, reject);
+    });
+  };
+  const stopIfAborted = () => {
+    if (signal?.aborted) throw new PassAbortedError("stopped");
+  };
   let lastSeq = opts.lastSeq ?? 0;
   let awaitingApproval = opts.awaitingApproval ?? false;
 
@@ -116,11 +163,14 @@ export function serverPassDriver(
     let waited = 0;
     let delay = POLL_FIRST_MS;
     for (;;) {
+      stopIfAborted();
       const pass = await api.get(passId);
       if (pass.instruction && pass.instruction.seq > lastSeq) {
         lastSeq = pass.instruction.seq;
         return pass.instruction;
       }
+      // the pass ended with no new instruction (the workflow failed, was canceled elsewhere
+      // or ran out of loops): there is nothing to wait for
       if (pass.status === "error") {
         throw new PassServerError(
           `A passada falhou no servidor${pass.errorMessage ? `: ${pass.errorMessage}` : "."}`,
@@ -128,6 +178,11 @@ export function serverPassDriver(
       }
       if (pass.status === "canceled") {
         throw new PassServerError("A passada foi encerrada em outro lugar.");
+      }
+      if (pass.status !== "running" && pass.status !== "awaiting_approval") {
+        throw new PassServerError(
+          "A passada foi encerrada no servidor. Clique em Continuar passada para retomar.",
+        );
       }
       if (waited >= timeoutMs) {
         throw new PassServerError(
@@ -143,6 +198,7 @@ export function serverPassDriver(
   return {
     passId,
     async decide(state): Promise<TakeoffPassDecision> {
+      stopIfAborted();
       if (awaitingApproval && state.kind === "approval") return { kind: "approval" };
       awaitingApproval = false;
       await api.reportState(passId, state);

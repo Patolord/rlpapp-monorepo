@@ -9,6 +9,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import {
+  takeoffAgentPassExpectedEvent,
   takeoffAgentPassInstruction,
   takeoffAgentPassPhase,
   takeoffAgentPassStatus,
@@ -22,6 +23,12 @@ import {
  * O editor é quem enxerga a planta e o takeoff, então ele relata em que pé o
  * takeoff está e executa a fase que o workflow manda. Este arquivo guarda as
  * transições de estado, que o workflow aplica passo a passo.
+ *
+ * Editor e workflow conversam por eventos, que ficam numa fila. Para a fila
+ * nunca receber um evento repetido ou fora de hora (um clique duplo, um
+ * reenvio depois de falha de rede), a passada guarda o único evento que aceita
+ * agora (`expectedEvent`), e quem envia confere e troca esse campo na mesma
+ * mutation que enfileira o evento (as funções `accept*`).
  */
 
 const MAX_NAME_LEN = 200;
@@ -75,6 +82,8 @@ export const takeoffAgentPassViewValidator = v.object({
   phase: v.union(takeoffAgentPassPhase, v.null()),
   runs: v.number(),
   instruction: v.union(takeoffAgentPassInstruction, v.null()),
+  /** O evento que a passada aceita agora; null enquanto o workflow decide ou depois do fim. */
+  expects: v.union(takeoffAgentPassExpectedEvent, v.null()),
   approvedAt: v.union(v.number(), v.null()),
   errorMessage: v.union(v.string(), v.null()),
   startedAt: v.number(),
@@ -101,6 +110,7 @@ function passView(pass: Doc<"takeoffAgentPasses">) {
     phase: pass.phase ?? null,
     runs: pass.runs,
     instruction: pass.instruction ?? null,
+    expects: pass.expectedEvent ?? null,
     approvedAt: pass.approvedAt ?? null,
     errorMessage: pass.errorMessage ?? null,
     startedAt: pass.startedAt,
@@ -129,6 +139,21 @@ export async function getTakeoffAgentPass(
   return passView(await ownedTakeoffAgentPass(ctx, user, passId));
 }
 
+/** As passadas mais recentes deste usuário neste takeoff. */
+async function recentPassesOf(
+  ctx: QueryCtx | MutationCtx,
+  user: Doc<"users">,
+  takeoffExternalId: string
+) {
+  return await ctx.db
+    .query("takeoffAgentPasses")
+    .withIndex("by_takeoffExternalId_and_userId_and_startedAt", (q) =>
+      q.eq("takeoffExternalId", takeoffExternalId).eq("userId", user._id)
+    )
+    .order("desc")
+    .take(10);
+}
+
 /**
  * A passada em andamento deste usuário neste takeoff, para o editor retomá-la
  * depois de recarregar a página. Null quando não há.
@@ -138,14 +163,7 @@ export async function findActiveTakeoffAgentPass(
   user: Doc<"users">,
   takeoffExternalId: string
 ) {
-  const recent = await ctx.db
-    .query("takeoffAgentPasses")
-    .withIndex("by_takeoffExternalId_and_startedAt", (q) =>
-      q.eq("takeoffExternalId", takeoffExternalId)
-    )
-    .order("desc")
-    .take(10);
-  const pass = recent.find((p) => p.userId === user._id && isActivePass(p));
+  const pass = (await recentPassesOf(ctx, user, takeoffExternalId)).find(isActivePass);
   return pass ? passView(pass) : null;
 }
 
@@ -167,17 +185,11 @@ export async function openTakeoffAgentPass(
   const takeoffExternalId = clip(args.takeoffExternalId, 120);
   const supersededWorkflowIds: string[] = [];
   if (takeoffExternalId) {
-    const recent = await ctx.db
-      .query("takeoffAgentPasses")
-      .withIndex("by_takeoffExternalId_and_startedAt", (q) =>
-        q.eq("takeoffExternalId", takeoffExternalId)
-      )
-      .order("desc")
-      .take(10);
-    for (const old of recent) {
-      if (old.userId !== user._id || !isActivePass(old)) continue;
+    for (const old of await recentPassesOf(ctx, user, takeoffExternalId)) {
+      if (!isActivePass(old)) continue;
       await ctx.db.patch("takeoffAgentPasses", old._id, {
         status: "canceled",
+        expectedEvent: undefined,
         updatedAt: now,
         endedAt: now,
       });
@@ -192,6 +204,8 @@ export async function openTakeoffAgentPass(
     status: "running",
     attempts: {},
     runs: 0,
+    // o workflow começa esperando o editor dizer em que pé o takeoff está
+    expectedEvent: "takeoffState",
     startedAt: now,
     updatedAt: now,
   });
@@ -206,6 +220,34 @@ async function passOfWorkflow(ctx: MutationCtx, passId: Id<"takeoffAgentPasses">
     throw new Error(`takeoffAgentPasses ${passId} sumiu com o workflow em andamento`);
   }
   return pass;
+}
+
+/**
+ * O editor quer dizer em que pé o takeoff está. Só vale quando é isso que a
+ * passada espera; aceito, a passada deixa de esperar qualquer evento até o
+ * workflow decidir. Devolve o workflow a que o evento vai.
+ */
+export async function acceptTakeoffState(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  passId: Id<"takeoffAgentPasses">
+): Promise<string> {
+  const pass = await ownedTakeoffAgentPass(ctx, user, passId);
+  if (!isActivePass(pass) || !pass.workflowId) {
+    throw ruleViolation("Esta passada já foi encerrada.");
+  }
+  if (pass.expectedEvent !== "takeoffState") {
+    throw ruleViolation(
+      pass.expectedEvent === "planApproval"
+        ? "Esta passada espera a aprovação do plano."
+        : "Esta passada não espera o estado do takeoff agora."
+    );
+  }
+  await ctx.db.patch("takeoffAgentPasses", passId, {
+    expectedEvent: undefined,
+    updatedAt: Date.now(),
+  });
+  return pass.workflowId;
 }
 
 /**
@@ -232,6 +274,7 @@ export async function decideTakeoffAgentPass(
         attempts: { ...pass.attempts, [decision.phase]: decision.attempt },
         runs: pass.runs + 1,
         instruction: { seq, kind: "run", phase: decision.phase, attempt: decision.attempt },
+        expectedEvent: "phaseReport",
         updatedAt: now,
       });
       break;
@@ -240,6 +283,7 @@ export async function decideTakeoffAgentPass(
         status: "awaiting_approval",
         phase: "planning",
         instruction: { seq, kind: "approval" },
+        expectedEvent: "planApproval",
         updatedAt: now,
       });
       break;
@@ -253,6 +297,7 @@ export async function decideTakeoffAgentPass(
           phase: decision.phase,
           missing: missing(decision.missing),
         },
+        expectedEvent: undefined,
         updatedAt: now,
         endedAt: now,
       });
@@ -261,12 +306,44 @@ export async function decideTakeoffAgentPass(
       await ctx.db.patch("takeoffAgentPasses", passId, {
         status: "done",
         instruction: { seq, kind: "done" },
+        expectedEvent: undefined,
         updatedAt: now,
         endedAt: now,
       });
       break;
   }
   return decision;
+}
+
+/**
+ * O editor quer relatar a rodada da instrução `seq`. Só vale para a rodada em
+ * andamento, e uma vez: aceito, a passada volta a esperar o estado do takeoff
+ * (a rodada terminou por conta própria) ou nada (ela foi interrompida, e a
+ * passada vai parar). Null para um relato repetido ou atrasado, que não é de
+ * nenhuma rodada em andamento.
+ */
+export async function acceptPhaseReport(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  passId: Id<"takeoffAgentPasses">,
+  report: { seq: number; status: TakeoffPassPhaseReport["status"] }
+): Promise<string | null> {
+  const pass = await ownedTakeoffAgentPass(ctx, user, passId);
+  const current = pass.instruction;
+  if (
+    !isActivePass(pass) ||
+    !pass.workflowId ||
+    pass.expectedEvent !== "phaseReport" ||
+    current?.kind !== "run" ||
+    current.seq !== report.seq
+  ) {
+    return null;
+  }
+  await ctx.db.patch("takeoffAgentPasses", passId, {
+    expectedEvent: report.status === "completed" ? "takeoffState" : undefined,
+    updatedAt: Date.now(),
+  });
+  return pass.workflowId;
 }
 
 /**
@@ -292,41 +369,38 @@ export async function recordTakeoffAgentPassReport(
       kind: "stopped",
       ...(pass.phase ? { phase: pass.phase } : {}),
     },
+    expectedEvent: undefined,
     updatedAt: now,
     endedAt: now,
   });
   return false;
 }
 
-/** A aprovação do plano, com quem aprovou: só se aprova o que está esperando. */
+/**
+ * A aprovação do plano, com quem aprovou. Só se aprova o plano que a passada
+ * está esperando, e uma vez: na mesma transação a passada volta a rodar e a
+ * esperar o estado do takeoff, então um segundo clique não enfileira outra
+ * aprovação (que aprovaria sozinha um plano reaberto mais tarde). Devolve o
+ * workflow a que o evento vai.
+ */
 export async function approveTakeoffAgentPass(
   ctx: MutationCtx,
   user: Doc<"users">,
   passId: Id<"takeoffAgentPasses">
-): Promise<Doc<"takeoffAgentPasses">> {
+): Promise<string | null> {
   const pass = await ownedTakeoffAgentPass(ctx, user, passId);
-  if (pass.status !== "awaiting_approval") {
+  if (pass.status !== "awaiting_approval" || pass.expectedEvent !== "planApproval") {
     throw ruleViolation("Esta passada não tem um plano aguardando aprovação.");
   }
   const now = Date.now();
   await ctx.db.patch("takeoffAgentPasses", passId, {
+    status: "running",
+    expectedEvent: "takeoffState",
     approvedAt: now,
     approvedByUserId: user._id,
     updatedAt: now,
   });
-  return pass;
-}
-
-/** O workflow recebeu a aprovação: a passada volta a esperar o editor. */
-export async function resumeTakeoffAgentPassAfterApproval(
-  ctx: MutationCtx,
-  passId: Id<"takeoffAgentPasses">
-): Promise<void> {
-  await passOfWorkflow(ctx, passId);
-  await ctx.db.patch("takeoffAgentPasses", passId, {
-    status: "running",
-    updatedAt: Date.now(),
-  });
+  return pass.workflowId ?? null;
 }
 
 /** Encerra uma passada em andamento a pedido do usuário. Devolve o workflow a cancelar. */
@@ -340,6 +414,7 @@ export async function cancelTakeoffAgentPass(
   const now = Date.now();
   await ctx.db.patch("takeoffAgentPasses", passId, {
     status: "canceled",
+    expectedEvent: undefined,
     updatedAt: now,
     endedAt: now,
   });
@@ -347,8 +422,9 @@ export async function cancelTakeoffAgentPass(
 }
 
 /**
- * O workflow terminou sem a passada ter chegado a um fim próprio: ele falhou
- * ou foi cancelado por fora. Uma passada já encerrada fica como está.
+ * O workflow terminou sem a passada ter chegado a um fim próprio: ele falhou,
+ * foi cancelado por fora ou esgotou as voltas. Uma passada já encerrada fica
+ * como está.
  */
 export async function closeTakeoffAgentPassAfterWorkflow(
   ctx: MutationCtx,
@@ -361,6 +437,7 @@ export async function closeTakeoffAgentPassAfterWorkflow(
   await ctx.db.patch("takeoffAgentPasses", passId, {
     status: outcome.kind === "error" ? "error" : outcome.kind === "canceled" ? "canceled" : "stopped",
     ...(outcome.kind === "error" ? { errorMessage: outcome.message.slice(0, 500) } : {}),
+    expectedEvent: undefined,
     updatedAt: now,
     endedAt: now,
   });

@@ -111,6 +111,10 @@ export function formatToolStartLabel(toolName: string, args: Record<string, unkn
       return "Anotando o inventário das pranchas…";
     case "request_plan_approval":
       return "Preparando o plano para a sua aprovação…";
+    case "write_handoff":
+      return args.phase === "reading"
+        ? "Fechando a leitura das pranchas…"
+        : "Deixando uma nota para a próxima fase…";
     default:
       return `Executando ${toolName}…`;
   }
@@ -344,6 +348,8 @@ export function formatToolFinishSummary(
         ? "Inventário anotado"
         : `Inventário anotado (${total} ${total === 1 ? "linha" : "linhas"})`;
     }
+    case "write_handoff":
+      return args.phase === "reading" ? "Leitura fechada" : "Nota para a próxima fase salva";
     case "request_plan_approval":
       return data?.status === "approved"
         ? "Plano aprovado automaticamente"

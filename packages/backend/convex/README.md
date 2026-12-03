@@ -59,6 +59,11 @@ durable workflows. The one in use is the AI agent's pass over a takeoff
 step through the plain model functions in `model/procurement/takeoffAgentPass.ts`. A workflow
 definition references `internal.*`, so it lives in the root file, not in `model/`.
 
+Events sent to a workflow are queued, so a repeated or early one would be consumed by a later
+wait. The pass therefore records the one event it takes now (`expectedEvent`), and each public
+mutation checks and advances it in the same transaction that sends the event: a second call is
+refused or ignored instead of queued.
+
 Both packages are pinned to the newest versions that accept the Convex version of the catalog
 (`pnpm-workspace.yaml`); newer ones need a newer `convex`, so they move together with it.
 

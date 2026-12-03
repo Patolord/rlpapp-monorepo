@@ -146,8 +146,14 @@ export function updateInventory(
     }
     const pick = <T>(next: T | null | undefined, kept: T | undefined): T | undefined =>
       next === undefined ? kept : (next ?? undefined);
-    const itemId = pick(change.itemId, base?.itemId);
-    const kitId = pick(change.kitId, base?.kitId);
+    if (change.itemId && change.kitId) {
+      throw new ToolError(
+        `entries[${i}]: an entry is quantified by a line (item_id) or by a kit (kit_id), not both.`,
+      );
+    }
+    // tying the entry to one unties it from the other: with both set, the kit would be ignored
+    const itemId = change.kitId ? undefined : pick(change.itemId, base?.itemId);
+    const kitId = change.itemId ? undefined : pick(change.kitId, base?.kitId);
     const quantity = pick(change.quantity, base?.quantity);
     const note = pick(change.note, base?.note)?.trim();
     const entry: AiInventoryEntry = {
