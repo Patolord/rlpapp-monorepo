@@ -4,7 +4,7 @@
  * company's memory, the lessons it proposed waiting for a decision right where the review ended,
  * and the start of that run by itself when the company turned it on.
  *
- * The run is a task of the built-in agent (`sendAgentMessage` with a task, see agentChat.ts),
+ * The run is a task of the built-in agent (`sendAgentMessage` with a task, see agentTurn.ts),
  * not a phase of the pass. The decisions it read are marked as learned from on the takeoff when
  * it ends, so the offer does not come back for them: that is not an edit of the user's, so it
  * makes no undo step (as `saveAgentViews`), and undo keeps the marks (store/project.ts).

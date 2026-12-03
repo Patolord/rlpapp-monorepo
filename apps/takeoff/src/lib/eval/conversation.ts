@@ -337,7 +337,7 @@ export async function runConversation(options: ConversationOptions): Promise<Con
   }
   const failure = streamError ?? thrown;
 
-  // as the app tells a phase that finished from one that was cut (store/agentChat.ts)
+  // as the app tells a phase that finished from one that was cut (store/agentTurn.ts)
   let ended: ConversationEnd;
   if (failure) {
     ended = "error";

@@ -663,7 +663,7 @@ http://localhost:1420/?pdf=<absolute path of the PDF>&plan=auto&catalog=<absolut
 ```
 
 The runner then **runs the pass as the app runs it** (`lib/agent/pass/runner.ts` `runPass` with
-the local driver, as `store/agentChat.ts` `runAgentPass` does): reading, planning, marking and checking, each
+the local driver, as `store/agentPass.ts` `runAgentPass` does): reading, planning, marking and checking, each
 run of a phase a fresh conversation with that phase's system prompt, only its tools and the
 kickoff the app sends; a phase that does not get done runs again, up to its limit; the marking
 runs one unit (one discipline) per conversation, as in the app, and a unit that does not get done

@@ -103,7 +103,7 @@ export const appContext: AgentContext = {
   // there to approve it. The installed app always asks.
   autoApprovePlan: () =>
     import.meta.env.DEV && new URLSearchParams(window.location.search).get("plan") === "auto",
-  // as the MCP server hands it out; the built-in agent's run binds its own (store/agentChat.ts)
+  // as the MCP server hands it out; the built-in agent's run binds its own (store/agentProjectBinding.ts)
   origin: "external",
 };
 

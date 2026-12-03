@@ -7,13 +7,14 @@ import { create } from "zustand";
 import { activeDrawing, UNTITLED } from "../lib/types";
 import { type AccountSlice, createAccountSlice } from "./account";
 import { type AgentSlice, createAgentSlice } from "./agent";
-import { type AgentChatSlice, createAgentChatSlice, transcriptKeyOf } from "./agentChat";
+import { type AgentChatSlice, createAgentChatSlice } from "./agentChat";
 import {
   type AgentLessonsSlice,
   createAgentLessonsSlice,
   watchReviewCompletion,
 } from "./agentLessons";
 import { type AgentMemorySlice, createAgentMemorySlice } from "./agentMemory";
+import { transcriptKeyOf } from "./agentRunState";
 import { type CatalogSlice, createCatalogSlice } from "./catalog";
 import { createDuctSlice, type DuctSlice } from "./ducts";
 import { createEstimateSlice, type EstimateSlice } from "./estimate";

@@ -2,7 +2,7 @@
  * Runs the built-in agent for the eval and records what it spent: tokens by kind, cache hits,
  * estimated USD cost, wall time and tool calls. Two ways, both on the loop of conversation.ts:
  *
- * - `runEvalPass`, the default: the pass as the app runs it (store/agentChat.ts `runAgentPass`
+ * - `runEvalPass`, the default: the pass as the app runs it (store/agentPass.ts `runAgentPass`
  *   with the local driver). `runPass` decides the steps from where the takeoff stands; each run
  *   of a phase is a fresh conversation with that phase's system prompt, only its tools and the
  *   kickoff the app would send; the plan is approved with no one there. The marking runs one
@@ -224,7 +224,7 @@ export async function runEvalPass(options: EvalPassOptions): Promise<EvalPassRes
         turns: result.transcript,
       });
       if (result.error) say(`A chamada do modelo falhou: ${result.error}`);
-      // as store/agentChat.ts reports a turn: cut short is "unfinished", and the pass runs the
+      // as store/agentTurn.ts reports a turn: cut short is "unfinished", and the pass runs the
       // phase again; a failed call ends the pass
       if (result.ended === "error") return { status: "error", tools: result.toolsDone };
       return {
