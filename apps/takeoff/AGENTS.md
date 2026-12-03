@@ -49,8 +49,8 @@ cargo clippy --locked -- -D warnings
 
 This app uses Biome, not ESLint, unlike the rest of the monorepo. `pnpm -F takeoff inspect <pdf>`
 and `pnpm -F takeoff bench <pdf>` help with PDF performance work; `pnpm -F takeoff eval` scores
-an agent's takeoff against a reference and `pnpm -F takeoff sample-plan` writes a made-up plan
-to try it on.
+an agent's takeoff against a reference (`pnpm -F takeoff eval:budget` against the estimator's
+workbooks of a real job) and `pnpm -F takeoff sample-plan` writes a made-up plan to try it on.
 
 ## Release
 
@@ -144,7 +144,10 @@ Full tree in the README's "Layout" section. Where to start:
 - `src/lib/eval/`: the takeoff comparison behind `pnpm eval` (reference vs the agent's candidate),
   and the runner that runs the pass as the app does against a browser-dev tab opened with
   `&plan=auto`, measuring each phase's cost and quality (`runner.ts`, `phaseQuality.ts`; README,
-  "Avaliação").
+  "Avaliação"). `pnpm eval:budget` needs no reference takeoff: it scores a takeoff against what
+  the estimator sent for a real job, the Planilha Orçamentária workbook (`budgetWorkbook.ts`,
+  `budgetLines.ts`, `budgetCompare.ts`) and the duct workbooks (`ductReference.ts`); those files
+  are the client's and stay out of the repository.
 - `src-tauri/src/lib.rs`: Rust commands for file IO, autosave and catalog paths, HTTP to the
   company app (no CORS) and the Excel export (rust_xlsxwriter). `agent.rs` is the loopback HTTP
   listener AI agents connect to: it checks the token and the request's origin and hands the body

@@ -739,6 +739,55 @@ takeoff to `samples/` to try the whole loop on. In everyday use the review itsel
 measure: the file keeps how many suggestions were accepted, corrected and discarded
 (`lib/aiReview.ts`), and the report prints it.
 
+### Avaliação contra a planilha da empresa
+
+A reference takeoff has to be made by hand in the app. What the company already has, for
+hundreds of past jobs, is what the estimator sent: the **Planilha Orçamentária** workbook and the
+**Levantamento Dutos Conforme Norma NBR 16401** workbooks, next to the PDFs they were made from.
+`pnpm eval:budget` scores a takeoff against those, with no reference takeoff:
+
+```bash
+pnpm -F takeoff eval:budget candidato.takeoff.json \
+  --budget "Planilha Orçamentária - Obra X.xlsx" --ducts Levantamentos/
+```
+
+- **The budget workbook** (`src/lib/eval/budgetWorkbook.ts`): each tab is a discipline, with
+  sections and lines (description, unit, quantity, unit prices). Only the tabs the workbook's
+  "Resumo" adds up are scored; a tab it does not point at is an alternative the estimator kept
+  beside the proposal (listed; `--all-tabs` scores them too), and hidden tabs are left over from
+  the template. Sub-totals, Diversos, Transportes, Supervisão, mão de obra and BDI are no takeoff
+  and are skipped.
+- **The lines** (`budgetCompare.ts`): the reference's lines are added up by description over the
+  whole workbook, the takeoff's per item (as its own workbook would list them, `systemSheets`),
+  and the two are paired by what they are (`budgetLines.ts`): family, sizes (510x510, Ø125,
+  3/8", 9.000 BTU) and words, never by the whole text, since "Colarinho Ø100mm S/ Reg." and the
+  catalog's "Colarinho sem Registro — Ø100mm" are the same line. Lines of another size or another
+  kind of unit never pair, and a line the agent split in two (VE-01, VE-02) joins the estimator's
+  one line. It is a matcher of words: the same thing under another name ("Ventilador Axial
+  Sictell MAXX S 125" and "Exaustor — Sicflux MAXX 125") shows as one line missing and one extra.
+- **The scores**: lines found, missed and extra; **coverage**, the mean of smaller over larger
+  quantity per reference line with a missed line counting 0, also weighed by what each line is
+  worth in the workbook; how many matched lines are within ±10 % (`--tolerance`); the same by
+  kind of quantity (count, length, weight) and by tab; and the share of what was found that sits
+  under the right discipline. "vb" lines and equipment budgeted as one set are listed and not
+  scored, and so are the "Rede de dutos | cj | 1" lines, which the duct workbooks cover.
+- **The duct workbooks** (`ductReference.ts`): they are the workbook the app itself fills
+  (`ductSheet.ts`), read back the same way, so each run of the estimator (larger side, smaller
+  side, length, insulation) becomes a duct run and both sides' kilos come from the app's own
+  bill, with the sheet weights per gauge the workbook has on "Calculos" (the estimators' table
+  is not the app's default one). Reported: kilos and metres per discipline, and how many of the
+  estimator's metres the takeoff has in the same section size. A workbook changed by hand (one
+  gauge forced for the whole network, black sheet) no longer weighs what its runs do: the report
+  lists those. A folder that keeps alternatives of one network (the same runs in another gauge)
+  counts them all, so name the workbooks that went into the proposal instead of the folder.
+
+Read the numbers as "how close to what the company would have sent", not as right and wrong to
+the unit: an estimator rounds a length up, adds a spare, budgets an option the drawings do not
+show. There are no marks to compare here, so a count that is right for the wrong reason scores
+as right; the comparison against a reference takeoff above is what checks the marks. The client's
+PDFs and workbooks stay out of the repository (`samples/` is ignored): copy the PDFs there to run
+the agent on them, and point `--budget` and `--ducts` at the workbooks wherever they are.
+
 ## How it stays fast
 
 - **Rendering**: one low-resolution base render per page (shown instantly, CSS-scaled while
