@@ -82,6 +82,12 @@ approved and what the plan held (`approvedPlan`, a clipped summary and counts);
 back to waiting for where the takeoff stands. The run detail (`takeoffAgent.getRunDetail`,
 `passPlan`) hands the approved plan and the last request for adjustments to the dashboard.
 
+The editor follows a pass through a subscription to `takeoffAgentPass.get` (and, for a second
+tab, `active`), not by polling. The view carries `lastActivityAt`, the latest of the pass's own
+`updatedAt` and the `updatedAt` of its latest phase run (`takeoffAgentRuns`, touched as each
+model call starts and ends): a phase runs for minutes without an event reaching the pass, and
+this is how another tab tells a pass that is being driven from one a closed tab left `running`.
+
 Both packages are pinned to the newest versions that accept the Convex version of the catalog
 (`pnpm-workspace.yaml`); newer ones need a newer `convex`, so they move together with it.
 

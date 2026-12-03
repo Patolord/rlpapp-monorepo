@@ -6,7 +6,7 @@ import {
   type TakeoffPassState,
   takeoffPassPhase,
 } from "@rlpapp/shared/takeoff/agentPass";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { planSnapshot } from "../planOverview";
 import { type FakeApp, fakeApp } from "../testContext";
 import { AGENT_TOOLS } from "../tools";
@@ -19,6 +19,7 @@ import {
   PassServerError,
   type ServerPass,
 } from "./serverDriver";
+import { SAFETY_READ_MS } from "./watch";
 
 const reading: TakeoffPassState = {
   kind: "phase",
@@ -136,6 +137,48 @@ function fakeServer(
 
 const noSleep = async () => {};
 const base = { sleep: noSleep, planApproved: false };
+
+/**
+ * The same backend seen by a host that follows the pass: `watch` hands over the pass the
+ * client already has and each change of it, as the dashboard's subscription does. `publish`
+ * is the workflow's decision reaching the subscribers; with `decides` it comes by itself
+ * after each state the editor sends. Reads of the pass over HTTP are counted.
+ */
+function watchedServer(opts: { existing?: ServerPass; decides?: boolean } = {}) {
+  const server = fakeServer({ existing: opts.existing });
+  const listeners = new Set<(pass: ServerPass) => void>();
+  const counts = { subscribed: 0, unsubscribed: 0, reads: 0 };
+  const read = server.api.get;
+  server.api.get = async (id) => {
+    counts.reads++;
+    return read(id);
+  };
+  const publish = async (over: Partial<ServerPass> = {}) => {
+    const pass = { ...(await read("")), ...over };
+    for (const listener of [...listeners]) listener(pass);
+  };
+  server.api.watch = (_passId, onChange) => {
+    counts.subscribed++;
+    listeners.add(onChange);
+    const known = server.pass();
+    if (known) onChange(known);
+    return () => {
+      counts.unsubscribed++;
+      listeners.delete(onChange);
+    };
+  };
+  if (opts.decides) {
+    const reportState = server.api.reportState;
+    server.api.reportState = async (id, state) => {
+      await reportState(id, state);
+      setTimeout(() => void publish(), 0);
+    };
+  }
+  return { ...server, listeners, counts, publish };
+}
+
+/** Lets what is already queued run: the driver gets from its report to its wait. */
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 describe("the pass driven by the backend", () => {
   it("starts a pass, sends where the takeoff stands and runs what the workflow decides", async () => {
@@ -389,6 +432,177 @@ describe("the pass driven by the backend", () => {
   });
 });
 
+describe("the pass followed through the host's subscription", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A driver that sent the takeoff's state and now waits for what the workflow decides. */
+  async function waiting(opts: { timeoutMs?: number; signal?: AbortSignal } = {}) {
+    const server = watchedServer();
+    const driver = await openServerPass(server.api, { ...base, state: reading, ...opts });
+    const decision = driver.decide(reading);
+    // a rejection is looked at by each test, later
+    decision.catch(() => undefined);
+    await tick();
+    expect(server.listeners.size).toBe(1);
+    return { server, driver, decision };
+  }
+
+  it("takes the instruction the moment the subscription delivers it, with no read", async () => {
+    const { server, driver, decision } = await waiting();
+    await server.publish();
+    expect(await decision).toEqual({ kind: "run", phase: "reading", attempt: 1 });
+    expect(server.counts).toEqual({ subscribed: 1, unsubscribed: 1, reads: 0 });
+    expect(server.listeners.size).toBe(0);
+
+    // the next wait is a subscription of its own, and the report goes under the new seq
+    await driver.report({ status: "completed", tools: [] });
+    expect(server.reports[0].seq).toBe(1);
+    const next = driver.decide({ kind: "approval" });
+    await tick();
+    await server.publish();
+    expect(await next).toEqual({ kind: "approval" });
+    expect(server.counts).toEqual({ subscribed: 2, unsubscribed: 2, reads: 0 });
+  });
+
+  it("keeps waiting while the pass delivered shows no newer instruction", async () => {
+    const server = watchedServer({
+      existing: existing({ instruction: { seq: 3, kind: "run", phase: "reading", attempt: 1 } }),
+    });
+    const driver = await openServerPass(server.api, {
+      ...base,
+      takeoffExternalId: "proj-a",
+      state: planning,
+    });
+    let settled = false;
+    const decision = driver.decide(planning).finally(() => {
+      settled = true;
+    });
+    await tick();
+    // what the client had when the wait began is the instruction already carried out
+    expect(settled).toBe(false);
+    expect(server.counts.unsubscribed).toBe(0);
+    await server.publish();
+    expect(await decision).toEqual({ kind: "run", phase: "planning", attempt: 1 });
+    expect(server.counts).toEqual({ subscribed: 1, unsubscribed: 1, reads: 0 });
+  });
+
+  it("takes an instruction the client already has when the wait begins", async () => {
+    // the workflow decided before the editor subscribed: nothing more will be delivered
+    const server = watchedServer();
+    const driver = await openServerPass(server.api, { ...base, state: reading });
+    const reportState = server.api.reportState;
+    server.api.reportState = async (id, state) => {
+      await reportState(id, state);
+      await server.publish();
+    };
+    expect(await driver.decide(reading)).toEqual({ kind: "run", phase: "reading", attempt: 1 });
+    expect(server.counts).toEqual({ subscribed: 1, unsubscribed: 1, reads: 0 });
+  });
+
+  it.each([
+    [{ status: "error", errorMessage: "boom" }, "falhou no servidor: boom"],
+    [{ status: "canceled" }, "encerrada em outro lugar"],
+    [{ status: "stopped" }, "encerrada no servidor"],
+  ] as const)("ends the wait at once when the pass ended: %o", async (over, message) => {
+    const { server, decision } = await waiting();
+    for (const listener of [...server.listeners]) {
+      listener({ ...existing({ id: "pass1", expects: null }), ...over });
+    }
+    await expect(decision).rejects.toThrow(PassServerError);
+    await expect(decision).rejects.toThrow(message);
+    expect(server.counts).toEqual({ subscribed: 1, unsubscribed: 1, reads: 0 });
+  });
+
+  it("ends the wait at once, and the subscription, when the user stops the pass", async () => {
+    const abort = new AbortController();
+    const { server, driver, decision } = await waiting({ signal: abort.signal });
+    abort.abort();
+    await expect(decision).rejects.toThrow(PassAbortedError);
+    expect(server.counts).toEqual({ subscribed: 1, unsubscribed: 1, reads: 0 });
+    // stopped before a wait: nothing is sent and nothing is subscribed to
+    await expect(driver.decide(reading)).rejects.toThrow(PassAbortedError);
+    expect(server.counts.subscribed).toBe(1);
+  });
+
+  it("gives up with the same message when nothing comes in time", async () => {
+    vi.useFakeTimers();
+    const server = watchedServer();
+    const driver = await openServerPass(server.api, { ...base, state: reading, timeoutMs: 2000 });
+    const decision = driver.decide(reading);
+    const failure = expect(decision).rejects.toThrow(
+      "O servidor não respondeu à passada. Verifique a conexão e clique em Continuar passada.",
+    );
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(server.counts.unsubscribed).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await failure;
+    await expect(decision).rejects.toThrow(PassServerError);
+    expect(server.counts).toEqual({ subscribed: 1, unsubscribed: 1, reads: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reads the pass over HTTP when the subscription stays silent", async () => {
+    // the connection the subscription rides on is coming back: the answer is on the backend
+    vi.useFakeTimers();
+    const server = watchedServer();
+    const driver = await openServerPass(server.api, { ...base, state: reading });
+    const decision = driver.decide(reading);
+    await vi.advanceTimersByTimeAsync(SAFETY_READ_MS - 1);
+    expect(server.counts.reads).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await decision).toEqual({ kind: "run", phase: "reading", attempt: 1 });
+    expect(server.counts).toEqual({ subscribed: 1, unsubscribed: 1, reads: 1 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reads the pass at once when the subscription fails, and fails with that read", async () => {
+    const server = watchedServer();
+    let fail: ((error: unknown) => void) | undefined;
+    let ended = 0;
+    server.api.watch = (_passId, _onChange, onError) => {
+      fail = onError;
+      return () => {
+        ended++;
+      };
+    };
+    const driver = await openServerPass(server.api, { ...base, state: reading });
+    const decision = driver.decide(reading);
+    await tick();
+    fail?.(new Error("subscription lost"));
+    expect(await decision).toEqual({ kind: "run", phase: "reading", attempt: 1 });
+    expect(server.counts.reads).toBe(1);
+    expect(ended).toBe(1);
+
+    // with no subscription and no read, there is no way left to follow the pass
+    await driver.report({ status: "completed", tools: [] });
+    server.api.get = async () => {
+      throw new Error("offline");
+    };
+    const next = driver.decide(planning);
+    next.catch(() => undefined);
+    await tick();
+    fail?.(new Error("subscription lost"));
+    await expect(next).rejects.toThrow("offline");
+    expect(ended).toBe(2);
+  });
+
+  it("reads the pass again and again when the host gives no subscription", async () => {
+    const server = fakeServer({ lag: 2 });
+    let reads = 0;
+    const read = server.api.get;
+    server.api.get = async (id) => {
+      reads++;
+      return read(id);
+    };
+    expect(server.api.watch).toBeUndefined();
+    const driver = await openServerPass(server.api, { ...base, state: reading });
+    expect(await driver.decide(reading)).toEqual({ kind: "run", phase: "reading", attempt: 1 });
+    expect(reads).toBe(3);
+  });
+});
+
 describe("a whole pass through the backend's driver", () => {
   const callIn = async (
     run: PhaseRun,
@@ -404,10 +618,12 @@ describe("a whole pass through the backend's driver", () => {
     return text && text.type === "text" ? JSON.parse(text.text) : null;
   };
 
-  /** A takeoff, the backend's pass and a model that does each phase's work, driven together. */
-  function passUnderTest() {
+  /**
+   * A takeoff, the backend's pass and a model that does each phase's work, driven together,
+   * however the driver follows the backend (reads, or the host's subscription).
+   */
+  function passUnderTest(server: ReturnType<typeof fakeServer> = fakeServer({ lag: 1 })) {
     const app = fakeApp({ origin: "builtin" });
-    const server = fakeServer({ lag: 1 });
     const ran: { phase: string; passId?: string; kickoff: string }[] = [];
     const runPhase = async (run: PhaseRun): Promise<PhaseTurn> => {
       ran.push({ phase: run.phase.id, passId: run.passId, kickoff: run.kickoff });
@@ -555,5 +771,17 @@ describe("a whole pass through the backend's driver", () => {
     expect(server.calls).toContain("cancel");
     expect(server.started).toHaveLength(2);
     expect(server.plan.approved).toEqual([]);
+  });
+
+  it("runs them the same following the host's subscription, with no read of the pass", async () => {
+    const server = watchedServer({ decides: true });
+    const { app, ran, go } = passUnderTest(server);
+    expect(await go()).toEqual({ status: "awaiting_approval" });
+    app.ctx.commit((p) => approvePlan(p, 1));
+    expect(await go()).toEqual({ status: "done" });
+    expect(ran.map((r) => r.phase)).toEqual(["reading", "planning", "marking", "checking"]);
+    expect(ran.every((r) => r.passId === "pass1")).toBe(true);
+    expect(server.counts.reads).toBe(0);
+    expect(server.counts.unsubscribed).toBe(server.counts.subscribed);
   });
 });

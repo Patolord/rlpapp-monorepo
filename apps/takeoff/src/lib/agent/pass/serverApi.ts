@@ -13,6 +13,7 @@ import {
   requestAgentPassPlanRevisionAsUser,
   startAgentPassAsUser,
 } from "../../account/convex";
+import { getWebHost } from "../../webHost";
 import type { PassApi } from "./serverDriver";
 
 export const serverPassApi: PassApi = {
@@ -24,4 +25,9 @@ export const serverPassApi: PassApi = {
   approvePlan: (passId, plan) => approveAgentPassPlanAsUser(passId, plan),
   requestPlanRevision: (passId, feedback) => requestAgentPassPlanRevisionAsUser(passId, feedback),
   cancel: (passId) => cancelAgentPassAsUser(passId),
+  // the dashboard's subscription to the pass, read when a wait begins: a host that gives none
+  // (an older dashboard) leaves the driver reading the pass again and again
+  get watch() {
+    return getWebHost()?.watchAgentPass;
+  },
 };

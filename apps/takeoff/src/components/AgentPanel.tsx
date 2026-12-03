@@ -33,6 +33,7 @@ import { WORKFLOW_PHASES, workflowStatus } from "../lib/agent/workflow";
 import { buildAiReviewPlan } from "../lib/aiReviewPlan";
 import { useDoc } from "../lib/session";
 import { useStore } from "../store";
+import { AgentPassElsewhereNotice, useAgentPassElsewhere } from "./AgentPassElsewhere";
 import { AgentPlanCard } from "./AgentPlanCard";
 import { Button } from "./ui";
 
@@ -295,6 +296,8 @@ export function AgentPanel() {
   const [draft, setDraft] = useState("");
   const [summaryExpanded, setSummaryExpanded] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // the pass of this takeoff that another tab or session drives, or left waiting for approval
+  const passElsewhere = useAgentPassElsewhere(open);
 
   const scrollSignature = `${open}:${transcript.messages.length}:${transcript.messages.at(-1)?.text.length ?? 0}:${transcript.messages.at(-1)?.tools?.length ?? 0}`;
 
@@ -332,6 +335,9 @@ export function AgentPanel() {
     : WORKFLOW_PHASES.findIndex((p) => p.id === phaseShown);
   const canContinuePass =
     canSend && !busy && Boolean(workflow) && !workflow?.finished && !workflow?.awaitingApproval;
+  // the buttons that start or go on with a pass are not offered on top of one that is being
+  // driven somewhere else (the store refuses it too, whatever asks)
+  const canStartPass = canSend && passElsewhere?.kind !== "running";
 
   const submit = (text = draft) => {
     const clean = text.trim();
@@ -508,7 +514,7 @@ export function AgentPanel() {
                           : ""
                       }`}
             </span>
-            {canContinuePass && (
+            {canContinuePass && canStartPass && (
               <button
                 type="button"
                 onClick={() => void runAgentPass()}
@@ -531,6 +537,8 @@ export function AgentPanel() {
           </div>
         </div>
       )}
+
+      <AgentPassElsewhereNotice elsewhere={passElsewhere} />
 
       {/* Body */}
       <div
@@ -636,7 +644,7 @@ export function AgentPanel() {
                     {!workflow && (
                       <button
                         type="button"
-                        disabled={!canSend || busy}
+                        disabled={!canStartPass || busy}
                         onClick={() => void runAgentPass()}
                         title="O app conduz a passada em fases: leitura, plano (com a sua aprovação), marcação e conferência"
                         className="select-none flex items-center justify-center gap-1.5 rounded-md bg-violet-600 px-2.5 py-2 text-xs font-medium text-white hover:bg-violet-700 disabled:bg-neutral-800 disabled:text-neutral-500"
@@ -770,7 +778,7 @@ export function AgentPanel() {
       )}
 
       {/* Starting a pass from a chat that already has messages (the empty chat has its own button) */}
-      {!busy && canSend && !workflow && numPages > 0 && transcript.messages.length > 0 && (
+      {!busy && canStartPass && !workflow && numPages > 0 && transcript.messages.length > 0 && (
         <div className="flex items-center justify-between gap-2 border-t border-neutral-800 px-3 py-2 text-[11px]">
           <span className="min-w-0 text-neutral-400">O app conduz a passada em fases.</span>
           <button

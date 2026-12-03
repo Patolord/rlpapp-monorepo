@@ -7,7 +7,7 @@ import {
   takeoffPassPhase,
   type TakeoffPassState,
 } from "@rlpapp/shared/takeoff/agentPass";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { setup, withUser } from "./helpers";
 
@@ -254,6 +254,45 @@ describe("takeoffAgentPass workflow", () => {
     const pass = await view(asAna, passId);
     expect(pass).toMatchObject({ status: "stopped", phase: "reading" });
     expect(pass.instruction).toMatchObject({ seq: 2, kind: "stopped", phase: "reading" });
+  });
+
+  test("tells when the pass last showed it is being driven, through a long phase run too", async () => {
+    const { asAna, settle } = await seed();
+    const { passId } = await asAna.mutation(api.takeoffAgentPass.startPass, {
+      takeoffExternalId: "proj-a",
+    });
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: reading });
+    await settle();
+    // the workflow's decision is the last thing that happened to the pass
+    const decided = await view(asAna, passId);
+    expect(decided.lastActivityAt).toBeGreaterThanOrEqual(decided.startedAt);
+    expect(decided.lastActivityAt).toBeLessThanOrEqual(Date.now());
+
+    // the phase runs in the editor and no event reaches the pass meanwhile: its run is what
+    // shows that someone is driving it
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    const run = await asAna.mutation(api.takeoffAgent.startRun, {
+      takeoffExternalId: "proj-a",
+      passId,
+      passPhase: "reading",
+    });
+    expect((await view(asAna, passId)).lastActivityAt).toBe(Date.now());
+
+    // each model call of the run counts, from the moment it begins
+    vi.setSystemTime(Date.now() + 60_000);
+    const turn = await asAna.mutation(internal.takeoffAgent.authorizeTurn, { runId: run.runId });
+    expect(turn.ok).toBe(true);
+    const calledAt = Date.now();
+    expect((await view(asAna, passId)).lastActivityAt).toBe(calledAt);
+    expect(
+      await asAna.query(api.takeoffAgentPass.active, { takeoffExternalId: "proj-a" })
+    ).toMatchObject({ id: passId, status: "running", lastActivityAt: calledAt });
+
+    // the tab was closed: the pass stays running, and the time stays where it was
+    vi.setSystemTime(Date.now() + 30 * 60_000);
+    expect(
+      await asAna.query(api.takeoffAgentPass.active, { takeoffExternalId: "proj-a" })
+    ).toMatchObject({ status: "running", lastActivityAt: calledAt });
   });
 
   test("takes each event once and only when it is the one expected", async () => {

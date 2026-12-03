@@ -41,6 +41,13 @@ export function TakeoffWebApp({ host, workspaceId }: TakeoffWebAppProps) {
     getUser: () => hostRef.current.getUser(),
     onWorkspaceChange: (id) => hostRef.current.onWorkspaceChange?.(id),
     onBackToProjects: () => hostRef.current.onBackToProjects?.(),
+    // read from the host each time: undefined when it gives none, and the editor then polls
+    get watchAgentPass() {
+      return hostRef.current.watchAgentPass;
+    },
+    get watchActiveAgentPass() {
+      return hostRef.current.watchActiveAgentPass;
+    },
   });
 
   useEffect(() => {

@@ -107,8 +107,11 @@ Full tree in the README's "Layout" section. Where to start:
   `@rlpapp/shared/takeoff/agentPass` (shared with the backend), `runner.ts` is the editor's loop
   (one phase per conversation, its exit checked in code), and `serverDriver.ts` hands the
   decisions to the backend's workflow on the web (`takeoffAgentPass`, a durable Convex workflow
-  that owns the sequence, the run counts and the approval); `localPassDriver` applies the same
-  rule where there is no backend pass. The method in `instructions.ts` is kept in pieces so each
+  that owns the sequence, the run counts and the approval), waiting for each instruction on the
+  subscription the dashboard hands it (`watch.ts`, `watchAgentPass` in `lib/webHost.ts`) and
+  reading the pass at intervals only where there is none; `elsewhere.ts` is the rule for a pass
+  another tab or session is driving (told in the panel, and not started on top of);
+  `localPassDriver` decides the steps with the shared rule where there is no backend pass. The method in `instructions.ts` is kept in pieces so each
   phase gets only its own steps. The web is where this is developed: the desktop app stays on
   its released version.
   Its memory is the company's: stored by the backend

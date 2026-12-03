@@ -2,11 +2,12 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import { useAuth } from "@clerk/tanstack-react-start";
 import { env } from "@rlpapp/env/web";
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import { Loader2 } from "lucide-react";
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
 import type { TakeoffWebAppProps, WebHostConfig } from "takeoff/web";
 import { getErrorMessage } from "@/lib/errors";
+import { watchActiveAgentPass, watchAgentPass } from "./agent-pass-watch";
 
 /**
  * Client-only bridge that lazy-loads `takeoff/web` (pdfjs-dist, Canvas, ExcelJS,
@@ -17,6 +18,8 @@ export function TakeoffWebEditorHost({ workspaceId }: { workspaceId: string | nu
   const { getToken } = useAuth();
   const currentUser = useQuery(api.users.getCurrentUser);
   const navigate = useNavigate();
+  // the dashboard's reactive client: the editor follows the agent's pass through it
+  const convex = useConvex();
 
   const [Editor, setEditor] = useState<ComponentType<TakeoffWebAppProps> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -80,8 +83,10 @@ export function TakeoffWebEditorHost({ workspaceId }: { workspaceId: string | nu
       onBackToProjects: () => {
         void navigate({ to: "/takeoff/app" });
       },
+      watchAgentPass: (...args) => watchAgentPass(convex, ...args),
+      watchActiveAgentPass: (...args) => watchActiveAgentPass(convex, ...args),
     }),
-    [navigate]
+    [navigate, convex]
   );
 
   if (loadError) {

@@ -23,6 +23,11 @@ import {
   type TranscriptNotice,
   type TranscriptToolItem,
 } from "../lib/agent/llm/transcript";
+import {
+  notePassDrivenHere,
+  PASS_HELD_ELSEWHERE,
+  passHeldElsewhere,
+} from "../lib/agent/pass/elsewhere";
 import { passPhase } from "../lib/agent/pass/phases";
 import { localPassDriver, type PhaseRun, type PhaseTurn, runPass } from "../lib/agent/pass/runner";
 import { serverPassApi } from "../lib/agent/pass/serverApi";
@@ -718,6 +723,11 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
       set({ agentPassActive: true, agentError: null });
       let serverPassId: string | undefined;
       try {
+        // a pass another tab or session is driving now is not taken from it (pass/elsewhere.ts)
+        if (isWebMode() && (await passHeldElsewhere(serverPassApi, originProjectId))) {
+          if (sameProject()) set({ agentError: PASS_HELD_ELSEWHERE });
+          return;
+        }
         // started here, not by the model: the plan gate holds from the first tool call
         get().commit(startPass);
         // On the web the backend's workflow owns the pass: it decides each step, counts the
@@ -739,6 +749,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
             })
           : localPassDriver();
         serverPassId = driver.passId;
+        if (serverPassId) notePassDrivenHere(serverPassId);
         const outcome = await runPass({
           driver,
           project: () => get().project,

@@ -95,6 +95,12 @@ export const takeoffAgentPassViewValidator = v.object({
   planRevisions: v.number(),
   errorMessage: v.union(v.string(), v.null()),
   startedAt: v.number(),
+  /**
+   * O último sinal de que a passada está sendo conduzida: um evento dela ou
+   * uma chamada ao modelo da rodada em andamento. É por ele que outra aba sabe
+   * se a passada segue viva ou foi largada por uma aba que fechou.
+   */
+  lastActivityAt: v.number(),
   endedAt: v.union(v.number(), v.null()),
 });
 
@@ -133,7 +139,14 @@ const clip = (value: string | undefined, max: number): string | undefined => {
   return clean ? clean.slice(0, max) : undefined;
 };
 
-function passView(pass: Doc<"takeoffAgentPasses">) {
+async function passView(ctx: QueryCtx, pass: Doc<"takeoffAgentPasses">) {
+  // a rodada de fase não mexe na passada enquanto roda, mas cada chamada ao
+  // modelo atualiza a execução dela ao começar e ao terminar
+  const lastRun = await ctx.db
+    .query("takeoffAgentRuns")
+    .withIndex("by_passId_and_startedAt", (q) => q.eq("passId", pass._id))
+    .order("desc")
+    .first();
   return {
     id: pass._id,
     status: pass.status,
@@ -145,6 +158,7 @@ function passView(pass: Doc<"takeoffAgentPasses">) {
     planRevisions: pass.planRevisions ?? 0,
     errorMessage: pass.errorMessage ?? null,
     startedAt: pass.startedAt,
+    lastActivityAt: Math.max(pass.updatedAt, lastRun?.updatedAt ?? 0),
     endedAt: pass.endedAt ?? null,
   };
 }
@@ -167,7 +181,7 @@ export async function getTakeoffAgentPass(
   user: Doc<"users">,
   passId: Id<"takeoffAgentPasses">
 ) {
-  return passView(await ownedTakeoffAgentPass(ctx, user, passId));
+  return await passView(ctx, await ownedTakeoffAgentPass(ctx, user, passId));
 }
 
 /** As passadas mais recentes deste usuário neste takeoff. */
@@ -195,7 +209,7 @@ export async function findActiveTakeoffAgentPass(
   takeoffExternalId: string
 ) {
   const pass = (await recentPassesOf(ctx, user, takeoffExternalId)).find(isActivePass);
-  return pass ? passView(pass) : null;
+  return pass ? await passView(ctx, pass) : null;
 }
 
 /**

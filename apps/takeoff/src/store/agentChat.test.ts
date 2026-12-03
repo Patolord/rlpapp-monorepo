@@ -577,6 +577,65 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
     expect(useStore.getState().agentPassActive).toBe(false);
   });
 
+  it("on the web, starts no pass on top of one another tab is driving now", async () => {
+    mocks.web.on = true;
+    useStore.setState({ agentTranscript: transcriptOf("proj-a") });
+    // another tab's pass, in the middle of a phase, with a model call a moment ago
+    mocks.activeAgentPassAsUser.mockResolvedValue({
+      id: "pass_other_tab",
+      status: "running",
+      instruction: { seq: 2, kind: "run", phase: "marking", attempt: 1 },
+      expects: "phaseReport",
+      errorMessage: null,
+      lastActivityAt: Date.now() - 5000,
+    });
+
+    await useStore.getState().runAgentPass();
+
+    expect(mocks.activeAgentPassAsUser).toHaveBeenCalledWith("proj-a");
+    expect(useStore.getState().agentError).toContain("em andamento em outra aba ou sessão");
+    // that pass is left as it is, and nothing of a pass begins on this takeoff
+    expect(mocks.startAgentPassAsUser).not.toHaveBeenCalled();
+    expect(mocks.cancelAgentPassAsUser).not.toHaveBeenCalled();
+    expect(mocks.reportAgentPassStateAsUser).not.toHaveBeenCalled();
+    expect(mocks.runTakeoffAgentTurn).not.toHaveBeenCalled();
+    expect(useStore.getState().project.aiWorkflow).toBeUndefined();
+    expect(useStore.getState().agentPassActive).toBe(false);
+  });
+
+  it("on the web, takes over a pass that a closed tab left running", async () => {
+    mocks.web.on = true;
+    useStore.setState({ agentTranscript: transcriptOf("proj-a") });
+    // the same pass, with no sign of life for an hour: nobody is driving it
+    mocks.activeAgentPassAsUser.mockResolvedValue({
+      id: "pass_closed_tab",
+      status: "running",
+      instruction: { seq: 2, kind: "run", phase: "marking", attempt: 1 },
+      expects: null,
+      errorMessage: null,
+      lastActivityAt: Date.now() - 3_600_000,
+    });
+    mocks.startAgentPassAsUser.mockResolvedValue({ passId: "pass_1" });
+    mocks.reportAgentPassStateAsUser.mockResolvedValue(null);
+    mocks.cancelAgentPassAsUser.mockResolvedValue(null);
+    mocks.getAgentPassAsUser.mockResolvedValue({
+      id: "pass_1",
+      status: "running",
+      instruction: null,
+      expects: null,
+      errorMessage: null,
+    });
+
+    const pass = useStore.getState().runAgentPass();
+    await vi.waitFor(() => expect(mocks.getAgentPassAsUser).toHaveBeenCalled());
+    // the abandoned pass was ended and this tab's own began
+    expect(mocks.cancelAgentPassAsUser).toHaveBeenCalledWith("pass_closed_tab");
+    expect(mocks.startAgentPassAsUser).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().agentError).toBeNull();
+    useStore.getState().stopAgentRun();
+    await pass;
+  });
+
   it("starts no built-in run when the approved plan is an external agent's", async () => {
     withPlanAwaiting("external");
     useStore.getState().approveAgentPlan();

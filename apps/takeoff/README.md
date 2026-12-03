@@ -449,8 +449,27 @@ approval, keeps the same pass, counts the plans sent back and gives the planning
 runs again (the pass as a whole still stops at `TAKEOFF_PASS_MAX_RUNS`). A plan reopened some
 other way (the inventory changed in the chat) still ends that pass and starts another. Each run of a phase is a `takeoffAgentRuns` filed under the pass with its phase, so
 App Takeoff → IA shows cost and turns per phase, and a reloaded page goes on with the pass
-under way. With no backend pass (the desktop app, the tests) the same rule,
-`decideTakeoffPassStep`, runs in the editor (`localPassDriver`). A
+under way. The editor does not ask for the instruction again and again: the dashboard hands it
+a subscription to the pass from its reactive Convex client (`watchAgentPass` in `WebHostConfig`,
+implemented in `apps/web/src/components/takeoff/agent-pass-watch.ts`), and the driver waits on
+it (`pass/watch.ts`), so the instruction comes the moment the workflow writes it. Stop, the
+45 s limit and a pass that ended elsewhere end the wait as before; if the subscription stays
+silent for 5 s, or fails, the pass is read over HTTP, and a host that gives no subscription
+(standalone dev mode, the tests) keeps the driver reading the pass at short intervals.
+
+A second tab knows about the pass (`pass/elsewhere.ts`, `components/AgentPassElsewhere.tsx`).
+The panel follows the pass under way for the open takeoff (`watchActiveAgentPass`) and, when it
+is not this tab's, says so in one line. While that pass is `running` and showed a sign of life
+in the last 5 minutes (`lastActivityAt` on the pass: an event of the pass or a model call of
+its phase run), **Fazer o levantamento completo** and **Continuar passada** are not offered and
+the store refuses to start a driver on top of it. After 5 minutes with nothing the pass counts
+as abandoned (a tab that was closed) and this tab may take it over. Two cases are never held: a
+pass that waits for the plan's approval, and a pass this same tab drove before a reload (kept
+in the tab's `sessionStorage`), so reloading goes on at once. Known limits: the passes are per
+user, so a colleague's pass on the same takeoff is not seen; a duplicated tab inherits the
+session storage and is taken for the tab that drove the pass; and the 5 minutes are measured
+with the computer's clock against the backend's. With no backend pass (the desktop app, the
+tests) the same rule, `decideTakeoffPassStep`, runs in the editor (`localPassDriver`). A
 phase gets its own system prompt (the principles and only its steps of the method,
 `buildPhaseSystemPrompt`), only its tools (reading cannot draw; nothing before the approval can
 mark a quantity) and a fresh context: what crosses from one phase to the next is the takeoff,

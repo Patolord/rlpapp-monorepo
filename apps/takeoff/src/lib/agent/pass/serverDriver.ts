@@ -8,6 +8,10 @@
  * The backend takes each event once and only when it is the one it expects (`expects` on the
  * pass), so what this file sends is decided from that field, never guessed.
  *
+ * The instruction is waited for on the host's subscription to the pass when there is one
+ * (`PassApi.watch`, see `watch.ts`), and by reading the pass again and again where there is not
+ * (the editor outside the dashboard, tests, an older host).
+ *
  * The backend calls are injected (`PassApi`), so this is tested with no server.
  */
 import type {
@@ -18,6 +22,7 @@ import type {
   TakeoffPassState,
 } from "@rlpapp/shared/takeoff/agentPass";
 import type { PassDriver } from "./runner";
+import { type WatchPass, waitOnPass } from "./watch";
 
 /** The pass as the backend returns it (`takeoffAgentPass.get`). */
 export interface ServerPass {
@@ -33,6 +38,11 @@ export interface ServerPass {
   /** The one event the pass takes now; null while the workflow decides, or once it ended. */
   expects: "takeoffState" | "phaseReport" | "planApproval" | null;
   errorMessage: string | null;
+  /**
+   * When the pass last showed it is being driven (an event of the pass, or a model call of its
+   * phase run), in ms. Absent from a backend that does not tell.
+   */
+  lastActivityAt?: number;
 }
 
 export interface PassApi {
@@ -51,6 +61,8 @@ export interface PassApi {
   /** The user sent the plan back with adjustments: the same pass plans again. */
   requestPlanRevision(passId: string, feedback: string): Promise<unknown>;
   cancel(passId: string): Promise<unknown>;
+  /** Follow the pass through the host's subscription; absent where there is none. */
+  watch?: WatchPass;
 }
 
 interface DriverTiming {
@@ -86,6 +98,8 @@ export interface ServerDriverOptions extends DriverTiming {
 const POLL_FIRST_MS = 150;
 const POLL_MAX_MS = 1200;
 const DEFAULT_TIMEOUT_MS = 45_000;
+const NO_ANSWER =
+  "O servidor não respondeu à passada. Verifique a conexão e clique em Continuar passada.";
 
 /** The backend did not answer, or ended the pass by itself. Written for the user. */
 export class PassServerError extends Error {}
@@ -177,37 +191,55 @@ export function serverPassDriver(
   let lastSeq = opts.lastSeq ?? 0;
   let awaitingApproval = opts.awaitingApproval ?? false;
 
+  /**
+   * What a read of the pass means for the wait: the instruction the workflow decided after what
+   * was just reported, null while it has not decided, and a throw when it never will.
+   */
+  const settle = (pass: ServerPass): NonNullable<ServerPass["instruction"]> | null => {
+    if (pass.instruction && pass.instruction.seq > lastSeq) {
+      lastSeq = pass.instruction.seq;
+      return pass.instruction;
+    }
+    // the pass ended with no new instruction (the workflow failed, was canceled elsewhere
+    // or ran out of loops): there is nothing to wait for
+    if (pass.status === "error") {
+      throw new PassServerError(
+        `A passada falhou no servidor${pass.errorMessage ? `: ${pass.errorMessage}` : "."}`,
+      );
+    }
+    if (pass.status === "canceled") {
+      throw new PassServerError("A passada foi encerrada em outro lugar.");
+    }
+    if (pass.status !== "running" && pass.status !== "awaiting_approval") {
+      throw new PassServerError(
+        "A passada foi encerrada no servidor. Clique em Continuar passada para retomar.",
+      );
+    }
+    return null;
+  };
+
   /** The instruction the workflow decided after what was just reported. */
   async function nextInstruction(): Promise<NonNullable<ServerPass["instruction"]>> {
+    const watch = api.watch;
+    if (watch) {
+      // the pass comes when the backend changes it: no read per wait
+      return await waitOnPass({
+        subscribe: (onChange, onError) => watch(passId, onChange, onError),
+        read: () => api.get(passId),
+        settle,
+        timeoutMs,
+        signal,
+        aborted: () => new PassAbortedError("stopped"),
+        timedOut: () => new PassServerError(NO_ANSWER),
+      });
+    }
     let waited = 0;
     let delay = POLL_FIRST_MS;
     for (;;) {
       stopIfAborted();
-      const pass = await api.get(passId);
-      if (pass.instruction && pass.instruction.seq > lastSeq) {
-        lastSeq = pass.instruction.seq;
-        return pass.instruction;
-      }
-      // the pass ended with no new instruction (the workflow failed, was canceled elsewhere
-      // or ran out of loops): there is nothing to wait for
-      if (pass.status === "error") {
-        throw new PassServerError(
-          `A passada falhou no servidor${pass.errorMessage ? `: ${pass.errorMessage}` : "."}`,
-        );
-      }
-      if (pass.status === "canceled") {
-        throw new PassServerError("A passada foi encerrada em outro lugar.");
-      }
-      if (pass.status !== "running" && pass.status !== "awaiting_approval") {
-        throw new PassServerError(
-          "A passada foi encerrada no servidor. Clique em Continuar passada para retomar.",
-        );
-      }
-      if (waited >= timeoutMs) {
-        throw new PassServerError(
-          "O servidor não respondeu à passada. Verifique a conexão e clique em Continuar passada.",
-        );
-      }
+      const instruction = settle(await api.get(passId));
+      if (instruction) return instruction;
+      if (waited >= timeoutMs) throw new PassServerError(NO_ANSWER);
       await sleep(delay);
       waited += delay;
       delay = Math.min(POLL_MAX_MS, Math.round(delay * 1.5));
