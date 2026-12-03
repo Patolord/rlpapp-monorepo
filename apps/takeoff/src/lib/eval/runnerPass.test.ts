@@ -303,12 +303,254 @@ describe("the eval running the pass as the app runs it", () => {
     expect(headings).toEqual([
       "## Fase Leitura (reading), rodada 1",
       "## Fase Plano (planning), rodada 1",
-      "## Fase Marcação (marking), rodada 1",
+      "## Fase Marcação · Exaustão (marking), rodada 1",
       "## Fase Conferência (checking), rodada 1",
     ]);
     expect(transcript).toContain("> Abertura: Fase da passada: Leitura (reading)");
     expect(transcript).toContain('- `set_scale` {"ratio":50}');
     expect(progress).toContain("=== Fase Plano (planning), rodada 1 ===");
+    // a takeoff of one discipline marks in one conversation, as before, named with its unit
+    expect(pass.runs.map((r) => r.unit)).toEqual([undefined, undefined, "Exaustão", undefined]);
+    expect(progress).toContain("=== Fase Marcação · Exaustão (marking), rodada 1 ===");
+    expect(report).toContain("| Marcação · Exaustão | 1 | claude-sonnet-5-5/medium |");
+  });
+
+  it("runs the marking one discipline per conversation and reports each run with its unit", async () => {
+    const app = fakeApp();
+    /** What the conversation was opened with: the app's kickoff. */
+    const kickoffOf = (prompt: Prompt): string => {
+      const first = prompt[1];
+      if (first.role !== "user") return "";
+      return first.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+    };
+    const lineOf = (discipline: string) =>
+      app.project().items.find((i) => i.system === discipline)?.id;
+    const pick = (steps: Step[], turn: number): Step => {
+      const step = steps[turn];
+      if (step === undefined) throw new Error("the script has no such turn");
+      return step;
+    };
+    const model = scriptedModel((prompt) => {
+      const phase = phaseOf(prompt);
+      const turn = turnOf(prompt);
+      if (phase === "reading") {
+        return pick(
+          [
+            [
+              {
+                name: "update_inventory",
+                input: {
+                  entries: [
+                    { source: "Quadro: grelha 400x400 (x2)", quantity: 2 },
+                    { source: "Quadro: difusor 300x300", quantity: 1 },
+                  ],
+                },
+              },
+              { name: "view_page", input: { max_px: 2000 } },
+            ],
+            [{ name: "write_handoff", input: { phase: "reading", text: "Carimbo: 1:50." } }],
+            "Leitura concluída.",
+          ],
+          turn,
+        );
+      }
+      if (phase === "planning") {
+        const inventory = app.project().aiWorkflow?.inventory ?? [];
+        return pick(
+          [
+            [
+              { name: "set_scale", input: { ratio: 50 } },
+              { name: "create_location", input: { name: "Sala", polygon: square(0, 0, 200) } },
+              {
+                name: "create_item",
+                input: {
+                  name: "Grelha 400x400",
+                  kind: "count",
+                  discipline: "Exaustão",
+                  why_not_catalog: "teste",
+                },
+              },
+              {
+                name: "create_item",
+                input: {
+                  name: "Difusor 300x300",
+                  kind: "count",
+                  discipline: "Infra AC",
+                  why_not_catalog: "teste",
+                },
+              },
+            ],
+            [
+              {
+                name: "update_inventory",
+                input: {
+                  entries: [
+                    { id: inventory[0]?.id, item_id: lineOf("Exaustão") },
+                    { id: inventory[1]?.id, item_id: lineOf("Infra AC") },
+                  ],
+                },
+              },
+            ],
+            [
+              {
+                name: "request_plan_approval",
+                input: { summary: "1:50, 1 local, 2 disciplinas." },
+              },
+            ],
+            "Plano pronto.",
+          ],
+          turn,
+        );
+      }
+      if (phase === "marking") {
+        // every marking conversation has the same system prompt: the unit is in the kickoff
+        const kickoff = kickoffOf(prompt);
+        const unit = /Unidade de marcação desta conversa: (.+?) \(/.exec(kickoff)?.[1];
+        if (!unit) throw new Error("a marking conversation with no unit in its kickoff");
+        // the Infra AC conversation stops with nothing marked the first time
+        const idle = unit === "Infra AC" && !kickoff.includes("rodada desta unidade");
+        if (turn > 0 || idle) return `Marcação de ${unit} encerrada.`;
+        const points =
+          unit === "Exaustão"
+            ? [
+                { x: 10, y: 10 },
+                { x: 50, y: 50 },
+              ]
+            : [{ x: 120, y: 20 }];
+        return [{ name: "add_markings", input: { item_id: lineOf(unit), points } }];
+      }
+      return pick(
+        [
+          [
+            { name: "review_takeoff" },
+            { name: "finish_check", input: { report: "Grelhas e difusor conferidos." } },
+          ],
+          "Conferido.",
+        ],
+        turn,
+      );
+    });
+    const progress: string[] = [];
+
+    const result = await runEvalPass({
+      model: "claude-sonnet-5-5",
+      effort: "medium",
+      ctx: app.ctx,
+      modelOverride: model,
+      onProgress: (line) => progress.push(line),
+    });
+
+    expect(result.outcome).toEqual({ status: "done" });
+    const pass = result.metrics.pass;
+    if (!pass) throw new Error("no per-phase block");
+    // each discipline its own run of the marking; the one that did not get done ran again alone
+    expect(pass.runs.map((r) => [r.phase, r.unit, r.attempt, r.turns, r.toolCalls])).toEqual([
+      ["reading", undefined, 1, 3, 3],
+      ["planning", undefined, 1, 4, 6],
+      ["marking", "Exaustão", 1, 2, 1],
+      ["marking", "Infra AC", 1, 1, 0],
+      ["marking", "Infra AC", 2, 2, 1],
+      ["checking", undefined, 1, 2, 2],
+    ]);
+    // the totals stay per phase: the marking is the sum of its units' runs
+    expect(pass.phases.map((p) => [p.phase, p.attempts, p.turns])).toEqual([
+      ["reading", 1, 3],
+      ["planning", 1, 4],
+      ["marking", 3, 5],
+      ["checking", 1, 2],
+    ]);
+    expect(result.metrics.costMicroUsd).toBe(costOf("claude-sonnet-5-5", 14));
+
+    // every marking conversation opens fresh with the same prompt and tools, and its own kickoff
+    const marking = PASS_PHASES[2];
+    const opened = model.doStreamCalls.filter(
+      (call) => turnOf(call.prompt) === 0 && phaseOf(call.prompt) === "marking",
+    );
+    expect(opened).toHaveLength(3);
+    for (const call of opened) {
+      expect(call.prompt).toHaveLength(2);
+      expect((call.tools ?? []).map((t) => t.name).sort()).toEqual([...marking.tools].sort());
+    }
+    const kickoffs = result.phases.filter((p) => p.run.phase === "marking").map((p) => p.kickoff);
+    expect(opened.map((call) => kickoffOf(call.prompt))).toEqual(kickoffs);
+    expect(kickoffs[0]).toContain("Unidade de marcação desta conversa: Exaustão");
+    expect(kickoffs[0]).toContain('"Quadro: grelha 400x400 (x2)"');
+    expect(kickoffs[0]).not.toContain("ifusor");
+    expect(kickoffs[1]).toContain("Unidade de marcação desta conversa: Infra AC");
+    expect(kickoffs[1]).not.toContain("relha");
+    expect(kickoffs[2]).toContain("Esta é a 2ª rodada desta unidade");
+
+    // the takeoff as each run left it: the first unit's markings are there before the second runs
+    expect(result.evidence.snapshots.map((s) => [s.phase, s.project.measurements.length])).toEqual([
+      ["reading", 0],
+      ["planning", 0],
+      ["marking", 2],
+      ["marking", 2],
+      ["marking", 3],
+      ["checking", 3],
+    ]);
+    const quality = passQuality(result.candidate, result.evidence);
+    expect(quality.marking?.counts).toMatchObject({ matched: 3, missed: 0, extra: 0, recall: 1 });
+
+    // the report, the transcript and the progress name each run of the marking with its unit
+    pass.quality = quality;
+    const report = formatReport(
+      compareTakeoffs(result.candidate, result.candidate),
+      result.metrics,
+    );
+    expect(report).toContain("| Marcação · Exaustão | 1 | claude-sonnet-5-5/medium | 2 | 1 |");
+    expect(report).toContain("| Marcação · Infra AC | 1 | claude-sonnet-5-5/medium | 1 | 0 |");
+    expect(report).toContain("| Marcação · Infra AC | 2 | claude-sonnet-5-5/medium | 2 | 1 |");
+    expect(report).toMatch(/\| Marcação \| [^\n]* \| 3 \| 5 \| 0 \|/);
+    const transcript = formatPassTranscript(result.phases, result.metrics);
+    expect(transcript.split("\n").filter((line) => line.startsWith("## "))).toEqual([
+      "## Fase Leitura (reading), rodada 1",
+      "## Fase Plano (planning), rodada 1",
+      "## Fase Marcação · Exaustão (marking), rodada 1",
+      "## Fase Marcação · Infra AC (marking), rodada 1",
+      "## Fase Marcação · Infra AC (marking), rodada 2",
+      "## Fase Conferência (checking), rodada 1",
+    ]);
+    expect(progress).toContain("=== Fase Marcação · Infra AC (marking), rodada 2 ===");
+  });
+
+  it("names the unit of the marking that got the pass stuck", async () => {
+    const app = fakeApp();
+    const diligent = diligentModel(app);
+    // the marking stops every time with nothing marked
+    const model = new MockLanguageModelV4({
+      doStream: async (options) =>
+        phaseOf(options.prompt) === "marking"
+          ? scriptedModel(() => "Nada a marcar.").doStream(options)
+          : diligent.doStream(options),
+    });
+
+    const result = await runEvalPass({
+      model: "claude-sonnet-5-5",
+      ctx: app.ctx,
+      modelOverride: model,
+    });
+
+    expect(result.outcome).toMatchObject({
+      status: "stuck",
+      phase: "marking",
+      unit: { id: "d:exaustao", label: "Exaustão" },
+    });
+    expect(result.metrics.pass?.runs.map((r) => [r.phase, r.unit, r.attempt])).toEqual([
+      ["reading", undefined, 1],
+      ["planning", undefined, 1],
+      ["marking", "Exaustão", 1],
+      ["marking", "Exaustão", 2],
+      ["marking", "Exaustão", 3],
+      ["marking", "Exaustão", 4],
+    ]);
+    const report = formatReport(
+      compareTakeoffs(result.candidate, result.candidate),
+      result.metrics,
+    );
+    expect(report).toContain(
+      "**A passada não chegou ao fim:** travou na fase Marcação, na unidade Exaustão, que usou as suas rodadas sem terminar.",
+    );
   });
 
   it("ends as stuck, with what was spent, when a phase never gets done", async () => {

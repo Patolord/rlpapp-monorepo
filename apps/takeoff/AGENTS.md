@@ -111,7 +111,12 @@ Full tree in the README's "Layout" section. Where to start:
   subscription the dashboard hands it (`watch.ts`, `watchAgentPass` in `lib/webHost.ts`) and
   reading the pass at intervals only where there is none; `elsewhere.ts` is the rule for a pass
   another tab or session is driving (told in the panel, and not started on top of);
-  `localPassDriver` decides the steps with the shared rule where there is no backend pass. The method in `instructions.ts` is kept in pieces so each
+  `localPassDriver` decides the steps with the shared rule where there is no backend pass.
+  The marking runs one unit per conversation: `markingUnits.ts` derives the units from the
+  takeoff (one per discipline of the budget, plus "Kits" and "Sem disciplina"), their progress
+  and what the conversation of one is told, with `inventoryGaps` as the only rule for what is
+  missing; `passStep` names the next unit, the shared rule counts the runs per unit, and
+  `components/AgentMarkingUnits.tsx` shows the units under the phases in the panel. The method in `instructions.ts` is kept in pieces so each
   phase gets only its own steps. The web is where this is developed: the desktop app stays on
   its released version.
   Its memory is the company's: stored by the backend

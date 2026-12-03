@@ -354,6 +354,15 @@ The backend owns the sequence (which phase runs, how many times, the wait for
 the plan's approval); the editor sees the drawing and the takeoff, so it
 reports where the takeoff stands and runs the phase it is told to. Distinct
 from a run: a pass is made of several runs, one per run of a phase.
+"Marcação" runs one unit at a time, each in a conversation of its own. UI:
+"Unidades da marcação", shown under the phases as "Exaustão ✓ · Infra AC 2/4 ·
+Kits", and "Fase: Marcação · Exaustão" on a run (App Takeoff → IA). Code:
+`markingUnits` in the editor (derived from the takeoff, never stored),
+`unitAttempts` and `markingUnits` on `takeoffAgentPasses`, `passUnit` on
+`takeoffAgentRuns`. A unit is a discipline of the budget with the inventory
+entries tied to its lines, plus "Kits" (entries quantified by a kit) and "Sem
+disciplina" (entries tied to nothing that has a discipline). Each unit has its
+own runs, so one that does not get done is run again by itself.
 "Conferência" is an audit of the marking that the agent closes itself
 (`finish_check`), with its report and the "Pendências justificadas pelo
 agente": the gaps of the final review it left open, each with a reason the

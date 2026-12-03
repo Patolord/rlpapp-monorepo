@@ -9,7 +9,7 @@
  *   memory.
  */
 
-import { type TakeoffPassPhaseId, takeoffPassPhase } from "./agentPass";
+import { type TakeoffPassPhaseId, takeoffPassRunLabel } from "./agentPass";
 
 export const TAKEOFF_AGENT_RUN_PURPOSES = ["review_lessons"] as const;
 
@@ -26,14 +26,16 @@ export function isTakeoffAgentRunPurpose(value: unknown): value is TakeoffAgentR
 
 /**
  * What kind of run a row of the ledger is, as the dashboard writes it beside
- * the run: the phase of the pass it ran, or what it was for outside the pass.
+ * the run: the phase of the pass it ran (with the unit, for a run of the
+ * marking), or what it was for outside the pass.
  * Null for a message in the chat, which needs no label.
  */
 export function takeoffAgentRunKindLabel(run: {
   passPhase?: TakeoffPassPhaseId | null;
+  passUnit?: string | null;
   purpose?: TakeoffAgentRunPurpose | null;
 }): string | null {
-  if (run.passPhase) return `Fase: ${takeoffPassPhase(run.passPhase).label}`;
+  if (run.passPhase) return `Fase: ${takeoffPassRunLabel(run.passPhase, run.passUnit)}`;
   if (run.purpose) return TAKEOFF_AGENT_RUN_PURPOSE_LABELS[run.purpose];
   return null;
 }

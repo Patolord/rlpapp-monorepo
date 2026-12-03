@@ -1,12 +1,16 @@
 import { v } from "convex/values";
 import {
   decideTakeoffPassStep,
+  TAKEOFF_PASS_MAX_UNITS,
   TAKEOFF_PASS_PLAN_FEEDBACK_MAX,
   TAKEOFF_PASS_PLAN_SUMMARY_MAX,
   type TakeoffPassDecision,
+  type TakeoffPassMarking,
   type TakeoffPassPhaseReport,
   type TakeoffPassPlanSnapshot,
   type TakeoffPassState,
+  type TakeoffPassUnit,
+  tallyTakeoffPassDecision,
 } from "@rlpapp/shared/takeoff/agentPass";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -17,6 +21,8 @@ import {
   takeoffAgentPassPhase,
   takeoffAgentPassPlanSnapshot,
   takeoffAgentPassStatus,
+  takeoffAgentPassUnit,
+  takeoffAgentPassUnitProgress,
 } from "../../schema/procurement";
 
 /**
@@ -41,6 +47,11 @@ const MAX_MISSING_LEN = 600;
 const MAX_TOOLS = 200;
 /** Teto das contagens de um plano aprovado: nenhum takeoff chega perto, e o campo fica limitado. */
 const MAX_PLAN_COUNT = 10_000;
+/** Unidades da marcação guardadas do relato do editor: o dobro das que a passada conta. */
+const MAX_UNITS_REPORTED = TAKEOFF_PASS_MAX_UNITS * 2;
+const MAX_UNIT_ID_LEN = 64;
+/** O nome de uma unidade é o de uma disciplina, digitado por alguém: aparado. */
+export const MAX_UNIT_LABEL_LEN = 80;
 
 /** Em que pé o takeoff está, como o editor relata (`TakeoffPassState`). */
 export const takeoffPassStateValidator = v.union(
@@ -48,6 +59,14 @@ export const takeoffPassStateValidator = v.union(
     kind: v.literal("phase"),
     phase: takeoffAgentPassPhase,
     missing: v.array(v.string()),
+    /** As unidades da marcação (`TakeoffPassMarking`), do plano aprovado em diante. */
+    marking: v.optional(
+      v.object({
+        unit: v.optional(takeoffAgentPassUnit),
+        remaining: v.number(),
+        units: v.array(takeoffAgentPassUnitProgress),
+      })
+    ),
   }),
   v.object({ kind: v.literal("approval") }),
   v.object({ kind: v.literal("done") })
@@ -71,6 +90,7 @@ export const takeoffPassDecisionValidator = v.union(
     kind: v.literal("run"),
     phase: takeoffAgentPassPhase,
     attempt: v.number(),
+    unit: v.optional(takeoffAgentPassUnit),
   }),
   v.object({ kind: v.literal("approval") }),
   v.object({ kind: v.literal("done") }),
@@ -78,6 +98,7 @@ export const takeoffPassDecisionValidator = v.union(
     kind: v.literal("stuck"),
     phase: takeoffAgentPassPhase,
     missing: v.array(v.string()),
+    unit: v.optional(takeoffAgentPassUnit),
   })
 );
 
@@ -93,6 +114,15 @@ export const takeoffAgentPassViewValidator = v.object({
   approvedAt: v.union(v.number(), v.null()),
   /** Vezes que o usuário devolveu o plano pedindo ajustes. */
   planRevisions: v.number(),
+  /**
+   * As unidades da marcação como o editor que conduz a passada relatou por
+   * último (o andamento é o do takeoff que ele tem aberto), com as rodadas que
+   * a passada contou para cada uma. Vazio antes da marcação. A unidade da
+   * rodada em andamento está na instrução.
+   */
+  markingUnits: v.array(
+    v.object({ ...takeoffAgentPassUnitProgress.fields, attempts: v.number() })
+  ),
   errorMessage: v.union(v.string(), v.null()),
   startedAt: v.number(),
   /**
@@ -156,6 +186,10 @@ async function passView(ctx: QueryCtx, pass: Doc<"takeoffAgentPasses">) {
     expects: pass.expectedEvent ?? null,
     approvedAt: pass.approvedAt ?? null,
     planRevisions: pass.planRevisions ?? 0,
+    markingUnits: (pass.markingUnits ?? []).map((unit) => ({
+      ...unit,
+      attempts: pass.unitAttempts?.find((u) => u.id === unit.id)?.attempts ?? 0,
+    })),
     errorMessage: pass.errorMessage ?? null,
     startedAt: pass.startedAt,
     lastActivityAt: Math.max(pass.updatedAt, lastRun?.updatedAt ?? 0),
@@ -299,6 +333,15 @@ export async function acceptTakeoffState(
  * Decide o próximo passo a partir do que o editor relatou e deixa a instrução
  * na passada. As rodadas contam aqui, no backend: o editor não pode rodar uma
  * fase mais vezes do que a passada permite.
+ *
+ * A marcação roda uma unidade por vez (uma disciplina do orçamento, que o
+ * editor deriva do takeoff e relata junto com o estado): a instrução leva a
+ * unidade, e as rodadas contam por unidade (`unitAttempts`), então uma
+ * disciplina que não termina é repetida sozinha. Uma passada começada antes
+ * das unidades só tem as rodadas por fase: as unidades dela começam da
+ * primeira rodada, e o total de rodadas da passada continua valendo. Um
+ * editor anterior às unidades relata a marcação sem unidade, e ela segue
+ * contada por fase.
  */
 export async function decideTakeoffAgentPass(
   ctx: MutationCtx,
@@ -306,23 +349,41 @@ export async function decideTakeoffAgentPass(
   state: TakeoffPassState
 ): Promise<TakeoffPassDecision> {
   const pass = await passOfWorkflow(ctx, passId);
-  const decision = decideTakeoffPassStep(state, pass.attempts, pass.runs);
+  const tally = {
+    attempts: pass.attempts,
+    runs: pass.runs,
+    unitRuns: pass.unitAttempts ?? [],
+  };
+  const decision = decideTakeoffPassStep(state, tally.attempts, tally.runs, tally.unitRuns);
   const now = Date.now();
   const seq = (pass.instruction?.seq ?? 0) + 1;
   const missing = (list: readonly string[]) =>
     list.slice(0, MAX_MISSING).map((m) => m.slice(0, MAX_MISSING_LEN));
+  // o andamento das unidades como o editor acabou de relatar, para quem acompanha a passada
+  const reported =
+    state.kind === "phase" && state.marking ? { markingUnits: state.marking.units } : {};
   switch (decision.kind) {
-    case "run":
+    case "run": {
+      const next = tallyTakeoffPassDecision(tally, decision);
       await ctx.db.patch("takeoffAgentPasses", passId, {
         status: "running",
         phase: decision.phase,
-        attempts: { ...pass.attempts, [decision.phase]: decision.attempt },
-        runs: pass.runs + 1,
-        instruction: { seq, kind: "run", phase: decision.phase, attempt: decision.attempt },
+        attempts: next.attempts,
+        runs: next.runs,
+        ...(decision.unit ? { unitAttempts: next.unitRuns } : {}),
+        ...reported,
+        instruction: {
+          seq,
+          kind: "run",
+          phase: decision.phase,
+          attempt: decision.attempt,
+          ...(decision.unit ? { unit: decision.unit } : {}),
+        },
         expectedEvent: "phaseReport",
         updatedAt: now,
       });
       break;
+    }
     case "approval":
       await ctx.db.patch("takeoffAgentPasses", passId, {
         status: "awaiting_approval",
@@ -336,11 +397,13 @@ export async function decideTakeoffAgentPass(
       await ctx.db.patch("takeoffAgentPasses", passId, {
         status: "stuck",
         phase: decision.phase,
+        ...reported,
         instruction: {
           seq,
           kind: "stuck",
           phase: decision.phase,
           missing: missing(decision.missing),
+          ...(decision.unit ? { unit: decision.unit } : {}),
         },
         expectedEvent: undefined,
         updatedAt: now,
@@ -413,6 +476,10 @@ export async function recordTakeoffAgentPassReport(
       seq: (pass.instruction?.seq ?? 0) + 1,
       kind: "stopped",
       ...(pass.phase ? { phase: pass.phase } : {}),
+      // a unidade da marcação que rodava quando a passada parou
+      ...(pass.instruction?.kind === "run" && pass.instruction.unit
+        ? { unit: pass.instruction.unit }
+        : {}),
     },
     expectedEvent: undefined,
     updatedAt: now,
@@ -456,7 +523,7 @@ export async function approveTakeoffAgentPass(
  *
  * As rodadas de plano recomeçam do zero: quem pediu a rodada a mais foi o
  * usuário, então ela não gasta as tentativas que a fase tem para terminar
- * sozinha. O total de rodadas da passada (`TAKEOFF_PASS_MAX_RUNS`) continua
+ * sozinha. O total de rodadas da passada (`takeoffPassMaxRuns`) continua
  * valendo, e é o que limita quantas vezes um plano pode ser devolvido.
  * Devolve o workflow a que o evento vai.
  */
@@ -551,9 +618,45 @@ export async function closeTakeoffAgentPassAfterWorkflow(
 /** O que o editor relata vem do cliente: aparado antes de entrar no diário do workflow. */
 export function clipPassState(state: TakeoffPassState): TakeoffPassState {
   if (state.kind !== "phase") return state;
+  const { marking, ...rest } = state;
+  const clipped = marking ? clipPassMarking(marking) : undefined;
   return {
-    ...state,
+    ...rest,
     missing: state.missing.slice(0, MAX_MISSING).map((m) => m.slice(0, MAX_MISSING_LEN)),
+    ...(clipped ? { marking: clipped } : {}),
+  };
+}
+
+/**
+ * Uma unidade vinda do cliente: identificador e nome aparados (o nome é o de
+ * uma disciplina, texto de alguém). Sem identificador não há unidade.
+ */
+function clipPassUnit(unit: TakeoffPassUnit): TakeoffPassUnit | undefined {
+  const id = unit.id.trim().slice(0, MAX_UNIT_ID_LEN);
+  if (!id) return undefined;
+  return { id, label: unit.label.trim().slice(0, MAX_UNIT_LABEL_LEN) || id };
+}
+
+/**
+ * As unidades da marcação vindas do cliente: a lista limitada, cada unidade
+ * aparada e com contagens inteiras e coerentes (`covered` nunca passa de
+ * `entries`). Uma lista sem nenhuma unidade válida é como nenhuma.
+ */
+function clipPassMarking(marking: TakeoffPassMarking): TakeoffPassMarking | undefined {
+  const count = (n: number) =>
+    Number.isFinite(n) ? Math.min(MAX_PLAN_COUNT, Math.max(0, Math.trunc(n))) : 0;
+  const units = marking.units.slice(0, MAX_UNITS_REPORTED).flatMap((raw) => {
+    const unit = clipPassUnit(raw);
+    if (!unit) return [];
+    const entries = count(raw.entries);
+    return [{ ...unit, entries, covered: Math.min(entries, count(raw.covered)) }];
+  });
+  const unit = marking.unit ? clipPassUnit(marking.unit) : undefined;
+  if (units.length === 0 && !unit) return undefined;
+  return {
+    ...(unit ? { unit } : {}),
+    remaining: Math.min(MAX_UNITS_REPORTED, count(marking.remaining)),
+    units,
   };
 }
 

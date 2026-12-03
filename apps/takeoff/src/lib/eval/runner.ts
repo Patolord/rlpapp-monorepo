@@ -5,9 +5,11 @@
  * - `runEvalPass`, the default: the pass as the app runs it (store/agentChat.ts `runAgentPass`
  *   with the local driver). `runPass` decides the steps from where the takeoff stands; each run
  *   of a phase is a fresh conversation with that phase's system prompt, only its tools and the
- *   kickoff the app would send; the plan is approved with no one there. Every run of a phase is
- *   measured by itself, and the takeoff is kept as each one left it, for the quality of each
- *   phase (phaseQuality.ts).
+ *   kickoff the app would send; the plan is approved with no one there. The marking runs one
+ *   unit at a time (a discipline, agent/markingUnits.ts), as in the app: each run of it is one
+ *   unit's conversation and is recorded with the unit. Every run of a phase is measured by
+ *   itself, and the takeoff is kept as each one left it, for the quality of each phase
+ *   (phaseQuality.ts).
  * - `runEvalAgent`: one long conversation with the whole method and every tool, as the agent ran
  *   before the pass became a workflow. Kept to compare the two.
  *
@@ -22,6 +24,7 @@ import {
 } from "@rlpapp/shared/takeoff/agentModels";
 import type { AgentContext } from "../agent/context";
 import { buildAgentSystemPrompt, buildPhaseSystemPrompt } from "../agent/instructions";
+import { passRunLabel } from "../agent/pass/phases";
 import { localPassDriver, type PassOutcome, runPass } from "../agent/pass/runner";
 import type { Project } from "../types";
 import { type EvalTranscriptTurn, type ModelAccess, runConversation } from "./conversation";
@@ -183,7 +186,10 @@ export async function runEvalPass(options: EvalPassOptions): Promise<EvalPassRes
     project: () => host.project(),
     runPhase: async (run) => {
       const setting = options.phases?.[run.phase.id];
-      say(`=== Fase ${run.phase.label} (${run.phase.id}), rodada ${run.attempt} ===`);
+      // a run of the marking is one unit's (a discipline): named, and counted by itself
+      say(
+        `=== Fase ${passRunLabel(run.phase.id, run.unit?.label)} (${run.phase.id}), rodada ${run.attempt} ===`,
+      );
       const result = await runConversation({
         access: options,
         modelId: setting?.model ?? model,
@@ -206,6 +212,7 @@ export async function runEvalPass(options: EvalPassOptions): Promise<EvalPassRes
       phases.push({
         run: {
           phase: run.phase.id,
+          ...(run.unit ? { unit: run.unit.label } : {}),
           attempt: run.attempt,
           model: result.model,
           effort: result.effort,

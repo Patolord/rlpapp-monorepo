@@ -46,6 +46,7 @@ import {
   takeoffAgentRunStatus,
 } from "../../schema/procurement";
 import {
+  MAX_UNIT_LABEL_LEN,
   takeoffAgentPassPlanAudit,
   takeoffAgentPassPlanAuditValidator,
 } from "./takeoffAgentPass";
@@ -132,6 +133,8 @@ export const takeoffAgentRunSummaryValidator = v.object({
   passPhase: v.union(takeoffAgentPassPhase, v.null()),
   /** Para que a execução serviu quando não é chat nem fase (lições da revisão); null nas demais. */
   purpose: v.union(takeoffAgentRunPurpose, v.null()),
+  /** Na marcação, o nome da unidade (a disciplina) que a execução marcou; null nas demais. */
+  passUnit: v.union(v.string(), v.null()),
   /** Limite de turnos que vale para esta execução hoje (o da fase dela, ou o da empresa). */
   maxTurnsPerRun: v.number(),
   status: takeoffAgentRunStatus,
@@ -565,6 +568,8 @@ export async function startTakeoffAgentRun(
     passId?: Id<"takeoffAgentPasses">;
     passPhase?: Doc<"takeoffAgentRuns">["passPhase"];
     purpose?: Doc<"takeoffAgentRuns">["purpose"];
+    /** O nome da unidade da marcação que a execução marca (uma disciplina). */
+    passUnit?: string;
   }
 ) {
   // uma execução com finalidade própria não é uma fase da passada: os ajustes
@@ -593,6 +598,10 @@ export async function startTakeoffAgentRun(
   }
   // a run of a phase of the pass gets the phase's model, effort and turn limit
   const runSettings = resolveTakeoffAgentRunSettings(settings, args.passPhase);
+  const passUnit =
+    args.passId && args.passPhase === "marking"
+      ? clipOpt(args.passUnit, MAX_UNIT_LABEL_LEN)
+      : undefined;
   const now = Date.now();
   const month = agentMonthKey(now);
   const usageRows = await listMonthlyUsageRows(ctx, month);
@@ -637,6 +646,8 @@ export async function startTakeoffAgentRun(
     // the phase stays on the run: its turn limit is looked up by it on each turn
     ...(args.passPhase ? { passPhase: args.passPhase } : {}),
     ...(args.purpose ? { purpose: args.purpose } : {}),
+    // só a marcação roda por unidade, e só dentro de uma passada
+    ...(passUnit ? { passUnit } : {}),
     startedAt: now,
     updatedAt: now,
   });
@@ -1201,6 +1212,7 @@ export async function getTakeoffAgentDashboard(
 
           passPhase: run.passPhase ?? null,
           purpose: run.purpose ?? null,
+          passUnit: run.passUnit ?? null,
           maxTurnsPerRun: resolveTakeoffAgentRunSettings(settings, run.passPhase)
             .maxTurnsPerRun,
           status: run.status,
@@ -1409,6 +1421,7 @@ export async function getTakeoffAgentRunDetail(
 
       passPhase: run.passPhase ?? null,
       purpose: run.purpose ?? null,
+      passUnit: run.passUnit ?? null,
       maxTurnsPerRun: runSettings.maxTurnsPerRun,
       status: run.status,
       turns: run.turns,

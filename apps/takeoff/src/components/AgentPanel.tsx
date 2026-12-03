@@ -34,6 +34,7 @@ import { WORKFLOW_PHASES, workflowStatus } from "../lib/agent/workflow";
 import { buildAiReviewPlan } from "../lib/aiReviewPlan";
 import { useDoc } from "../lib/session";
 import { useStore } from "../store";
+import { AgentMarkingUnits } from "./AgentMarkingUnits";
 import { AgentPassElsewhereNotice, useAgentPassElsewhere } from "./AgentPassElsewhere";
 import { AgentPlanCard } from "./AgentPlanCard";
 import { Button } from "./ui";
@@ -504,6 +505,7 @@ export function AgentPanel() {
               </li>
             ))}
           </ol>
+          <AgentMarkingUnits project={project} phase={workflow.phase} />
           <div className="flex items-center justify-between gap-2">
             <span className="min-w-0 truncate text-neutral-400">
               {workflow.finished

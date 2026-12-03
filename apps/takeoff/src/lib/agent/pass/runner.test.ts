@@ -4,7 +4,7 @@ import { type FakeApp, fakeApp } from "../testContext";
 import { AGENT_TOOLS } from "../tools";
 import { approvePlan, PLAN_GATED_TOOLS, passStep, type WorkflowPhase } from "../workflow";
 import { PASS_PHASES, type PassPhase } from "./phases";
-import { localPassDriver, type PhaseRun, type PhaseTurn, runPass } from "./runner";
+import { localPassDriver, type PhaseRun, type PhaseTurn, runPass, stuckSummary } from "./runner";
 
 /** Call a tool as a phase of the pass would: only the tools that phase is offered exist. */
 async function callIn(
@@ -314,6 +314,188 @@ describe("running a pass", () => {
       "checking",
     ]);
     expect(agent.ran[3].attempt).toBe(2);
+  });
+});
+
+/**
+ * A takeoff of two disciplines: grilles under Exaustão, a diffuser under Infra AC. In the
+ * marking the agent does the work of the unit it is told, unless `marks` says not this time.
+ */
+function twoDisciplineAgent(
+  app: FakeApp,
+  marks: (unit: string, attempt: number) => boolean = () => true,
+) {
+  const ran: { phase: WorkflowPhase; unit?: string; attempt: number; kickoff: string }[] = [];
+  const runPhase = async ({ phase, unit, attempt, kickoff }: PhaseRun): Promise<PhaseTurn> => {
+    ran.push({ phase: phase.id, ...(unit ? { unit: unit.label } : {}), attempt, kickoff });
+    const call = (name: string, args: Record<string, unknown> = {}) =>
+      callIn(phase, app, name, args);
+    if (phase.id === "reading") {
+      await call("update_inventory", {
+        entries: [
+          { source: "Quadro: grelha 400x400 (x2)", quantity: 2 },
+          { source: "Quadro: difusor 300x300", quantity: 1 },
+        ],
+      });
+      readThePage(app);
+      await call("write_handoff", { phase: "reading", text: "Carimbo: escala 1:50." });
+    } else if (phase.id === "planning") {
+      const [grilles, diffuser] = app.project().aiWorkflow?.inventory ?? [];
+      await call("set_scale", { ratio: 50 });
+      await call("create_location", { name: "Sala", polygon: square(0, 0, 200) });
+      const grille = await call("create_item", {
+        name: "Grelha 400x400",
+        kind: "count",
+        discipline: "Exaustão",
+        why_not_catalog: "teste",
+      });
+      const diff = await call("create_item", {
+        name: "Difusor 300x300",
+        kind: "count",
+        discipline: "Infra AC",
+        why_not_catalog: "teste",
+      });
+      await call("update_inventory", {
+        entries: [
+          { id: grilles.id, item_id: grille.item_id },
+          { id: diffuser.id, item_id: diff.item_id },
+        ],
+      });
+      await call("request_plan_approval", { summary: "Escala 1:50, 1 local, 2 disciplinas." });
+    } else if (phase.id === "marking") {
+      if (!unit) throw new Error("a run of the marking with no unit");
+      if (!marks(unit.label, attempt)) return { status: "completed", tools: [] };
+      // only the lines of the unit this conversation was given
+      const item = app.project().items.find((i) => i.system === unit.label);
+      if (!item) throw new Error(`no line under ${unit.label}`);
+      const asked = unit.label === "Exaustão" ? 2 : 1;
+      const have = app.project().measurements.filter((m) => m.itemId === item.id).length;
+      const points = Array.from({ length: asked - have }, (_, i) => ({
+        x: 20 + 30 * (have + i) + (unit.label === "Exaustão" ? 0 : 100),
+        y: 20,
+      }));
+      if (points.length > 0) await call("add_markings", { item_id: item.id, points });
+    } else {
+      await call("review_takeoff");
+      await call("finish_check", { report: "Grelhas e difusor conferidos na planta." });
+    }
+    return { status: "completed", tools: [] };
+  };
+  return { ran, runPhase };
+}
+
+const steps = (ran: { phase: WorkflowPhase; unit?: string; attempt: number }[]) =>
+  ran.map((r) => `${r.phase}${r.unit ? `:${r.unit}` : ""}#${r.attempt}`);
+
+describe("running the marking one unit at a time", () => {
+  it("gives each discipline a conversation of its own, told which and what it has open", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const agent = twoDisciplineAgent(app);
+    expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "done" });
+    expect(steps(agent.ran)).toEqual([
+      "reading#1",
+      "planning#1",
+      "marking:Exaustão#1",
+      "marking:Infra AC#1",
+      "checking#1",
+    ]);
+    const [, , exaust, infra, check] = agent.ran;
+    expect(exaust.kickoff).toContain("Fase da passada: Marcação (marking).");
+    expect(exaust.kickoff).toContain("Unidade de marcação desta conversa: Exaustão");
+    expect(exaust.kickoff).toContain("(ainda em aberto: Infra AC)");
+    expect(exaust.kickoff).toContain('"Quadro: grelha 400x400 (x2)"');
+    expect(exaust.kickoff).toContain("Plano aprovado pelo usuário:");
+    // nothing of the other discipline: neither its entries nor what it lacks
+    expect(exaust.kickoff).not.toContain("ifusor");
+    expect(infra.kickoff).toContain("Unidade de marcação desta conversa: Infra AC");
+    expect(infra.kickoff).toContain('"Quadro: difusor 300x300"');
+    expect(infra.kickoff).toContain("Difusor 300x300: the sheet asks for 1");
+    expect(infra.kickoff).not.toContain("relha");
+    // the first unit is done by now: no other unit is left open
+    expect(infra.kickoff).not.toContain("ainda em aberto:");
+    expect(check.kickoff).not.toContain("Unidade de marcação");
+    expect(app.project().measurements).toHaveLength(3);
+  });
+
+  it("runs a unit that did not get done again by itself, and not the ones that did", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    // the Infra AC conversation stops twice with nothing marked
+    const agent = twoDisciplineAgent(app, (unit, attempt) => unit !== "Infra AC" || attempt >= 3);
+    expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "done" });
+    expect(steps(agent.ran)).toEqual([
+      "reading#1",
+      "planning#1",
+      "marking:Exaustão#1",
+      "marking:Infra AC#1",
+      "marking:Infra AC#2",
+      "marking:Infra AC#3",
+      "checking#1",
+    ]);
+    expect(agent.ran[4].kickoff).toContain("Esta é a 2ª rodada desta unidade");
+    expect(agent.ran[4].kickoff).not.toContain("relha");
+  });
+
+  it("stops as stuck on the unit that used its runs, the others having cost it none", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    // Exaustão takes three runs; Infra AC never marks: it still gets its own four
+    const agent = twoDisciplineAgent(app, (unit, attempt) => unit === "Exaustão" && attempt >= 3);
+    const outcome = await runPass(deps(app, agent.runPhase));
+    expect(steps(agent.ran)).toEqual([
+      "reading#1",
+      "planning#1",
+      "marking:Exaustão#1",
+      "marking:Exaustão#2",
+      "marking:Exaustão#3",
+      "marking:Infra AC#1",
+      "marking:Infra AC#2",
+      "marking:Infra AC#3",
+      "marking:Infra AC#4",
+    ]);
+    expect(outcome).toMatchObject({
+      status: "stuck",
+      phase: "marking",
+      unit: { id: "d:infra ac", label: "Infra AC" },
+    });
+    if (outcome.status !== "stuck") throw new Error("not stuck");
+    expect(outcome.missing).toHaveLength(1);
+    expect(outcome.missing[0]).toContain("Difusor 300x300");
+    expect(stuckSummary(outcome)).toContain(
+      "A marcação de Infra AC não terminou depois de 4 rodadas. Falta: Difusor 300x300",
+    );
+    // what the first unit marked stays
+    expect(app.project().measurements).toHaveLength(2);
+  });
+
+  it("runs again only the unit the check left with a gap, from the runs it already used", async () => {
+    const app = fakeApp({ autoApprovePlan: true });
+    const agent = twoDisciplineAgent(app);
+    let undone = false;
+    const clumsyCheck = async (run: PhaseRun): Promise<PhaseTurn> => {
+      if (run.phase.id !== "checking" || undone) return agent.runPhase(run);
+      // the check takes back the diffuser it found in the wrong place
+      undone = true;
+      const diffuser = app.project().items.find((i) => i.system === "Infra AC");
+      app.ctx.commit((p) => ({
+        ...p,
+        measurements: p.measurements.filter((m) => m.itemId !== diffuser?.id),
+      }));
+      return { status: "completed", tools: ["review_takeoff"] };
+    };
+    expect(await runPass(deps(app, clumsyCheck))).toEqual({ status: "done" });
+    expect(steps(agent.ran)).toEqual([
+      "reading#1",
+      "planning#1",
+      "marking:Exaustão#1",
+      "marking:Infra AC#1",
+      "marking:Infra AC#2",
+      "checking#2",
+    ]);
+  });
+
+  it("names the stuck phase when it is not a unit that is stuck", () => {
+    expect(stuckSummary({ status: "stuck", phase: "reading", missing: ["a", "b", "c", "d"] })).toBe(
+      "A fase Leitura não terminou depois de 4 rodadas. Falta: a · b · c",
+    );
   });
 });
 

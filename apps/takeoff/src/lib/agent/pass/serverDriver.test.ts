@@ -4,7 +4,11 @@ import {
   type TakeoffPassPhaseReport,
   type TakeoffPassPlanSnapshot,
   type TakeoffPassState,
+  type TakeoffPassTally,
+  type TakeoffPassUnit,
+  type TakeoffPassUnitRuns,
   takeoffPassPhase,
+  tallyTakeoffPassDecision,
 } from "@rlpapp/shared/takeoff/agentPass";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { planSnapshot } from "../planOverview";
@@ -29,6 +33,26 @@ const reading: TakeoffPassState = {
 const planning: TakeoffPassState = { kind: "phase", phase: "planning", missing: ["no plan"] };
 const marking: TakeoffPassState = { kind: "phase", phase: "marking", missing: ["2 missing"] };
 
+const exaust: TakeoffPassUnit = { id: "d:exaustao", label: "Exaustão" };
+const infra: TakeoffPassUnit = { id: "d:infra ac", label: "Infra AC" };
+/** The marking as an editor that runs it by units reports it: `unit` is the next one. */
+const markingOf = (
+  unit: TakeoffPassUnit,
+  covered: [number, number] = [0, 0],
+): TakeoffPassState => ({
+  kind: "phase",
+  phase: "marking",
+  missing: [`${unit.label}: 1 missing`],
+  marking: {
+    unit,
+    remaining: covered.filter((n) => n < 2).length,
+    units: [
+      { ...exaust, entries: 2, covered: covered[0] },
+      { ...infra, entries: 2, covered: covered[1] },
+    ],
+  },
+});
+
 const existing = (over: Partial<ServerPass>): ServerPass => ({
   id: "pass9",
   status: "running",
@@ -49,11 +73,14 @@ function fakeServer(
     existing?: ServerPass;
     /** Runs of each phase the existing pass already made. */
     attempts?: TakeoffPassAttempts;
+    /** Runs of each unit of the marking the existing pass already made. */
+    unitRuns?: TakeoffPassUnitRuns[];
   } = {},
 ) {
   const calls: string[] = [];
   const reports: { seq: number; report: TakeoffPassPhaseReport }[] = [];
   const attempts: TakeoffPassAttempts = { ...opts.attempts };
+  let unitRuns: TakeoffPassUnitRuns[] = [...(opts.unitRuns ?? [])];
   /** What the pass keeps of the user's answers to its plan. */
   const plan: { approved: (TakeoffPassPlanSnapshot | null)[]; revisions: string[] } = {
     approved: [],
@@ -93,12 +120,29 @@ function fakeServer(
     async reportState(_id, state) {
       if (pass?.expects !== "takeoffState") throw new Error("state not expected");
       calls.push(`state:${state.kind === "phase" ? state.phase : state.kind}`);
-      const decision = decideTakeoffPassStep(state, attempts, runs);
-      if (decision.kind === "run") {
-        attempts[decision.phase] = decision.attempt;
-        runs++;
-      }
-      pass = { ...pass, expects: null };
+      const decision = decideTakeoffPassStep(state, attempts, runs, unitRuns);
+      // counted as the backend counts: per phase and, in the marking, per unit
+      const tally: TakeoffPassTally = tallyTakeoffPassDecision(
+        { attempts, runs, unitRuns },
+        decision,
+      );
+      Object.assign(attempts, tally.attempts);
+      runs = tally.runs;
+      unitRuns = tally.unitRuns;
+      // the units as the editor last reported them, each with the runs the pass counted
+      const reported = state.kind === "phase" ? state.marking?.units : undefined;
+      pass = {
+        ...pass,
+        expects: null,
+        ...(reported
+          ? {
+              markingUnits: reported.map((u) => ({
+                ...u,
+                attempts: unitRuns.find((r) => r.id === u.id)?.attempts ?? 0,
+              })),
+            }
+          : {}),
+      };
       pending = { seq: (pass.instruction?.seq ?? 0) + 1, ...decision };
       lagLeft = opts.lag ?? 0;
     },
@@ -383,6 +427,116 @@ describe("the pass driven by the backend", () => {
     expect(await second.decide({ kind: "done" })).toEqual({ kind: "done" });
   });
 
+  describe("the marking run one unit at a time", () => {
+    const done = { status: "completed", tools: [] } as const;
+
+    it("runs the unit the workflow decided on, each unit counted by itself", async () => {
+      const server = fakeServer({ existing: existing({}), attempts: { reading: 1, planning: 1 } });
+      const driver = await openServerPass(server.api, {
+        ...base,
+        takeoffExternalId: "proj-a",
+        state: markingOf(exaust),
+      });
+      expect(await driver.decide(markingOf(exaust))).toEqual({
+        kind: "run",
+        phase: "marking",
+        attempt: 1,
+        unit: exaust,
+      });
+      await driver.report(done);
+      // the first unit is done: the next one starts from its own first run
+      expect(await driver.decide(markingOf(infra, [2, 0]))).toEqual({
+        kind: "run",
+        phase: "marking",
+        attempt: 1,
+        unit: infra,
+      });
+      await driver.report(done);
+      // not done yet: the same unit again, and only it
+      expect(await driver.decide(markingOf(infra, [2, 1]))).toEqual({
+        kind: "run",
+        phase: "marking",
+        attempt: 2,
+        unit: infra,
+      });
+      // what a second tab reads of the marking under way
+      expect(server.pass()?.markingUnits).toEqual([
+        { ...exaust, entries: 2, covered: 2, attempts: 1 },
+        { ...infra, entries: 2, covered: 1, attempts: 2 },
+      ]);
+    });
+
+    it("passes on the unit that used its runs when the workflow stops as stuck", async () => {
+      const max = takeoffPassPhase("marking").maxAttempts;
+      const server = fakeServer({
+        existing: existing({}),
+        attempts: { reading: 1, planning: 1, marking: max + 1 },
+        unitRuns: [
+          { ...exaust, attempts: 1 },
+          { ...infra, attempts: max },
+        ],
+      });
+      const driver = await openServerPass(server.api, {
+        ...base,
+        takeoffExternalId: "proj-a",
+        state: markingOf(infra, [2, 1]),
+      });
+      expect(await driver.decide(markingOf(infra, [2, 1]))).toEqual({
+        kind: "stuck",
+        phase: "marking",
+        missing: ["Infra AC: 1 missing"],
+        unit: infra,
+      });
+    });
+
+    it("goes on with the same pass after a reload between two units, the runs of each kept", async () => {
+      // the page was reloaded after a unit's run reported and before the next state was sent
+      const server = fakeServer({
+        existing: existing({
+          instruction: { seq: 5, kind: "run", phase: "marking", attempt: 2, unit: infra },
+        }),
+        attempts: { reading: 1, planning: 1, marking: 3 },
+        unitRuns: [
+          { ...exaust, attempts: 1 },
+          { ...infra, attempts: 2 },
+        ],
+      });
+      const driver = await openServerPass(server.api, {
+        ...base,
+        takeoffExternalId: "proj-a",
+        state: markingOf(infra, [2, 1]),
+        planApproved: true,
+      });
+      expect(driver.passId).toBe("pass9");
+      expect(server.calls).toEqual(["active"]);
+      expect(await driver.decide(markingOf(infra, [2, 1]))).toEqual({
+        kind: "run",
+        phase: "marking",
+        attempt: 3,
+        unit: infra,
+      });
+    });
+
+    it("closes a unit's run the reload interrupted, and starts a new pass for what is left", async () => {
+      const server = fakeServer({
+        existing: existing({
+          id: "pass3",
+          instruction: { seq: 6, kind: "run", phase: "marking", attempt: 3, unit: infra },
+          expects: "phaseReport",
+        }),
+      });
+      const driver = await openServerPass(server.api, {
+        ...base,
+        takeoffExternalId: "proj-a",
+        state: markingOf(infra, [2, 1]),
+        planApproved: true,
+      });
+      expect(server.reports).toEqual([{ seq: 6, report: { status: "aborted", tools: [] } }]);
+      expect(server.calls).toEqual(["active", "phase:aborted", "start"]);
+      expect(driver.passId).toBe("pass1");
+    });
+  });
+
   it("gives up with a message for the user when the backend does not answer or fails", async () => {
     const silent = fakeServer({ lag: 1_000_000 });
     const driver = await openServerPass(silent.api, { ...base, state: reading, timeoutMs: 2000 });
@@ -624,9 +778,14 @@ describe("a whole pass through the backend's driver", () => {
    */
   function passUnderTest(server: ReturnType<typeof fakeServer> = fakeServer({ lag: 1 })) {
     const app = fakeApp({ origin: "builtin" });
-    const ran: { phase: string; passId?: string; kickoff: string }[] = [];
+    const ran: { phase: string; unit?: string; passId?: string; kickoff: string }[] = [];
     const runPhase = async (run: PhaseRun): Promise<PhaseTurn> => {
-      ran.push({ phase: run.phase.id, passId: run.passId, kickoff: run.kickoff });
+      ran.push({
+        phase: run.phase.id,
+        ...(run.unit ? { unit: run.unit.label } : {}),
+        passId: run.passId,
+        kickoff: run.kickoff,
+      });
       const tools: string[] = [];
       const call = async (name: string, args: Record<string, unknown> = {}) => {
         const data = await callIn(run, app, name, args);
@@ -698,6 +857,12 @@ describe("a whole pass through the backend's driver", () => {
     expect(await go()).toEqual({ status: "done" });
 
     expect(ran.map((r) => r.phase)).toEqual(["reading", "planning", "marking", "checking"]);
+    // the marking ran for the takeoff's one discipline, the unit the workflow's instruction named
+    expect(ran.map((r) => r.unit)).toEqual([undefined, undefined, "Exaustão", undefined]);
+    expect(ran[2].kickoff).toContain("Unidade de marcação desta conversa: Exaustão");
+    expect(server.pass()?.markingUnits).toEqual([
+      { id: "d:exaustao", label: "Exaustão", entries: 1, covered: 1, attempts: 1 },
+    ]);
     expect(ran.every((r) => r.passId === "pass1")).toBe(true);
     expect(server.started).toHaveLength(1);
     expect(server.calls.filter((c) => c === "approve")).toHaveLength(1);

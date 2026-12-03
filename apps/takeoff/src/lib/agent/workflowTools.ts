@@ -17,6 +17,7 @@ import {
 } from "./args";
 import type { AgentContext } from "./context";
 import { finishCheck } from "./finishCheck";
+import { markingUnits } from "./markingUnits";
 import { type PageSeen, unviewedGaps } from "./scope";
 import { type AgentTool, json, ToolError } from "./toolTypes";
 import { commitWithViews } from "./viewLog";
@@ -36,7 +37,7 @@ const getWorkflow: AgentTool = {
   name: "get_workflow",
   title: "Andamento da passada",
   description:
-    "Where the pass over this takeoff stands, as the app tracks it: the phase (reading, planning, marking, checking), whether the plan waits for the user's approval, the adjustments the user asked for when they sent a plan back instead of approving it (plan_revision: their feedback and the summary of the plan it is about), the inventory saved so far (each schedule row and callout, with the line that quantifies it and its origin, the drawing, page and region it was read at), what the inventory still lacks on the takeoff, while the reading is open the parts of each page not seen at a readable zoom yet (unread: what earlier conversations of this pass saw is saved with the takeoff and counts, so read those regions and not the whole sheets again; empty when every page was read), and what to do next. Call it when you start, and again after a long stretch of work or a new chat: it is saved with the takeoff, so trust it over your memory of the conversation. started: false means no pass is under way (a small request needs none).",
+    "Where the pass over this takeoff stands, as the app tracks it: the phase (reading, planning, marking, checking), whether the plan waits for the user's approval, the adjustments the user asked for when they sent a plan back instead of approving it (plan_revision: their feedback and the summary of the plan it is about), the inventory saved so far (each schedule row and callout, with the line that quantifies it and its origin, the drawing, page and region it was read at), what the inventory still lacks on the takeoff, once the plan is approved the marking split in units (marking_units: one per discipline of the budget, plus Kits for the entries a kit quantifies and Sem disciplina for the rest, each with how many of its entries are covered and the ids of the ones still open), while the reading is open the parts of each page not seen at a readable zoom yet (unread: what earlier conversations of this pass saw is saved with the takeoff and counts, so read those regions and not the whole sheets again; empty when every page was read), and what to do next. Call it when you start, and again after a long stretch of work or a new chat: it is saved with the takeoff, so trust it over your memory of the conversation. started: false means no pass is under way (a small request needs none).",
   inputSchema: { type: "object", properties: {} },
   readOnly: true,
   async run(_args, ctx) {
@@ -75,6 +76,18 @@ const getWorkflow: AgentTool = {
         ...originOut(project, e.origin),
       })),
       gaps: workflowGaps(project).map((g) => g.message),
+      // the marking split by discipline: which entries of the inventory each one still has open
+      ...(status.phase === "marking" || status.phase === "checking"
+        ? {
+            marking_units: markingUnits(project).map((u) => ({
+              unit: u.label,
+              entries: u.entries,
+              covered: u.covered,
+              done: u.done,
+              ...(u.open.length > 0 ? { open_entries: u.open.map((e) => e.id) } : {}),
+            })),
+          }
+        : {}),
       ...(status.phase === "reading" ? { unread: await stillUnread(ctx, project) } : {}),
       ...(project.aiWorkflow?.handoffs ? { handoffs: project.aiWorkflow.handoffs } : {}),
       ...(status.finished ? { finished: true } : {}),

@@ -18,6 +18,7 @@ function makeRun(id: string, diagnostic: RunRow["diagnostic"]): RunRow {
     promptVersion: "v1",
     passPhase: null,
     purpose: null,
+    passUnit: null,
     maxTurnsPerRun: 60,
     status: "completed",
     turns: 10,

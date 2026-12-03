@@ -4,8 +4,11 @@ import { DEFAULT_TAKEOFF_AGENT_SETTINGS } from "@rlpapp/shared/takeoff/agentMode
 import {
   decideTakeoffPassStep,
   TAKEOFF_PASS_MAX_RUNS,
+  TAKEOFF_PASS_MAX_UNITS,
+  takeoffPassMaxRuns,
   takeoffPassPhase,
   type TakeoffPassState,
+  type TakeoffPassUnit,
 } from "@rlpapp/shared/takeoff/agentPass";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -22,6 +25,26 @@ const marking: TakeoffPassState = {
   missing: ["Grelha: the sheet asks for 2 and 0 are marked"],
 };
 const checking: TakeoffPassState = { kind: "phase", phase: "checking", missing: [] };
+
+const exaust: TakeoffPassUnit = { id: "d:exaustao", label: "Exaustão" };
+const infra: TakeoffPassUnit = { id: "d:infra ac", label: "Infra AC" };
+/** A marcação como o editor relata com unidades: `unit` é a próxima a rodar. */
+const markingOf = (
+  unit: TakeoffPassUnit,
+  covered: [number, number] = [0, 0]
+): TakeoffPassState => ({
+  kind: "phase",
+  phase: "marking",
+  missing: [`${unit.label}: falta marcar`],
+  marking: {
+    unit,
+    remaining: covered.filter((n) => n < 2).length,
+    units: [
+      { ...exaust, entries: 2, covered: covered[0] },
+      { ...infra, entries: 2, covered: covered[1] },
+    ],
+  },
+});
 const planning: TakeoffPassState = {
   kind: "phase",
   phase: "planning",
@@ -223,6 +246,292 @@ describe("takeoffAgentPass workflow", () => {
     await expect(
       asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: reading })
     ).rejects.toThrow("já foi encerrada");
+  });
+
+  /** Runs the instruction the pass holds to its end, as the editor reports a phase run. */
+  async function finishRun(as: Client, passId: Id<"takeoffAgentPasses">) {
+    const { instruction } = await view(as, passId);
+    await as.mutation(api.takeoffAgentPass.reportPhase, {
+      passId,
+      seq: instruction?.seq ?? -1,
+      status: "completed",
+      unfinished: false,
+      tools: [],
+    });
+  }
+
+  test("runs the marking one unit at a time: the instruction carries the unit, and each unit has its own runs", async () => {
+    const { t, asAna, asAdmin, settle } = await seed();
+    const { passId } = await asAna.mutation(api.takeoffAgentPass.startPass, {
+      takeoffExternalId: "proj-units",
+    });
+    const step = async (state: TakeoffPassState) => {
+      await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state });
+      await settle();
+      return await view(asAna, passId);
+    };
+    expect((await view(asAna, passId)).markingUnits).toEqual([]);
+
+    let pass = await step(markingOf(exaust));
+    expect(pass.instruction).toEqual({
+      seq: 1,
+      kind: "run",
+      phase: "marking",
+      attempt: 1,
+      unit: exaust,
+    });
+    expect(pass.markingUnits).toEqual([
+      { ...exaust, entries: 2, covered: 0, attempts: 1 },
+      { ...infra, entries: 2, covered: 0, attempts: 0 },
+    ]);
+
+    // the run of the unit is filed with the unit's name, next to the phase
+    const run = await asAna.mutation(api.takeoffAgent.startRun, {
+      takeoffExternalId: "proj-units",
+      passId,
+      passPhase: "marking",
+      passUnit: `  Exaustão ${"x".repeat(200)}`,
+    });
+    const stored = await t.run((ctx) => ctx.db.get("takeoffAgentRuns", run.runId));
+    expect(stored?.passPhase).toBe("marking");
+    expect(stored?.passUnit).toHaveLength(80);
+    expect(stored?.passUnit?.startsWith("Exaustão x")).toBe(true);
+    const now = Date.now();
+    const dashboard = await asAdmin.query(api.takeoffAgent.getDashboard, { now });
+    expect(dashboard.recentRuns[0]).toMatchObject({ passPhase: "marking", passUnit: stored?.passUnit });
+    const detail = await asAdmin.query(api.takeoffAgent.getRunDetail, { runId: run.runId, now });
+    expect(detail.run).toMatchObject({ passPhase: "marking", passUnit: stored?.passUnit });
+    // a unit only names a run of the marking inside a pass
+    const reading = await asAna.mutation(api.takeoffAgent.startRun, {
+      passId,
+      passPhase: "reading",
+      passUnit: "Exaustão",
+    });
+    const loose = await asAna.mutation(api.takeoffAgent.startRun, { passUnit: "Exaustão" });
+    for (const other of [reading, loose]) {
+      const row = await t.run((ctx) => ctx.db.get("takeoffAgentRuns", other.runId));
+      expect(row?.passUnit).toBeUndefined();
+      expect(
+        (await asAdmin.query(api.takeoffAgent.getRunDetail, { runId: other.runId, now })).run
+          .passUnit
+      ).toBeNull();
+    }
+
+    // the first unit is done: the next starts from its own first run
+    await finishRun(asAna, passId);
+    pass = await step(markingOf(infra, [2, 0]));
+    expect(pass.instruction).toEqual({
+      seq: 2,
+      kind: "run",
+      phase: "marking",
+      attempt: 1,
+      unit: infra,
+    });
+
+    // it does not get done: it is run again by itself, up to the runs of one unit
+    const max = takeoffPassPhase("marking").maxAttempts;
+    for (let attempt = 2; attempt <= max; attempt++) {
+      await finishRun(asAna, passId);
+      pass = await step(markingOf(infra, [2, 1]));
+      expect(pass.instruction).toMatchObject({ kind: "run", phase: "marking", attempt, unit: infra });
+    }
+    expect(pass).toMatchObject({ status: "running", phase: "marking", runs: 1 + max });
+    expect(pass.markingUnits).toEqual([
+      { ...exaust, entries: 2, covered: 2, attempts: 1 },
+      { ...infra, entries: 2, covered: 1, attempts: max },
+    ]);
+    const counted = await t.run((ctx) => ctx.db.get("takeoffAgentPasses", passId));
+    expect(counted?.attempts).toEqual({ marking: 1 + max });
+    expect(counted?.unitAttempts).toEqual([
+      { ...exaust, attempts: 1 },
+      { ...infra, attempts: max },
+    ]);
+
+    // the unit used its runs: the pass is stuck, and says on which unit
+    await finishRun(asAna, passId);
+    pass = await step(markingOf(infra, [2, 1]));
+    expect(pass).toMatchObject({ status: "stuck", phase: "marking", runs: 1 + max });
+    expect(pass.instruction).toEqual({
+      seq: 2 + max,
+      kind: "stuck",
+      phase: "marking",
+      missing: ["Infra AC: falta marcar"],
+      unit: infra,
+    });
+  });
+
+  test("lets the total of runs grow with the units the marking runs", async () => {
+    const { asAna, settle } = await seed();
+    const { passId } = await asAna.mutation(api.takeoffAgentPass.startPass, {
+      takeoffExternalId: "proj-many",
+    });
+    // more units than the pass's total for one unit, each done in one run
+    const units = TAKEOFF_PASS_MAX_RUNS + 2;
+    for (let n = 1; n <= units; n++) {
+      const unit = { id: `d:u${n}`, label: `Disciplina ${n}` };
+      await asAna.mutation(api.takeoffAgentPass.reportState, {
+        passId,
+        state: {
+          kind: "phase",
+          phase: "marking",
+          missing: [],
+          marking: { unit, remaining: units - n + 1, units: [{ ...unit, entries: 1, covered: 0 }] },
+        },
+      });
+      await settle();
+      expect((await view(asAna, passId)).instruction).toMatchObject({
+        kind: "run",
+        attempt: 1,
+        unit,
+      });
+      await finishRun(asAna, passId);
+    }
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: checking });
+    await settle();
+    expect(await view(asAna, passId)).toMatchObject({
+      status: "running",
+      phase: "checking",
+      runs: units + 1,
+    });
+    expect(takeoffPassMaxRuns(units)).toBeGreaterThan(units + 1);
+  });
+
+  test("bounds what the editor reports of the units before it reaches the workflow", async () => {
+    const { asAna, settle } = await seed();
+    const { passId } = await asAna.mutation(api.takeoffAgentPass.startPass, {
+      takeoffExternalId: "proj-clip",
+    });
+    const long = { id: ` d:${"i".repeat(300)} `, label: `  Disciplina ${"n".repeat(500)}  ` };
+    await asAna.mutation(api.takeoffAgentPass.reportState, {
+      passId,
+      state: {
+        kind: "phase",
+        phase: "marking",
+        missing: ["falta"],
+        marking: {
+          unit: long,
+          remaining: 1e12,
+          units: [
+            { ...long, entries: 7.9, covered: 30 },
+            { id: "  ", label: "sem identificador", entries: 1, covered: 0 },
+            { id: "d:b", label: "   ", entries: -4, covered: Number.NaN },
+            ...Array.from({ length: 100 }, (_, i) => ({
+              id: `d:x${i}`,
+              label: `X${i}`,
+              entries: 1,
+              covered: 0,
+            })),
+          ],
+        },
+      },
+    });
+    await settle();
+    const pass = await view(asAna, passId);
+    const unit = pass.instruction?.unit;
+    expect(unit?.id).toHaveLength(64);
+    expect(unit?.id.startsWith("d:iii")).toBe(true);
+    expect(unit?.label).toHaveLength(80);
+    expect(unit?.label.startsWith("Disciplina nnn")).toBe(true);
+    // the list is cut, a unit with no id is dropped, and the counts are whole and coherent
+    expect(pass.markingUnits).toHaveLength(TAKEOFF_PASS_MAX_UNITS * 2 - 1);
+    expect(pass.markingUnits[0]).toEqual({ ...unit, entries: 7, covered: 7, attempts: 1 });
+    expect(pass.markingUnits[1]).toEqual({
+      id: "d:b",
+      label: "d:b",
+      entries: 0,
+      covered: 0,
+      attempts: 0,
+    });
+
+    // a list with nothing valid in it is no list: the marking is counted per phase
+    await finishRun(asAna, passId);
+    await asAna.mutation(api.takeoffAgentPass.reportState, {
+      passId,
+      state: {
+        kind: "phase",
+        phase: "marking",
+        missing: ["falta"],
+        marking: { unit: { id: "", label: "x" }, remaining: 0, units: [] },
+      },
+    });
+    await settle();
+    expect((await view(asAna, passId)).instruction).toEqual({
+      seq: 2,
+      kind: "run",
+      phase: "marking",
+      attempt: 2,
+    });
+  });
+
+  test("goes on with a pass counted per phase before the units, and with an editor that reports none", async () => {
+    const { t, asAna, settle } = await seed();
+    const { passId } = await asAna.mutation(api.takeoffAgentPass.startPass, {
+      takeoffExternalId: "proj-old",
+    });
+    // as a pass saved before the change: three runs of the marking, none of them a unit's
+    await t.run((ctx) =>
+      ctx.db.patch("takeoffAgentPasses", passId, {
+        attempts: { reading: 1, planning: 1, marking: 3 },
+        runs: 5,
+      })
+    );
+    const before = await view(asAna, passId);
+    expect(before).toMatchObject({ runs: 5, markingUnits: [] });
+
+    // the editor now reports units: this one starts from its first run, and the total goes on
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: markingOf(exaust) });
+    await settle();
+    let pass = await view(asAna, passId);
+    expect(pass.instruction).toEqual({
+      seq: 1,
+      kind: "run",
+      phase: "marking",
+      attempt: 1,
+      unit: exaust,
+    });
+    expect(pass.runs).toBe(6);
+    const stored = await t.run((ctx) => ctx.db.get("takeoffAgentPasses", passId));
+    expect(stored?.attempts).toEqual({ reading: 1, planning: 1, marking: 4 });
+    expect(stored?.unitAttempts).toEqual([{ ...exaust, attempts: 1 }]);
+
+    // an editor from before the units reports the marking with none: counted per phase, and
+    // the phase's four runs are used up
+    await finishRun(asAna, passId);
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: marking });
+    await settle();
+    pass = await view(asAna, passId);
+    expect(pass).toMatchObject({ status: "stuck", phase: "marking" });
+    expect(pass.instruction).toEqual({
+      seq: 2,
+      kind: "stuck",
+      phase: "marking",
+      missing: ["Grelha: the sheet asks for 2 and 0 are marked"],
+    });
+    // what the units were when last reported stays on the pass
+    expect(pass.markingUnits).toEqual([
+      { ...exaust, entries: 2, covered: 0, attempts: 1 },
+      { ...infra, entries: 2, covered: 0, attempts: 0 },
+    ]);
+  });
+
+  test("keeps the unit on the instruction of a marking run that was interrupted", async () => {
+    const { asAna, settle } = await seed();
+    const { passId } = await asAna.mutation(api.takeoffAgentPass.startPass, {
+      takeoffExternalId: "proj-stop",
+    });
+    await asAna.mutation(api.takeoffAgentPass.reportState, { passId, state: markingOf(infra) });
+    await settle();
+    await asAna.mutation(api.takeoffAgentPass.reportPhase, {
+      passId,
+      seq: 1,
+      status: "aborted",
+      unfinished: false,
+      tools: [],
+    });
+    await settle();
+    const pass = await view(asAna, passId);
+    expect(pass).toMatchObject({ status: "stopped", phase: "marking" });
+    expect(pass.instruction).toMatchObject({ seq: 2, kind: "stopped", phase: "marking", unit: infra });
   });
 
   test("ends the pass where a run was interrupted, and ignores a report of no current run", async () => {

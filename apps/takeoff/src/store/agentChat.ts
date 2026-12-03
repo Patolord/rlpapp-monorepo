@@ -28,8 +28,14 @@ import {
   PASS_HELD_ELSEWHERE,
   passHeldElsewhere,
 } from "../lib/agent/pass/elsewhere";
-import { passPhase } from "../lib/agent/pass/phases";
-import { localPassDriver, type PhaseRun, type PhaseTurn, runPass } from "../lib/agent/pass/runner";
+import { passRunLabel } from "../lib/agent/pass/phases";
+import {
+  localPassDriver,
+  type PhaseRun,
+  type PhaseTurn,
+  runPass,
+  stuckSummary,
+} from "../lib/agent/pass/runner";
 import { serverPassApi } from "../lib/agent/pass/serverApi";
 import { openServerPass, PassAbortedError } from "../lib/agent/pass/serverDriver";
 import { planSnapshot } from "../lib/agent/planOverview";
@@ -337,7 +343,13 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         runMeta = await startAgentRunAsUser({
           takeoffName: originProjectName,
           takeoffExternalId: originProjectId,
-          ...(phaseRun?.passId ? { passId: phaseRun.passId, passPhase: phaseRun.phase.id } : {}),
+          ...(phaseRun?.passId
+            ? {
+                passId: phaseRun.passId,
+                passPhase: phaseRun.phase.id,
+                passUnit: phaseRun.unit?.label,
+              }
+            : {}),
           // the ledger files a task under what it is for, apart from the cost of a takeoff
           ...(taskRun ? { purpose: taskRun.task.id } : {}),
         });
@@ -440,7 +452,8 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
           ? {
               phase: {
                 id: phaseRun.phase.id,
-                label: phaseRun.phase.label,
+                // a run of the marking is one unit's: the marker in the chat names it
+                label: passRunLabel(phaseRun.phase.id, phaseRun.unit?.label),
                 attempt: phaseRun.attempt,
               },
             }
@@ -787,14 +800,9 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
         });
         if (!sameProject()) return;
         if (outcome.status === "stuck") {
-          const phase = passPhase(outcome.phase);
-          const missing = outcome.missing.slice(0, 3).join(" · ");
           const notice: TranscriptNotice = {
             kind: "warning",
-            text: `A fase ${phase.label} não terminou depois de ${phase.maxAttempts} rodadas. Falta: ${missing}`.slice(
-              0,
-              480,
-            ),
+            text: stuckSummary(outcome).slice(0, 480),
             canContinue: true,
           };
           const transcript = get().agentTranscript;

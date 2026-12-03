@@ -446,7 +446,7 @@ how it ended; the answer to the plan is an event the workflow waits for. An appr
 recorded with who approved and what the plan held (its summary and the counts of locations,
 disciplines and inventory entries, sent by the editor); a request for adjustments records no
 approval, keeps the same pass, counts the plans sent back and gives the planning phase its
-runs again (the pass as a whole still stops at `TAKEOFF_PASS_MAX_RUNS`). A plan reopened some
+runs again (the pass as a whole still stops at its total of runs, `takeoffPassMaxRuns`). A plan reopened some
 other way (the inventory changed in the chat) still ends that pass and starts another. Each run of a phase is a `takeoffAgentRuns` filed under the pass with its phase, so
 App Takeoff → IA shows cost and turns per phase, and a reloaded page goes on with the pass
 under way. The editor does not ask for the instruction again and again: the dashboard hands it
@@ -481,6 +481,50 @@ accepted (the runner infers nothing from the tools a run called). The pass stops
 stuck when a phase used its runs without getting done, with what is missing and **Continuar
 passada** to try again. The chat stays for corrections and small requests, which run as before
 with the whole method and every tool.
+
+**The marking runs one discipline per conversation.** One conversation marking every discipline
+and every room of a real job fills its context, and when it did not get done the whole marking
+ran again. So after the plan is approved the marking is a queue of **units**
+(`src/lib/agent/markingUnits.ts`), each its own conversation with a clean context:
+
+- one unit per discipline of the budget, with the inventory entries tied to a line of that
+  discipline (the line's own, else the takeoff's), in the order the budget orders its tabs;
+- **Kits**, with the entries quantified by a kit: a kit's lines, and so its disciplines, only
+  exist once a run of it is marked, so before the marking a kit has no discipline to go under;
+- **Sem disciplina**, with what is tied to nothing that has one (a line on no discipline, a line
+  that was deleted, an entry with neither line, kit nor note).
+
+An entry that is only a note is in no unit, and a discipline whose entries ask for no marking
+(every one explained by a note, or typed by hand) has no unit. The units are derived from the
+takeoff on every step, as the phase is, and nothing about them is stored: a unit is done when
+`inventoryGaps` (`scope.ts`, the one rule) finds no gap in its entries, and an inventory that
+changes during the marking changes the units with it. A takeoff of one discipline has one unit,
+and marks in one conversation as before.
+
+`passStep` names the first unit not done and lists only what that unit lacks; the decision
+(`decideTakeoffPassStep`) carries the unit, and the runs of the marking are counted **per unit**:
+each unit has the phase's `maxAttempts` (4) of its own, so a discipline that does not get done is
+run again by itself, the units already done are not run again, and a unit that uses its runs up
+stops the pass as stuck naming it ("A marcação de Infra AC não terminou..."). A unit the check
+sends back to the marking goes on from the runs it already used. The total of runs of a pass
+grows with the units, `takeoffPassMaxRuns(units) = 10 + (units − 1) × 4` for the units the
+marking ran (the one about to run included), up to `TAKEOFF_PASS_MAX_UNITS` (12) units, so each
+unit brings to the total exactly the runs it may use itself. The kickoff of a marking run names
+the unit and lists its entries still open, each with its line or kit (`unitKickoff`), and
+nothing of the other units; the phase's system prompt, the same for every unit, says to mark
+that unit only and leave the others alone, and `get_workflow` returns `marking_units` (each unit
+with how many entries are covered and the ids of the open ones). The backend's workflow counts
+the same way and records the unit's name on each run (`passUnit`), so App Takeoff → IA shows
+"Fase: Marcação · Exaustão". Under the phases, the panel shows the units in a line
+(`components/AgentMarkingUnits.tsx`): done with a tick, under way with entries covered over
+entries, not started by name alone, as in "Exaustão ✓ · Infra AC 2/4 · Kits".
+
+After a reload between two units the same pass goes on, with the runs of each unit kept. A
+reload in the middle of a unit's run closes that run as interrupted and starts a new pass, as in
+any phase: the units already done are done on the takeoff and are not run again, and the unit
+that was under way runs as the first run of it in the new pass. A pass started before the units
+existed has only its per-phase count: its units start from their first run, and the total it
+already used still bounds it.
 
 **What the agent read is saved with the pass.** `view_page` records each picture sharp enough to
 read (`src/lib/agent/viewLog.ts`), and the pass keeps, per drawing page, the cells of the page
@@ -595,8 +639,9 @@ http://localhost:1420/?pdf=<absolute path of the PDF>&plan=auto&catalog=<absolut
 The runner then **runs the pass as the app runs it** (`lib/agent/pass/runner.ts` `runPass` with
 the local driver, as `store/agentChat.ts` `runAgentPass` does): reading, planning, marking and checking, each
 run of a phase a fresh conversation with that phase's system prompt, only its tools and the
-kickoff the app sends; a phase that does not get done runs again, up to its limit; the plan is
-approved by the tab. The tools run in the tab over `/mcp`, and the takeoff is read back from
+kickoff the app sends; a phase that does not get done runs again, up to its limit; the marking
+runs one unit (one discipline) per conversation, as in the app, and a unit that does not get done
+runs again by itself; the plan is approved by the tab. The tools run in the tab over `/mcp`, and the takeoff is read back from
 `/__eval/project` after every run of a phase. Without `&plan=auto` the pass stops at the approval
 and the report says so. Reload the tab before each run: a pass goes on from where the takeoff
 stands (editing the app's code also reloads the tab and empties the takeoff in it; the file
@@ -607,7 +652,9 @@ The report then has, besides the comparison and the totals, a table **per phase*
 - **cost**: for every run of a phase, the turns, the tokens by kind (input, output, cache read,
   cache written), the estimated USD cost, the wall time, the tool calls and how many came back as
   an error, and whether the run ended by itself or was cut (turn limit, output-token limit, no
-  final text, a failed model call); summed per phase over its runs, and for the pass;
+  final text, a failed model call); summed per phase over its runs, and for the pass. A run of
+  the marking is listed with its unit ("Marcação · Exaustão") and the run number of that unit;
+  the marking's total is the sum over its units;
 - **quality**, each phase on its own job, from the takeoff as that phase left it
   (`lib/eval/phaseQuality.ts`): for the reading, the share of the pages read in full at a
   readable zoom, the number of inventory entries, and how many of the reference's lines with a

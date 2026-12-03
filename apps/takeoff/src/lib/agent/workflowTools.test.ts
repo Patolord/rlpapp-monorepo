@@ -208,6 +208,44 @@ describe("the pass as a workflow", () => {
     expect(await call(app, "get_workflow")).toMatchObject({ phase: "checking", gaps: [] });
   });
 
+  it("hands the marking back split in units once the plan is approved", async () => {
+    const app = fakeApp();
+    const { entryId, itemId } = await plannedPass(app);
+    const tubo = await call(app, "create_item", {
+      name: "Tubo de cobre 3/8",
+      kind: "linear",
+      discipline: "Infra AC",
+      why_not_catalog: "teste",
+    });
+    const added = await call(app, "update_inventory", {
+      entries: [{ source: "Quadro: linha frigorígena 3/8", item_id: tubo.item_id }],
+    });
+    const pipeEntry = added.entries[0].id;
+    await call(app, "request_plan_approval", { summary: "Plano" });
+    // while the plan waits the lines can still change: no unit is told yet
+    expect(await call(app, "get_workflow")).not.toHaveProperty("marking_units");
+    approve(app);
+    expect((await call(app, "get_workflow")).marking_units).toEqual([
+      { unit: "Exaustão", entries: 1, covered: 0, done: false, open_entries: [entryId] },
+      { unit: "Infra AC", entries: 1, covered: 0, done: false, open_entries: [pipeEntry] },
+    ]);
+
+    await call(app, "add_markings", {
+      item_id: itemId,
+      points: [
+        { x: 10, y: 10 },
+        { x: 50, y: 50 },
+      ],
+    });
+    const state = await call(app, "get_workflow");
+    expect(state.phase).toBe("marking");
+    expect(state.marking_units).toEqual([
+      { unit: "Exaustão", entries: 1, covered: 1, done: true },
+      { unit: "Infra AC", entries: 1, covered: 0, done: false, open_entries: [pipeEntry] },
+    ]);
+    expect(state.next).toContain("marking_units");
+  });
+
   it("takes a note or a typed quantity for a line with nothing drawn", async () => {
     const app = fakeApp({ autoApprovePlan: true });
     const { entryId } = await plannedPass(app);

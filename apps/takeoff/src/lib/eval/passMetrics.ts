@@ -1,7 +1,8 @@
 /**
  * What a pass cost, phase by phase. The app runs a pass as four phases, each its own
  * conversation, and a phase that does not get done runs again: so the unit measured is one run
- * of a phase, and the totals are per phase (over its runs) and for the pass. This is the
+ * of a phase, and the totals are per phase (over its runs) and for the pass. The marking is run
+ * one discipline at a time, so each of its runs also says which one it was for. This is the
  * baseline behind choices such as which model each phase gets. Pure.
  */
 import {
@@ -40,7 +41,12 @@ export interface ConversationUsage {
 /** One run of a phase. */
 export interface EvalPhaseRun extends ConversationUsage {
   phase: TakeoffPassPhaseId;
-  /** 1 for the first run of the phase in this pass. */
+  /**
+   * The unit of the marking the run was for, by the name the app shows (a discipline, see
+   * agent/markingUnits.ts): the marking runs one unit per conversation. Absent in other phases.
+   */
+  unit?: string;
+  /** 1 for the first run of the phase in this pass; in the marking, of the unit. */
   attempt: number;
   model: string;
   effort?: TakeoffAgentEffort;

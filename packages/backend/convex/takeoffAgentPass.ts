@@ -10,8 +10,9 @@ import {
 } from "@convex-dev/workflow";
 import { v } from "convex/values";
 import {
-  TAKEOFF_PASS_MAX_RUNS,
+  TAKEOFF_PASS_MAX_UNITS,
   type TakeoffPassDecision,
+  takeoffPassMaxRuns,
 } from "@rlpapp/shared/takeoff/agentPass";
 import { components, internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
@@ -45,7 +46,9 @@ import { takeoffAgentPassPlanSnapshot } from "./schema/procurement";
  * takeoff é o editor, no navegador: ele relata em que pé o takeoff está, roda
  * a fase que o workflow mandou e relata como ela terminou. Cada troca é um
  * evento do workflow, então a passada sobrevive a uma página recarregada e
- * fica registrada com as rodadas de cada fase.
+ * fica registrada com as rodadas de cada fase. A marcação roda uma unidade por
+ * vez (uma disciplina do orçamento): o estado relatado diz qual é a próxima, a
+ * instrução leva a unidade e as rodadas contam por unidade.
  */
 
 const workflow = new WorkflowManager(components.workflow);
@@ -73,11 +76,12 @@ const planApprovalEvent = defineEvent({
 
 /**
  * Voltas do laço: cada rodada de fase é uma, e a espera por uma resposta ao
- * plano também. O limite de rodadas é aplicado em `decide`; este teto só
- * garante que o workflow termina mesmo que o plano seja reaberto, devolvido
- * ou aprovado várias vezes.
+ * plano também. O limite de rodadas é aplicado em `decide`, e cresce com as
+ * unidades da marcação (uma disciplina por rodada); este teto, calculado para
+ * o máximo de unidades que a passada conta, só garante que o workflow termina
+ * mesmo que o plano seja reaberto, devolvido ou aprovado várias vezes.
  */
-const MAX_LOOPS = TAKEOFF_PASS_MAX_RUNS * 3;
+const MAX_LOOPS = takeoffPassMaxRuns(TAKEOFF_PASS_MAX_UNITS) * 3;
 
 export const passWorkflow = workflow
   .define({ args: { passId: v.id("takeoffAgentPasses") } })

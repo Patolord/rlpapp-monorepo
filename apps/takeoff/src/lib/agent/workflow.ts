@@ -6,7 +6,10 @@
  * by the model. One gate is enforced here: once a pass has started, quantities are refused until
  * the plan is approved. Pure: the tools (workflowTools.ts) and the store commit the results.
  */
-import { TAKEOFF_PASS_PLAN_FEEDBACK_MAX } from "@rlpapp/shared/takeoff/agentPass";
+import {
+  TAKEOFF_PASS_PLAN_FEEDBACK_MAX,
+  type TakeoffPassMarking,
+} from "@rlpapp/shared/takeoff/agentPass";
 import {
   type AiHandoffPhase,
   type AiInventoryEntry,
@@ -18,6 +21,7 @@ import {
   type Project,
 } from "../types";
 import type { CoverageGap } from "./coverage";
+import { markingState, markingUnits } from "./markingUnits";
 import { inventoryGaps } from "./scope";
 import { type AgentTool, ToolError } from "./toolTypes";
 
@@ -379,7 +383,8 @@ export function finishPass(project: Project, now: number, closing: AiPassClosing
 
 /** What the app does next with a pass it drives (see pass/runner.ts). */
 export type PassStep =
-  | { kind: "phase"; phase: WorkflowPhase; missing: string[] }
+  /** `marking`: the units of the marking (markingUnits.ts), once the plan is approved. */
+  | { kind: "phase"; phase: WorkflowPhase; missing: string[]; marking?: TakeoffPassMarking }
   | { kind: "approval" }
   | { kind: "done" };
 
@@ -389,6 +394,10 @@ export type PassStep =
  * (write_handoff only takes it once every page was read), planning with the plan put to the
  * user, the approval with the user, marking with an inventory that has no gaps, checking with
  * finish_check accepted (it is what sets `finishedAt`: nothing else closes the pass).
+ *
+ * The marking runs one unit at a time (markingUnits.ts): the step names the first unit not done
+ * and what that unit still lacks, and carries every unit with how far it is. The units are
+ * derived here on every step, like the phase, so they follow an inventory that changes.
  */
 export function passStep(project: Project): PassStep {
   const workflow = project.aiWorkflow;
@@ -425,8 +434,17 @@ export function passStep(project: Project): PassStep {
     };
   }
   const gaps = workflowGaps(project);
+  const units = markingUnits(project);
+  const marking = markingState(units);
   if (gaps.length > 0) {
-    return { kind: "phase", phase: "marking", missing: gaps.map((g) => g.message) };
+    // every gap of the inventory is in a unit, so one is open; the whole list is the fallback
+    const unit = units.find((u) => !u.done);
+    return {
+      kind: "phase",
+      phase: "marking",
+      missing: (unit?.gaps ?? gaps).map((g) => g.message),
+      ...(marking ? { marking } : {}),
+    };
   }
   if (workflow.finishedAt === undefined) {
     return {
@@ -435,6 +453,8 @@ export function passStep(project: Project): PassStep {
       missing: [
         "The check is not closed: audit what was marked against the drawing, fix what is wrong, and close the pass with finish_check (the report, and a reason for each gap of review_takeoff you leave open).",
       ],
+      // every unit is done: reported so whoever follows the pass sees the marking as it ended
+      ...(marking ? { marking } : {}),
     };
   }
   return { kind: "done" };
@@ -487,7 +507,7 @@ export function nextStep(status: WorkflowStatus): string {
       }
       return "Check the scale, create the locations, decide the disciplines and create the lines; tie every inventory entry to its line (item_id) or its kit (kit_id), or give it a note, then call request_plan_approval and end your turn.";
     case "marking":
-      return "The plan is approved: mark counts and runs, one location or discipline at a time, until the gaps listed here are gone.";
+      return "The plan is approved: mark counts and runs, one discipline at a time (marking_units lists the inventory entries each one still has open) and one location at a time within it, until the gaps listed here are gone. In a pass the app runs, the user's message names the one unit of this conversation: mark that one, and leave the gaps of the others to their own conversations.";
     case "checking":
       return status.finished
         ? "The pass is closed: finish_check was accepted. A new request is done directly; a wider scope (a new inventory entry) reopens the pass."

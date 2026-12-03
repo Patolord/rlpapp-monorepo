@@ -6,7 +6,7 @@ import { formatUsdFromMicroUsd } from "@rlpapp/shared/takeoff/agentModels";
 import type { EvalTranscriptTurn } from "./conversation";
 import { formatDuration } from "./format";
 import type { EvalPhaseRun } from "./passMetrics";
-import { ENDED_LABELS, outcomeLine, phaseLabel } from "./passReport";
+import { ENDED_LABELS, outcomeLine, runLabel } from "./passReport";
 import type { EvalRunMetrics } from "./report";
 
 /** One run of a phase with what was said in it. */
@@ -53,7 +53,7 @@ export function formatPassTranscript(phases: PhaseTranscript[], metrics: EvalRun
   const out = [`# Transcrição da passada (${metrics.model})`, ""];
   if (metrics.pass) out.push(`Resultado: ${outcomeLine(metrics.pass.outcome)}.`, "");
   for (const { run, kickoff, turns } of phases) {
-    out.push(`## Fase ${phaseLabel(run.phase)} (${run.phase}), rodada ${run.attempt}`, "");
+    out.push(`## Fase ${runLabel(run)} (${run.phase}), rodada ${run.attempt}`, "");
     out.push(
       `\`${run.model}\`${run.effort ? `, effort ${run.effort}` : ""} · ${run.turns} turnos · ${formatUsdFromMicroUsd(run.costMicroUsd)} · ${formatDuration(run.durationMs)} · ${ENDED_LABELS[run.ended]}${run.error ? `: ${run.error}` : ""}`,
       "",

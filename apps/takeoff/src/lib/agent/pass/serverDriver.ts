@@ -20,6 +20,8 @@ import type {
   TakeoffPassPhaseReport,
   TakeoffPassPlanSnapshot,
   TakeoffPassState,
+  TakeoffPassUnit,
+  TakeoffPassUnitProgress,
 } from "@rlpapp/shared/takeoff/agentPass";
 import type { PassDriver } from "./runner";
 import { type WatchPass, waitOnPass } from "./watch";
@@ -34,7 +36,15 @@ export interface ServerPass {
     phase?: TakeoffPassPhaseId;
     attempt?: number;
     missing?: string[];
+    /** The unit of the marking the run is for, or that used its runs up. */
+    unit?: TakeoffPassUnit;
   } | null;
+  /**
+   * The units of the marking as the editor that drives the pass last reported them, each with
+   * the runs it used: what a second tab shows of a marking under way. Absent from a backend that
+   * does not tell.
+   */
+  markingUnits?: (TakeoffPassUnitProgress & { attempts: number })[];
   /** The one event the pass takes now; null while the workflow decides, or once it ended. */
   expects: "takeoffState" | "phaseReport" | "planApproval" | null;
   errorMessage: string | null;
@@ -117,7 +127,9 @@ export class PassAbortedError extends Error {}
  *   (corrected in the chat), end that pass and start another, so nothing is recorded that
  *   nobody answered;
  * - a phase run's report (the page was reloaded during the run): close that run as interrupted,
- *   which ends the pass, and start another;
+ *   which ends the pass, and start another. In the marking that run was one unit's: the units
+ *   already done are done on the takeoff and are not run again, and the new pass runs the one
+ *   that was under way as its first run of it (the runs are counted per pass);
  * - nothing (the workflow was deciding when the page was reloaded): end it and start another.
  */
 export async function openServerPass(api: PassApi, opts: ServerDriverOptions): Promise<PassDriver> {
@@ -254,10 +266,17 @@ export function serverPassDriver(
       awaitingApproval = false;
       await api.reportState(passId, state);
       const instruction = await nextInstruction();
+      // the unit of the marking the workflow decided on: its runs are counted there
+      const unit = instruction.unit ? { unit: instruction.unit } : {};
       switch (instruction.kind) {
         case "run":
           if (!instruction.phase) break;
-          return { kind: "run", phase: instruction.phase, attempt: instruction.attempt ?? 1 };
+          return {
+            kind: "run",
+            phase: instruction.phase,
+            attempt: instruction.attempt ?? 1,
+            ...unit,
+          };
         case "approval":
           awaitingApproval = true;
           return { kind: "approval" };
@@ -265,7 +284,12 @@ export function serverPassDriver(
           return { kind: "done" };
         case "stuck":
           if (!instruction.phase) break;
-          return { kind: "stuck", phase: instruction.phase, missing: instruction.missing ?? [] };
+          return {
+            kind: "stuck",
+            phase: instruction.phase,
+            missing: instruction.missing ?? [],
+            ...unit,
+          };
         case "stopped":
           break;
       }

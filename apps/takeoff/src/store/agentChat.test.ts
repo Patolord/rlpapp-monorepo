@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   activeAgentPassAsUser: vi.fn(),
   getAgentPassAsUser: vi.fn(),
   reportAgentPassStateAsUser: vi.fn(),
+  reportAgentPassPhaseAsUser: vi.fn(),
   cancelAgentPassAsUser: vi.fn(),
 }));
 
@@ -47,6 +48,7 @@ vi.mock("../lib/account/convex", () => ({
   activeAgentPassAsUser: mocks.activeAgentPassAsUser,
   getAgentPassAsUser: mocks.getAgentPassAsUser,
   reportAgentPassStateAsUser: mocks.reportAgentPassStateAsUser,
+  reportAgentPassPhaseAsUser: mocks.reportAgentPassPhaseAsUser,
   cancelAgentPassAsUser: mocks.cancelAgentPassAsUser,
   refusalMessage: (e: unknown) => (e instanceof Error ? e.message : String(e)),
 }));
@@ -634,6 +636,132 @@ describe("agentChat store concurrency, cancellation, checkpoints, and project bi
     expect(useStore.getState().agentError).toBeNull();
     useStore.getState().stopAgentRun();
     await pass;
+  });
+
+  /** A takeoff with an approved plan over two disciplines, nothing marked yet. */
+  const withTwoDisciplinesPlanned = () => {
+    const line = (id: string, name: string, system: string) => ({
+      id,
+      name,
+      kind: "count" as const,
+      color: "#000",
+      group: "Geral",
+      materialPrice: 0,
+      laborPrice: 0,
+      wastePct: 0,
+      system,
+    });
+    const proj: Project = {
+      ...emptyProject(),
+      id: "proj-a",
+      name: "Obra A",
+      items: [line("i1", "Grelha 400x400", "Exaustão"), line("i2", "Difusor 300x300", "Infra AC")],
+      aiWorkflow: {
+        inventory: [
+          { id: "e1", source: "Quadro: grelha (x2)", itemId: "i1", quantity: 2 },
+          { id: "e2", source: "Quadro: difusor", itemId: "i2", quantity: 1 },
+        ],
+        handoffs: { reading: "Lido." },
+        checkpoint: { status: "approved", summary: "Plano", requestedAt: 1, approvedAt: 2 },
+      },
+    };
+    useStore.getState().resetProject(proj, null);
+    useStore.setState({ agentTranscript: transcriptOf("proj-a"), aiReviewOpen: false });
+    mocks.startAgentRunAsUser.mockResolvedValue({
+      runId: "run_unit",
+      model: "claude-opus-5-5",
+      effort: "high",
+      maxTurnsPerRun: 10,
+      maxTokensPerTurn: 4096,
+      promptVersion: "v1",
+    });
+    // a model that marks nothing: the unit never gets done
+    mocks.runTakeoffAgentTurn.mockResolvedValue({ text: "ok", steps: 1, aborted: false });
+  };
+
+  it("runs the marking for one unit at a time, and says which unit got the pass stuck", async () => {
+    withTwoDisciplinesPlanned();
+    await useStore.getState().runAgentPass();
+
+    // the first discipline used the runs of one unit; the second was never reached
+    const turns = mocks.runTakeoffAgentTurn.mock.calls.map((c) => c[0]);
+    expect(turns).toHaveLength(4);
+    expect(turns.every((t) => t.phase.id === "marking" && t.history.length === 0)).toBe(true);
+    expect(turns[0].prompt).toContain("Unidade de marcação desta conversa: Exaustão");
+    expect(turns[0].prompt).toContain("(ainda em aberto: Infra AC)");
+    expect(turns[0].prompt).not.toContain("Difusor");
+    expect(turns[1].prompt).toContain("2ª rodada desta unidade");
+    const { agentTranscript } = useStore.getState();
+    const users = agentTranscript.messages.filter((m) => m.role === "user");
+    // the marker of each run in the chat names the unit
+    expect(users.map((m) => m.phase?.label)).toEqual(Array(4).fill("Marcação · Exaustão"));
+    expect(users.map((m) => m.phase?.attempt)).toEqual([1, 2, 3, 4]);
+    expect(agentTranscript.messages.at(-1)?.notice).toMatchObject({
+      kind: "warning",
+      canContinue: true,
+      text: expect.stringContaining(
+        "A marcação de Exaustão não terminou depois de 4 rodadas. Falta: Grelha 400x400",
+      ),
+    });
+  });
+
+  it("on the web, files the run of a unit under the pass with the phase and the unit", async () => {
+    mocks.web.on = true;
+    withTwoDisciplinesPlanned();
+    const unit = { id: "d:exaustao", label: "Exaustão" };
+    mocks.activeAgentPassAsUser.mockResolvedValue(null);
+    mocks.startAgentPassAsUser.mockResolvedValue({ passId: "pass_1" });
+    mocks.reportAgentPassStateAsUser.mockResolvedValue(null);
+    mocks.reportAgentPassPhaseAsUser.mockResolvedValue(null);
+    // the workflow runs the unit once, then stops the pass as stuck on it
+    mocks.getAgentPassAsUser.mockImplementation(async () =>
+      mocks.reportAgentPassStateAsUser.mock.calls.length <= 1
+        ? {
+            id: "pass_1",
+            status: "running",
+            instruction: { seq: 1, kind: "run", phase: "marking", attempt: 1, unit },
+            expects: "phaseReport",
+            errorMessage: null,
+          }
+        : {
+            id: "pass_1",
+            status: "stuck",
+            instruction: { seq: 2, kind: "stuck", phase: "marking", missing: ["Grelha"], unit },
+            expects: null,
+            errorMessage: null,
+          },
+    );
+
+    await useStore.getState().runAgentPass();
+
+    // the editor told the workflow which unit is next and how far each one is
+    expect(mocks.reportAgentPassStateAsUser.mock.calls[0]).toEqual([
+      "pass_1",
+      expect.objectContaining({
+        kind: "phase",
+        phase: "marking",
+        marking: {
+          unit,
+          remaining: 2,
+          units: [
+            { ...unit, entries: 1, covered: 0 },
+            { id: "d:infra ac", label: "Infra AC", entries: 1, covered: 0 },
+          ],
+        },
+      }),
+    ]);
+    expect(mocks.startAgentRunAsUser).toHaveBeenCalledTimes(1);
+    expect(mocks.startAgentRunAsUser).toHaveBeenCalledWith(
+      expect.objectContaining({ passId: "pass_1", passPhase: "marking", passUnit: "Exaustão" }),
+    );
+    expect(mocks.reportAgentPassPhaseAsUser).toHaveBeenCalledWith(
+      "pass_1",
+      1,
+      expect.objectContaining({ status: "completed" }),
+    );
+    expect(useStore.getState().agentTranscript.messages.at(-1)?.notice?.text).toContain(
+      "A marcação de Exaustão não terminou",
+    );
   });
 
   it("starts no built-in run when the approved plan is an external agent's", async () => {

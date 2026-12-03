@@ -48,7 +48,9 @@ export const getStatus = takeoffAppQuery({
 /**
  * Inicia uma execução do agente integrado e devolve a política em vigor. Com
  * `passPhase`, modelo, esforço e limite de turnos são os da fase (os ajustes
- * "Por fase da passada" sobre os valores da empresa). Com `purpose`, é uma
+ * "Por fase da passada" sobre os valores da empresa). `passUnit` é o nome da
+ * unidade da marcação (a disciplina) que a execução marca: fica registrado
+ * com a fase e não muda os ajustes, que são por fase. Com `purpose`, é uma
  * execução com finalidade própria fora da passada (as lições da revisão): usa
  * os valores da empresa e fica marcada no painel de uso.
  */
@@ -61,6 +63,7 @@ export const startRun = takeoffAgentMutation({
     passPhase: v.optional(takeoffAgentPassPhase),
     /** Para que a execução serve, quando não é chat nem fase da passada. */
     purpose: v.optional(takeoffAgentRunPurpose),
+    passUnit: v.optional(v.string()),
   },
   returns: v.object({
     runId: v.id("takeoffAgentRuns"),

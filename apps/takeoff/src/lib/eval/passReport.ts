@@ -1,13 +1,15 @@
 /**
  * The per-phase part of the eval's report (Markdown, pt-BR): for one case, a table with each
- * phase's quality, cost, time and runs, then every run of a phase with its tokens; for a set,
- * the same phases summed over the cases. report.ts puts these sections in its reports.
+ * phase's quality, cost, time and runs, then every run of a phase with its tokens (a run of the
+ * marking named with the unit, the discipline, it was for); for a set, the same phases summed
+ * over the cases. report.ts puts these sections in its reports.
  */
 import { formatUsdFromMicroUsd } from "@rlpapp/shared/takeoff/agentModels";
 import {
   TAKEOFF_PASS_PHASE_IDS,
   type TakeoffPassPhaseId,
   takeoffPassPhase,
+  takeoffPassRunLabel,
 } from "@rlpapp/shared/takeoff/agentPass";
 import type { PassOutcome } from "../agent/pass/runner";
 import { formatDuration, pct, points, qty } from "./format";
@@ -22,6 +24,10 @@ import {
 import { type Accuracy, combineQuality, type PassQuality, type Share } from "./phaseQuality";
 
 export const phaseLabel = (id: TakeoffPassPhaseId): string => takeoffPassPhase(id).label;
+
+/** One run by name: the phase and, for a run of the marking, the unit it was for. */
+export const runLabel = (run: Pick<EvalPhaseRun, "phase" | "unit">): string =>
+  takeoffPassRunLabel(run.phase, run.unit);
 
 export const ENDED_LABELS: Record<ConversationEnd, string> = {
   completed: "terminou sozinha",
@@ -45,7 +51,7 @@ export function outcomeLine(outcome: PassOutcome): string {
     case "awaiting_approval":
       return "parou aguardando a aprovação do plano: abra a aba do app com `&plan=auto` para o plano ser aprovado sozinho";
     case "stuck":
-      return `travou na fase ${phaseLabel(outcome.phase)}, que usou as suas rodadas sem terminar. Falta: ${outcome.missing.slice(0, 3).join(" · ") || "—"}`;
+      return `travou na fase ${phaseLabel(outcome.phase)}${outcome.unit ? `, na unidade ${outcome.unit.label}` : ""}, que usou as suas rodadas sem terminar. Falta: ${outcome.missing.slice(0, 3).join(" · ") || "—"}`;
     case "stopped":
       return `parou na fase ${phaseLabel(outcome.phase)}: ${STOP_REASONS[outcome.reason] ?? outcome.reason}`;
   }
@@ -183,7 +189,7 @@ export function passSection(pass: EvalPassMetrics): string[] {
   );
   for (const r of pass.runs) {
     out.push(
-      `| ${phaseLabel(r.phase)} | ${r.attempt} | ${modelOf(r)} | ${r.turns} | ${r.toolCalls} | ${r.toolErrors} | ${r.imagesSent} | ${int(r.inputTokens)} | ${int(r.outputTokens)} | ${int(r.cacheReadTokens)} | ${int(r.cacheCreationTokens)} | ${usd(r.costMicroUsd)} | ${formatDuration(r.durationMs)} | ${ENDED_LABELS[r.ended]}${r.compactions > 0 ? `, contexto resumido ${r.compactions}x` : ""} |`,
+      `| ${runLabel(r)} | ${r.attempt} | ${modelOf(r)} | ${r.turns} | ${r.toolCalls} | ${r.toolErrors} | ${r.imagesSent} | ${int(r.inputTokens)} | ${int(r.outputTokens)} | ${int(r.cacheReadTokens)} | ${int(r.cacheCreationTokens)} | ${usd(r.costMicroUsd)} | ${formatDuration(r.durationMs)} | ${ENDED_LABELS[r.ended]}${r.compactions > 0 ? `, contexto resumido ${r.compactions}x` : ""} |`,
     );
   }
   out.push("");

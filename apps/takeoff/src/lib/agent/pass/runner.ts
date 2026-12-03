@@ -3,7 +3,9 @@
  * takeoff, so this loop reports where the takeoff stands (`passStep`), asks the driver what to do
  * next, runs the phase it is told to as one bounded conversation with that phase's prompt and
  * tools, and reports how it ended. The model works inside a phase; it never chooses the phase or
- * declares it finished.
+ * declares it finished. The marking is run one unit at a time (a discipline of the budget, see
+ * markingUnits.ts): each run of it is the conversation of one unit, told which, and a unit that
+ * does not get done is run again by itself.
  *
  * Who decides is the driver. On the web it is the backend's workflow, which owns the pass
  * (serverDriver.ts): the runs are counted there, the approval is an event there, and the pass
@@ -15,12 +17,15 @@
  */
 import {
   decideTakeoffPassStep,
-  type TakeoffPassAttempts,
+  emptyTakeoffPassTally,
   type TakeoffPassDecision,
   type TakeoffPassPhaseReport,
   type TakeoffPassState,
+  type TakeoffPassUnit,
+  tallyTakeoffPassDecision,
 } from "@rlpapp/shared/takeoff/agentPass";
 import type { Project } from "../../types";
+import { unitKickoff } from "../markingUnits";
 import { passStep, type WorkflowPhase } from "../workflow";
 import { type PassPhase, passPhase } from "./phases";
 
@@ -29,7 +34,12 @@ export type PhaseTurn = TakeoffPassPhaseReport;
 
 export interface PhaseRun {
   phase: PassPhase;
-  /** 1 for the first run of the phase in this pass. */
+  /**
+   * The unit of the marking this run is for (markingUnits.ts): the marking runs one unit per
+   * conversation. Absent in the other phases.
+   */
+  unit?: TakeoffPassUnit;
+  /** 1 for the first run of the phase in this pass; in the marking, of the unit. */
   attempt: number;
   /** The user message that opens the phase's conversation: the phase and what is missing. */
   kickoff: string;
@@ -48,15 +58,12 @@ export interface PassDriver {
 
 /** The rule run in the editor, for a pass no backend drives. */
 export function localPassDriver(): PassDriver {
-  const attempts: TakeoffPassAttempts = {};
-  let runs = 0;
+  let tally = emptyTakeoffPassTally();
   return {
     async decide(state) {
-      const decision = decideTakeoffPassStep(state, attempts, runs);
-      if (decision.kind === "run") {
-        attempts[decision.phase] = decision.attempt;
-        runs++;
-      }
+      const decision = decideTakeoffPassStep(state, tally.attempts, tally.runs, tally.unitRuns);
+      // counted with the function the backend counts with: per phase and, in the marking, per unit
+      tally = tallyTakeoffPassDecision(tally, decision);
       return decision;
     },
     async report() {},
@@ -77,21 +84,40 @@ export type PassOutcome =
   | { status: "awaiting_approval" }
   /** A run was stopped, failed or could not start. */
   | { status: "stopped"; phase: WorkflowPhase; reason: PhaseTurn["status"] }
-  /** A phase used its runs and its exit still does not hold. */
-  | { status: "stuck"; phase: WorkflowPhase; missing: string[] };
+  /**
+   * A phase used its runs and its exit still does not hold. In the marking the runs are each
+   * unit's own: `unit` is the one that used them up.
+   */
+  | { status: "stuck"; phase: WorkflowPhase; missing: string[]; unit?: TakeoffPassUnit };
 
-/** What the phase is told when it starts: where the pass stands and what the app finds missing. */
+/** What stopped a stuck pass, as the user is told: the phase, or the unit of the marking. */
+export function stuckSummary(outcome: Extract<PassOutcome, { status: "stuck" }>): string {
+  const phase = passPhase(outcome.phase);
+  const what = outcome.unit
+    ? `A marcação de ${outcome.unit.label} não terminou`
+    : `A fase ${phase.label} não terminou`;
+  const missing = outcome.missing.slice(0, 3).join(" · ");
+  return `${what} depois de ${phase.maxAttempts} rodadas. Falta: ${missing}`;
+}
+
+/**
+ * What the phase is told when it starts: where the pass stands and what the app finds missing.
+ * A run of the marking is for one unit: it is named, with its entries still open and nothing of
+ * the other units (`missing` is already the unit's own).
+ */
 export function phaseKickoff(
   phase: PassPhase,
   attempt: number,
   missing: readonly string[],
   project: Project,
+  unit?: TakeoffPassUnit,
 ): string {
   const workflow = project.aiWorkflow;
   const lines = [
     `Fase da passada: ${phase.label} (${phase.id}). ${phase.goal}.`,
+    unit ? unitKickoff(project, unit) : "",
     attempt > 1
-      ? `Esta é a ${attempt}ª rodada desta fase: continue do ponto em que o takeoff está, sem refazer o que já foi feito.`
+      ? `Esta é a ${attempt}ª rodada ${unit ? "desta unidade" : "desta fase"}: continue do ponto em que o takeoff está, sem refazer o que já foi feito.`
       : "",
     missing.length > 0 ? `O que o app ainda encontra faltando:\n- ${missing.join("\n- ")}` : "",
     phase.id !== "reading" && workflow?.checkpoint?.status === "approved"
@@ -120,14 +146,24 @@ export async function runPass(deps: PassDeps): Promise<PassOutcome> {
     if (decision.kind === "done") return { status: "done" };
     if (decision.kind === "approval") return { status: "awaiting_approval" };
     if (decision.kind === "stuck") {
-      return { status: "stuck", phase: decision.phase, missing: decision.missing };
+      return {
+        status: "stuck",
+        phase: decision.phase,
+        missing: decision.missing,
+        ...(decision.unit ? { unit: decision.unit } : {}),
+      };
     }
     const phase = passPhase(decision.phase);
-    const missing = state.kind === "phase" ? state.missing : [];
+    // `missing` is the unit's own when the run is for the unit the state named, which it is
+    // unless the driver answers for another (then the kickoff's list of open entries stands alone)
+    const sameUnit =
+      state.kind === "phase" && (!decision.unit || state.marking?.unit?.id === decision.unit.id);
+    const missing = state.kind === "phase" && sameUnit ? state.missing : [];
     const turn = await deps.runPhase({
       phase,
+      ...(decision.unit ? { unit: decision.unit } : {}),
       attempt: decision.attempt,
-      kickoff: phaseKickoff(phase, decision.attempt, missing, deps.project()),
+      kickoff: phaseKickoff(phase, decision.attempt, missing, deps.project(), decision.unit),
       ...(deps.driver.passId ? { passId: deps.driver.passId } : {}),
     });
     // Nothing is inferred here from how the run went or which tools it called: every phase

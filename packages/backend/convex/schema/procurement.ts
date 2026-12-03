@@ -167,6 +167,32 @@ export const takeoffAgentPassStatus = v.union(
 );
 
 /**
+ * Uma unidade da marcação (`TakeoffPassUnit` em @rlpapp/shared/takeoff/agentPass):
+ * uma disciplina do orçamento, marcada numa conversa própria. O editor deriva
+ * as unidades do takeoff; `id` é o mesmo enquanto a disciplina existir, e
+ * `label` é o nome que o app mostra.
+ */
+export const takeoffAgentPassUnit = v.object({
+  id: v.string(),
+  label: v.string(),
+});
+
+/** O andamento de uma unidade como o editor relata (`TakeoffPassUnitProgress`). */
+export const takeoffAgentPassUnitProgress = v.object({
+  ...takeoffAgentPassUnit.fields,
+  /** Linhas do inventário da unidade que pedem marcação. */
+  entries: v.number(),
+  /** Dessas, as que o takeoff já cobre. */
+  covered: v.number(),
+});
+
+/** Rodadas de uma unidade da marcação nesta passada (`TakeoffPassUnitRuns`). */
+export const takeoffAgentPassUnitRuns = v.object({
+  ...takeoffAgentPassUnit.fields,
+  attempts: v.number(),
+});
+
+/**
  * O que o editor deve fazer agora, decidido pelo workflow. `seq` cresce a
  * cada decisão: o editor sabe que a resposta ao que ele relatou chegou quando
  * vê um `seq` novo.
@@ -181,8 +207,11 @@ export const takeoffAgentPassInstruction = v.object({
     v.literal("stopped")
   ),
   phase: v.optional(takeoffAgentPassPhase),
+  /** Na marcação com unidade, a rodada é a da unidade. */
   attempt: v.optional(v.number()),
   missing: v.optional(v.array(v.string())),
+  /** A unidade da marcação que a rodada marca, ou que usou as rodadas que tinha. */
+  unit: v.optional(takeoffAgentPassUnit),
 });
 
 /**
@@ -611,6 +640,8 @@ export const procurementTables = {
     passPhase: v.optional(takeoffAgentPassPhase),
     /** Para que a execução serviu, quando não é chat nem fase da passada. */
     purpose: v.optional(takeoffAgentRunPurpose),
+    /** Na marcação, o nome da unidade (a disciplina) que esta execução marca. */
+    passUnit: v.optional(v.string()),
     startedAt: v.number(),
     updatedAt: v.number(),
     endedAt: v.optional(v.number()),
@@ -632,13 +663,22 @@ export const procurementTables = {
     status: takeoffAgentPassStatus,
     /** Fase da última decisão. */
     phase: v.optional(takeoffAgentPassPhase),
-    /** Rodadas de cada fase nesta passada. */
+    /** Rodadas de cada fase nesta passada; as da marcação somam as das unidades dela. */
     attempts: v.object({
       reading: v.optional(v.number()),
       planning: v.optional(v.number()),
       marking: v.optional(v.number()),
       checking: v.optional(v.number()),
     }),
+    /**
+     * Rodadas de cada unidade da marcação: é por unidade que a marcação conta
+     * as tentativas. Ausente numa passada anterior às unidades (ou de um editor
+     * anterior a elas), que conta a marcação por fase. No máximo uma linha por
+     * rodada da passada, que tem teto (`takeoffPassMaxRuns`).
+     */
+    unitAttempts: v.optional(v.array(takeoffAgentPassUnitRuns)),
+    /** As unidades da marcação e o andamento de cada uma, como o editor relatou por último. */
+    markingUnits: v.optional(v.array(takeoffAgentPassUnitProgress)),
     /** Rodadas de fase ao todo. */
     runs: v.number(),
     instruction: v.optional(takeoffAgentPassInstruction),

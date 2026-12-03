@@ -87,6 +87,25 @@ in the review of the agent's suggestions and proposes entries for the memory
 other. `autoReviewLessons` on the agent settings (stored only when on, `false` in
 `getStatus` otherwise) lets the editor start that run by itself when a review is completed.
 
+The marking runs one **unit** at a time: a discipline of the budget, which the editor derives
+from the takeoff and reports with the state (`marking`: the unit to run now, how many are left,
+and every unit with its entries covered). The instruction of a marking run carries the unit, and
+`decide` counts the runs per unit (`unitAttempts` on the pass, `[{ id, label, attempts }]`): each
+unit has the phase's `maxAttempts` of its own, and a unit that uses them up ends the pass as
+stuck with the unit on the instruction. The total of runs of a pass grows with the units the
+marking ran (`takeoffPassMaxRuns` in `@rlpapp/shared/takeoff/agentPass`: 10 for one unit plus 4
+for each one after it, up to 12 units), and the workflow's own loop limit is sized for that
+maximum. What the editor reports is clipped before it enters the workflow's journal
+(`clipPassState`: a unit's id to 64 characters, its label, a discipline's name typed by someone,
+to 80, the list to 24 units, the counts to whole numbers with `covered` never over `entries`).
+The view (`takeoffAgentPass.get`) hands back `markingUnits`: the units as the editor last
+reported them, each with the runs the pass counted. `startRun` takes `passUnit`, the unit's name,
+and keeps it on the run next to `passPhase` (only for a marking run inside a pass, clipped to 80
+characters), so the dashboard shows "Fase: Marcação · Exaustão"; the per-phase settings stay
+keyed by phase. A pass from before the units has no `unitAttempts`: its units start from their
+first run and the total it already used still applies; an editor from before them reports the
+marking with no unit, and it is counted per phase as it was.
+
 `awaitEvent` waits on one event name, so the two answers to the plan are one event,
 `planApproval`, with the answer in its payload: `approvePlan` sends `approved` and records who
 approved and what the plan held (`approvedPlan`, a clipped summary and counts);

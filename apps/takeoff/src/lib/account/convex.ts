@@ -234,13 +234,19 @@ export function startAgentRunAsUser(args: {
   passPhase?: TakeoffPassPhaseId;
   /** What the run is for, when it is neither the chat nor a phase (the lessons of a review). */
   purpose?: TakeoffAgentRunPurpose;
+  /** The unit of the marking the run is for, by the name the app shows (a discipline). */
+  passUnit?: string;
 }): Promise<AgentRunStartResult> {
   return asUser((c) =>
     c.mutation(api.takeoffAgent.startRun, {
       takeoffName: args.takeoffName,
       takeoffExternalId: args.takeoffExternalId,
       ...(args.passId
-        ? { passId: args.passId as Id<"takeoffAgentPasses">, passPhase: args.passPhase }
+        ? {
+            passId: args.passId as Id<"takeoffAgentPasses">,
+            passPhase: args.passPhase,
+            ...(args.passUnit ? { passUnit: args.passUnit } : {}),
+          }
         : {}),
       ...(args.purpose ? { purpose: args.purpose } : {}),
     }),

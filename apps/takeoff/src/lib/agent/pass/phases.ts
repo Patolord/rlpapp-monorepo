@@ -8,6 +8,7 @@ import {
   TAKEOFF_PASS_PHASES,
   type TakeoffPassPhase,
   takeoffPassPhase,
+  takeoffPassRunLabel,
 } from "@rlpapp/shared/takeoff/agentPass";
 
 export type PassPhase = TakeoffPassPhase;
@@ -15,3 +16,6 @@ export type PassPhase = TakeoffPassPhase;
 export const PASS_PHASES: readonly PassPhase[] = TAKEOFF_PASS_PHASES;
 
 export const passPhase = takeoffPassPhase;
+
+/** The name of one run: the phase and, for a run of the marking, its unit after it. */
+export const passRunLabel = takeoffPassRunLabel;
