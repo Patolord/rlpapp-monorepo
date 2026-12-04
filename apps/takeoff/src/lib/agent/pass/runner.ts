@@ -116,6 +116,10 @@ export function phaseKickoff(
   const workflow = project.aiWorkflow;
   const lines = [
     `Fase da passada: ${phase.label} (${phase.id}). ${phase.goal}.`,
+    // what the user said when starting the pass holds for every phase
+    workflow?.brief
+      ? `Orientações do usuário para esta passada (valem para todas as fases):\n"""\n${workflow.brief}\n"""`
+      : "",
     unit ? unitKickoff(project, unit) : "",
     attempt > 1
       ? `Esta é a ${attempt}ª rodada ${unit ? "desta unidade" : "desta fase"}: continue do ponto em que o takeoff está, sem refazer o que já foi feito.`
@@ -124,7 +128,7 @@ export function phaseKickoff(
     // the server read part of the sheets before this conversation: what it left to read
     phase.id === "reading" ? serverReadingKickoff(project) : "",
     phase.id !== "reading" && workflow?.checkpoint?.status === "approved"
-      ? `Plano aprovado pelo usuário:\n${workflow.checkpoint.summary}`
+      ? `${workflow.checkpoint.auto ? "Plano da passada" : "Plano aprovado pelo usuário"}:\n${workflow.checkpoint.summary}`
       : "",
     // the plan came back from the user: what they asked for is the reason this phase runs again
     phase.id === "planning" && workflow?.planRevision

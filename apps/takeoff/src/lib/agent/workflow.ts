@@ -47,12 +47,27 @@ export const MAX_INVENTORY_ENTRIES = 400;
 export const MAX_INVENTORY_TEXT = 300;
 export const MAX_PLAN_SUMMARY = 6000;
 export const MAX_HANDOFF_TEXT = 4000;
+export const MAX_BRIEF_TEXT = 2000;
 export const MAX_CLOSING_REPORT = 8000;
 export const MAX_JUSTIFICATION_TEXT = 400;
 export const MAX_PLAN_FEEDBACK = TAKEOFF_PASS_PLAN_FEEDBACK_MAX;
 
 const planApproved = (workflow: AiWorkflow | undefined): boolean =>
   workflow?.checkpoint?.status === "approved";
+
+/**
+ * Whether the app approves the plan of this pass by itself, as soon as it is ready: unless the
+ * user who started the pass chose to approve it (`AiWorkflow.reviewPlan`).
+ */
+export const appApprovesPlan = (project: Project): boolean => !project.aiWorkflow?.reviewPlan;
+
+/** What a pass keeps of how the user started it, through a restart of its inventory. */
+const startChoices = (
+  workflow: AiWorkflow | undefined,
+): Pick<AiWorkflow, "brief" | "reviewPlan"> => ({
+  ...(workflow?.brief ? { brief: workflow.brief } : {}),
+  ...(workflow?.reviewPlan ? { reviewPlan: true } : {}),
+});
 
 /** What the saved inventory still lacks on the takeoff (see scope.ts); empty with no inventory. */
 export function workflowGaps(project: Project): CoverageGap[] {
@@ -122,13 +137,14 @@ export interface InventoryChange {
 
 /**
  * Add, change and remove inventory entries, starting the pass when there is none. `restart`
- * begins a new pass: the inventory is emptied and the plan needs approval again.
+ * begins a new pass: the inventory is emptied and the plan needs approval again (what the user
+ * said when starting the pass stays).
  *
- * A plan is the inventory a person saw, so changing it afterwards reopens the plan
+ * A plan a person approves is the inventory they saw, so changing it afterwards reopens the plan
  * (`reopened`): while the answer is awaited, any change does, since the user would approve a
  * summary that no longer holds; once approved, a change of scope does (an entry added, or tied
  * to another line or kit). Quantities and notes corrected while marking do not: each marking is
- * reviewed by itself.
+ * reviewed by itself. A plan the app approved by itself (`appApprovesPlan`) is never reopened.
  */
 export function updateInventory(
   project: Project,
@@ -136,7 +152,7 @@ export function updateInventory(
   opts: { remove?: readonly string[]; restart?: boolean } = {},
 ): { project: Project; touched: AiInventoryEntry[]; reopened: boolean } {
   const current: AiWorkflow = opts.restart
-    ? { inventory: [] }
+    ? { inventory: [], ...startChoices(project.aiWorkflow) }
     : (project.aiWorkflow ?? { inventory: [] });
   const gone = new Set(opts.remove ?? []);
   const inventory = current.inventory.filter((e) => !gone.has(e.id));
@@ -204,7 +220,12 @@ export function updateInventory(
   const plan = (entries: readonly AiInventoryEntry[]) =>
     JSON.stringify(entries.map(({ origin: _where, ...asked }) => asked));
   const same = plan(inventory) === plan(current.inventory);
-  const reopened = status === "requested" ? !same : status === "approved" && scopeChanged;
+  // a plan the app approved by itself was seen by no one: a wider scope is the agent's to mark,
+  // and does not send the pass back to planning
+  const reopened =
+    status === "requested"
+      ? !same
+      : status === "approved" && scopeChanged && !current.checkpoint?.auto;
   // a wider scope is a pass under way again, whatever it had finished: the closing of the check
   // goes with it, since it was given for a scope that no longer holds
   const { checkpoint, finishedAt, closing, ...rest } = current;
@@ -341,8 +362,29 @@ export function requestPlanRevision(project: Project, feedback: string, now: num
 }
 
 /** Start a pass with nothing read yet, so its gate holds from the first call. */
-export function startPass(project: Project): Project {
-  return project.aiWorkflow ? project : { ...project, aiWorkflow: { inventory: [] } };
+/** What the user says when starting a pass (see `AiWorkflow`). */
+export interface PassStart {
+  /** Directions for every phase. */
+  brief?: string;
+  /** Approve the plan before the marking, instead of the app approving it. */
+  reviewPlan?: boolean;
+}
+
+/**
+ * Start a pass on the takeoff, with what the user said when starting it. A pass under way is
+ * kept as it is, with the choices it was started with.
+ */
+export function startPass(project: Project, opts: PassStart = {}): Project {
+  if (project.aiWorkflow) return project;
+  const brief = opts.brief?.trim().slice(0, MAX_BRIEF_TEXT);
+  return {
+    ...project,
+    aiWorkflow: {
+      inventory: [],
+      ...(brief ? { brief } : {}),
+      ...(opts.reviewPlan ? { reviewPlan: true } : {}),
+    },
+  };
 }
 
 /** Keep what a phase leaves for the next; the reading note is also what closes the reading. */

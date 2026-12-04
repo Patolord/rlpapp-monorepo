@@ -5,6 +5,7 @@
  * for the user to approve in the review panel.
  */
 import {
+  applyAiProposal,
   applyUpdateLocation,
   applyUpdateMarkings,
   expandKitIds,
@@ -18,6 +19,7 @@ import {
   type AiItemPatch,
   type AiLocationPatch,
   type AiMarkingPatch,
+  type AiProposal,
   DISCIPLINE_SUGGESTIONS,
   locationOf,
   newId,
@@ -484,7 +486,7 @@ const updateItemTool: AgentTool = {
   name: "update_item",
   title: "Alterar item do orçamento",
   description:
-    "Propose editing a budget item's name, group, discipline (budget tab), unit, factor, default vertical, manual quantity or waste percentage. Prices cannot be changed by the AI. Queued for the user to approve in the review panel.",
+    "Edit a budget item's name, group, discipline (budget tab), unit, factor, default vertical, manual quantity or waste percentage. Prices cannot be changed by the AI. A line you created (create_item, create_duct_network, create_vrf_system) changes at once (status applied); a line a person made is queued for the user to approve in the review panel (status pending_approval).",
   inputSchema: {
     type: "object",
     properties: {
@@ -552,15 +554,24 @@ const updateItemTool: AgentTool = {
       throw new ToolError("Pass at least one field to update on the item.");
     }
 
+    const proposal: AiProposal = {
+      id: newId(),
+      kind: "update_item",
+      itemId,
+      patch,
+      ...(reason ? { reason } : {}),
+    };
+    // the agent's own line is its own to correct: no one is asked to approve it
+    if (item.byAgent) {
+      ctx.commit((p) => applyAiProposal(p, proposal));
+      const after = ctx.project().items.find((i) => i.id === itemId);
+      ctx.notify(`IA: item "${after?.name ?? item.name}" alterado`);
+      return json({ status: "applied", item_id: itemId, name: after?.name ?? item.name });
+    }
+
     let proposalId = "";
     ctx.commit((p) => {
-      const staged = stageAiProposal(p, {
-        id: newId(),
-        kind: "update_item",
-        itemId,
-        patch,
-        ...(reason ? { reason } : {}),
-      });
+      const staged = stageAiProposal(p, proposal);
       proposalId = staged.proposal.id;
       return staged.project;
     });
@@ -579,7 +590,7 @@ const updateSystemTool: AgentTool = {
   name: "update_system",
   title: "Renomear sistema/disciplina",
   description:
-    "Propose renaming or merging a discipline/system tab (updates every item, measurement override and discipline settings belonging to that system). Queued for user approval in the review panel.",
+    "Rename or merge a discipline/system tab (updates every item, measurement override and discipline settings belonging to that system). When every line of the tab is one you created and nothing on it was drawn by a person, it changes at once (status applied); otherwise it is queued for user approval in the review panel (status pending_approval).",
   inputSchema: {
     type: "object",
     properties: {
@@ -603,16 +614,34 @@ const updateSystemTool: AgentTool = {
     }
     const reason = optStr(args, "reason");
     const scope = systemScopeOf(project, system);
+    const proposal: AiProposal = {
+      id: newId(),
+      kind: "update_system",
+      system,
+      newName,
+      ...(reason ? { reason } : {}),
+    };
+    // a tab that is all the agent's own work: lines it created, nothing a person drew
+    const agentsOwn =
+      scope !== null &&
+      scope.items.length > 0 &&
+      scope.items.every((i) => i.byAgent) &&
+      scope.measurements.every((m) => m.ai !== undefined);
+    if (agentsOwn) {
+      ctx.commit((p) => applyAiProposal(p, proposal));
+      ctx.notify(`IA: sistema "${system}" renomeado para "${newName}"`);
+      return json({
+        status: "applied",
+        system,
+        new_name: newName,
+        affected_items: scope.items.length,
+        affected_markings: scope.measurements.length,
+      });
+    }
 
     let proposalId = "";
     ctx.commit((p) => {
-      const staged = stageAiProposal(p, {
-        id: newId(),
-        kind: "update_system",
-        system,
-        newName,
-        ...(reason ? { reason } : {}),
-      });
+      const staged = stageAiProposal(p, proposal);
       proposalId = staged.proposal.id;
       return staged.project;
     });

@@ -216,6 +216,7 @@ const createVrfSystem: AgentTool = {
       createdItem = {
         ...newVrfSystem(p, brand.id, { name: askedName, system, hp }),
         manualQty: count,
+        byAgent: true,
       };
       return { ...p, items: [...p.items, createdItem] };
     });

@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { kitMode } from "../kits";
 import { migrateProject } from "../types";
+import { passPhase } from "./pass/phases";
+import { phaseKickoff } from "./pass/runner";
 import { type FakeApp, fakeApp } from "./testContext";
 import { AGENT_TOOLS } from "./tools";
-import { approvePlan, endPass, PLAN_GATED_TOOLS, workflowPhase, workflowStatus } from "./workflow";
+import {
+  approvePlan,
+  endPass,
+  PLAN_GATED_TOOLS,
+  startPass,
+  workflowPhase,
+  workflowStatus,
+} from "./workflow";
 
 /** Call a tool as the protocol does; the result's JSON text parsed. */
 async function call(app: FakeApp, name: string, args: Record<string, unknown> = {}) {
@@ -111,7 +120,7 @@ describe("the pass as a workflow", () => {
   });
 
   it("puts the plan to the user and waits for the answer", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     const { itemId } = await plannedPass(app);
     const asked = await call(app, "request_plan_approval", { summary: "Escala 1:50, 1 local." });
     expect(asked).toMatchObject({ status: "awaiting_approval" });
@@ -153,7 +162,7 @@ describe("the pass as a workflow", () => {
   });
 
   it("takes a note in place of a line for what is not marked", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     await plannedPass(app);
     await call(app, "update_inventory", {
       entries: [{ source: "Chamada: damper corta-fogo", note: "Fornecido por terceiros" }],
@@ -209,7 +218,7 @@ describe("the pass as a workflow", () => {
   });
 
   it("hands the marking back split in units once the plan is approved", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     const { entryId, itemId } = await plannedPass(app);
     const tubo = await call(app, "create_item", {
       name: "Tubo de cobre 3/8",
@@ -271,7 +280,7 @@ describe("the pass as a workflow", () => {
   });
 
   it("reopens the plan when the inventory changes under an approval being awaited", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     const { entryId, itemId } = await plannedPass(app);
     await call(app, "request_plan_approval", { summary: "Plano com 2 grelhas" });
     // the same inventory sent again changes nothing: the request stands
@@ -293,7 +302,7 @@ describe("the pass as a workflow", () => {
   });
 
   it("reopens an approved plan when its scope changes, not when a count is corrected", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     const { entryId, itemId } = await plannedPass(app);
     await call(app, "request_plan_approval", { summary: "Plano" });
     approve(app);
@@ -415,7 +424,7 @@ describe("the pass as a workflow", () => {
   });
 
   it("closes the gate again when the plan is asked anew or the pass restarts", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     const { itemId } = await plannedPass(app);
     await call(app, "request_plan_approval", { summary: "Plano" });
     approve(app);
@@ -426,8 +435,100 @@ describe("the pass as a workflow", () => {
     approve(app);
     const restarted = await call(app, "update_inventory", { restart: true });
     expect(restarted).toMatchObject({ total: 0, phase: "reading" });
-    expect(app.project().aiWorkflow).toEqual({ inventory: [] });
+    // the user's choice to approve the plan stays with the pass started over
+    expect(app.project().aiWorkflow).toEqual({ inventory: [], reviewPlan: true });
     expect(await failure(app, "add_markings", {})).toContain("no approved plan");
+  });
+});
+
+describe("a pass the app approves by itself", () => {
+  it("approves the plan as soon as it is ready, and goes on to the marking", async () => {
+    const app = fakeApp();
+    const { itemId } = await plannedPass(app);
+    const asked = await call(app, "request_plan_approval", { summary: "Escala 1:50, 1 local." });
+    expect(asked).toMatchObject({ status: "approved" });
+    expect(app.notices.at(-1)).toContain("segue para a marcação");
+    expect(app.project().aiWorkflow?.checkpoint).toMatchObject({ status: "approved", auto: true });
+    expect(workflowStatus(app.project())).toMatchObject({ awaitingApproval: false });
+    await call(app, "add_markings", { item_id: itemId, points: [{ x: 10, y: 10 }] });
+    expect(workflowPhase(app.project())).toBe("marking");
+  });
+
+  it("does not send the marking back to the plan when the drawing asks for more", async () => {
+    const app = fakeApp();
+    await plannedPass(app);
+    await call(app, "request_plan_approval", { summary: "Plano" });
+    const wider = await call(app, "update_inventory", {
+      entries: [{ source: "Grelha 300x300 (legenda)", quantity: 4, note: "fora do escopo" }],
+    });
+    expect(wider.plan_reopened).toBeUndefined();
+    expect(app.project().aiWorkflow?.checkpoint).toMatchObject({ status: "approved" });
+  });
+
+  it("tells every phase what the user said when starting the pass, and get_workflow too", async () => {
+    const app = fakeApp();
+    app.ctx.commit((p) => startPass(p, { brief: "  Só exaustão; ignorar a prancha 3.  " }));
+    expect(app.project().aiWorkflow).toEqual({
+      inventory: [],
+      brief: "Só exaustão; ignorar a prancha 3.",
+    });
+    expect((await call(app, "get_workflow")).user_brief).toBe("Só exaustão; ignorar a prancha 3.");
+    expect(phaseKickoff(passPhase("reading"), 1, [], app.project())).toContain(
+      '"""\nSó exaustão; ignorar a prancha 3.\n"""',
+    );
+    // a pass under way keeps how it was started
+    expect(startPass(app.project(), { brief: "outra coisa", reviewPlan: true })).toBe(
+      app.project(),
+    );
+  });
+
+  it("corrects its own lines at once, and proposes changes to a person's", async () => {
+    const app = fakeApp({
+      project: {
+        items: [
+          {
+            id: "mine",
+            name: "Grelha do orçamentista",
+            kind: "count",
+            color: "#fff",
+            group: "Geral",
+            materialPrice: 0,
+            laborPrice: 0,
+            wastePct: 0,
+            system: "Insuflamento",
+          },
+        ],
+      },
+    });
+    const own = await call(app, "create_item", {
+      name: "Grelha 400x400",
+      kind: "count",
+      discipline: "Exaustão",
+      why_not_catalog: "teste",
+    });
+    expect(app.project().items.find((i) => i.id === own.item_id)).toMatchObject({
+      byAgent: true,
+      offCatalogReason: "teste",
+    });
+    expect(
+      await call(app, "update_item", { item_id: own.item_id, name: "Grelha 300x300" }),
+    ).toMatchObject({
+      status: "applied",
+      name: "Grelha 300x300",
+    });
+    expect(
+      await call(app, "update_system", { system: "Exaustão", new_name: "Exaustão WC" }),
+    ).toMatchObject({
+      status: "applied",
+    });
+    expect(app.project().items.find((i) => i.id === own.item_id)?.system).toBe("Exaustão WC");
+    expect(app.project().aiProposals ?? []).toEqual([]);
+
+    // a line a person made still goes to the review
+    expect(await call(app, "update_item", { item_id: "mine", name: "Outra" })).toMatchObject({
+      status: "pending_approval",
+    });
+    expect(app.project().items.find((i) => i.id === "mine")?.name).toBe("Grelha do orçamentista");
   });
 });
 
@@ -487,7 +588,7 @@ describe("the inventory", () => {
   });
 
   it("is saved with the takeoff", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     await plannedPass(app);
     await call(app, "request_plan_approval", { summary: "Plano" });
     const reopened = migrateProject(JSON.parse(JSON.stringify(app.project())));
@@ -695,7 +796,7 @@ describe("where an inventory entry was read", () => {
   });
 
   it("does not reopen a plan that waits for the answer: it is not what the user approves", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     const { entryId } = await plannedPass(app);
     await call(app, "request_plan_approval", { summary: "Plano" });
     const placed = await call(app, "update_inventory", {

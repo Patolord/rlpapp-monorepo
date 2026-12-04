@@ -38,6 +38,13 @@ export interface Item {
    */
   offCatalogReason?: string;
   /**
+   * The AI agent created this line (create_item, a duct network, a VRF system). Its own lines are
+   * the agent's to correct: update_item and update_system change them at once, where a line a
+   * person made gets a proposal for the review. Undefined on lines made by a person, and on lines
+   * the agent made before this field.
+   */
+  byAgent?: boolean;
+  /**
    * When the material price is from: the catalog quote's date, or the moment the user typed it.
    * The budget keeps this with the price so a proposal can be re-priced later and compared.
    */
@@ -521,7 +528,10 @@ export interface AiPlanCheckpoint {
    */
   requestedBy?: "builtin" | "external";
   approvedAt?: number;
-  /** Approved by the app with no person asked (an evaluation run). */
+  /**
+   * Approved by the app with no person asked: a pass whose plan the user did not choose to
+   * approve (`AiWorkflow.reviewPlan`), or an evaluation run.
+   */
   auto?: boolean;
 }
 
@@ -541,6 +551,16 @@ export interface AiPlanRevision {
  */
 export interface AiWorkflow {
   inventory: AiInventoryEntry[];
+  /**
+   * What the user told the agent when starting the pass (scope, sheets to skip, how to split the
+   * locations): every phase is told it. Absent when nothing was said.
+   */
+  brief?: string;
+  /**
+   * The user chose to approve the plan before the marking. Absent, the app approves the plan as
+   * soon as it is ready and the pass goes on without stopping: the user follows it and can stop it.
+   */
+  reviewPlan?: boolean;
   checkpoint?: AiPlanCheckpoint;
   /**
    * The user sent the plan back asking for adjustments (see `requestPlanRevision`): what the

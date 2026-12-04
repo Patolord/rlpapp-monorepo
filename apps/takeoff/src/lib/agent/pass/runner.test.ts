@@ -172,8 +172,18 @@ describe("the pass as data", () => {
 });
 
 describe("running a pass", () => {
-  it("runs the phases in order, stops for the approval and finishes after it", async () => {
+  it("runs from the reading to the check without stopping: the app approves the plan", async () => {
     const app = fakeApp();
+    const agent = diligentAgent(app);
+    expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "done" });
+    expect(agent.ran.map((r) => r.phase)).toEqual(["reading", "planning", "marking", "checking"]);
+    expect(app.project().aiWorkflow?.checkpoint).toMatchObject({ status: "approved", auto: true });
+    expect(agent.ran[2].kickoff).toContain("Plano da passada:\nEscala 1:50");
+    expect(agent.ran[2].kickoff).not.toContain("aprovado pelo usuário");
+  });
+
+  it("stops for the approval when the user chose to approve the plan, and finishes after it", async () => {
+    const app = fakeApp({ reviewPlan: true });
     const agent = diligentAgent(app);
     expect(await runPass(deps(app, agent.runPhase))).toEqual({ status: "awaiting_approval" });
     expect(agent.ran.map((r) => r.phase)).toEqual(["reading", "planning"]);
@@ -404,7 +414,7 @@ describe("running the marking one unit at a time", () => {
     expect(exaust.kickoff).toContain("Unidade de marcação desta conversa: Exaustão");
     expect(exaust.kickoff).toContain("(ainda em aberto: Infra AC)");
     expect(exaust.kickoff).toContain('"Quadro: grelha 400x400 (x2)"');
-    expect(exaust.kickoff).toContain("Plano aprovado pelo usuário:");
+    expect(exaust.kickoff).toContain("Plano da passada:");
     // nothing of the other discipline: neither its entries nor what it lacks
     expect(exaust.kickoff).not.toContain("ifusor");
     expect(infra.kickoff).toContain("Unidade de marcação desta conversa: Infra AC");

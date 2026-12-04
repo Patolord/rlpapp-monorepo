@@ -71,6 +71,11 @@ export function fakeApp(
     doc?: FakeDoc;
     /** No one reviews the plan of a pass, as in an evaluation run. */
     autoApprovePlan?: boolean;
+    /**
+     * The pass was started by a user who chose to approve its plan (`AiWorkflow.reviewPlan`):
+     * the takeoff opens with that pass started. Without it, the app approves plans by itself.
+     */
+    reviewPlan?: boolean;
     /** Which agent calls the tools; an external MCP client unless said otherwise. */
     origin?: AgentContext["origin"];
   } = {},
@@ -83,6 +88,12 @@ export function fakeApp(
     activeDrawingId: "d1",
     ...init.project,
   };
+  if (init.reviewPlan) {
+    project = {
+      ...project,
+      aiWorkflow: { inventory: [], ...project.aiWorkflow, reviewPlan: true },
+    };
+  }
   // counts the takeoffs opened, as the store does: the view log tells one from the next by it
   let session = 0;
   let memory = emptyMemory();

@@ -62,7 +62,7 @@ const sendBack = (app: FakeApp, feedback: string, now = 5) =>
 
 describe("sending the plan back with adjustments", () => {
   it("reopens the plan with what the user asked, and records no approval", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     const { itemId } = await planAwaiting(app);
     expect(passStep(app.project())).toEqual({ kind: "approval" });
 
@@ -113,7 +113,7 @@ describe("sending the plan back with adjustments", () => {
   });
 
   it("keeps the feedback within its limit", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     await planAwaiting(app);
     sendBack(app, "x".repeat(MAX_PLAN_FEEDBACK + 500));
     expect(app.project().aiWorkflow?.planRevision?.feedback).toHaveLength(MAX_PLAN_FEEDBACK);
@@ -135,7 +135,7 @@ describe("sending the plan back with adjustments", () => {
   });
 
   it("hands the feedback to the planning phase in get_workflow, until a new plan is put up", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     await planAwaiting(app);
     expect((await call(app, "get_workflow")).plan_revision).toBeUndefined();
 
@@ -175,7 +175,7 @@ describe("sending the plan back with adjustments", () => {
   });
 
   it("quotes the feedback in the message that opens the planning phase, and only there", async () => {
-    const app = fakeApp();
+    const app = fakeApp({ reviewPlan: true });
     await planAwaiting(app);
     const before = phaseKickoff(passPhase("planning"), 1, [], app.project());
     expect(before).not.toContain("pediu estes ajustes");
@@ -196,7 +196,7 @@ describe("sending the plan back with adjustments", () => {
   });
 
   it("runs the planning phase of the pass again, and waits for the new plan's approval", async () => {
-    const app = fakeApp({ origin: "builtin" });
+    const app = fakeApp({ reviewPlan: true, origin: "builtin" });
     await planAwaiting(app);
     const ran: { phase: string; kickoff: string }[] = [];
     const runPhase = async ({ phase, kickoff }: PhaseRun): Promise<PhaseTurn> => {
