@@ -3,7 +3,7 @@ import { emptyProject, type Project } from "./types";
 import { buildSheetExport, defaultXlsxOptions, xlsxFileName, xlsxTabs } from "./xlsxExport";
 
 /**
- * The "Exportar planilha" options: which discipline tabs go into the workbook, how each is split,
+ * The Planilha page's options: which discipline tabs go into the workbook, how each is split,
  * whether Resumo, zero-quantity items and prices are printed. Quantities come from count
  * markings so the numbers are exact.
  */
@@ -70,6 +70,7 @@ describe("xlsx export options", () => {
     expect(sheet.resumo).toBe(true);
     expect(sheet.sheets[1].sections.map((s) => s.name)).toEqual(["Rede de Dutos", "Difusores"]);
     expect(sheet.sheets[1].sections[1].rows[0]).toEqual({
+      itemId: "grelha",
       name: "grelha",
       unit: "pç",
       qty: 2,

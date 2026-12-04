@@ -71,7 +71,8 @@ export function useHotkeys() {
           case "e":
             e.preventDefault();
             if (e.shiftKey) s.setReportOpen(true);
-            else s.setXlsxExportOpen(true);
+            // on the Planilha page itself, Ctrl+E exports (SheetPage catches it first)
+            else s.setWorkspace("sheet");
             return;
           case "a": {
             const container =

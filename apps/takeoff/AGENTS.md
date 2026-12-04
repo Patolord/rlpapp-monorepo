@@ -86,13 +86,17 @@ Full tree in the README's "Layout" section. Where to start:
   canvas and report).
 - `src/lib/report/`: cutout report PDF (pure planning in `plan.ts`/`pages.ts`, writing in
   `write.ts` with pdf-lib); preview in `src/lib/reportPreview.ts`.
-- `src/lib/xlsxPreview/`: the preview beside the options of "Exportar planilha"
-  (`components/ExportXlsxDialog.tsx`, `components/XlsxPreview.tsx`). The workbook is built by
-  the export's own writer (`createBudgetWorkbook` in `xlsxBudgetWriter.ts`) and drawn as Excel
-  shows it: `formula.ts` evaluates its formulas (and writes them as a pt-BR Excel does),
-  `numberFormat.ts` applies the number formats, `sheetView.ts` turns a worksheet into the grid.
-  A formula or function the evaluator does not know shows `#NOME?` in the preview: extend
-  `FUNCTIONS` when the writer starts using one.
+- `src/lib/xlsxPreview/`: the Planilha page (`components/SheetPage.tsx`), the budget workbook as
+  a main view beside the drawings (`workspace` in `store/view.ts`; the "Planilha" tab of
+  `DrawingTabs`, Ctrl+E), where it is checked, edited and exported. The workbook is built by the
+  export's own writer (`createBudgetWorkbook` in `xlsxBudgetWriter.ts`) and drawn as Excel shows
+  it by `components/Spreadsheet.tsx`: `formula.ts` evaluates its formulas (and writes them as a
+  pt-BR Excel does), `numberFormat.ts` applies the number formats, `sheetView.ts` turns a
+  worksheet into the grid. Its cells edit the takeoff, never the sheet: the writer notes where
+  each item line and each tab's BDI landed (`BudgetLinks`), and `sheetEdit.ts` says which cells
+  are editable (description, unit prices, the tab's BDI) and what typing into them changes.
+  A formula or function the evaluator does not know shows `#NOME?`: extend `FUNCTIONS` when the
+  writer starts using one.
 - `src/lib/pdf/`: page rendering, vector snap index (Web Worker), magic area, text, symbol search.
 - `src/lib/agent/`: the AI agent's side of the app (README "Agente de IA"). `protocol.ts` is the
   MCP server (JSON-RPC over one HTTP POST per message), `readTools.ts` / `writeTools.ts` /

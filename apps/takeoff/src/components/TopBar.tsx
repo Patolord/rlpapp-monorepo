@@ -23,7 +23,8 @@ export function TopBar() {
   const setProjectMeta = useStore((s) => s.setProjectMeta);
   const filePath = useStore((s) => s.filePath);
   const sentToApp = useStore((s) => s.project.sentToApp);
-  const { setXlsxExportOpen, setReportOpen, setSendBudgetOpen } = useStore.getState();
+  const onSheet = useStore((s) => s.workspace === "sheet");
+  const { setWorkspace, setReportOpen, setSendBudgetOpen } = useStore.getState();
   const webMode = isWebMode();
   const hasCloudWorkspace = webMode && getActiveWebWorkspace() !== null;
   const saveState = dirty
@@ -120,10 +121,15 @@ export function TopBar() {
         </Button>
         <Button
           variant="primary"
-          onClick={() => setXlsxExportOpen(true)}
-          title={`${mod("E")}: exporta a planilha orçamentária (escolha as disciplinas e opções)`}
+          aria-pressed={onSheet}
+          onClick={() => setWorkspace(onSheet ? "drawings" : "sheet")}
+          title={
+            onSheet
+              ? "Voltar às plantas"
+              : `${mod("E")}: abre a planilha orçamentária (editar, conferir e exportar o .xlsx)`
+          }
         >
-          <FileSpreadsheet size={16} /> Planilha .xlsx
+          <FileSpreadsheet size={16} /> {onSheet ? "Plantas" : "Planilha"}
         </Button>
         <ProjectMenu />
         <AccountMenu />

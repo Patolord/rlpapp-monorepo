@@ -466,7 +466,7 @@ function writeFooter(
   sys: SystemSheet,
   totalRow: number,
   startRow: number,
-) {
+): CellAt {
   let r = startRow;
   const total = (c: number) => cellRef(c, totalRow);
   let pointsCell: string | null = null;
@@ -543,7 +543,7 @@ function writeFooter(
         );
       }
     }
-    return;
+    return { row: bdiLine, col: COL_U_MAT };
   }
 
   if (sys.footer.length > 0) {
@@ -556,6 +556,7 @@ function writeFooter(
   }
   writeCell(ws, r, COL_T_TOT, "TOTAL", st.footHead);
   r += 1;
+  const chosenCell = { row: r, col: COL_T_MAT };
 
   for (let k = 0; k < factors.length; k++) {
     const f = factors[k];
@@ -577,6 +578,7 @@ function writeFooter(
     ws.getRow(r).height = 15;
     r += 1;
   }
+  return chosenCell;
 }
 
 interface SystemTotals {
@@ -584,12 +586,27 @@ interface SystemTotals {
   bdi: number;
 }
 
+/** A cell by its 1-based row and column. */
+export interface CellAt {
+  row: number;
+  col: number;
+}
+
+/**
+ * Where the takeoff shows through a written sheet, for the Planilha page to edit it in place:
+ * per worksheet name, the row of each item line and the cell of the tab's own BDI.
+ */
+export interface BudgetLinks {
+  sheets: Map<string, { system: string; itemRows: Map<number, string>; bdi: CellAt }>;
+}
+
 function writeSystemSheet(
   ws: ExcelJS.Worksheet,
   st: Styles,
   x: SheetExport,
   sys: SystemSheet,
-): Omit<SystemTotals, "sheet"> {
+  itemRows: Map<number, string>,
+): Omit<SystemTotals, "sheet"> & { bdiCell: CellAt } {
   writeHeaderBlock(ws, st, x, sys.system);
   writeColumnHeader(ws, st, ["MATERIAL", "M. DE OBRA", "TOTAL"]);
   let r = 10;
@@ -614,6 +631,7 @@ function writeSystemSheet(
       const row = section.rows[ri];
       writeCell(ws, r, COL_ITEM, `${n}.${ri + 1}`, boxed(st.center, COL_ITEM));
       writeCell(ws, r, COL_DESC, row.name, st.text);
+      if (row.itemId) itemRows.set(r, row.itemId);
       writeCell(ws, r, COL_UNIT, row.unit, st.centerWrap);
       writeCell(ws, r, COL_QTY, row.qty, st.qty);
       writeCell(ws, r, COL_U_MAT, row.materialPrice, st.price);
@@ -675,9 +693,9 @@ function writeSystemSheet(
   const totalRow = r;
   r += 1;
 
-  writeFooter(ws, st, sys, totalRow, r);
+  const bdiCell = writeFooter(ws, st, sys, totalRow, r);
   setBudgetLayout(ws);
-  return { bdi: sys.bdi };
+  return { bdi: sys.bdi, bdiCell };
 }
 
 function writeResumo(
@@ -769,9 +787,10 @@ function writeResumo(
 
 /**
  * The Planilha Orçamentária workbook in memory: what `buildBudgetWorkbook` writes, and what the
- * export dialog's preview draws (`xlsxPreview/sheetView.ts`).
+ * Planilha page draws (`xlsxPreview/sheetView.ts`). With `links`, also notes where each item
+ * line and each tab's BDI landed, so the page can edit them.
  */
-export function createBudgetWorkbook(sheet: SheetExport): ExcelJS.Workbook {
+export function createBudgetWorkbook(sheet: SheetExport, links?: BudgetLinks): ExcelJS.Workbook {
   const st = buildStyles();
   const wb = new ExcelJS.Workbook();
   wb.creator = "RLP Takeoff";
@@ -788,8 +807,10 @@ export function createBudgetWorkbook(sheet: SheetExport): ExcelJS.Workbook {
     const name = sanitizeSheetName(sys.system, taken);
     taken.push(name);
     const ws = wb.addWorksheet(name);
-    const t = writeSystemSheet(ws, st, sheet, sys);
+    const itemRows = new Map<number, string>();
+    const { bdiCell, ...t } = writeSystemSheet(ws, st, sheet, sys, itemRows);
     totals.push({ sheet: name, ...t });
+    links?.sheets.set(name, { system: sys.system, itemRows, bdi: bdiCell });
   }
 
   if (resumoWs) {

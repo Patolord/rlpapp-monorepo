@@ -14,7 +14,7 @@ import { Button } from "./ui";
 /** Mirrors the workbook: one block per discipline (tab), locations or groups as inline headers. */
 export function QuotePanel() {
   const project = useStore((s) => s.project);
-  const { updateItem, setProjectMeta, setStatus, moveItemInBudget, setXlsxExportOpen } =
+  const { updateItem, setProjectMeta, setStatus, moveItemInBudget, setWorkspace } =
     useStore.getState();
   const quote = useMemo(() => buildQuote(project), [project]);
   const sheets = useMemo(() => systemSheets(project), [project]);
@@ -308,10 +308,10 @@ export function QuotePanel() {
         <div className="flex gap-2 pt-2">
           <Button
             variant="primary"
-            onClick={() => setXlsxExportOpen(true)}
-            title={`${mod("E")}: exporta a planilha orçamentária (escolha as disciplinas e opções)`}
+            onClick={() => setWorkspace("sheet")}
+            title={`${mod("E")}: abre a planilha orçamentária (editar, conferir e exportar o .xlsx)`}
           >
-            <FileSpreadsheet size={16} /> Planilha .xlsx
+            <FileSpreadsheet size={16} /> Planilha
           </Button>
           <Button onClick={() => void copyCsv()}>
             <Copy size={16} /> Copiar CSV

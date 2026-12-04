@@ -29,6 +29,8 @@ export interface SheetExport {
 }
 
 export interface SheetRow {
+  /** The takeoff item the line prints, so the Planilha page can edit it (not written to the file). */
+  itemId?: string;
   name: string;
   unit: string;
   qty: number;
@@ -36,7 +38,7 @@ export interface SheetRow {
   laborPrice: number;
 }
 
-/** What goes into the budget workbook: chosen in the "Exportar planilha" dialog. */
+/** What goes into the budget workbook: chosen on the Planilha page. */
 export interface XlsxExportOptions {
   /** Discipline tabs to write, in any order; null writes every one. */
   systems: string[] | null;
@@ -101,6 +103,7 @@ export function buildSheetExport(
           rows: sec.rows
             .filter((r) => !options.hideEmpty || r.qty > 0)
             .map((r) => ({
+              itemId: r.item.id,
               name: r.item.name,
               unit: unitLabel(r.unit),
               qty: r.qty,

@@ -13,7 +13,6 @@ import { CatalogSettingsDialog } from "./components/CatalogSettingsDialog";
 import { DrawingTabs } from "./components/DrawingTabs";
 import { DuctDialog } from "./components/DuctDialog";
 import { EstimateDialog } from "./components/EstimateDialog";
-import { ExportXlsxDialog } from "./components/ExportXlsxDialog";
 import { KitPicker } from "./components/KitPicker";
 import { KitsDialog } from "./components/KitsDialog";
 import { LegendDialog } from "./components/LegendDialog";
@@ -23,6 +22,7 @@ import { PanelDivider } from "./components/PanelDivider";
 import { RevisionDialog } from "./components/RevisionDialog";
 import { SelectionBar } from "./components/SelectionBar";
 import { SendBudgetDialog } from "./components/SendBudgetDialog";
+import { SheetPage } from "./components/SheetPage";
 import { Sidebar } from "./components/Sidebar";
 import { SimilarPreviewBar } from "./components/SimilarPreviewBar";
 import { SpecialtyDrawer } from "./components/SpecialtyDrawer";
@@ -182,6 +182,8 @@ export default function App() {
   const sidebarOpen = useStore((s) => s.sidebarOpen);
   // the start screen has nothing to list or price: no side panel until a takeoff is open
   const projectOpen = useStore(selectProjectOpen);
+  // the Planilha page takes the drawing's place; the drawing stays mounted under it
+  const sheetOpen = useStore((s) => s.workspace === "sheet") && projectOpen;
   useEffect(() => {
     if (!status) return;
     const id = window.setTimeout(() => useStore.getState().setStatus(null), 6000);
@@ -193,11 +195,12 @@ export default function App() {
       <TopBar />
       <DrawingTabs />
       <div className="flex min-h-0 flex-1">
-        <ToolRail />
-        <PageStrip />
+        {!sheetOpen && <ToolRail />}
+        {!sheetOpen && <PageStrip />}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">
             <Viewer />
+            {sheetOpen && <SheetPage />}
             {!numPages && <Welcome />}
             <SimilarPreviewBar />
             <AiReviewBar />
@@ -210,7 +213,7 @@ export default function App() {
             <LegendDialog />
             <RevisionDialog />
           </div>
-          <SpecialtyDrawer />
+          {!sheetOpen && <SpecialtyDrawer />}
         </div>
         {projectOpen && <PanelDivider />}
         {projectOpen && sidebarOpen && <Sidebar />}
@@ -226,7 +229,6 @@ export default function App() {
       <WeightsDialog />
       <CatalogSettingsDialog />
       <SendBudgetDialog />
-      <ExportXlsxDialog />
       <DuctDialog />
       <VrfDialog />
       <VrfBrandsDialog />

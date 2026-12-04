@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FileText, FileUp, Plus, X } from "lucide-react";
+import { FileSpreadsheet, FileText, FileUp, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { confirmDialog } from "../lib/dialogs";
 import { pickAndOpenPdf, replaceDrawingPdf, switchDrawing } from "../lib/files";
@@ -18,6 +18,7 @@ const DRAG_THRESHOLD = 5;
 
 /**
  * One tab per planta (PDF) of the takeoff; markings and locations belong to the chosen one.
+ * The "Planilha" tab in front swaps the drawing for the budget workbook (`SheetPage`).
  * Tabs can be dragged to reorder the plantas (the order is saved with the takeoff). Dragging
  * uses pointer events, not HTML5 drag and drop: Tauri's window drop handler (dragDropEnabled,
  * which opens PDFs dropped on the window) swallows HTML5 drag events inside the webview.
@@ -26,13 +27,20 @@ export function DrawingTabs() {
   const drawings = useStore((s) => s.project.drawings);
   const activeId = useStore((s) => s.project.activeDrawingId);
   const measurements = useStore((s) => s.project.measurements);
-  const { removeDrawing, moveDrawing } = useStore.getState();
+  const hasItems = useStore((s) => s.project.items.length > 0);
+  const onSheet = useStore((s) => s.workspace === "sheet");
+  const { removeDrawing, moveDrawing, setWorkspace } = useStore.getState();
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropSpot | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   /** Press in progress: which tab, where it started, and whether it turned into a drag. */
   const press = useRef<{ id: string; x: number; dragging: boolean } | null>(null);
-  if (drawings.length === 0) return null;
+  // a takeoff by estimate alone has no plantas but still a budget to see
+  if (drawings.length === 0 && !hasItems) return null;
+  const showDrawing = (id: string) => {
+    setWorkspace("drawings");
+    if (id !== activeId) void switchDrawing(id);
+  };
   const marks = (id: string) => measurements.filter((m) => m.drawingId === id).length;
 
   /** Tab under the pointer and the side of it the pointer is on. */
@@ -88,8 +96,8 @@ export function DrawingTabs() {
     if (p.dragging) {
       const spot = spotAt(e.clientX);
       if (spot) dropAt(p.id, spot);
-    } else if (p.id !== activeId) {
-      void switchDrawing(p.id);
+    } else {
+      showDrawing(p.id);
     }
     setDragId(null);
     setDrop(null);
@@ -107,8 +115,25 @@ export function DrawingTabs() {
       aria-label="Plantas do takeoff"
       className="flex h-9 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-neutral-700 bg-neutral-800 px-2 text-xs"
     >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={onSheet}
+        onClick={() => setWorkspace("sheet")}
+        title={`Planilha orçamentária: conferir, editar descrições, preços e BDI, e exportar o .xlsx (${mod("E")})`}
+        className={clsx(
+          "mr-1 flex h-8 shrink-0 items-center gap-1.5 rounded-t-md border border-b-0 px-2.5",
+          onSheet
+            ? "border-neutral-700 bg-neutral-900 font-medium text-neutral-100"
+            : "border-transparent text-neutral-400 hover:bg-neutral-700/60 hover:text-neutral-100",
+        )}
+      >
+        <FileSpreadsheet size={14} className={onSheet ? "text-[#2f9e5f]" : "text-neutral-500"} />
+        Planilha
+      </button>
+      {drawings.length > 0 && <span className="mb-2 h-4 w-px shrink-0 bg-neutral-700" />}
       {drawings.map((d) => {
-        const active = d.id === activeId;
+        const active = d.id === activeId && !onSheet;
         const n = marks(d.id);
         const over = drop?.id === d.id && dragId !== d.id ? drop.side : null;
         return (
@@ -138,7 +163,7 @@ export function DrawingTabs() {
               title={`${d.name} · ${n} ${n === 1 ? "marcação" : "marcações"}`}
               onClick={(e) => {
                 // mouse presses are handled on the tab (pointer up); this covers the keyboard
-                if (e.detail === 0 && !active) void switchDrawing(d.id);
+                if (e.detail === 0 && !active) showDrawing(d.id);
               }}
               className="flex min-w-0 items-center gap-1.5"
             >
