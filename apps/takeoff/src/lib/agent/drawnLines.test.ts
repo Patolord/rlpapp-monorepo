@@ -92,7 +92,7 @@ describe("keepJoined", () => {
       [{ x: 100, y: 83 }],
       6,
     );
-    expect(runs[1]).toEqual([
+    expect(runs[1].points).toEqual([
       { x: 98, y: 0 },
       { x: 100, y: 83 },
     ]);
@@ -208,5 +208,166 @@ describe("traceLine", () => {
     ]);
     expect(traceLine(idx, { x: 20, y: 1 }, 6, 0)?.stops).toEqual(["closed", "closed"]);
     expect(traceLine(idx, { x: 25, y: 25 }, 6, 0)).toBeNull();
+  });
+});
+
+describe("keepJoined, what it refuses", () => {
+  const run = (given: [number, number][], snapped: [number, number][] = given) => ({
+    given: given.map(([x, y]) => ({ x, y })),
+    snapped: snapped.map(([x, y]) => ({ x, y })),
+  });
+
+  it("never joins a short run's end to its own start", () => {
+    const [out] = keepJoined(
+      [
+        run([
+          [100, 100],
+          [104, 100],
+        ]),
+      ],
+      [],
+      6,
+    );
+    expect(out.points).toEqual([
+      { x: 100, y: 100 },
+      { x: 104, y: 100 },
+    ]);
+    expect(out).toMatchObject({ movedStart: false, movedEnd: false });
+  });
+
+  it("keeps the join the model made over one the snapping alone made", () => {
+    // the model put the second run's start on the first run's end (4 pt off); the snapping
+    // moved it 2 pt from another run's end, which the model did not join it to
+    const [, second] = keepJoined(
+      [
+        run([
+          [0, 100],
+          [100, 100],
+        ]),
+        run(
+          [
+            [104, 100],
+            [104, 200],
+          ],
+          [
+            [112, 100],
+            [104, 200],
+          ],
+        ),
+      ],
+      [{ x: 114, y: 100 }],
+      6,
+    );
+    expect(second.points[0]).toEqual({ x: 100, y: 100 });
+    expect(second.movedStart).toBe(true);
+    expect(second.movedEnd).toBe(false);
+  });
+
+  it("does not fold a run onto one point when both its ends are near one other end", () => {
+    const [out] = keepJoined(
+      [
+        run([
+          [101, 100],
+          [103, 100],
+        ]),
+      ],
+      [{ x: 100, y: 100 }],
+      6,
+    );
+    expect(out.points).toEqual([
+      { x: 101, y: 100 },
+      { x: 103, y: 100 },
+    ]);
+  });
+});
+
+describe("centreDuct, what it refuses", () => {
+  it("does not centre a leg that lies outside the two sides", () => {
+    // sides 16 apart (within the tolerance of a 20 pt section), both below the leg at y 99
+    const idx = index([
+      [0, 100, 300, 100],
+      [0, 116, 300, 116],
+    ]);
+    const out = centreDuct(
+      idx,
+      [
+        { x: 10, y: 99 },
+        { x: 250, y: 99 },
+      ],
+      [20],
+    );
+    expect(out.centred).toEqual([false]);
+    expect(out.points[0]).toEqual({ x: 10, y: 99 });
+  });
+
+  it("keeps two legs in line as given when only one finds its sides", () => {
+    const idx = index([
+      [0, 100, 150, 100],
+      [0, 120, 150, 120],
+    ]);
+    const given = [
+      { x: 10, y: 104 },
+      { x: 100, y: 104 },
+      { x: 300, y: 104 },
+    ];
+    const out = centreDuct(idx, given, [20]);
+    expect(out.centred).toEqual([false, false]);
+    expect(out.points).toEqual(given);
+  });
+});
+
+describe("traceLine at tees", () => {
+  it("stops where another line ends on the middle of the one followed", () => {
+    // the vectors keep the main line whole: the branch only ends on it
+    const idx = index([
+      [0, 100, 200, 100],
+      [100, 100, 100, 150],
+    ]);
+    expect(traceLine(idx, { x: 50, y: 101 }, 6, 0)).toEqual({
+      points: [
+        { x: 0, y: 100 },
+        { x: 100, y: 100 },
+      ],
+      stops: ["end", "junction"],
+    });
+    expect(traceLine(idx, { x: 150, y: 101 }, 6, 0)).toEqual({
+      points: [
+        { x: 100, y: 100 },
+        { x: 200, y: 100 },
+      ],
+      stops: ["junction", "end"],
+    });
+  });
+
+  it("stops at a tee further along the walk, and at the foot of a branch", () => {
+    const idx = index([
+      [0, 0, 50, 0],
+      [50, 0, 200, 0],
+      [120, 0, 120, 40],
+    ]);
+    expect(traceLine(idx, { x: 10, y: 1 }, 6, 0)).toEqual({
+      points: [
+        { x: 0, y: 0 },
+        { x: 120, y: 0 },
+      ],
+      stops: ["end", "junction"],
+    });
+    // followed from the branch, it ends on the main line's side
+    expect(traceLine(idx, { x: 121, y: 20 }, 6, 0)).toEqual({
+      points: [
+        { x: 120, y: 0 },
+        { x: 120, y: 40 },
+      ],
+      stops: ["junction", "end"],
+    });
+  });
+
+  it("does not take a line crossing the one followed, or a piece along it, for a tee", () => {
+    const idx = index([
+      [0, 100, 200, 100],
+      [100, 50, 100, 150],
+      [60, 100, 140, 100],
+    ]);
+    expect(traceLine(idx, { x: 20, y: 101 }, 6, 0)?.stops).toEqual(["end", "end"]);
   });
 });

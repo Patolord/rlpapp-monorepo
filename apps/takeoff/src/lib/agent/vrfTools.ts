@@ -36,9 +36,9 @@ import {
   str,
   stringList,
 } from "./args";
-import { keepJoined, SNAP_SCHEMA, snapShapes, snapSource } from "./drawnLines";
+import { keepJoined, SNAP_SCHEMA, snapShape, snapSource } from "./drawnLines";
 import { disciplineFor, disciplineOptions } from "./edits";
-import { assertOnPage, editOnDrawing, resolvePage } from "./target";
+import { assertLocationKept, assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
 import {
   LOCATION_ID_CREATE_SCHEMA,
@@ -437,33 +437,46 @@ const addVrfRuns: AgentTool = {
     });
 
     const src = await snapSource(args, target.doc, target.page);
-    const onPage = project.measurements.filter(
-      (m) =>
-        m.itemId === systemId &&
-        m.vrf &&
-        m.drawingId === target.drawingId &&
-        m.page === target.page &&
-        m.points.length > 0,
-    );
-    const placed = keepJoined(
-      parsed.map((run, i) => ({
-        given: run.pts,
-        snapped: snapShapes(src, [run.pts], 2, (_, j) => `runs[${i}].points[${j}]`)[0],
-      })),
-      onPage.flatMap((m) => [m.points[0], m.points[m.points.length - 1]]),
-      JOIN_TOLERANCE,
+    const snapped = parsed.map((run) =>
+      src.idx
+        ? snapShape(src.idx, run.pts, 2)
+        : { points: run.pts, snapped: run.pts.map(() => false) },
     );
 
+    // the takeoff may have changed while the page's lines were read: what the runs join or
+    // point at is taken from the takeoff this edit changes
     const made = editOnDrawing(ctx, target.drawingId, (p) => {
       if (!p.items.some((i) => i.id === systemId && i.derived === "vrf")) {
         throw new ToolError(`VRF system "${systemId}" is no longer in the open takeoff.`);
       }
+      for (const run of parsed) {
+        assertLocationKept(p, run.locationId);
+        const parent = run.spec.parent;
+        if (parent && !p.measurements.some((m) => m.id === parent && m.itemId === systemId)) {
+          throw new ToolError(
+            `The upstream run "${parent}" was removed while this call ran. Nothing was marked: call get_vrf_summary and start again.`,
+          );
+        }
+      }
+      const onPage = p.measurements.filter(
+        (m) =>
+          m.itemId === systemId &&
+          m.vrf &&
+          m.drawingId === target.drawingId &&
+          m.page === target.page &&
+          m.points.length > 0,
+      );
+      const joined = keepJoined(
+        parsed.map((run, k) => ({ given: run.pts, snapped: snapped[k].points })),
+        onPage.flatMap((m) => [m.points[0], m.points[m.points.length - 1]]),
+        JOIN_TOLERANCE,
+      );
       const added: Measurement[] = parsed.map((item, k) => ({
         id: newId(),
         itemId: systemId,
         drawingId: target.drawingId,
         page: target.page,
-        points: placed[k],
+        points: joined[k].points,
         vrf: item.spec,
         ...(item.vertical && item.vertical > 0 ? { vertical: item.vertical } : {}),
         ...(item.repeat && item.repeat > 1 ? { repeat: Math.round(item.repeat) } : {}),
@@ -474,7 +487,19 @@ const addVrfRuns: AgentTool = {
       return {
         project: { ...p, measurements: [...p.measurements, ...added] },
         added,
+        joined,
       };
+    });
+
+    // an end a join moved sits on another run's end, not on the line the snapping found
+    parsed.forEach((run, i) => {
+      const last = run.pts.length - 1;
+      snapped[i].snapped.forEach((ok, j) => {
+        const label = `runs[${i}].points[${j}]`;
+        const r = made.joined[i];
+        if ((j === 0 && r.movedStart) || (j === last && r.movedEnd)) src.tally.addJoined(label);
+        else src.tally.add(label, ok);
+      });
     });
 
     ctx.notify(`IA: ${made.added.length} trecho(s) VRF em ${system.name}`);

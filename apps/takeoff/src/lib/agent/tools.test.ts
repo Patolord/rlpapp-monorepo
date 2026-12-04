@@ -1871,3 +1871,62 @@ describe("runs on the drawing's lines", () => {
     );
   });
 });
+
+describe("runs when the takeoff changes while the lines are read", () => {
+  const given = [
+    { x: 103, y: 97 },
+    { x: 296, y: 104 },
+  ];
+
+  it("marks nothing when its line was removed meanwhile", async () => {
+    let during: (() => void) | undefined;
+    const app = fakeApp({
+      doc: { lines: [[100, 100, 300, 100]], whileReadingLines: () => during?.() },
+    });
+    const { item_id: itemId } = (
+      await call(app, "create_item", {
+        name: "Tubo de cobre",
+        kind: "linear",
+        discipline: "Exaustão",
+        why_not_catalog: "teste",
+      })
+    ).data;
+    during = () => app.ctx.commit((p) => ({ ...p, items: p.items.filter((i) => i.id !== itemId) }));
+    expect(await failure(app, "add_markings", { item_id: itemId, paths: [given] })).toMatch(
+      /removed or changed while this call was running/,
+    );
+    expect(app.project().measurements).toHaveLength(0);
+  });
+
+  it("marks nothing when its location was removed meanwhile", async () => {
+    let during: (() => void) | undefined;
+    const app = fakeApp({
+      doc: { lines: [[100, 100, 300, 100]], whileReadingLines: () => during?.() },
+    });
+    const { location_id: locationId } = (
+      await call(app, "create_location", { name: "Sala 1", polygon: square(50, 50, 400) })
+    ).data;
+    const { item_id: itemId } = (
+      await call(app, "create_item", {
+        name: "Tubo de cobre",
+        kind: "linear",
+        discipline: "Exaustão",
+        why_not_catalog: "teste",
+      })
+    ).data;
+    during = () =>
+      app.ctx.commit((p) => ({
+        ...p,
+        locations: p.locations.filter((l) => l.id !== locationId),
+        zones: p.zones.filter((z) => z.locationId !== locationId),
+      }));
+    expect(
+      await failure(app, "add_markings", {
+        item_id: itemId,
+        paths: [given],
+        location_id: locationId,
+      }),
+    ).toMatch(/was removed from the takeoff while this call was running/);
+    expect(app.project().measurements).toHaveLength(0);
+  });
+});

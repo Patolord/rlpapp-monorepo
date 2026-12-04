@@ -48,7 +48,7 @@ import {
   removeAiSuggestions,
   withPageScale,
 } from "./edits";
-import { assertOnPage, editOnDrawing, resolvePage } from "./target";
+import { assertLocationKept, assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
 import { LOCATION_ID_CREATE_SCHEMA, parseLocationOverrideForCreate } from "./updateTools";
 
@@ -377,12 +377,27 @@ const addMarkings: AgentTool = {
     }
     const label = optStr(args, "label");
     const locationId = parseLocationOverrideForCreate(args, project);
-    const made = editOnDrawing(ctx, target.drawingId, (p) =>
-      addAiMeasurements(p, { drawingId: target.drawingId, page: target.page }, item, list, {
-        label,
-        locationId,
-      }),
-    );
+    // the takeoff may have changed while the page's lines were read: the item and the location
+    // are checked again in the takeoff this edit changes
+    const made = editOnDrawing(ctx, target.drawingId, (p) => {
+      const current = p.items.find((i) => i.id === itemId);
+      if (!current || current.kind !== item.kind) {
+        throw new ToolError(
+          `"${item.name}" was removed or changed while this call was running. Nothing was marked. Call get_takeoff and start again.`,
+        );
+      }
+      assertLocationKept(p, locationId);
+      return addAiMeasurements(
+        p,
+        { drawingId: target.drawingId, page: target.page },
+        current,
+        list,
+        {
+          label,
+          locationId,
+        },
+      );
+    });
     if (made.ids.length > 0) {
       ctx.notify(`IA: ${made.ids.length} marcação(ões) de ${item.name} em ${target.drawing.name}`);
     }
@@ -433,6 +448,7 @@ const addKitRun: AgentTool = {
     const run = src ? snapShapes(src, [given], 2, (_, j) => `points[${j}]`)[0] : given;
     const locationId = parseLocationOverrideForCreate(args, ctx.project());
     const { project: next, ids } = editOnDrawing(ctx, target.drawingId, (p) => {
+      assertLocationKept(p, locationId);
       const project = kitRun(p, catalog, kit, {
         drawingId: target.drawingId,
         page: target.page,

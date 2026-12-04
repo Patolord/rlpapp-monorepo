@@ -41,7 +41,7 @@ import {
 } from "./args";
 import { centreDuct, SnapTally, snapSource } from "./drawnLines";
 import { disciplineFor, disciplineOptions } from "./edits";
-import { assertOnPage, editOnDrawing, resolvePage } from "./target";
+import { assertLocationKept, assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
 import {
   LOCATION_ID_CREATE_SCHEMA,
@@ -354,24 +354,27 @@ const addDuctRuns: AgentTool = {
 
     // a duct is drawn as its two sides: each leg goes midway between them, not onto one
     const src = await snapSource(args, target.doc, target.page);
-    const drawnScale = pageScale(project, target.drawingId, target.page);
-    const centring = src.idx && !drawnScale ? new SnapTally(NO_SCALE_TO_CENTRE) : src.tally;
-    const placed = parsed.map((run, i) => {
-      if (!src.idx || !drawnScale) return run.pts;
-      const sides = [run.spec.a, run.spec.b].map(
-        (cm) => toBaseUnit(cm, "cm", drawnScale.unit) * drawnScale.pointsPerUnit,
-      );
-      const out = centreDuct(src.idx, run.pts, sides);
-      out.centred.forEach((ok, j) => {
-        centring.add(`runs[${i}] leg ${j + 1}`, ok);
-      });
-      return out.points;
-    });
 
+    // the scale (the duct's drawn width) and the location are read from the takeoff this edit
+    // changes, which may not be the one before the page's lines were read
     const made = editOnDrawing(ctx, target.drawingId, (p) => {
       if (!p.items.some((i) => i.id === networkId && i.derived === "duct")) {
         throw new ToolError(`Duct network "${networkId}" is no longer in the open takeoff.`);
       }
+      for (const run of parsed) assertLocationKept(p, run.locationId);
+      const drawnScale = pageScale(p, target.drawingId, target.page);
+      const centring = src.idx && !drawnScale ? new SnapTally(NO_SCALE_TO_CENTRE) : src.tally;
+      const placed = parsed.map((run, i) => {
+        if (!src.idx || !drawnScale) return run.pts;
+        const sides = [run.spec.a, run.spec.b].map(
+          (cm) => toBaseUnit(cm, "cm", drawnScale.unit) * drawnScale.pointsPerUnit,
+        );
+        const out = centreDuct(src.idx, run.pts, sides);
+        out.centred.forEach((ok, j) => {
+          centring.add(`runs[${i}] leg ${j + 1}`, ok);
+        });
+        return out.points;
+      });
       const added: Measurement[] = parsed.map((item, k) => ({
         id: newId(),
         itemId: networkId,
@@ -388,6 +391,7 @@ const addDuctRuns: AgentTool = {
       return {
         project: { ...p, measurements: [...p.measurements, ...added] },
         added,
+        centring,
       };
     });
 
@@ -409,7 +413,7 @@ const addDuctRuns: AgentTool = {
           length: plan === null ? null : r1((plan + (m.vertical ?? 0)) * (m.repeat ?? 1)),
         };
       }),
-      centring: centring.report("legs", NOT_CENTRED),
+      centring: made.centring.report("legs", NOT_CENTRED),
       ...(!scale
         ? { warning: "This page has no scale: duct runs have no length until set_scale." }
         : {}),

@@ -3,6 +3,7 @@
  * may leave the drawing out to mean the one shown in the app.
  */
 import type { Pt } from "../geom";
+import { NO_LOCATION } from "../quantities";
 import { activeDrawing, type Drawing, drawingOf, type Project } from "../types";
 import { optNum, optStr } from "./args";
 import type { AgentContext, DrawingDoc, PageSize } from "./context";
@@ -85,4 +86,17 @@ export function assertOnPage(pts: readonly Pt[], size: PageSize): void {
       `The point (${r1(off.x)}, ${r1(off.y)}) is off the page, which is ${r1(size.w)} × ${r1(size.h)} points.`,
     );
   }
+}
+
+/**
+ * Refuses an edit whose location (the `location_id` a call checked before it waited for the
+ * drawing) is no longer in the takeoff it is about to change: a marking would point at nothing.
+ * Undefined and "Sem local" ask for no location and always pass.
+ */
+export function assertLocationKept(project: Project, locationId: string | undefined): void {
+  if (locationId === undefined || locationId === NO_LOCATION) return;
+  if (project.locations.some((l) => l.id === locationId)) return;
+  throw new ToolError(
+    `The location "${locationId}" was removed from the takeoff while this call was running. Nothing was marked. Call get_takeoff and start again.`,
+  );
 }
