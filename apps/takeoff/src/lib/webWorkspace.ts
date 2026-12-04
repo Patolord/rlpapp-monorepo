@@ -133,6 +133,39 @@ export async function uploadWebPdfFiles(
   return uploaded;
 }
 
+/**
+ * Upload the job's other documents (memorial, specification, equipment list) the way drawings
+ * are: stored with the workspace, cached for this browser, read back by `readCloudPdfBytes`.
+ */
+export async function uploadWebDocumentFiles(
+  files: readonly File[],
+): Promise<{ path: string; name: string; contentType?: string }[]> {
+  if (files.length === 0) return [];
+  const ws = await ensureWebWorkspace();
+  const uploaded: { path: string; name: string; contentType?: string }[] = [];
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const contentType = file.type || undefined;
+    const storageId = await uploadBlobToConvex(
+      new Blob([bytes], { type: contentType ?? "application/octet-stream" }),
+    );
+    const reg = await registerWorkspacePdfAsUser({
+      workspaceId: ws.id,
+      storageId,
+      fileName: file.name,
+      ...(contentType ? { contentType } : {}),
+    });
+    rememberCloudPdf(storageId, reg.url, file.name);
+    await putCachedPdfBytes(storageId, bytes);
+    uploaded.push({
+      path: cloudPdfPath(storageId),
+      name: file.name,
+      ...(contentType ? { contentType } : {}),
+    });
+  }
+  return uploaded;
+}
+
 /** Fetch bytes for a `cloud://<storageId>` drawing, checking IndexedDB cache first. */
 export async function readCloudPdfBytes(path: string): Promise<Uint8Array> {
   const storageId = cloudPdfStorageId(path);

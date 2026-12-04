@@ -24,6 +24,7 @@ import {
   type TakeoffPassUnit,
   tallyTakeoffPassDecision,
 } from "@rlpapp/shared/takeoff/agentPass";
+import { documentsKickoff } from "../../projectDocuments";
 import type { Project } from "../../types";
 import { unitKickoff } from "../markingUnits";
 import { passStep, type WorkflowPhase } from "../workflow";
@@ -120,6 +121,8 @@ export function phaseKickoff(
     workflow?.brief
       ? `Orientações do usuário para esta passada (valem para todas as fases):\n"""\n${workflow.brief}\n"""`
       : "",
+    // the documents beside the drawings: named in every phase, read with read_document
+    documentsKickoff(project),
     unit ? unitKickoff(project, unit) : "",
     attempt > 1
       ? `Esta é a ${attempt}ª rodada ${unit ? "desta unidade" : "desta fase"}: continue do ponto em que o takeoff está, sem refazer o que já foi feito.`

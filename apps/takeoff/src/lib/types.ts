@@ -112,6 +112,32 @@ export interface Drawing {
   revisions?: DrawingRevision[];
 }
 
+/** What a project document is, as the user filed it: it tells the AI agent what to look for in it. */
+export type ProjectDocumentKind =
+  | "memorial"
+  | "especificacao"
+  | "equipamentos"
+  | "escopo"
+  | "outro";
+
+/**
+ * A document of the job that is not a drawing: a PDF, a spreadsheet or a text file the AI agent
+ * reads (read_document) for scope, specification and equipment. Nothing is marked on it.
+ */
+export interface ProjectDocument {
+  id: string;
+  /** File name as uploaded. */
+  name: string;
+  /** Where its bytes are: `cloud://<storageId>` on the web, a path in browser dev mode. */
+  path: string | null;
+  kind: ProjectDocumentKind;
+  /** What the user says about it ("vale só para o bloco B"); shown to the agent with the document. */
+  note?: string;
+  /** Media type as uploaded, when the browser knew it. */
+  contentType?: string;
+  addedAt: number;
+}
+
 /**
  * Review state of a marking an AI agent created (see lib/agent and lib/aiReview): "suggested"
  * waits for the user, "accepted" was approved as drawn, "edited" was approved after the user
@@ -369,6 +395,12 @@ export interface Project {
   /** How the exported sheet is sectioned: by location (ambiente) or by item group. */
   sectionsBy: "local" | "grupo";
   drawings: Drawing[];
+  /**
+   * The job's other documents (memorial descritivo, specification, equipment list, scope): not
+   * drawn on, but read by the AI agent before the drawings (lib/projectDocuments.ts). Omitted or
+   * empty when there are none.
+   */
+  documents?: ProjectDocument[];
   /** Drawing shown in the viewer; persisted so a project reopens where it was. */
   activeDrawingId: string | null;
   items: Item[];

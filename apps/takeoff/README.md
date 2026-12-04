@@ -409,7 +409,14 @@ inventory counts on with nothing drawn on it (a run has no written count to comp
 pass in *Marcação* until it is measured or the entry gets a note. A small request
 (move a marking, add three grilles) starts no pass and meets no gate. What the user types in
 **Orientações para a IA** when starting the pass (`aiWorkflow.brief`) is quoted in the opening
-message of every phase and returned by `get_workflow` (`user_brief`). A budget line the agent
+message of every phase and returned by `get_workflow` (`user_brief`). The same box files the
+job's **Documentos do projeto** besides the drawings (`Project.documents`,
+`lib/projectDocuments.ts`): memorial descritivo, specification, equipment list or scope, as PDF,
+XLSX, CSV or TXT, uploaded with the takeoff on the web, with a kind and an optional note. Every
+phase is told they exist, `get_takeoff` lists them, and `read_document` searches them or reads
+their pages (`lib/documentRead.ts` gets the text out); the reading phase reads them before the
+sheets, for scope and specification, while quantities still come from the drawings. A scanned
+document has no text for it. A budget line the agent
 created (`Item.byAgent`: `create_item`, a duct network, a VRF system) is its own to correct:
 `update_item` changes it at once, and so does `update_system` on a tab holding only its lines
 and markings; a person's line still gets a proposal for the review. The panel shows the phases

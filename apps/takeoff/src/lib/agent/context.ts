@@ -7,7 +7,8 @@ import type { CatalogStore } from "../catalog";
 import type { Pt } from "../geom";
 import type { MagicResult } from "../pdf/magic";
 import type { TextBox } from "../pdf/text";
-import type { Drawing, Project } from "../types";
+import type { DocumentText } from "../projectDocuments";
+import type { Drawing, Project, ProjectDocument } from "../types";
 import type { AgentMemory, AgentMemoryInput, MemoryAdded } from "./memory";
 import type { ViewLog } from "./viewLog";
 
@@ -71,6 +72,11 @@ export interface AgentContext {
   catalog(): CatalogStore;
   /** The drawing's PDF, opened if needed; throws a ToolError when its file cannot be read. */
   doc(drawing: Drawing): Promise<DrawingDoc>;
+  /**
+   * The text of one of the takeoff's documents (memorial, specification...), page by page.
+   * Throws a ToolError when its file cannot be read.
+   */
+  documentText(document: ProjectDocument): Promise<DocumentText>;
   /** 0-based page shown in the app, the default of tools called without a page. */
   activePage(): number;
   /** The company's memory, fetched now when possible, else the copy cached on this machine. */

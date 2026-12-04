@@ -25,13 +25,14 @@ export interface TakeoffPassPhase {
   maxAttempts: number;
 }
 
-/** What every phase needs: where it stands, the drawings, the inventory, the notes. */
+/** What every phase needs: where it stands, the drawings and documents, the inventory, the notes. */
 const BASE = [
   "get_memory",
   "get_takeoff",
   "get_workflow",
   "view_page",
   "read_text",
+  "read_document",
   "update_inventory",
   "write_handoff",
 ] as const;
