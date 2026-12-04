@@ -721,7 +721,7 @@ export async function exportVrfSheet(systemIds?: string[]): Promise<void> {
 }
 
 /**
- * Export the budget workbook with the options chosen in the "Exportar planilha" dialog (every
+ * Export the budget workbook with the options chosen on the Planilha page (every
  * tab, Resumo and prices when none are given). True once the file is written.
  */
 export async function exportXlsx(options?: XlsxExportOptions): Promise<boolean> {

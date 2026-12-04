@@ -35,6 +35,8 @@ export const SIDEBAR_MIN = 540;
 
 /** The take-off views of the side panel: what was measured, where, and what it costs. */
 export type PanelTab = "items" | "zones" | "quote";
+/** What fills the main area: the drawings (plantas), or the budget workbook (the Planilha page). */
+export type Workspace = "drawings" | "sheet";
 /** The specialty calculators (duct networks, VRF systems), shown in a drawer under the drawing. */
 export type SystemPanel = "duct" | "vrf";
 /** Shortest the specialty drawer goes (header plus a few rows). */
@@ -105,8 +107,8 @@ export interface ViewSlice {
   reportOpen: boolean;
   /** "Enviar orçamento aprovado" dialog (approved budget → company app). */
   sendBudgetOpen: boolean;
-  /** "Exportar planilha (.xlsx)" dialog: which discipline tabs and options go into the workbook. */
-  xlsxExportOpen: boolean;
+  /** The main area: the drawings, or the Planilha page (the budget workbook, edited and exported there). */
+  workspace: Workspace;
   /** Side panel (items, locais, orçamento): shown, and its width in CSS px (remembered). */
   sidebarOpen: boolean;
   sidebarWidth: number;
@@ -156,7 +158,7 @@ export interface ViewSlice {
   setCatalogSettingsOpen(open: boolean): void;
   setReportOpen(open: boolean): void;
   setSendBudgetOpen(open: boolean): void;
-  setXlsxExportOpen(open: boolean): void;
+  setWorkspace(workspace: Workspace): void;
   setSidebarOpen(open: boolean): void;
   setSidebarWidth(px: number): void;
   /** Show a take-off view in the side panel. */
@@ -206,7 +208,7 @@ export const createViewSlice: Slice<ViewSlice> = (set, get) => ({
   catalogSettingsOpen: false,
   reportOpen: false,
   sendBudgetOpen: false,
-  xlsxExportOpen: false,
+  workspace: "drawings",
   sidebarOpen: readPref("sidebarOpen", true),
   sidebarWidth: readPref("sidebarWidth", 580),
   panelTab: "items",
@@ -352,7 +354,7 @@ export const createViewSlice: Slice<ViewSlice> = (set, get) => ({
   setCatalogSettingsOpen: (catalogSettingsOpen) => set({ catalogSettingsOpen }),
   setReportOpen: (reportOpen) => set({ reportOpen }),
   setSendBudgetOpen: (sendBudgetOpen) => set({ sendBudgetOpen }),
-  setXlsxExportOpen: (xlsxExportOpen) => set({ xlsxExportOpen }),
+  setWorkspace: (workspace) => set({ workspace }),
   setSidebarOpen: (sidebarOpen) => {
     writePref("sidebarOpen", sidebarOpen);
     set({ sidebarOpen });
