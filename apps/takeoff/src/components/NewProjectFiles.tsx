@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { ArrowRightLeft, FileSpreadsheet, FileText, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { type Dispatch, type SetStateAction, useState } from "react";
 import { pickPdfs } from "../lib/files";
 import { DOCUMENT_ACCEPT, documentFormat, fileFolder } from "../lib/projectDocuments";
 import { basename } from "../lib/session";
@@ -14,23 +14,20 @@ export interface ChosenFile {
   folder: "drawing" | "document";
 }
 
+const folderOf = (file: File) => fileFolder(file.name, file.type || undefined);
+
 /**
  * Sort files chosen or dropped for a new takeoff into its folders (see `fileFolder`), skipping
- * the ones already chosen; unreadable files are left out and counted.
+ * the ones already chosen and the ones the app cannot read.
  */
-function chooseFiles(
-  prev: readonly ChosenFile[],
-  files: readonly File[],
-): { next: ChosenFile[]; skipped: number } {
+function chooseFiles(prev: readonly ChosenFile[], files: readonly File[]): ChosenFile[] {
   const next = [...prev];
-  let skipped = 0;
   for (const file of files) {
     if (next.some((c) => c.file.name === file.name && c.file.size === file.size)) continue;
-    const folder = fileFolder(file.name, file.type || undefined);
-    if (!folder) skipped++;
-    else next.push({ file, folder });
+    const folder = folderOf(file);
+    if (folder) next.push({ file, folder });
   }
-  return { next, skipped };
+  return next;
 }
 
 /**
@@ -48,41 +45,41 @@ export function NewProjectFiles({
 }: {
   webMode: boolean;
   chosen: ChosenFile[];
-  setChosen: (next: ChosenFile[]) => void;
+  setChosen: Dispatch<SetStateAction<ChosenFile[]>>;
   paths: string[];
-  setPaths: (next: string[]) => void;
+  setPaths: Dispatch<SetStateAction<string[]>>;
 }) {
   const [over, setOver] = useState(false);
+  // Every change is made on the current lists (functional updates): a picker resolves late,
+  // and the lists it saw when it opened may have changed meanwhile.
   const pick = async () => {
     if (webMode) {
-      // a cancelled picker comes back empty, late: writing the list read when it opened would
-      // bring back a file removed meanwhile
+      // a cancelled picker comes back empty
       const picked = await pickBrowserFiles(DOCUMENT_ACCEPT, true);
       if (picked.length > 0) add(picked);
       return;
     }
     const picked = await pickPdfs("Plantas do takeoff");
-    if (picked.length > 0) setPaths([...new Set([...paths, ...picked])]);
+    if (picked.length > 0) setPaths((prev) => [...new Set([...prev, ...picked])]);
   };
   const drawings = webMode ? chosen.filter((c) => c.folder === "drawing") : [];
   const documents = webMode ? chosen.filter((c) => c.folder === "document") : [];
 
   const add = (files: readonly File[]) => {
-    const { next, skipped } = chooseFiles(chosen, files);
-    setChosen(next);
-    if (skipped > 0) {
+    setChosen((prev) => chooseFiles(prev, files));
+    if (files.some((f) => !folderOf(f))) {
       useStore
         .getState()
         .setStatus("O takeoff aceita PDF, XLSX, CSV e TXT: os outros arquivos ficaram de fora.");
     }
   };
   const move = (c: ChosenFile) =>
-    setChosen(
-      chosen.map((x) =>
+    setChosen((prev) =>
+      prev.map((x) =>
         x === c ? { ...x, folder: x.folder === "drawing" ? "document" : "drawing" } : x,
       ),
     );
-  const remove = (c: ChosenFile) => setChosen(chosen.filter((x) => x !== c));
+  const remove = (c: ChosenFile) => setChosen((prev) => prev.filter((x) => x !== c));
 
   const row = (c: ChosenFile) => {
     const format = documentFormat(c.file.name, c.file.type || undefined);
@@ -193,7 +190,7 @@ export function NewProjectFiles({
                 <button
                   type="button"
                   aria-label={`Tirar ${basename(p)}`}
-                  onClick={() => setPaths(paths.filter((x) => x !== p))}
+                  onClick={() => setPaths((prev) => prev.filter((x) => x !== p))}
                   className="shrink-0 rounded p-0.5 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-100"
                 >
                   <X size={13} />

@@ -95,23 +95,26 @@ export async function newProject(
     }
     const documents = extras.documents ?? [];
     const filed = documents.length > 0 ? (await addWebDocuments(documents)).filed : 0;
-    if (webFiles.length > 0) {
-      await openWebPdfFiles(webFiles);
-    } else {
-      await saveWebWorkspace({ silent: true });
+    let saved = true;
+    if (webFiles.length > 0) await openWebPdfFiles(webFiles);
+    else saved = await saveWebWorkspace({ silent: true });
+    // the takeoff exists either way: what did not make it is said last, so it is fixed on this
+    // takeoff (Ctrl+S, its files) instead of being taken for done or created again
+    const missing = documents.length - filed;
+    const problems = [
+      saved ? "" : `não foi salvo na nuvem (salve com ${mod("S")})`,
+      missing === 0
+        ? ""
+        : `${missing === 1 ? "1 documento não foi enviado" : `${missing} documentos não foram enviados`} (adicione de novo em Arquivos → Documentos)`,
+    ].filter(Boolean);
+    if (problems.length > 0) {
+      useStore
+        .getState()
+        .setStatus(`Takeoff "${project.name}" criado, mas ${problems.join(" e ")}.`);
+    } else if (webFiles.length === 0) {
       store.setStatus(
         `Takeoff "${project.name}" criado na nuvem. Use as calculadoras de estimativa (E) ou adicione plantas (PDF) com ${mod("O")}.`,
       );
-    }
-    // the takeoff exists either way: say last which documents did not come with it, so they
-    // are added again from its files instead of being taken for filed
-    const missing = documents.length - filed;
-    if (missing > 0) {
-      useStore
-        .getState()
-        .setStatus(
-          `Takeoff "${project.name}" criado, mas ${missing === 1 ? "1 documento não foi enviado" : `${missing} documentos não foram enviados`}: adicione de novo em Arquivos → Documentos.`,
-        );
     }
     return true;
   }
