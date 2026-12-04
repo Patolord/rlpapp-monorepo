@@ -8,7 +8,6 @@
  */
 
 import { createAnthropic } from "@ai-sdk/anthropic";
-import { contextWindowForAgentModel } from "@rlpapp/shared/takeoff/agentModels";
 import { type LanguageModel, type ModelMessage, stepCountIs, streamText } from "ai";
 import { getConvexSiteUrl } from "../../account/config";
 import { getJwt } from "../../account/session";
@@ -17,7 +16,7 @@ import { buildAgentSystemPrompt, buildPhaseSystemPrompt } from "../instructions"
 import type { PassPhase } from "../pass/phases";
 import type { AgentTask } from "../task";
 import { AGENT_TOOLS } from "../tools";
-import { compactStepMessagesIfNeeded } from "./compaction";
+import { compactStepMessagesIfNeeded, midRunCompactThreshold } from "./compaction";
 import { prepareStepMessages } from "./promptCache";
 import { buildAiSdkTools, type ToolActivityHooks } from "./tools";
 import type { TranscriptMessage } from "./transcript";
@@ -151,7 +150,7 @@ export async function runTakeoffAgentTurn(
   options: RunTakeoffAgentOptions,
 ): Promise<RunTakeoffAgentResult> {
   const model = options.modelOverride ?? createProxyAnthropicModel(options.modelId, options.runId);
-  const contextWindowTokens = contextWindowForAgentModel(options.modelId);
+  const compactAtTokens = midRunCompactThreshold(options.modelId);
 
   const phase = options.phase;
   const task = phase ? undefined : options.task;
@@ -201,7 +200,7 @@ export async function runTakeoffAgentTurn(
         const compacted = await compactStepMessagesIfNeeded({
           model,
           messages: working,
-          contextWindowTokens,
+          thresholdTokens: compactAtTokens,
           lastMeasuredPromptTokens: lastPromptTokens,
           abortSignal: options.abortSignal,
         });

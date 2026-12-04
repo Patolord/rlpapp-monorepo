@@ -8,7 +8,7 @@ import type { CountMark, EvalReport, LocationMiss } from "./compare";
 import { formatDuration, pct, qty, signedPct } from "./format";
 import { type Rates, rates } from "./match";
 import type { EvalPassMetrics } from "./passMetrics";
-import { outcomeLine, passSection, passSetSection } from "./passReport";
+import { longContextText, outcomeLine, passSection, passSetSection } from "./passReport";
 
 /**
  * Cost and execution telemetry collected when running the built-in agent on an eval case. For a
@@ -29,6 +29,9 @@ export interface EvalRunMetrics {
   /** Tool calls that came back as an error. */
   toolErrors?: number;
   imagesSent?: number;
+  /** Model calls billed at the long-context rates and their cost (passMetrics.ts `ConversationUsage`). */
+  longContextCalls?: number;
+  longContextCostMicroUsd?: number;
   /** The run ended at `--max-turns` with the agent still calling tools: an unfinished takeoff. */
   stoppedAtTurnLimit?: boolean;
   /** The model call failed and the run ended there. */
@@ -120,6 +123,12 @@ function metricsSection(m: EvalRunMetrics): string[] {
     `- Turnos: ${m.turns}${cut} · Duração: ${formatDuration(m.durationMs)}${m.imagesSent !== undefined ? ` · Imagens enviadas: ${m.imagesSent}` : ""}`,
     `- Tokens: entrada ${m.inputTokens.toLocaleString("pt-BR")} · saída ${m.outputTokens.toLocaleString("pt-BR")} · cache lido ${m.cacheReadTokens.toLocaleString("pt-BR")} · cache gravado ${m.cacheCreationTokens.toLocaleString("pt-BR")}`,
   );
+  const longContext = longContextText(m);
+  if (longContext) {
+    out.push(
+      `- Contexto longo (prompt acima do limite em que o modelo cobra mais por token): ${longContext}`,
+    );
+  }
   if (m.error) out.push(`- Erro: ${m.error}`);
   if (m.toolsCalled && Object.keys(m.toolsCalled).length > 0) {
     const toolsSummary = Object.entries(m.toolsCalled)

@@ -11,7 +11,10 @@
  *    Anthropic's `tool_use` / `tool_result` adjacency and user/assistant alternation.
  */
 
-import { contextWindowForAgentModel } from "@rlpapp/shared/takeoff/agentModels";
+import {
+  contextWindowForAgentModel,
+  longContextPricingForAgentModel,
+} from "@rlpapp/shared/takeoff/agentModels";
 import { generateText, type LanguageModel, type ModelMessage } from "ai";
 import type { AgentTranscript, TranscriptMessage } from "./transcript";
 
@@ -29,6 +32,30 @@ export const COMPACT_SUGGEST_PCT = 55;
 export const NEW_CHAT_SUGGEST_PCT = 80;
 export const AUTO_COMPACT_BEFORE_SEND_PCT = 75;
 export const MID_RUN_COMPACT_RATIO = 0.72;
+/**
+ * Share of a model's long-context price threshold (agentModels.ts) a prompt may reach before it
+ * is compacted. Past the threshold every token of a request costs the higher rate (Haiku 5.5:
+ * five times), and the next step adds its tool results to the prompt, so it compacts with room
+ * left. Without this a Haiku run compacted only near the window (144K) and paid the higher rate
+ * on every turn between 100K and there.
+ */
+export const PRICE_TIER_COMPACT_RATIO = 0.85;
+
+/** Prompt tokens at which a model's prompt should be compacted to stay at its normal rates; null with a single rate. */
+export function priceTierCompactTokens(modelId: string | undefined): number | null {
+  const band = longContextPricingForAgentModel(modelId);
+  return band ? Math.round(band.promptTokenThreshold * PRICE_TIER_COMPACT_RATIO) : null;
+}
+
+/**
+ * Prompt tokens at which a run compacts its earlier turns: near the context window, or below the
+ * model's long-context price band when it has one and it comes first.
+ */
+export function midRunCompactThreshold(modelId: string | undefined): number {
+  const byWindow = Math.round(contextWindowForAgentModel(modelId) * MID_RUN_COMPACT_RATIO);
+  const byPrice = priceTierCompactTokens(modelId);
+  return byPrice === null ? byWindow : Math.min(byWindow, byPrice);
+}
 
 export const COMPACT_SUGGEST_MESSAGES = 14;
 export const AUTO_COMPACT_MESSAGES = 24;
@@ -44,6 +71,11 @@ export interface ChatContextStatus {
   /** Real prompt token count reported by Anthropic (live or from the last turn), if known. */
   measuredTokens: number | null;
   contextWindowTokens: number;
+  /**
+   * The model's long-context price band, when it has one: from `promptTokenThreshold` prompt
+   * tokens every token of a turn costs `inputMultiplier` times more, so the chat compacts before.
+   */
+  priceTier: { promptTokenThreshold: number; inputMultiplier: number } | null;
   /** Clamped 0..100 percentage of `contextWindowTokens`. */
   percent: number;
   activeMessages: number;
@@ -153,19 +185,29 @@ export function estimateTranscriptContext(
     liveTokens !== null ? liveTokens : Math.max(estimatedBaselineTokens, measuredTokens ?? 0);
 
   const percent = Math.min(100, Math.round((usedTokens / contextWindowTokens) * 100));
+  // past this the model bills every token of a turn at its long-context rates
+  const priceTier = longContextPricingForAgentModel(modelId);
+  const pricedCompactAt = priceTierCompactTokens(modelId);
+  const nearPriceTier = pricedCompactAt !== null && usedTokens >= pricedCompactAt;
 
   const canCompact =
     activeMessages >= MIN_MESSAGES_TO_COMPACT ||
-    (activeMessages >= KEEP_RECENT_CHAT_MESSAGES && percent >= 45);
+    (activeMessages >= KEEP_RECENT_CHAT_MESSAGES && (percent >= 45 || nearPriceTier));
 
   const shouldAutoCompactBeforeSend =
     canCompact &&
-    (percent >= AUTO_COMPACT_BEFORE_SEND_PCT || activeMessages >= AUTO_COMPACT_MESSAGES);
+    (percent >= AUTO_COMPACT_BEFORE_SEND_PCT ||
+      nearPriceTier ||
+      activeMessages >= AUTO_COMPACT_MESSAGES);
 
   let health: ContextHealthLevel = "ok";
   if (percent >= NEW_CHAT_SUGGEST_PCT || activeMessages >= NEW_CHAT_SUGGEST_MESSAGES) {
     health = "new_chat_suggested";
-  } else if (percent >= COMPACT_SUGGEST_PCT || activeMessages >= COMPACT_SUGGEST_MESSAGES) {
+  } else if (
+    percent >= COMPACT_SUGGEST_PCT ||
+    nearPriceTier ||
+    activeMessages >= COMPACT_SUGGEST_MESSAGES
+  ) {
     health = "compact_suggested";
   }
 
@@ -174,6 +216,7 @@ export function estimateTranscriptContext(
     estimatedBaselineTokens,
     measuredTokens,
     contextWindowTokens,
+    priceTier,
     percent,
     activeMessages,
     compactedCount,
@@ -383,20 +426,20 @@ export interface StepCompactionResult {
 }
 
 /**
- * Compacts older tool-loop turns inside a single long run when the prompt nears
- * `contextWindow * MID_RUN_COMPACT_RATIO`. Keeps the initial user request and the
+ * Compacts older tool-loop turns inside a single long run when the prompt reaches
+ * `thresholdTokens` (`midRunCompactThreshold`). Keeps the initial user request and the
  * most recent steps intact with valid user/assistant alternation.
  */
 export async function compactStepMessagesIfNeeded(opts: {
   model: LanguageModel;
   messages: ModelMessage[];
-  contextWindowTokens: number;
+  thresholdTokens: number;
   lastMeasuredPromptTokens: number;
   abortSignal?: AbortSignal;
 }): Promise<StepCompactionResult> {
   const estimatedBefore = estimateModelMessagesTokens(opts.messages);
   const currentTokens = Math.max(opts.lastMeasuredPromptTokens, estimatedBefore);
-  const threshold = Math.round(opts.contextWindowTokens * MID_RUN_COMPACT_RATIO);
+  const threshold = opts.thresholdTokens;
 
   if (currentTokens < threshold) {
     return {

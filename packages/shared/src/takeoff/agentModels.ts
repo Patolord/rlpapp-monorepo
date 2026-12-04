@@ -195,11 +195,44 @@ export function contextWindowForAgentModel(id: string | undefined): number {
   return findTakeoffAgentModel(id)?.contextWindowTokens ?? DEFAULT_AGENT_CONTEXT_WINDOW_TOKENS;
 }
 
+/**
+ * The model's long-context price band, or null when it has a single rate: above
+ * `promptTokenThreshold` prompt tokens every token of the request costs the
+ * band's rates (Haiku 5.5: five times the normal ones). A long run compacts its
+ * history before it gets there (the takeoff's compaction.ts).
+ */
+export function longContextPricingForAgentModel(
+  id: string | undefined
+): { promptTokenThreshold: number; inputMultiplier: number } | null {
+  const spec = id ? findTakeoffAgentModel(id) : undefined;
+  const band = spec?.longContextPricing;
+  if (!spec || !band) return null;
+  return {
+    promptTokenThreshold: band.promptTokenThreshold,
+    inputMultiplier: band.inputUsdPerMillion / spec.inputUsdPerMillion,
+  };
+}
+
 export interface AgentTokenUsage {
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens?: number;
   cacheCreationTokens?: number;
+}
+
+/** The spec a turn is priced with: unknown models are priced as the default one. */
+const pricedSpec = (modelId: string): TakeoffAgentModelSpec =>
+  findTakeoffAgentModel(modelId) ?? findTakeoffAgentModel(DEFAULT_TAKEOFF_AGENT_MODEL)!;
+
+const promptTokensOf = (usage: AgentTokenUsage): number =>
+  Math.max(0, usage.inputTokens || 0) +
+  Math.max(0, usage.cacheReadTokens || 0) +
+  Math.max(0, usage.cacheCreationTokens || 0);
+
+/** Whether one turn was billed at the model's long-context rates. */
+export function isLongContextAgentCall(modelId: string, usage: AgentTokenUsage): boolean {
+  const band = pricedSpec(modelId).longContextPricing;
+  return band !== undefined && promptTokensOf(usage) > band.promptTokenThreshold;
 }
 
 /**
@@ -211,17 +244,14 @@ export function estimateAgentCallCostMicroUsd(
   modelId: string,
   usage: AgentTokenUsage
 ): number {
-  const spec =
-    findTakeoffAgentModel(modelId) ??
-    findTakeoffAgentModel(DEFAULT_TAKEOFF_AGENT_MODEL)!;
+  const spec = pricedSpec(modelId);
   const input = Math.max(0, usage.inputTokens || 0);
   const output = Math.max(0, usage.outputTokens || 0);
   const cacheRead = Math.max(0, usage.cacheReadTokens || 0);
   const cacheCreation = Math.max(0, usage.cacheCreationTokens || 0);
 
-  const promptTokens = input + cacheRead + cacheCreation;
   const rates =
-    spec.longContextPricing && promptTokens > spec.longContextPricing.promptTokenThreshold
+    spec.longContextPricing && isLongContextAgentCall(modelId, usage)
       ? spec.longContextPricing
       : spec;
 

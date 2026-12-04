@@ -54,7 +54,7 @@ export function AgentStatusStrip({
         <div className="flex items-center gap-2">
           <div
             className="flex min-w-0 flex-1 items-center gap-1.5"
-            title={`Contexto usado: ~${formatTokenShort(contextStatus.usedTokens)} de ${formatTokenShort(contextStatus.contextWindowTokens)} tokens (${contextStatus.percent}%)${contextStatus.measuredTokens ? " · medido no último turno" : " · estimado"} · ${contextStatus.activeMessages} mensagens ativas${contextStatus.compactedCount > 0 ? ` · ${contextStatus.compactedCount} compactadas` : ""}`}
+            title={`Contexto usado: ~${formatTokenShort(contextStatus.usedTokens)} de ${formatTokenShort(contextStatus.contextWindowTokens)} tokens (${contextStatus.percent}%)${contextStatus.measuredTokens ? " · medido no último turno" : " · estimado"} · ${contextStatus.activeMessages} mensagens ativas${contextStatus.compactedCount > 0 ? ` · ${contextStatus.compactedCount} compactadas` : ""}${contextStatus.priceTier ? ` · acima de ${formatTokenShort(contextStatus.priceTier.promptTokenThreshold)} tokens cada turno deste modelo custa ${contextStatus.priceTier.inputMultiplier.toLocaleString("pt-BR")}× mais, então o histórico é resumido antes` : ""}`}
           >
             <span
               className={clsx(

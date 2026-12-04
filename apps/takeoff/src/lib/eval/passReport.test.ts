@@ -240,6 +240,27 @@ describe("the per-phase section of one case", () => {
     );
   });
 
+  it("says what the calls above the long-context price band cost, and leaves it out when none", () => {
+    expect(passSection(donePass()).some((l) => l.startsWith("- Contexto longo"))).toBe(false);
+
+    const pass = donePass();
+    pass.runs[0] = { ...pass.runs[0], longContextCalls: 4, longContextCostMicroUsd: 60_000 };
+    pass.runs[3] = { ...pass.runs[3], longContextCalls: 1, longContextCostMicroUsd: 40_000 };
+    const lines = passSection(pass);
+    expect(lines).toContain(
+      "- Contexto longo (prompt acima do limite em que o modelo cobra mais por token): Leitura: 4 chamadas, US$ 0,06 (24% do custo) · Marcação: 1 chamada, US$ 0,04 (4% do custo). No total: 5 chamadas, US$ 0,10 (5% do custo).",
+    );
+    expect(lines).toContain(
+      "| Marcação | 1 | claude-opus-5-5/high | 10 | 12 | 1 | 8 | 1.000 | 500 | 20.000 | 3.000 | US$ 1,00 | 1m 5s | terminou sozinha, contexto resumido 1x; contexto longo: 1 chamada, US$ 0,04 (4% do custo) |",
+    );
+
+    // a set sums them over its cases
+    const set = passSetSection([pass, donePass()]);
+    expect(set).toContain(
+      "- Contexto longo (prompt acima do limite em que o modelo cobra mais por token): Leitura: 4 chamadas, US$ 0,06 (12% do custo) · Marcação: 1 chamada, US$ 0,04 (2% do custo). No total: 5 chamadas, US$ 0,10 (3% do custo).",
+    );
+  });
+
   it("shows the cost of each phase with no reference to judge it by", () => {
     const lines = passSection({ ...donePass(), quality: undefined });
     expect(lines).toContain("| Plano | — | US$ 0,25 | 1m 5s | 1 | 10 | 0 |");
