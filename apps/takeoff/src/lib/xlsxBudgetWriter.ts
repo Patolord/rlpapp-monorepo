@@ -767,8 +767,11 @@ function writeResumo(
   setBudgetLayout(ws);
 }
 
-/** Build the Planilha Orçamentária `.xlsx` workbook as bytes for browser download or tests. */
-export async function buildBudgetWorkbook(sheet: SheetExport): Promise<Uint8Array> {
+/**
+ * The Planilha Orçamentária workbook in memory: what `buildBudgetWorkbook` writes, and what the
+ * export dialog's preview draws (`xlsxPreview/sheetView.ts`).
+ */
+export function createBudgetWorkbook(sheet: SheetExport): ExcelJS.Workbook {
   const st = buildStyles();
   const wb = new ExcelJS.Workbook();
   wb.creator = "RLP Takeoff";
@@ -792,7 +795,11 @@ export async function buildBudgetWorkbook(sheet: SheetExport): Promise<Uint8Arra
   if (resumoWs) {
     writeResumo(resumoWs, st, sheet, totals);
   }
+  return wb;
+}
 
-  const out = await wb.xlsx.writeBuffer();
+/** Build the Planilha Orçamentária `.xlsx` workbook as bytes for browser download or tests. */
+export async function buildBudgetWorkbook(sheet: SheetExport): Promise<Uint8Array> {
+  const out = await createBudgetWorkbook(sheet).xlsx.writeBuffer();
   return new Uint8Array(out as ArrayBuffer);
 }
