@@ -6,13 +6,34 @@ import {
   findTakeoffAgentModel,
   formatUsdFromCents,
   formatUsdFromMicroUsd,
+  isLongContextAgentCall,
   isTakeoffAgentEffort,
   isTakeoffAgentModelId,
   isValidAgentMonthKey,
+  longContextPricingForAgentModel,
   usdCentsToMicroUsd,
 } from "../src/takeoff/agentModels";
 
 describe("agentModels", () => {
+  test("knows the long-context band of a model, and when a turn is billed at it", () => {
+    expect(longContextPricingForAgentModel("claude-haiku-5-5")).toEqual({
+      promptTokenThreshold: 100_000,
+      inputMultiplier: 5,
+    });
+    expect(longContextPricingForAgentModel("claude-sonnet-5-5")).toBeNull();
+    expect(longContextPricingForAgentModel(undefined)).toBeNull();
+
+    // the threshold counts the whole prompt: uncached, cache reads and cache writes
+    const under = { inputTokens: 2_000, outputTokens: 500, cacheReadTokens: 98_000 };
+    const over = { ...under, cacheCreationTokens: 1 };
+    expect(isLongContextAgentCall("claude-haiku-5-5", under)).toBe(false);
+    expect(isLongContextAgentCall("claude-haiku-5-5", over)).toBe(true);
+    expect(isLongContextAgentCall("claude-sonnet-5-5", over)).toBe(false);
+    expect(estimateAgentCallCostMicroUsd("claude-haiku-5-5", over)).toBeGreaterThan(
+      4 * estimateAgentCallCostMicroUsd("claude-haiku-5-5", under),
+    );
+  });
+
   test("validates known models and effort levels", () => {
     expect(isTakeoffAgentModelId(DEFAULT_TAKEOFF_AGENT_MODEL)).toBe(true);
     expect(isTakeoffAgentModelId("claude-sonnet-5-5")).toBe(true);

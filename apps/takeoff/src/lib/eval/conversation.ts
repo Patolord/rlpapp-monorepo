@@ -14,14 +14,14 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { errorMessage } from "@rlpapp/shared/errors";
 import {
-  contextWindowForAgentModel,
   estimateAgentCallCostMicroUsd,
+  isLongContextAgentCall,
   isTakeoffAgentEffort,
   isTakeoffAgentModelId,
   type TakeoffAgentEffort,
 } from "@rlpapp/shared/takeoff/agentModels";
 import { type LanguageModel, stepCountIs, streamText, type ToolSet, wrapLanguageModel } from "ai";
-import { compactStepMessagesIfNeeded } from "../agent/llm/compaction";
+import { compactStepMessagesIfNeeded, midRunCompactThreshold } from "../agent/llm/compaction";
 import { prepareStepMessages } from "../agent/llm/promptCache";
 import type { ToolResult } from "../agent/toolTypes";
 import { type ConversationEnd, type ConversationUsage, emptyUsage } from "./passMetrics";
@@ -193,12 +193,18 @@ export async function runConversation(options: ConversationOptions): Promise<Con
     usage.outputTokens += tokens.output;
     usage.cacheReadTokens += tokens.cacheRead;
     usage.cacheCreationTokens += tokens.cacheWrite;
-    usage.costMicroUsd += estimateAgentCallCostMicroUsd(opened.modelId(), {
+    const call = {
       inputTokens: tokens.input,
       outputTokens: tokens.output,
       cacheReadTokens: tokens.cacheRead,
       cacheCreationTokens: tokens.cacheWrite,
-    });
+    };
+    const cost = estimateAgentCallCostMicroUsd(opened.modelId(), call);
+    usage.costMicroUsd += cost;
+    if (isLongContextAgentCall(opened.modelId(), call)) {
+      usage.longContextCalls = (usage.longContextCalls ?? 0) + 1;
+      usage.longContextCostMicroUsd = (usage.longContextCostMicroUsd ?? 0) + cost;
+    }
   };
 
   // the summary a compaction asks for is a model call of this conversation too
@@ -224,7 +230,6 @@ export async function runConversation(options: ConversationOptions): Promise<Con
             },
           },
         });
-  const contextWindowTokens = contextWindowForAgentModel(options.modelId);
   let lastPromptTokens = 0;
   let lastCompactionTurn = -MIN_TURNS_BETWEEN_COMPACTIONS;
   let streamError: unknown = null;
@@ -254,7 +259,8 @@ export async function runConversation(options: ConversationOptions): Promise<Con
         const compacted = await compactStepMessagesIfNeeded({
           model: summariser,
           messages: working,
-          contextWindowTokens,
+          // the model the proxy actually answers with: its policy may replace the one asked for
+          thresholdTokens: midRunCompactThreshold(opened.modelId()),
           lastMeasuredPromptTokens: lastPromptTokens,
         });
         if (compacted.compacted) {

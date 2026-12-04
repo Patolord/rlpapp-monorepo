@@ -16,8 +16,10 @@ import { formatDuration, pct, points, qty } from "./format";
 import type { Rates } from "./match";
 import {
   type ConversationEnd,
+  type ConversationUsage,
   type EvalPassMetrics,
   type EvalPhaseRun,
+  type EvalPhaseTotals,
   phaseTotals,
   sumUsage,
 } from "./passMetrics";
@@ -59,6 +61,38 @@ export function outcomeLine(outcome: PassOutcome): string {
 
 const usd = formatUsdFromMicroUsd;
 const int = (v: number) => v.toLocaleString("pt-BR");
+
+/**
+ * The model calls billed at the long-context rates (a prompt above the model's threshold, where
+ * every token costs more: Haiku 5.5 from 100K tokens, five times) and their share of the cost;
+ * null when there were none.
+ */
+export function longContextText(
+  usage: Pick<ConversationUsage, "costMicroUsd" | "longContextCalls" | "longContextCostMicroUsd">,
+): string | null {
+  const calls = usage.longContextCalls ?? 0;
+  if (calls === 0) return null;
+  const cost = usage.longContextCostMicroUsd ?? 0;
+  const share = usage.costMicroUsd > 0 ? Math.round((cost / usage.costMicroUsd) * 100) : 0;
+  return `${calls} chamada${calls === 1 ? "" : "s"}, ${usd(cost)} (${share}% do custo)`;
+}
+
+/** The line under a per-phase table on the long-context calls: each phase that had them, then the whole. */
+function longContextLines(
+  phases: readonly (ConversationUsage & { phase: TakeoffPassPhaseId })[],
+  all: ConversationUsage,
+): string[] {
+  const total = longContextText(all);
+  if (!total) return [];
+  const each = phases.flatMap((p) => {
+    const text = longContextText(p);
+    return text ? [`${phaseLabel(p.phase)}: ${text}`] : [];
+  });
+  return [
+    `- Contexto longo (prompt acima do limite em que o modelo cobra mais por token): ${each.join(" · ")}. No total: ${total}.`,
+    "",
+  ];
+}
 const shareText = (s: Share): string =>
   s.share === null ? "—" : `${qty(s.hit)}/${qty(s.total)} (${pct(s.share)})`;
 const modelOf = (run: Pick<EvalPhaseRun, "model" | "effort">) =>
@@ -180,6 +214,7 @@ export function passSection(pass: EvalPassMetrics): string[] {
     `| **Passada** | | ${usd(all.costMicroUsd)} | ${formatDuration(all.durationMs)} | ${pass.runs.length} | ${all.turns} | ${pass.runs.filter((r) => r.ended !== "completed").length} |`,
     "",
   );
+  out.push(...longContextLines(phases, all));
   const details = pass.quality ? qualityDetails(pass.quality) : [];
   if (details.length > 0) out.push(...details, "");
 
@@ -189,7 +224,7 @@ export function passSection(pass: EvalPassMetrics): string[] {
   );
   for (const r of pass.runs) {
     out.push(
-      `| ${runLabel(r)} | ${r.attempt} | ${modelOf(r)} | ${r.turns} | ${r.toolCalls} | ${r.toolErrors} | ${r.imagesSent} | ${int(r.inputTokens)} | ${int(r.outputTokens)} | ${int(r.cacheReadTokens)} | ${int(r.cacheCreationTokens)} | ${usd(r.costMicroUsd)} | ${formatDuration(r.durationMs)} | ${ENDED_LABELS[r.ended]}${r.compactions > 0 ? `, contexto resumido ${r.compactions}x` : ""} |`,
+      `| ${runLabel(r)} | ${r.attempt} | ${modelOf(r)} | ${r.turns} | ${r.toolCalls} | ${r.toolErrors} | ${r.imagesSent} | ${int(r.inputTokens)} | ${int(r.outputTokens)} | ${int(r.cacheReadTokens)} | ${int(r.cacheCreationTokens)} | ${usd(r.costMicroUsd)} | ${formatDuration(r.durationMs)} | ${ENDED_LABELS[r.ended]}${r.compactions > 0 ? `, contexto resumido ${r.compactions}x` : ""}${longContextText(r) ? `; contexto longo: ${longContextText(r)}` : ""} |`,
     );
   }
   out.push("");
@@ -210,14 +245,16 @@ export function passSetSection(passes: readonly EvalPassMetrics[]): string[] {
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   const quality = combineQuality(passes.flatMap((p) => (p.quality ? [p.quality] : [])));
+  const totals: EvalPhaseTotals[] = [];
   for (const phase of TAKEOFF_PASS_PHASE_IDS) {
     const cases = passes.filter((p) => p.runs.some((r) => r.phase === phase)).length;
     const [total] = phaseTotals(passes.flatMap((p) => p.runs).filter((r) => r.phase === phase));
     if (!total || cases === 0) continue;
+    totals.push(total);
     out.push(
       `| ${phaseLabel(phase)} | ${cases} | ${qualityLine(phase, quality, true)} | ${usd(total.costMicroUsd)} | ${usd(Math.round(total.costMicroUsd / cases))} | ${formatDuration(total.durationMs / cases)} | ${(total.attempts / cases).toFixed(1)} | ${(total.turns / cases).toFixed(1)} | ${total.unfinished} |`,
     );
   }
-  out.push("");
+  out.push("", ...longContextLines(totals, sumUsage(totals)));
   return out;
 }

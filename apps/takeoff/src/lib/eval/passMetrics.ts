@@ -36,6 +36,13 @@ export interface ConversationUsage {
   imagesSent: number;
   /** Times the history was summarised to fit the context window; its cost is in the tokens. */
   compactions: number;
+  /**
+   * Model calls billed at the model's long-context rates (a prompt above its threshold: Haiku
+   * 5.5, 100K tokens at five times the price), and what they cost; included in the totals above.
+   * Absent in metrics files saved before they were measured.
+   */
+  longContextCalls?: number;
+  longContextCostMicroUsd?: number;
 }
 
 /** One run of a phase. */
@@ -89,6 +96,8 @@ export const emptyUsage = (): ConversationUsage => ({
   toolsCalled: {},
   imagesSent: 0,
   compactions: 0,
+  longContextCalls: 0,
+  longContextCostMicroUsd: 0,
 });
 
 export function sumUsage(parts: readonly ConversationUsage[]): ConversationUsage {
@@ -105,6 +114,9 @@ export function sumUsage(parts: readonly ConversationUsage[]): ConversationUsage
     total.toolErrors += part.toolErrors;
     total.imagesSent += part.imagesSent;
     total.compactions += part.compactions;
+    total.longContextCalls = (total.longContextCalls ?? 0) + (part.longContextCalls ?? 0);
+    total.longContextCostMicroUsd =
+      (total.longContextCostMicroUsd ?? 0) + (part.longContextCostMicroUsd ?? 0);
     for (const [name, count] of Object.entries(part.toolsCalled)) {
       total.toolsCalled[name] = (total.toolsCalled[name] ?? 0) + count;
     }

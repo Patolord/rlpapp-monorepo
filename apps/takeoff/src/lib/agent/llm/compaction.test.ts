@@ -5,6 +5,7 @@ import {
   compactStepMessagesIfNeeded,
   estimateTranscriptContext,
   findSafeStepCompactionCut,
+  midRunCompactThreshold,
   splitMessagesForChatCompaction,
   summarizeChatMessages,
 } from "./compaction";
@@ -55,6 +56,31 @@ describe("agent context estimation and LLM compaction", () => {
     expect(sLarge.percent).toBe(84);
     expect(sLarge.health).toBe("new_chat_suggested");
     expect(sLarge.shouldAutoCompactBeforeSend).toBe(true);
+  });
+
+  it("compacts a run before the model's long-context price band, or near the window without one", () => {
+    // 72% of the 200K window
+    expect(midRunCompactThreshold("claude-opus-5-5")).toBe(144_000);
+    expect(midRunCompactThreshold("claude-sonnet-5-5")).toBe(144_000);
+    // Haiku 5.5 bills a prompt above 100K at five times the rate: compact at 85% of it
+    expect(midRunCompactThreshold("claude-haiku-5-5")).toBe(85_000);
+  });
+
+  it("asks to compact a Haiku chat as it nears the price band, long before the window", () => {
+    const chat = {
+      ...emptyTranscript("p1"),
+      lastContextTokens: 90_000, // 45% of the window, past 85% of Haiku's 100K band
+      messages: Array.from({ length: 8 }, (_, i) => makeMsg(i)),
+    };
+    const haiku = estimateTranscriptContext(chat, "claude-haiku-5-5");
+    expect(haiku.priceTier).toEqual({ promptTokenThreshold: 100_000, inputMultiplier: 5 });
+    expect(haiku.health).toBe("compact_suggested");
+    expect(haiku.shouldAutoCompactBeforeSend).toBe(true);
+
+    const opus = estimateTranscriptContext(chat, "claude-opus-5-5");
+    expect(opus.priceTier).toBeNull();
+    expect(opus.health).toBe("ok");
+    expect(opus.shouldAutoCompactBeforeSend).toBe(false);
   });
 
   it("splits chat messages while keeping recent exchanges verbatim", () => {
@@ -143,7 +169,7 @@ describe("agent context estimation and LLM compaction", () => {
     const compacted = await compactStepMessagesIfNeeded({
       model,
       messages: msgs,
-      contextWindowTokens: 200_000,
+      thresholdTokens: midRunCompactThreshold("claude-opus-5-5"),
       lastMeasuredPromptTokens: 155_000,
     });
     expect(compacted.compacted).toBe(true);
