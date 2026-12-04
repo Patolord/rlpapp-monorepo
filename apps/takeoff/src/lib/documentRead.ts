@@ -22,6 +22,10 @@ const MAX_CACHED = 4;
 const cache = new Map<string, Promise<DocumentText>>();
 
 export function readDocumentText(doc: ProjectDocument): Promise<DocumentText> {
+  // a note the user wrote carries its text: no file to read
+  if (doc.text !== undefined) {
+    return Promise.resolve({ pages: chunkLines(doc.text.split(/\r?\n/), TEXT_PAGE_LINES, "") });
+  }
   const path = doc.path;
   if (!path) return Promise.reject(new Error(`"${doc.name}" não tem arquivo.`));
   const cached = cache.get(path);

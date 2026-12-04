@@ -87,8 +87,8 @@ Full tree in the README's "Layout" section. Where to start:
 - `src/lib/report/`: cutout report PDF (pure planning in `plan.ts`/`pages.ts`, writing in
   `write.ts` with pdf-lib); preview in `src/lib/reportPreview.ts`.
 - `src/lib/xlsxPreview/`: the Planilha page (`components/SheetPage.tsx`), the budget workbook as
-  a main view beside the drawings (`workspace` in `store/view.ts`; the "Planilha" tab of
-  `DrawingTabs`, Ctrl+E), where it is checked, edited and exported. The workbook is built by the
+  a main view beside the drawings (`workspace` in `store/view.ts`; the "Planilha" entry of the
+  takeoff's files, `components/FilesPanel.tsx`, Ctrl+E), where it is checked, edited and exported. The workbook is built by the
   export's own writer (`createBudgetWorkbook` in `xlsxBudgetWriter.ts`) and drawn as Excel shows
   it by `components/Spreadsheet.tsx`: `formula.ts` evaluates its formulas (and writes them as a
   pt-BR Excel does), `numberFormat.ts` applies the number formats, `sheetView.ts` turns a

@@ -10,9 +10,9 @@ import { AiReviewPanel } from "./components/AiReviewPanel";
 import { CalibrateDialog } from "./components/CalibrateDialog";
 import { CatalogPalette } from "./components/CatalogPalette";
 import { CatalogSettingsDialog } from "./components/CatalogSettingsDialog";
-import { DrawingTabs } from "./components/DrawingTabs";
 import { DuctDialog } from "./components/DuctDialog";
 import { EstimateDialog } from "./components/EstimateDialog";
+import { FilesPanel } from "./components/FilesPanel";
 import { KitPicker } from "./components/KitPicker";
 import { KitsDialog } from "./components/KitsDialog";
 import { LegendDialog } from "./components/LegendDialog";
@@ -193,8 +193,8 @@ export default function App() {
   return (
     <div className="relative flex h-full flex-col">
       <TopBar />
-      <DrawingTabs />
       <div className="flex min-h-0 flex-1">
+        {projectOpen && <FilesPanel />}
         {!sheetOpen && <ToolRail />}
         {!sheetOpen && <PageStrip />}
         <div className="flex min-w-0 flex-1 flex-col">

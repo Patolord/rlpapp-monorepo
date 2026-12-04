@@ -109,6 +109,8 @@ export interface ViewSlice {
   sendBudgetOpen: boolean;
   /** The main area: the drawings, or the Planilha page (the budget workbook, edited and exported there). */
   workspace: Workspace;
+  /** The takeoff's files on the left (plantas, documentos, notas): shown (remembered). */
+  filesOpen: boolean;
   /** Side panel (items, locais, orçamento): shown, and its width in CSS px (remembered). */
   sidebarOpen: boolean;
   sidebarWidth: number;
@@ -160,6 +162,7 @@ export interface ViewSlice {
   setSendBudgetOpen(open: boolean): void;
   setWorkspace(workspace: Workspace): void;
   setSidebarOpen(open: boolean): void;
+  setFilesOpen(open: boolean): void;
   setSidebarWidth(px: number): void;
   /** Show a take-off view in the side panel. */
   setPanelTab(tab: PanelTab): void;
@@ -210,6 +213,7 @@ export const createViewSlice: Slice<ViewSlice> = (set, get) => ({
   sendBudgetOpen: false,
   workspace: "drawings",
   sidebarOpen: readPref("sidebarOpen", true),
+  filesOpen: readPref("filesOpen", true),
   sidebarWidth: readPref("sidebarWidth", 580),
   panelTab: "items",
   systemPanel: null,
@@ -358,6 +362,10 @@ export const createViewSlice: Slice<ViewSlice> = (set, get) => ({
   setSidebarOpen: (sidebarOpen) => {
     writePref("sidebarOpen", sidebarOpen);
     set({ sidebarOpen });
+  },
+  setFilesOpen: (filesOpen) => {
+    writePref("filesOpen", filesOpen);
+    set({ filesOpen });
   },
   setSidebarWidth: (px) => {
     // wide enough for the item price row on one line, never more than 60% of the window

@@ -8,6 +8,7 @@ import { mergeCatalog } from "../lib/catalog";
 import { syncDuctItems } from "../lib/ductItems";
 import {
   addDocuments,
+  addNote,
   type DocumentPatch,
   type NewDocument,
   removeDocument,
@@ -71,6 +72,8 @@ export interface ProjectSlice {
   removeDrawing(id: string): void;
   /** File the job's other documents (memorial, specification...) on the takeoff; returns their ids. */
   addDocuments(entries: NewDocument[]): string[];
+  /** File a note the user wrote for the AI to read; null when it has no text. */
+  addNote(note: { title: string; text: string }): string | null;
   updateDocument(id: string, patch: DocumentPatch): void;
   removeDocument(id: string): void;
   /**
@@ -215,6 +218,13 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
       return added.project;
     });
     return ids;
+  },
+
+  addNote: (note) => {
+    const added = addNote(get().project, note, Date.now());
+    if (!added) return null;
+    get().commit(() => added.project);
+    return added.id;
   },
 
   updateDocument: (id, patch) => get().commit((p) => updateDocument(p, id, patch)),
