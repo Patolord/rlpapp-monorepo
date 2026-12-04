@@ -106,6 +106,8 @@ Full tree in the README's "Layout" section. Where to start:
   phase from the takeoff (`Project.aiWorkflow`: the saved inventory and the plan checkpoint) and
   gates the quantity tools until the plan is approved (by the app itself, unless the user who
   started the pass chose to approve it: `aiWorkflow.reviewPlan`); `workflowTools.ts` has its tools.
+  The job's documents besides the drawings (memorial, specification, equipment list: `Project.documents`,
+  `lib/projectDocuments.ts`, text by `lib/documentRead.ts`) are read with `documentTools.ts`.
   What the agent saw at a readable zoom is part of that state (`aiWorkflow.viewed`, cells per
   page in `viewedCells.ts`): `viewLog.ts` reads it from the takeoff open now and only holds the
   pictures not saved yet, which a pass tool commits with its own edit (`commitWithViews`).

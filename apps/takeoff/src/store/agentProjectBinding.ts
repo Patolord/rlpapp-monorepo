@@ -65,6 +65,12 @@ export function bindAgentContextToProject(
         },
       };
     },
+    async documentText(document) {
+      assertOrigin();
+      const text = await base.documentText(document);
+      assertOrigin();
+      return text;
+    },
     activePage: () => {
       assertOrigin();
       return base.activePage();

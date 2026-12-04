@@ -5,6 +5,7 @@
 
 import { errorMessage } from "@rlpapp/shared/errors";
 import { useStore } from "../../store";
+import { readDocumentText } from "../documentRead";
 import { magicArea } from "../pdf/magic";
 import { crop, type Gray } from "../pdf/visual";
 import { findVisual, rasterizePage, searchScale } from "../pdf/visualClient";
@@ -92,6 +93,15 @@ export const appContext: AgentContext = {
     } catch (e) {
       throw new ToolError(
         `Could not open the PDF of "${drawing.name}": ${errorMessage(e, String(e))}`,
+      );
+    }
+  },
+  async documentText(document) {
+    try {
+      return await readDocumentText(document);
+    } catch (e) {
+      throw new ToolError(
+        `Could not read the document "${document.name}": ${errorMessage(e, String(e))}`,
       );
     }
   },

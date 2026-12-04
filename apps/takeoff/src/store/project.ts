@@ -6,6 +6,13 @@ import { withIdentityOf } from "../lib/appLink";
 import { moveItemInBudget } from "../lib/budgetOrder";
 import { mergeCatalog } from "../lib/catalog";
 import { syncDuctItems } from "../lib/ductItems";
+import {
+  addDocuments,
+  type DocumentPatch,
+  type NewDocument,
+  removeDocument,
+  updateDocument,
+} from "../lib/projectDocuments";
 import { basename, useDoc } from "../lib/session";
 import {
   activeDrawing,
@@ -62,6 +69,10 @@ export interface ProjectSlice {
   /** Reorders the plantas: puts `id` right before `beforeId`, or last when it is null. */
   moveDrawing(id: string, beforeId: string | null): void;
   removeDrawing(id: string): void;
+  /** File the job's other documents (memorial, specification...) on the takeoff; returns their ids. */
+  addDocuments(entries: NewDocument[]): string[];
+  updateDocument(id: string, patch: DocumentPatch): void;
+  removeDocument(id: string): void;
   /**
    * Point a drawing at a new revision of its PDF as one undo step: the old file joins its
    * revision history, and its markings and locations follow `pageMap` (old page → new page, null
@@ -195,6 +206,20 @@ export const createProjectSlice: Slice<ProjectSlice> = (set, get) => ({
     });
     set({ selection: [], zoneFilter: null, page: 0 });
   },
+
+  addDocuments: (entries) => {
+    let ids: string[] = [];
+    get().commit((p) => {
+      const added = addDocuments(p, entries, Date.now());
+      ids = added.ids;
+      return added.project;
+    });
+    return ids;
+  },
+
+  updateDocument: (id, patch) => get().commit((p) => updateDocument(p, id, patch)),
+
+  removeDocument: (id) => get().commit((p) => removeDocument(p, id)),
 
   replaceDrawing: (id, path, pageMap, transforms, pageCount) => {
     const before = get().project;

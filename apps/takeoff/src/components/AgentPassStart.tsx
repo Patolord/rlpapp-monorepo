@@ -2,11 +2,13 @@ import { Play } from "lucide-react";
 import { useState } from "react";
 import { MAX_BRIEF_TEXT } from "../lib/agent/workflow";
 import { useStore } from "../store";
+import { AgentDocuments } from "./AgentDocuments";
 
 /**
- * Starts the full pass: the user's directions for it (every phase is told them) and whether
- * they want to approve the plan before the marking. Left as it is, the pass runs from the
- * reading to the check without stopping, and the user follows it in the panel.
+ * Starts the full pass: the job's documents besides the drawings, the user's directions for it
+ * (every phase is told them) and whether they want to approve the plan before the marking. Left
+ * as it is, the pass runs from the reading to the check without stopping, and the user follows
+ * it in the panel.
  */
 export function AgentPassStart({ disabled }: { disabled: boolean }) {
   const [brief, setBrief] = useState("");
@@ -15,6 +17,7 @@ export function AgentPassStart({ disabled }: { disabled: boolean }) {
 
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-neutral-800 bg-neutral-950/60 p-2">
+      <AgentDocuments disabled={disabled} />
       <label className="flex flex-col gap-1">
         <span className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">
           Orientações para a IA (opcional)

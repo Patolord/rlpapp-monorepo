@@ -11,6 +11,7 @@ import { aiStats } from "../aiReview";
 import { type CatalogEntry, kindForUnit, mergeCatalog, searchCatalog } from "../catalog";
 import { polygonArea, polylineLength, simplify } from "../geom";
 import { kitMode } from "../kits";
+import { DOCUMENT_KIND_LABELS } from "../projectDocuments";
 import {
   itemTotals,
   itemUnit,
@@ -95,6 +96,18 @@ const getTakeoff: AgentTool = {
       discipline: project.system,
       length_unit: project.unit,
       drawings,
+      ...(project.documents && project.documents.length > 0
+        ? {
+            documents: project.documents.map((d) => ({
+              id: d.id,
+              name: d.name,
+              kind: DOCUMENT_KIND_LABELS[d.kind],
+              ...(d.note ? { user_note: d.note } : {}),
+            })),
+            documents_note:
+              "Other documents of the job, attached by the user: read them with read_document.",
+          }
+        : {}),
       items: project.items.map((i) => {
         const t = totals.get(i.id);
         return {

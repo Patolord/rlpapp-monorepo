@@ -163,10 +163,11 @@ describe("the pass as data", () => {
     );
     // an agent walking the pass by itself still gets the whole order of work
     expect(AGENT_INSTRUCTIONS).toContain("1. get_memory");
-    expect(AGENT_INSTRUCTIONS).toContain("7. Plan approval.");
+    expect(AGENT_INSTRUCTIONS).toContain("2. Documents.");
+    expect(AGENT_INSTRUCTIONS).toContain("8. Plan approval.");
     // and ends the pass the same way a pass the app drives does
-    expect(AGENT_INSTRUCTIONS).toContain("10. Audit.");
-    expect(AGENT_INSTRUCTIONS).toContain("11. Closing.");
+    expect(AGENT_INSTRUCTIONS).toContain("11. Audit.");
+    expect(AGENT_INSTRUCTIONS).toContain("12. Closing.");
     expect(AGENT_INSTRUCTIONS).toContain("A pass is over only when finish_check is accepted");
   });
 });

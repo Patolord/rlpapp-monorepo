@@ -1672,3 +1672,72 @@ describe("keeping the budget straight", () => {
     expect(accepted.zones.map((z) => z.id)).toEqual(["z-apt", "z-hall", "z-tech"]);
   });
 });
+
+describe("read_document", () => {
+  const memorial = {
+    id: "doc1",
+    name: "Memorial.pdf",
+    path: "cloud://m",
+    kind: "memorial" as const,
+    note: "vale para as duas torres",
+    addedAt: 1,
+  };
+  const withMemorial = () =>
+    fakeApp({
+      project: { documents: [memorial] },
+      documents: {
+        doc1: {
+          pages: [
+            { label: "página 1", text: "Memorial descritivo\nSistema de exaustão dos banheiros" },
+            { label: "página 2", text: "Escopo\nO dreno não faz parte do fornecimento." },
+            { label: "página 3", text: "" },
+          ],
+        },
+      },
+    });
+
+  it("is listed by get_takeoff with the user's note", async () => {
+    const { data } = await call(withMemorial(), "get_takeoff");
+    expect(data.documents).toEqual([
+      {
+        id: "doc1",
+        name: "Memorial.pdf",
+        kind: "Memorial descritivo",
+        user_note: "vale para as duas torres",
+      },
+    ]);
+    const { data: none } = await call(fakeApp(), "get_takeoff");
+    expect(none.documents).toBeUndefined();
+  });
+
+  it("searches a document and reads its pages", async () => {
+    const app = withMemorial();
+    const { data: found } = await call(app, "read_document", {
+      document_id: "doc1",
+      search: "dreno",
+    });
+    expect(found).toMatchObject({ name: "Memorial.pdf", page_count: 3, total_hits: 1 });
+    expect(found.hits[0]).toMatchObject({ page: 2, label: "página 2" });
+    expect(found.hits[0].excerpt).toContain("O dreno não faz parte do fornecimento.");
+
+    const { data: read } = await call(app, "read_document", { document_id: "doc1" });
+    expect(read.pages.map((p: { page: number }) => p.page)).toEqual([1, 2]);
+    expect(read.pages_without_text).toEqual([3]);
+    expect(read.user_note).toBe("vale para as duas torres");
+  });
+
+  it("names the documents when the id is wrong, and says when it has no text", async () => {
+    expect(await failure(withMemorial(), "read_document", { document_id: "x" })).toContain(
+      'doc1 ("Memorial.pdf")',
+    );
+    expect(await failure(fakeApp(), "read_document", { document_id: "x" })).toContain(
+      "no documents",
+    );
+    const scan = fakeApp({
+      project: { documents: [{ ...memorial, id: "s" }] },
+      documents: { s: { pages: [{ label: "página 1", text: " " }] } },
+    });
+    const { data } = await call(scan, "read_document", { document_id: "s" });
+    expect(data.note).toContain("no readable text");
+  });
+});

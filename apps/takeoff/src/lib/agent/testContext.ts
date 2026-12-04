@@ -7,10 +7,12 @@ import { type CatalogEntry, type CatalogStore, emptyCatalogStore, mergeCatalog }
 import { syncDuctItems } from "../ductItems";
 import type { MagicResult } from "../pdf/magic";
 import type { TextBox } from "../pdf/text";
+import type { DocumentText } from "../projectDocuments";
 import { emptyProject, type Project } from "../types";
 import { syncVrfItems, vrfPricingOf } from "../vrfItems";
 import type { AgentContext, DrawingDoc, PageView, Region, SimilarHit } from "./context";
 import { type AgentMemory, type AgentMemoryInput, addLocalMemory, emptyMemory } from "./memory";
+import { ToolError } from "./toolTypes";
 import { ViewLog } from "./viewLog";
 
 export interface FakeDoc {
@@ -69,6 +71,8 @@ export function fakeApp(
     project?: Partial<Project>;
     catalog?: Partial<CatalogStore>;
     doc?: FakeDoc;
+    /** The text of the takeoff's documents, by document id; a document not here cannot be read. */
+    documents?: Record<string, DocumentText>;
     /** No one reviews the plan of a pass, as in an evaluation run. */
     autoApprovePlan?: boolean;
     /**
@@ -154,6 +158,11 @@ export function fakeApp(
     },
     catalog: () => catalog,
     doc: async () => doc,
+    async documentText(document) {
+      const text = init.documents?.[document.id];
+      if (!text) throw new ToolError(`Could not read the document "${document.name}".`);
+      return text;
+    },
     activePage: () => 0,
     memory: async () => memory,
     async proposeMemory(input) {

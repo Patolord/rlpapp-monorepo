@@ -482,6 +482,30 @@ describe("a pass the app approves by itself", () => {
     );
   });
 
+  it("names the job's documents to every phase, and offers read_document in each", () => {
+    const project = {
+      ...fakeApp().project(),
+      documents: [
+        {
+          id: "doc1",
+          name: "Memorial.pdf",
+          path: "cloud://m",
+          kind: "memorial" as const,
+          addedAt: 1,
+        },
+      ],
+    };
+    for (const phase of ["reading", "planning", "marking", "checking"] as const) {
+      expect(phaseKickoff(passPhase(phase), 1, [], project)).toContain(
+        'doc1: "Memorial.pdf" (Memorial descritivo)',
+      );
+      expect(passPhase(phase).tools).toContain("read_document");
+    }
+    expect(phaseKickoff(passPhase("reading"), 1, [], fakeApp().project())).not.toContain(
+      "read_document",
+    );
+  });
+
   it("corrects its own lines at once, and proposes changes to a person's", async () => {
     const app = fakeApp({
       project: {
