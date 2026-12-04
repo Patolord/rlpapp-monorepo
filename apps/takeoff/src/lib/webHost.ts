@@ -1,3 +1,4 @@
+import type { WatchActivePass, WatchPass } from "./agent/pass/watch";
 import { isTauri } from "./platform";
 
 export interface WebHostUser {
@@ -25,6 +26,16 @@ export interface WebHostConfig {
   onWorkspaceChange?: (workspaceId: string | null) => void;
   /** Return to the cloud takeoff projects list (`/takeoff/app`). */
   onBackToProjects?: () => void;
+  /**
+   * Follow one pass of the AI agent through the host's reactive Convex client
+   * (`takeoffAgentPass.get`). Without it the editor reads the pass again and again.
+   */
+  watchAgentPass?: WatchPass;
+  /**
+   * Follow the pass under way for a takeoff (`takeoffAgentPass.active`), for the editor to tell
+   * that another tab or session is driving one.
+   */
+  watchActiveAgentPass?: WatchActivePass;
 }
 
 let currentHost: WebHostConfig | null = null;

@@ -2,6 +2,7 @@ import {
   addAgentMemoryAsUser,
   approveAgentMemoryAsUser,
   fetchAgentMemoryAsUser,
+  isForbiddenRefusal,
   refusalMessage,
   removeAgentMemoryAsUser,
 } from "../lib/account/convex";
@@ -20,6 +21,7 @@ import { loadAgentMemory, saveAgentMemory } from "../lib/agent/memoryStore";
 import { cropSymbol } from "../lib/agent/symbolCrop";
 import { isTauri } from "../lib/platform";
 import { session, useDoc } from "../lib/session";
+import { isWebMode } from "../lib/webHost";
 import type { State } from "./index";
 import { errorMessage, type Slice } from "./shared";
 
@@ -66,9 +68,30 @@ export interface AgentMemorySlice {
 export const SIGN_IN_FOR_MEMORY =
   "Entre com a conta da empresa (Entrar, no topo) para alterar a memória da IA: ela é compartilhada por todos";
 
+/**
+ * Whether the memory in use is the company's (the installed app and Takeoff Web, which have an
+ * account) or lives on this machine (browser dev mode, which has none).
+ */
+const companyMemory = (): boolean => isTauri() || isWebMode();
+
+/**
+ * A change to the company's memory the backend refused. `forbidden` when the account may not
+ * make it at all, which is not an error of what was sent: a lesson it may not approve stays
+ * waiting for someone who can.
+ */
+export class AgentMemoryRefusal extends Error {
+  constructor(
+    message: string,
+    readonly forbidden: boolean,
+  ) {
+    super(message);
+    this.name = "AgentMemoryRefusal";
+  }
+}
+
 /** Whether the memory can be changed right now: signed in, or browser dev mode. */
 export const selectCanEditAgentMemory = (s: State): boolean =>
-  !isTauri() || s.account.status === "signedIn";
+  !companyMemory() || s.account.status === "signedIn";
 
 export const createAgentMemorySlice: Slice<AgentMemorySlice> = (set, get) => {
   let refreshing: Promise<AgentMemory> | null = null;
@@ -113,7 +136,7 @@ export const createAgentMemorySlice: Slice<AgentMemorySlice> = (set, get) => {
       result = await call();
     } catch (e) {
       if (await get().handleSignedOut(e)) throw new Error(SIGN_IN_FOR_MEMORY);
-      throw new Error(refusalMessage(e));
+      throw new AgentMemoryRefusal(refusalMessage(e), isForbiddenRefusal(e));
     }
     // a fetch already on its way may have read the list before this change: let it finish,
     // then fetch again
@@ -129,7 +152,7 @@ export const createAgentMemorySlice: Slice<AgentMemorySlice> = (set, get) => {
 
     loadAgentMemoryCache: async () => {
       const cached = await loadAgentMemory();
-      if (!isTauri()) {
+      if (!companyMemory()) {
         set({
           agentMemory: cached,
           agentMemorySync: { source: "local", loading: false, saving: false, error: null },
@@ -141,7 +164,7 @@ export const createAgentMemorySlice: Slice<AgentMemorySlice> = (set, get) => {
     },
 
     refreshAgentMemory: () => {
-      if (!isTauri() || get().account.status !== "signedIn") {
+      if (!companyMemory() || get().account.status !== "signedIn") {
         return Promise.resolve(get().agentMemory);
       }
       refreshing ??= (async () => {
@@ -171,7 +194,7 @@ export const createAgentMemorySlice: Slice<AgentMemorySlice> = (set, get) => {
       const problem = memoryProblem(input);
       if (problem) throw new Error(`Memória não gravada: ${problem}`);
       return await saving(async () => {
-        if (!isTauri()) {
+        if (!companyMemory()) {
           const { memory, result } = addLocalMemory(get().agentMemory, input, proposed);
           if (memory !== get().agentMemory) keep(memory, "local");
           return result;
@@ -182,7 +205,7 @@ export const createAgentMemorySlice: Slice<AgentMemorySlice> = (set, get) => {
 
     approveAgentMemory: (id) =>
       saving(async () => {
-        if (!isTauri()) {
+        if (!companyMemory()) {
           const next = approveLocalMemory(get().agentMemory, id);
           if (next !== get().agentMemory) keep(next, "local");
           return;
@@ -192,7 +215,7 @@ export const createAgentMemorySlice: Slice<AgentMemorySlice> = (set, get) => {
 
     removeAgentMemory: (id) =>
       saving(async () => {
-        if (!isTauri()) {
+        if (!companyMemory()) {
           const next = removeLocalMemory(get().agentMemory, id);
           if (next !== get().agentMemory) keep(next, "local");
           return;

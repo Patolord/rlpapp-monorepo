@@ -1,6 +1,13 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { errorMessage } from "@rlpapp/shared/errors";
+import type {
+  TakeoffPassPhaseId,
+  TakeoffPassPhaseReport,
+  TakeoffPassPlanSnapshot,
+  TakeoffPassState,
+} from "@rlpapp/shared/takeoff/agentPass";
+import type { TakeoffAgentRunPurpose } from "@rlpapp/shared/takeoff/agentRunPurpose";
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -222,12 +229,173 @@ export function fetchAgentStatusAsUser(): Promise<AgentStatus> {
 export function startAgentRunAsUser(args: {
   takeoffName?: string;
   takeoffExternalId?: string;
+  /** The pass (`takeoffAgentPass`) and phase this run belongs to, when the backend drives one. */
+  passId?: string;
+  passPhase?: TakeoffPassPhaseId;
+  /** What the run is for, when it is neither the chat nor a phase (the lessons of a review). */
+  purpose?: TakeoffAgentRunPurpose;
+  /** The unit of the marking the run is for, by the name the app shows (a discipline). */
+  passUnit?: string;
 }): Promise<AgentRunStartResult> {
   return asUser((c) =>
     c.mutation(api.takeoffAgent.startRun, {
       takeoffName: args.takeoffName,
       takeoffExternalId: args.takeoffExternalId,
+      ...(args.passId
+        ? {
+            passId: args.passId as Id<"takeoffAgentPasses">,
+            passPhase: args.passPhase,
+            ...(args.passUnit ? { passUnit: args.passUnit } : {}),
+          }
+        : {}),
+      ...(args.purpose ? { purpose: args.purpose } : {}),
     }),
+  );
+}
+
+// The agent's pass as the backend's workflow drives it (see lib/agent/pass/serverDriver.ts)
+
+export type AgentPassView = FunctionReturnType<typeof api.takeoffAgentPass.get>;
+
+export function startAgentPassAsUser(args: {
+  takeoffName?: string;
+  takeoffExternalId?: string;
+  workspaceId?: string;
+  /** Ask for the reading on the server; the backend only grants it with the setting on. */
+  serverReading?: boolean;
+}): Promise<{ passId: string }> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.startPass, {
+      takeoffName: args.takeoffName,
+      takeoffExternalId: args.takeoffExternalId,
+      ...(args.workspaceId ? { workspaceId: args.workspaceId as Id<"takeoffWorkspaces"> } : {}),
+      ...(args.serverReading ? { serverReading: true } : {}),
+    }),
+  );
+}
+
+export function getAgentPassAsUser(passId: string): Promise<AgentPassView> {
+  return asUser((c) =>
+    c.query(api.takeoffAgentPass.get, { passId: passId as Id<"takeoffAgentPasses"> }),
+  );
+}
+
+/** The pass under way for this takeoff, to go on with it after the page was reloaded. */
+export function activeAgentPassAsUser(takeoffExternalId: string): Promise<AgentPassView | null> {
+  return asUser((c) => c.query(api.takeoffAgentPass.active, { takeoffExternalId }));
+}
+
+export function reportAgentPassStateAsUser(passId: string, state: TakeoffPassState): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.reportState, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      state,
+    }),
+  );
+}
+
+export function reportAgentPassPhaseAsUser(
+  passId: string,
+  seq: number,
+  report: TakeoffPassPhaseReport,
+): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.reportPhase, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      seq,
+      status: report.status,
+      unfinished: report.unfinished ?? false,
+      tools: [...report.tools],
+    }),
+  );
+}
+
+export function approveAgentPassPlanAsUser(
+  passId: string,
+  plan?: TakeoffPassPlanSnapshot,
+): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.approvePlan, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      ...(plan ? { plan } : {}),
+    }),
+  );
+}
+
+/** The user sent the plan back with adjustments: the same pass goes back to planning. */
+export function requestAgentPassPlanRevisionAsUser(
+  passId: string,
+  feedback: string,
+): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.requestPlanRevision, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      feedback,
+    }),
+  );
+}
+
+export function cancelAgentPassAsUser(passId: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentPass.cancelPass, {
+      passId: passId as Id<"takeoffAgentPasses">,
+    }),
+  );
+}
+
+// The reading phase of a pass run on the server (see lib/agent/pass/serverReading.ts)
+
+type AgentReadingPageArgs = FunctionArgs<typeof api.takeoffAgentReading.registerPage>;
+
+/** Upload URLs for the pictures of one page of a pass that waits for its pages. */
+export function agentReadingUploadUrlsAsUser(passId: string, count: number): Promise<string[]> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentReading.uploadUrls, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      count,
+    }),
+  );
+}
+
+export function registerAgentReadingPageAsUser(
+  page: Omit<AgentReadingPageArgs, "passId" | "tiles"> & {
+    passId: string;
+    tiles: (Omit<AgentReadingPageArgs["tiles"][number], "storageId"> & { storageId: string })[];
+  },
+): Promise<FunctionReturnType<typeof api.takeoffAgentReading.registerPage>> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentReading.registerPage, {
+      ...page,
+      passId: page.passId as Id<"takeoffAgentPasses">,
+      tiles: page.tiles.map((t) => ({ ...t, storageId: t.storageId as Id<"_storage"> })),
+    }),
+  );
+}
+
+/** Every page is registered: the pass's workflow reads them. */
+export function reportAgentReadingPagesAsUser(passId: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentReading.reportPages, {
+      passId: passId as Id<"takeoffAgentPasses">,
+    }),
+  );
+}
+
+/** The pages will not be sent: the pass reads in the browser. */
+export function skipAgentReadingAsUser(passId: string, reason: string): Promise<null> {
+  return asUser((c) =>
+    c.mutation(api.takeoffAgentReading.skip, {
+      passId: passId as Id<"takeoffAgentPasses">,
+      reason,
+    }),
+  );
+}
+
+export type AgentReadingResult = FunctionReturnType<typeof api.takeoffAgentReading.result>;
+
+export function fetchAgentReadingResultAsUser(passId: string): Promise<AgentReadingResult> {
+  return asUser((c) =>
+    c.query(api.takeoffAgentReading.result, { passId: passId as Id<"takeoffAgentPasses"> }),
   );
 }
 
@@ -365,4 +533,11 @@ export function refusalMessage(e: unknown): string {
     return String(data?.code ?? "recusado");
   }
   return errorMessage(e, String(e));
+}
+
+/** The backend refused the call because the account may not make it (not what was sent). */
+export function isForbiddenRefusal(e: unknown): boolean {
+  if (!(e instanceof ConvexError)) return false;
+  const data = e.data as { code?: unknown } | string;
+  return typeof data !== "string" && data?.code === "FORBIDDEN";
 }

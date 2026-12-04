@@ -117,6 +117,211 @@ export const takeoffAgentRunStatus = v.union(
   v.literal("error")
 );
 
+/** Fases da passada do agente (`TakeoffPassPhaseId` em @rlpapp/shared/takeoff/agentPass). */
+export const takeoffAgentPassPhase = v.union(
+  v.literal("reading"),
+  v.literal("planning"),
+  v.literal("marking"),
+  v.literal("checking")
+);
+
+/**
+ * O que uma fase da passada define por conta própria (modelo, esforço e limite
+ * de turnos das execuções dela); campo ausente = o valor da empresa. Mesma
+ * forma de `TakeoffAgentPhaseOverride` em @rlpapp/shared/takeoff/agentPhaseSettings.
+ */
+export const takeoffAgentPhaseOverride = v.object({
+  model: v.optional(v.string()),
+  effort: v.optional(takeoffAgentEffort),
+  maxTurnsPerRun: v.optional(v.number()),
+});
+
+export const takeoffAgentPhaseOverrides = v.object({
+  reading: v.optional(takeoffAgentPhaseOverride),
+  planning: v.optional(takeoffAgentPhaseOverride),
+  marking: v.optional(takeoffAgentPhaseOverride),
+  checking: v.optional(takeoffAgentPhaseOverride),
+});
+
+/**
+ * Para que serve uma execução que não é uma mensagem do chat nem uma fase da
+ * passada (`TakeoffAgentRunPurpose` em @rlpapp/shared/takeoff/agentRunPurpose).
+ * `review_lessons`: lê o que a pessoa decidiu na revisão das sugestões e propõe
+ * lições para a memória da empresa.
+ */
+export const takeoffAgentRunPurpose = v.union(v.literal("review_lessons"));
+
+export const takeoffAgentPassStatus = v.union(
+  /** O workflow espera o editor: o estado do takeoff ou o resultado de uma fase. */
+  v.literal("running"),
+  /** O plano foi apresentado e espera a aprovação de uma pessoa. */
+  v.literal("awaiting_approval"),
+  /** Uma fase usou as rodadas que tinha sem terminar. */
+  v.literal("stuck"),
+  /** Uma rodada foi interrompida, falhou ou não pôde começar. */
+  v.literal("stopped"),
+  v.literal("done"),
+  v.literal("canceled"),
+  /** O próprio workflow falhou (defeito, não uma recusa). */
+  v.literal("error")
+);
+
+/**
+ * Uma unidade da marcação (`TakeoffPassUnit` em @rlpapp/shared/takeoff/agentPass):
+ * uma disciplina do orçamento, marcada numa conversa própria. O editor deriva
+ * as unidades do takeoff; `id` é o mesmo enquanto a disciplina existir, e
+ * `label` é o nome que o app mostra.
+ */
+export const takeoffAgentPassUnit = v.object({
+  id: v.string(),
+  label: v.string(),
+});
+
+/** O andamento de uma unidade como o editor relata (`TakeoffPassUnitProgress`). */
+export const takeoffAgentPassUnitProgress = v.object({
+  ...takeoffAgentPassUnit.fields,
+  /** Linhas do inventário da unidade que pedem marcação. */
+  entries: v.number(),
+  /** Dessas, as que o takeoff já cobre. */
+  covered: v.number(),
+});
+
+/** Rodadas de uma unidade da marcação nesta passada (`TakeoffPassUnitRuns`). */
+export const takeoffAgentPassUnitRuns = v.object({
+  ...takeoffAgentPassUnit.fields,
+  attempts: v.number(),
+});
+
+/**
+ * O que o editor deve fazer agora, decidido pelo workflow. `seq` cresce a
+ * cada decisão: o editor sabe que a resposta ao que ele relatou chegou quando
+ * vê um `seq` novo.
+ */
+export const takeoffAgentPassInstruction = v.object({
+  seq: v.number(),
+  kind: v.union(
+    v.literal("run"),
+    v.literal("approval"),
+    v.literal("done"),
+    v.literal("stuck"),
+    v.literal("stopped")
+  ),
+  phase: v.optional(takeoffAgentPassPhase),
+  /** Na marcação com unidade, a rodada é a da unidade. */
+  attempt: v.optional(v.number()),
+  missing: v.optional(v.array(v.string())),
+  /** A unidade da marcação que a rodada marca, ou que usou as rodadas que tinha. */
+  unit: v.optional(takeoffAgentPassUnit),
+});
+
+/**
+ * O único evento que o workflow da passada aceita agora. Quem envia o evento
+ * confere e troca este campo na mesma mutation, então um envio repetido ou
+ * fora de hora nunca entra na fila do workflow.
+ */
+export const takeoffAgentPassExpectedEvent = v.union(
+  /** O editor diz em que pé o takeoff está. */
+  v.literal("takeoffState"),
+  /** O editor diz como terminou a rodada de fase em andamento. */
+  v.literal("phaseReport"),
+  /** Uma pessoa responde ao plano: aprova, ou devolve pedindo ajustes. */
+  v.literal("planApproval"),
+  /**
+   * The editor says the pages of the server reading are registered, or that it
+   * will not send them (`takeoffAgentReading.ts`). Only a pass started with the
+   * server reading begins by waiting for this.
+   */
+  v.literal("readingPages")
+);
+
+/**
+ * The reading phase run on the server (`takeoffAgentPassPages`), as the pass
+ * tells the editor: while the pages are uploaded, while they are read, and how
+ * it ended. Absent on a pass that reads in the browser.
+ */
+export const takeoffAgentPassReading = v.object({
+  status: v.union(
+    /** The editor is uploading the pages. */
+    v.literal("uploading"),
+    /** The pages are being read, a few at a time. */
+    v.literal("running"),
+    /** It ended with at least one page read: the editor fetches the result. */
+    v.literal("ready"),
+    /** It ended with no page read (refused, or every page failed). */
+    v.literal("failed"),
+    /** The editor did not send the pages (over the bounds, an upload failed). */
+    v.literal("skipped")
+  ),
+  /** Pages registered, read and given up on. */
+  pages: v.number(),
+  done: v.number(),
+  failed: v.number(),
+  /** Why it was not used or stopped early, in pt-BR, for the editor's status line. */
+  message: v.optional(v.string()),
+  /** The run (`takeoffAgentRuns`) the page calls are filed under. */
+  runId: v.optional(v.id("takeoffAgentRuns")),
+  endedAt: v.optional(v.number()),
+});
+
+const takeoffAgentPageRegion = v.object({
+  x: v.number(),
+  y: v.number(),
+  w: v.number(),
+  h: v.number(),
+});
+
+const takeoffAgentPageItem = v.object({
+  source: v.string(),
+  quantity: v.optional(v.number()),
+  region: v.optional(takeoffAgentPageRegion),
+});
+
+/** One picture of a page in Convex Storage and the part of the page it shows, in page points. */
+export const takeoffAgentPageTile = v.object({
+  storageId: v.id("_storage"),
+  region: takeoffAgentPageRegion,
+  bytes: v.number(),
+});
+
+/**
+ * What one model call read on one page (`ServerReadingExtraction` in
+ * @rlpapp/shared/takeoff/agentServerReading).
+ */
+export const takeoffAgentPageExtraction = v.object({
+  titleBlock: v.optional(
+    v.object({
+      sheetName: v.optional(v.string()),
+      discipline: v.optional(v.string()),
+      scale: v.optional(v.string()),
+    })
+  ),
+  legend: v.array(v.object({ symbol: v.string(), meaning: v.string() })),
+  scheduleRows: v.array(takeoffAgentPageItem),
+  callouts: v.array(takeoffAgentPageItem),
+  outOfScope: v.optional(v.string()),
+});
+
+export const takeoffAgentPassPageStatus = v.union(
+  v.literal("pending"),
+  v.literal("done"),
+  v.literal("failed")
+);
+
+/**
+ * O que o plano continha quando foi aprovado, como o editor informou
+ * (`TakeoffPassPlanSnapshot` em @rlpapp/shared/takeoff/agentPass): o resumo
+ * que a pessoa leu e quanto o plano cobria. Fica na passada para auditoria.
+ */
+export const takeoffAgentPassPlanSnapshot = v.object({
+  summary: v.string(),
+  locations: v.number(),
+  disciplines: v.number(),
+  /** Linhas do inventário (quadros e chamadas da prancha). */
+  inventory: v.number(),
+  /** Linhas com uma nota no lugar de uma linha de orçamento ou kit. */
+  notes: v.number(),
+});
+
 export const takeoffAgentCallStatus = v.union(
   v.literal("ok"),
   v.literal("aborted"),
@@ -420,8 +625,9 @@ export const procurementTables = {
         updatedByUserId: v.optional(v.id("users")),
       }),
       // Agente de IA integrado do RLP Takeoff: modelo, esforço, chave liga/desliga,
-      // orçamentos mensais (empresa e por usuário), limites por execução e versão
-      // do prompt. Editado em App Takeoff → IA no dashboard.
+      // orçamentos mensais (empresa e por usuário), limites por execução, versão
+      // do prompt e ajustes por fase da passada. Editado em App Takeoff → IA no
+      // dashboard.
       v.object({
         kind: v.literal("agent"),
         enabled: v.boolean(),
@@ -433,6 +639,18 @@ export const procurementTables = {
         maxTokensPerTurn: v.number(),
         promptVersion: v.string(),
         instructionsExtra: v.optional(v.string()),
+        /** Ajustes por fase da passada; ausente = todas usam os valores acima. */
+        phaseOverrides: v.optional(takeoffAgentPhaseOverrides),
+        /**
+         * Rodar as lições da revisão sozinho quando a pessoa termina de revisar
+         * as sugestões; ausente = desligado (o editor só oferece).
+         */
+        autoReviewLessons: v.optional(v.boolean()),
+        /**
+         * The reading phase runs on the server, every page in parallel
+         * (`takeoffAgentReading.ts`); absent or false = in the browser.
+         */
+        serverReading: v.optional(v.boolean()),
         updatedAt: v.number(),
         updatedByUserId: v.optional(v.id("users")),
       })
@@ -501,13 +719,112 @@ export const procurementTables = {
     inFlightCalls: v.number(),
     reviewStats: v.optional(takeoffAgentReviewStats),
     errorMessage: v.optional(v.string()),
+    /** Passada (`takeoffAgentPasses`) e fase a que esta execução pertence, quando há. */
+    passId: v.optional(v.id("takeoffAgentPasses")),
+    passPhase: v.optional(takeoffAgentPassPhase),
+    /** Para que a execução serviu, quando não é chat nem fase da passada. */
+    purpose: v.optional(takeoffAgentRunPurpose),
+    /** Na marcação, o nome da unidade (a disciplina) que esta execução marca. */
+    passUnit: v.optional(v.string()),
     startedAt: v.number(),
     updatedAt: v.number(),
     endedAt: v.optional(v.number()),
   })
     .index("by_month_startedAt", ["month", "startedAt"])
     .index("by_user_month", ["userId", "month"])
-    .index("by_takeoff_external", ["takeoffExternalId", "startedAt"]),
+    .index("by_takeoff_external", ["takeoffExternalId", "startedAt"])
+    .index("by_passId_and_startedAt", ["passId", "startedAt"]),
+  // Passadas do agente de IA conduzidas pelo workflow (takeoffAgentPass.ts): o
+  // backend decide a próxima fase e espera o editor, que é quem enxerga a
+  // planta e o takeoff. Cada rodada de fase é uma `takeoffAgentRuns`.
+  takeoffAgentPasses: defineTable({
+    userId: v.id("users"),
+    takeoffExternalId: v.optional(v.string()),
+    takeoffName: v.optional(v.string()),
+    workspaceId: v.optional(v.id("takeoffWorkspaces")),
+    /** Id do workflow no componente (ausente só entre criar a linha e iniciá-lo). */
+    workflowId: v.optional(v.string()),
+    status: takeoffAgentPassStatus,
+    /** Fase da última decisão. */
+    phase: v.optional(takeoffAgentPassPhase),
+    /** Rodadas de cada fase nesta passada; as da marcação somam as das unidades dela. */
+    attempts: v.object({
+      reading: v.optional(v.number()),
+      planning: v.optional(v.number()),
+      marking: v.optional(v.number()),
+      checking: v.optional(v.number()),
+    }),
+    /**
+     * Rodadas de cada unidade da marcação: é por unidade que a marcação conta
+     * as tentativas. Ausente numa passada anterior às unidades (ou de um editor
+     * anterior a elas), que conta a marcação por fase. No máximo uma linha por
+     * rodada da passada, que tem teto (`takeoffPassMaxRuns`).
+     */
+    unitAttempts: v.optional(v.array(takeoffAgentPassUnitRuns)),
+    /** As unidades da marcação e o andamento de cada uma, como o editor relatou por último. */
+    markingUnits: v.optional(v.array(takeoffAgentPassUnitProgress)),
+    /** Rodadas de fase ao todo. */
+    runs: v.number(),
+    instruction: v.optional(takeoffAgentPassInstruction),
+    /** Ausente enquanto o workflow decide, e depois que a passada termina. */
+    expectedEvent: v.optional(takeoffAgentPassExpectedEvent),
+    approvedAt: v.optional(v.number()),
+    approvedByUserId: v.optional(v.id("users")),
+    /** O plano que foi aprovado, como o editor informou ao aprovar. */
+    approvedPlan: v.optional(takeoffAgentPassPlanSnapshot),
+    /** Vezes que o usuário devolveu o plano pedindo ajustes, em vez de aprovar. */
+    planRevisions: v.optional(v.number()),
+    /** O último pedido de ajustes, nas palavras do usuário, e quando foi feito. */
+    planRevisionFeedback: v.optional(v.string()),
+    planRevisionAt: v.optional(v.number()),
+    /** The reading phase run on the server, when this pass asked for it. */
+    reading: v.optional(takeoffAgentPassReading),
+    errorMessage: v.optional(v.string()),
+    startedAt: v.number(),
+    updatedAt: v.number(),
+    endedAt: v.optional(v.number()),
+  })
+    .index("by_takeoffExternalId_and_userId_and_startedAt", [
+      "takeoffExternalId",
+      "userId",
+      "startedAt",
+    ])
+    .index("by_userId_and_startedAt", ["userId", "startedAt"]),
+  // Pages of a pass whose reading phase runs on the server
+  // (takeoffAgentReading.ts): the editor uploads readable pictures of each page
+  // to Convex Storage and registers them here; one model call per page reads
+  // them and leaves what it found (`extraction`). The pictures are client
+  // drawings: they belong to the pass, only its owner registers or reads them,
+  // and they are deleted as soon as the reading ends, again when the pass ends
+  // in any way, and by a sweep (`stored` is what the sweep looks for).
+  takeoffAgentPassPages: defineTable({
+    passId: v.id("takeoffAgentPasses"),
+    userId: v.id("users"),
+    /** Order of the page in the pass: the drawings in the takeoff's order, then their pages. */
+    index: v.number(),
+    /** The drawing's id in the takeoff, and its name for the notes. */
+    drawingKey: v.string(),
+    drawingName: v.string(),
+    /** 0-based page of the drawing's PDF. */
+    page: v.number(),
+    /** Page size in page points. */
+    width: v.number(),
+    height: v.number(),
+    tiles: v.array(takeoffAgentPageTile),
+    /** The page's selectable text with positions, clipped; emptied with the pictures. */
+    text: v.string(),
+    status: takeoffAgentPassPageStatus,
+    /** Model calls made for this page. */
+    attempts: v.number(),
+    extraction: v.optional(takeoffAgentPageExtraction),
+    error: v.optional(v.string()),
+    /** True while the pictures are still in storage. */
+    stored: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_passId_and_index", ["passId", "index"])
+    .index("by_stored_and_createdAt", ["stored", "createdAt"]),
   // Chamadas individuais ao modelo dentro de uma execução (`takeoffAgentRuns`),
   // gravadas pelo proxy HTTP ao fim de cada stream (inclusive aborto ou erro).
   takeoffAgentCalls: defineTable({

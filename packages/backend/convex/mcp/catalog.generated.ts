@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 55 módulos, 422 funções públicas.
+// 57 módulos, 435 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -44,20 +44,22 @@ import * as m37 from "../suppliers";
 import * as m38 from "../systems";
 import * as m39 from "../takeoffAgent";
 import * as m40 from "../takeoffAgentMemory";
-import * as m41 from "../takeoffAuth";
-import * as m42 from "../takeoffCatalog";
-import * as m43 from "../takeoffEstimates";
-import * as m44 from "../takeoffKits";
-import * as m45 from "../takeoffMaterials";
-import * as m46 from "../takeoffSettings";
-import * as m47 from "../takeoffWorkspaces";
-import * as m48 from "../takeoffs";
-import * as m49 from "../technicianActivity";
-import * as m50 from "../technicianPortal";
-import * as m51 from "../timeClock";
-import * as m52 from "../timeClockPunch";
-import * as m53 from "../towers";
-import * as m54 from "../users";
+import * as m41 from "../takeoffAgentPass";
+import * as m42 from "../takeoffAgentReading";
+import * as m43 from "../takeoffAuth";
+import * as m44 from "../takeoffCatalog";
+import * as m45 from "../takeoffEstimates";
+import * as m46 from "../takeoffKits";
+import * as m47 from "../takeoffMaterials";
+import * as m48 from "../takeoffSettings";
+import * as m49 from "../takeoffWorkspaces";
+import * as m50 from "../takeoffs";
+import * as m51 from "../technicianActivity";
+import * as m52 from "../technicianPortal";
+import * as m53 from "../timeClock";
+import * as m54 from "../timeClockPunch";
+import * as m55 from "../towers";
+import * as m56 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -109,20 +111,22 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   systems: m38,
   takeoffAgent: m39,
   takeoffAgentMemory: m40,
-  takeoffAuth: m41,
-  takeoffCatalog: m42,
-  takeoffEstimates: m43,
-  takeoffKits: m44,
-  takeoffMaterials: m45,
-  takeoffSettings: m46,
-  takeoffWorkspaces: m47,
-  takeoffs: m48,
-  technicianActivity: m49,
-  technicianPortal: m50,
-  timeClock: m51,
-  timeClockPunch: m52,
-  towers: m53,
-  users: m54,
+  takeoffAgentPass: m41,
+  takeoffAgentReading: m42,
+  takeoffAuth: m43,
+  takeoffCatalog: m44,
+  takeoffEstimates: m45,
+  takeoffKits: m46,
+  takeoffMaterials: m47,
+  takeoffSettings: m48,
+  takeoffWorkspaces: m49,
+  takeoffs: m50,
+  technicianActivity: m51,
+  technicianPortal: m52,
+  timeClock: m53,
+  timeClockPunch: m54,
+  towers: m55,
+  users: m56,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -455,6 +459,19 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "takeoffAgentMemory:approve": { kind: "permission", permission: "takeoff.use" },
   "takeoffAgentMemory:list": { kind: "permission", permission: "takeoff.use" },
   "takeoffAgentMemory:remove": { kind: "permission", permission: "takeoff.use" },
+  "takeoffAgentPass:active": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:approvePlan": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:cancelPass": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:get": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:reportPhase": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:reportState": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:requestPlanRevision": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentPass:startPass": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentReading:registerPage": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentReading:reportPages": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentReading:result": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentReading:skip": { kind: "permission", permission: "takeoff.agente" },
+  "takeoffAgentReading:uploadUrls": { kind: "permission", permission: "takeoff.agente" },
   "takeoffAuth:createCode": { kind: "public" },
   "takeoffCatalog:current": { kind: "permission", permission: "suprimentos.read" },
   "takeoffEstimates:bathroomExhaust": { kind: "permission", permission: "suprimentos.read" },

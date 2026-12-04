@@ -65,7 +65,15 @@ export const catalogEntry = (name: string, unit: string, extra: Partial<CatalogE
 });
 
 export function fakeApp(
-  init: { project?: Partial<Project>; catalog?: Partial<CatalogStore>; doc?: FakeDoc } = {},
+  init: {
+    project?: Partial<Project>;
+    catalog?: Partial<CatalogStore>;
+    doc?: FakeDoc;
+    /** No one reviews the plan of a pass, as in an evaluation run. */
+    autoApprovePlan?: boolean;
+    /** Which agent calls the tools; an external MCP client unless said otherwise. */
+    origin?: AgentContext["origin"];
+  } = {},
 ): FakeApp {
   let project: Project = {
     ...emptyProject(),
@@ -75,6 +83,8 @@ export function fakeApp(
     activeDrawingId: "d1",
     ...init.project,
   };
+  // counts the takeoffs opened, as the store does: the view log tells one from the next by it
+  let session = 0;
   let memory = emptyMemory();
   const catalog: CatalogStore = { ...emptyCatalogStore(), ...init.catalog };
   const app: FakeApp = {
@@ -89,6 +99,7 @@ export function fakeApp(
     },
     open(next) {
       project = next;
+      session++;
     },
     ctx: undefined as unknown as AgentContext,
   };
@@ -113,7 +124,7 @@ export function fakeApp(
       (init.doc?.hits ?? []).filter((h) => h.score >= minScore),
   };
   app.ctx = {
-    seen: new ViewLog(),
+    seen: new ViewLog(() => ({ session, project })),
     project: () => project,
     commit(mutate) {
       const next = mutate(project);
@@ -140,6 +151,8 @@ export function fakeApp(
       return stored.result;
     },
     notify: (message) => app.notices.push(message),
+    autoApprovePlan: () => init.autoApprovePlan ?? false,
+    origin: init.origin ?? "external",
   };
   return app;
 }

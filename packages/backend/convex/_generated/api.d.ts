@@ -57,8 +57,8 @@ import type * as maintenanceLogs from "../maintenanceLogs.js";
 import type * as materialCaptures from "../materialCaptures.js";
 import type * as materialLookup from "../materialLookup.js";
 import type * as materials from "../materials.js";
-import type * as mcp_catalog from "../mcp/catalog.js";
 import type * as mcpCatalog from "../mcpCatalog.js";
+import type * as mcp_catalog from "../mcp/catalog.js";
 import type * as medicoes from "../medicoes.js";
 import type * as migrations from "../migrations.js";
 import type * as model_ai_applyIntents from "../model/ai/applyIntents.js";
@@ -199,7 +199,12 @@ import type * as model_procurement_supplierValidators from "../model/procurement
 import type * as model_procurement_suppliers from "../model/procurement/suppliers.js";
 import type * as model_procurement_takeoffAgent from "../model/procurement/takeoffAgent.js";
 import type * as model_procurement_takeoffAgentMemory from "../model/procurement/takeoffAgentMemory.js";
+import type * as model_procurement_takeoffAgentPass from "../model/procurement/takeoffAgentPass.js";
+import type * as model_procurement_takeoffAgentPhaseSettings from "../model/procurement/takeoffAgentPhaseSettings.js";
 import type * as model_procurement_takeoffAgentPolicy from "../model/procurement/takeoffAgentPolicy.js";
+import type * as model_procurement_takeoffAgentReading from "../model/procurement/takeoffAgentReading.js";
+import type * as model_procurement_takeoffAgentReadingCalls from "../model/procurement/takeoffAgentReadingCalls.js";
+import type * as model_procurement_takeoffAgentReadingPrompt from "../model/procurement/takeoffAgentReadingPrompt.js";
 import type * as model_procurement_takeoffCatalog from "../model/procurement/takeoffCatalog.js";
 import type * as model_procurement_takeoffEstimate from "../model/procurement/takeoffEstimate.js";
 import type * as model_procurement_takeoffItems from "../model/procurement/takeoffItems.js";
@@ -243,6 +248,8 @@ import type * as suppliers from "../suppliers.js";
 import type * as systems from "../systems.js";
 import type * as takeoffAgent from "../takeoffAgent.js";
 import type * as takeoffAgentMemory from "../takeoffAgentMemory.js";
+import type * as takeoffAgentPass from "../takeoffAgentPass.js";
+import type * as takeoffAgentReading from "../takeoffAgentReading.js";
 import type * as takeoffAuth from "../takeoffAuth.js";
 import type * as takeoffCatalog from "../takeoffCatalog.js";
 import type * as takeoffEstimates from "../takeoffEstimates.js";
@@ -316,8 +323,8 @@ declare const fullApi: ApiFromModules<{
   materialCaptures: typeof materialCaptures;
   materialLookup: typeof materialLookup;
   materials: typeof materials;
-  "mcp/catalog": typeof mcp_catalog;
   mcpCatalog: typeof mcpCatalog;
+  "mcp/catalog": typeof mcp_catalog;
   medicoes: typeof medicoes;
   migrations: typeof migrations;
   "model/ai/applyIntents": typeof model_ai_applyIntents;
@@ -458,7 +465,12 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/suppliers": typeof model_procurement_suppliers;
   "model/procurement/takeoffAgent": typeof model_procurement_takeoffAgent;
   "model/procurement/takeoffAgentMemory": typeof model_procurement_takeoffAgentMemory;
+  "model/procurement/takeoffAgentPass": typeof model_procurement_takeoffAgentPass;
+  "model/procurement/takeoffAgentPhaseSettings": typeof model_procurement_takeoffAgentPhaseSettings;
   "model/procurement/takeoffAgentPolicy": typeof model_procurement_takeoffAgentPolicy;
+  "model/procurement/takeoffAgentReading": typeof model_procurement_takeoffAgentReading;
+  "model/procurement/takeoffAgentReadingCalls": typeof model_procurement_takeoffAgentReadingCalls;
+  "model/procurement/takeoffAgentReadingPrompt": typeof model_procurement_takeoffAgentReadingPrompt;
   "model/procurement/takeoffCatalog": typeof model_procurement_takeoffCatalog;
   "model/procurement/takeoffEstimate": typeof model_procurement_takeoffEstimate;
   "model/procurement/takeoffItems": typeof model_procurement_takeoffItems;
@@ -502,6 +514,8 @@ declare const fullApi: ApiFromModules<{
   systems: typeof systems;
   takeoffAgent: typeof takeoffAgent;
   takeoffAgentMemory: typeof takeoffAgentMemory;
+  takeoffAgentPass: typeof takeoffAgentPass;
+  takeoffAgentReading: typeof takeoffAgentReading;
   takeoffAuth: typeof takeoffAuth;
   takeoffCatalog: typeof takeoffCatalog;
   takeoffEstimates: typeof takeoffEstimates;
@@ -546,4 +560,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  workflow: import("@convex-dev/workflow/_generated/component.js").ComponentApi<"workflow">;
+};

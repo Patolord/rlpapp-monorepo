@@ -5,10 +5,17 @@
  */
 import { formatUsdFromMicroUsd, type TakeoffAgentEffort } from "@rlpapp/shared/takeoff/agentModels";
 import type { CountMark, EvalReport, LocationMiss } from "./compare";
+import { formatDuration, pct, qty, signedPct } from "./format";
 import { type Rates, rates } from "./match";
+import type { EvalPassMetrics } from "./passMetrics";
+import { outcomeLine, passSection, passSetSection } from "./passReport";
 
-/** Cost and execution telemetry collected when running the built-in agent on an eval case. */
+/**
+ * Cost and execution telemetry collected when running the built-in agent on an eval case. For a
+ * run as a pass these are the totals of the pass, and `pass` has them phase by phase.
+ */
 export interface EvalRunMetrics {
+  /** The model that ran; the models joined by " + " when the phases of a pass used several. */
   model: string;
   effort?: TakeoffAgentEffort;
   turns: number;
@@ -19,16 +26,17 @@ export interface EvalRunMetrics {
   costMicroUsd: number;
   durationMs: number;
   toolsCalled?: Record<string, number>;
+  /** Tool calls that came back as an error. */
+  toolErrors?: number;
   imagesSent?: number;
   /** The run ended at `--max-turns` with the agent still calling tools: an unfinished takeoff. */
   stoppedAtTurnLimit?: boolean;
+  /** The model call failed and the run ended there. */
+  error?: string;
+  /** The run as a pass: every run of a phase, the totals per phase and each phase's quality. */
+  pass?: EvalPassMetrics;
 }
 
-const pct = (v: number | null): string => (v === null ? "—" : `${(v * 100).toFixed(0)}%`);
-const signedPct = (v: number | null): string =>
-  v === null ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(0)}%`;
-const qty = (v: number): string =>
-  Number.isInteger(v) ? String(v) : v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 const at = (p: { drawing: string; page: number }) => `${p.drawing} p.${p.page}`;
 const xy = (p: { x: number; y: number }) => `(${p.x.toFixed(0)}, ${p.y.toFixed(0)})`;
 
@@ -98,31 +106,32 @@ function linesSection(r: EvalReport): string[] {
   return out;
 }
 
-function formatDuration(ms: number): string {
-  const sec = Math.max(0, Math.round(ms / 1000));
-  if (sec < 60) return `${sec}s`;
-  const min = Math.floor(sec / 60);
-  const rem = sec % 60;
-  return `${min}m ${rem}s`;
-}
-
 function metricsSection(m: EvalRunMetrics): string[] {
   const out = ["## Custo e execução", ""];
   const effort = m.effort ? ` (effort: ${m.effort})` : "";
+  const cut = m.stoppedAtTurnLimit
+    ? " (parou no limite, sem terminar)"
+    : m.error
+      ? " (interrompido por erro na chamada do modelo)"
+      : "";
   out.push(
     `- Modelo: \`${m.model}\`${effort}`,
     `- Custo estimado: **${formatUsdFromMicroUsd(m.costMicroUsd)}**`,
-    `- Turnos: ${m.turns}${m.stoppedAtTurnLimit ? " (parou no limite, sem terminar)" : ""} · Duração: ${formatDuration(m.durationMs)}${m.imagesSent !== undefined ? ` · Imagens enviadas: ${m.imagesSent}` : ""}`,
+    `- Turnos: ${m.turns}${cut} · Duração: ${formatDuration(m.durationMs)}${m.imagesSent !== undefined ? ` · Imagens enviadas: ${m.imagesSent}` : ""}`,
     `- Tokens: entrada ${m.inputTokens.toLocaleString("pt-BR")} · saída ${m.outputTokens.toLocaleString("pt-BR")} · cache lido ${m.cacheReadTokens.toLocaleString("pt-BR")} · cache gravado ${m.cacheCreationTokens.toLocaleString("pt-BR")}`,
   );
+  if (m.error) out.push(`- Erro: ${m.error}`);
   if (m.toolsCalled && Object.keys(m.toolsCalled).length > 0) {
     const toolsSummary = Object.entries(m.toolsCalled)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([name, count]) => `${name} (${count})`)
       .join(", ");
-    out.push(`- Ferramentas: ${toolsSummary}`);
+    out.push(
+      `- Ferramentas: ${toolsSummary}${m.toolErrors ? ` · ${m.toolErrors} chamada(s) com erro` : ""}`,
+    );
   }
   out.push("");
+  if (m.pass) out.push(...passSection(m.pass));
   return out;
 }
 
@@ -136,6 +145,10 @@ export function formatReport(r: EvalReport, metrics?: EvalRunMetrics): string {
       : headline(r),
     "",
   );
+  // a pass that did not get to its end leaves an unfinished takeoff: say so before the numbers
+  if (metrics?.pass && metrics.pass.outcome.status !== "done") {
+    out.push(`**A passada não chegou ao fim:** ${outcomeLine(metrics.pass.outcome)}.`, "");
+  }
 
   if (r.drawingsMissing.length > 0) {
     out.push(
@@ -344,7 +357,9 @@ export function formatSet(results: readonly CaseResult[]): string {
   for (const tag of tags) {
     out.push(row(tag, totalsOf(results.filter((c) => c.tags.includes(tag)))));
   }
-  out.push("", "## Por caso", "");
+  out.push("");
+  out.push(...passSetSection(results.flatMap((c) => (c.metrics?.pass ? [c.metrics.pass] : []))));
+  out.push("## Por caso", "");
   for (const c of results) {
     const costNote = c.metrics
       ? ` · custo ${formatUsdFromMicroUsd(c.metrics.costMicroUsd)} (${c.metrics.turns} turnos, ${c.metrics.model}${c.metrics.effort ? `/${c.metrics.effort}` : ""})`

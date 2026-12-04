@@ -47,7 +47,9 @@ vi.mock("../lib/agent/memoryStore", () => ({
 }));
 
 const { useStore } = await import("./index");
-const { selectCanEditAgentMemory, SIGN_IN_FOR_MEMORY } = await import("./agentMemory");
+const { AgentMemoryRefusal, selectCanEditAgentMemory, SIGN_IN_FOR_MEMORY } = await import(
+  "./agentMemory"
+);
 
 const row = (id: string, text: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -201,6 +203,30 @@ describe("the company's memory in the installed app", () => {
     await expect(
       useStore.getState().addAgentMemory({ kind: "nota", text: "mais uma" }),
     ).rejects.toThrow("A memória da IA já tem 400 entradas");
+  });
+
+  it("tells a refusal for lack of access from a refusal of what was sent", async () => {
+    backend.approve.mockRejectedValueOnce(
+      new ConvexError({ code: "FORBIDDEN", message: "Você não tem permissão para esta ação" }),
+    );
+    const forbidden = await useStore
+      .getState()
+      .approveAgentMemory("r1")
+      .catch((e) => e);
+    expect(forbidden).toBeInstanceOf(AgentMemoryRefusal);
+    expect(forbidden).toMatchObject({
+      forbidden: true,
+      message: "Você não tem permissão para esta ação",
+    });
+
+    backend.approve.mockRejectedValueOnce(
+      new ConvexError({ code: "NOT_FOUND", message: "Memória não encontrada" }),
+    );
+    const refused = await useStore
+      .getState()
+      .approveAgentMemory("r1")
+      .catch((e) => e);
+    expect(refused).toMatchObject({ forbidden: false, message: "Memória não encontrada" });
   });
 
   it("checks an entry before sending it", async () => {

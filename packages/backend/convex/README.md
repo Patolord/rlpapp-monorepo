@@ -51,6 +51,118 @@ convex/
   mcp/                  Function catalog for the MCP server and `/api/v1`
 ```
 
+## Components
+
+`convex.config.ts` mounts `@convex-dev/workflow` (and, under it, `@convex-dev/workpool`) for
+durable workflows. The one in use is the AI agent's pass over a takeoff
+(`takeoffAgentPass.ts`): the workflow waits for the editor's reports as events and applies each
+step through the plain model functions in `model/procurement/takeoffAgentPass.ts`. A workflow
+definition references `internal.*`, so it lives in the root file, not in `model/`.
+
+Events sent to a workflow are queued, so a repeated or early one would be consumed by a later
+wait. The pass therefore records the one event it takes now (`expectedEvent`), and each public
+mutation checks and advances it in the same transaction that sends the event: a second call is
+refused or ignored instead of queued.
+
+Each run of a phase is a `takeoffAgentRuns` started by `takeoffAgent.startRun` with its
+`passPhase`. The company's agent settings (`takeoffSettings`, kind `agent`) may carry
+`phaseOverrides`: model, effort and turn limit per phase, absent = the company's value
+(`@rlpapp/shared/takeoff/agentPhaseSettings`, validated in
+`model/procurement/takeoffAgentPhaseSettings.ts`). `startRun` records the resolved model and
+effort on the run, and the proxy (`gateway/takeoffAgentProxy.ts`) enforces what the run recorded
+on every turn, so the model sent upstream is the one `takeoffAgentCalls` prices. The kill
+switch, the budgets, the tokens per turn and the turn limit (the phase's, or the company's) are
+read from the current settings on every turn.
+
+A run that is neither a message in the chat nor a phase of the pass says what it is for:
+`startRun` takes an optional `purpose` (`takeoffAgentRunPurpose` in `schema/procurement.ts`,
+the values and their labels in `@rlpapp/shared/takeoff/agentRunPurpose`), kept on
+`takeoffAgentRuns.purpose` and returned in the run summaries of `getDashboard` and
+`getRunDetail` (null for the others), so App Takeoff → IA tells its cost from the cost of a
+takeoff. The only one today is `review_lessons`, the short run that reads what a person decided
+in the review of the agent's suggestions and proposes entries for the memory
+(`apps/takeoff`, README "Agente de IA"). Such a run takes the company's model and limits: a
+`purpose` together with `passId` or `passPhase` is refused. Its proposals are ordinary
+`takeoffAgentMemory` proposals, approved or removed with the same functions and access as any
+other. `autoReviewLessons` on the agent settings (stored only when on, `false` in
+`getStatus` otherwise) lets the editor start that run by itself when a review is completed.
+
+The marking runs one **unit** at a time: a discipline of the budget, which the editor derives
+from the takeoff and reports with the state (`marking`: the unit to run now, how many are left,
+and every unit with its entries covered). The instruction of a marking run carries the unit, and
+`decide` counts the runs per unit (`unitAttempts` on the pass, `[{ id, label, attempts }]`): each
+unit has the phase's `maxAttempts` of its own, and a unit that uses them up ends the pass as
+stuck with the unit on the instruction. The total of runs of a pass grows with the units the
+marking ran (`takeoffPassMaxRuns` in `@rlpapp/shared/takeoff/agentPass`: 10 for one unit plus 4
+for each one after it, up to 12 units, plus the planning's 3 for each of the first three plans
+the user sent back), and the workflow's own loop limit is sized for that
+maximum. What the editor reports is clipped before it enters the workflow's journal
+(`clipPassState`: a unit's id to 64 characters, its label, a discipline's name typed by someone,
+to 80, the list to 24 units, the counts to whole numbers with `covered` never over `entries`).
+The view (`takeoffAgentPass.get`) hands back `markingUnits`: the units as the editor last
+reported them, each with the runs the pass counted. `startRun` takes `passUnit`, the unit's name,
+and keeps it on the run next to `passPhase` (only for a marking run inside a pass, clipped to 80
+characters), so the dashboard shows "Fase: Marcação · Exaustão"; the per-phase settings stay
+keyed by phase. A pass from before the units has no `unitAttempts`: its units start from their
+first run and the total it already used still applies; an editor from before them reports the
+marking with no unit, and it is counted per phase as it was.
+
+`awaitEvent` waits on one event name, so the two answers to the plan are one event,
+`planApproval`, with the answer in its payload: `approvePlan` sends `approved` and records who
+approved and what the plan held (`approvedPlan`, a clipped summary and counts);
+`requestPlanRevision` sends `revision`, records no approval, counts the plan sent back
+(`planRevisions`) and gives the planning phase its runs again. Either way the workflow goes
+back to waiting for where the takeoff stands. The run detail (`takeoffAgent.getRunDetail`,
+`passPlan`) hands the approved plan and the last request for adjustments to the dashboard.
+
+The editor follows a pass through a subscription to `takeoffAgentPass.get` (and, for a second
+tab, `active`), not by polling. The view carries `lastActivityAt`, the latest of the pass's own
+`updatedAt` and the `updatedAt` of its latest phase run (`takeoffAgentRuns`, touched as each
+model call starts and ends): a phase runs for minutes without an event reaching the pass, and
+this is how another tab tells a pass that is being driven from one a closed tab left `running`.
+
+**The reading phase on the server** (`takeoffAgentReading.ts`, off unless the agent settings
+carry `serverReading`). A pass started with it (`startPass({ serverReading: true })`, granted
+only with the setting on) begins by waiting for one more event, `readingPages`, before the loop:
+the editor asks for upload URLs (`uploadUrls`), stores readable pictures of every page and
+registers each page with its text (`registerPage`, table `takeoffAgentPassPages`), then says the
+pages are there (`reportPages`) or that it will read in the browser after all (`skip`). The
+workflow then runs `begin` (kill switch, budgets, the run), reads the pages a few at a time
+(`SERVER_READING_PARALLEL_PAGES`), one action per call to the model (`readPage`, a raw `fetch`
+to the Messages API with the pictures, the page text and a fixed extraction prompt, answered
+through a tool: `model/procurement/takeoffAgentReadingPrompt.ts`), and closes the reading in
+one mutation (`finish`). The pass view carries `reading` (status and counts), and `result`
+hands the pass's owner the merge of what was read (`mergeServerReading` in
+`@rlpapp/shared/takeoff/agentServerReading`, deterministic, computed when asked). Nothing here
+fails the pass: a refusal and a failed page are states of the reading, and the pass goes on to
+wait for where the takeoff stands, as always.
+
+- Ledger: a reading is one `takeoffAgentRuns` (with `passId` and `passPhase: "reading"`) and each
+  call one `takeoffAgentCalls`, priced and counted against the monthly budgets like a proxy
+  call. Leave is checked in a mutation before the fan-out and before every call (`authorizeCall`:
+  the user's access, the kill switch, the reading phase's turn limit over the whole reading, both
+  budgets with the same reservation per call in flight), and a refusal carries the message the
+  proxy gives. A page gets up to `SERVER_READING_MAX_ATTEMPTS` calls, each one its own step of
+  the workflow with a `step.sleep` between them; a page that fails does not fail the others.
+- Bounds (`@rlpapp/shared/takeoff/agentServerReading`, checked by the editor and again here): 40
+  pages per pass, 24 pictures per page, 1.5 MB per picture, 6 MB per page, 24 000 characters of
+  text. A page's request is built in memory inside the action (the pictures, their base64 and
+  the JSON body: about 30 MB at the 6 MB cap, a third of that for a usual sheet, against the
+  64 MiB an action has), and only ids cross the function arguments and the workflow's journal.
+- The pictures are client drawings. Only the pass's owner registers pages, and only with files
+  it can describe byte for byte (content type, size, SHA-256, stored a moment ago): a storage id
+  alone is never taken. They are deleted (`release`) when the reading ends, again when the
+  pass's workflow completes (every way a pass ends goes through `onWorkflowComplete`), and by an
+  hourly cron (`sweep`) that releases the pages of ended passes and anything older than six
+  hours. What stays in `takeoffAgentPassPages` is what the model read on each page, with no
+  picture and no page text.
+
+Both packages are pinned to the newest versions that accept the Convex version of the catalog
+(`pnpm-workspace.yaml`); newer ones need a newer `convex`, so they move together with it.
+
+In tests, register the component (`workflowTest.register(t)` from `@convex-dev/workflow/test`)
+and see `tests/takeoffAgentPass.test.ts` for why writes to `process` are intercepted there.
+
 ## Model conventions
 
 - Use English for backend folders, files, types, and function names.

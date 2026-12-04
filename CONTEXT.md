@@ -342,6 +342,65 @@ agent reads on every takeoff), `takeoffAgentRuns` (one per message sent),
 The AI assistant inside the takeoff app, called through the backend proxy so
 usage and memory are shared and measured.
 
+### Takeoff agent pass
+UI: "Passada" (the full takeoff the agent does when the user clicks "Fazer o
+levantamento completo"), with its phases "Leitura", "Plano", "Marcação",
+"Conferência". Code: `takeoffAgentPasses` (one per pass, driven by a durable
+workflow in `takeoffAgentPass.ts`), `passPhase` on `takeoffAgentRuns` (each run
+of a phase is one run). UI: "Por fase da passada" (App Takeoff → IA), with
+"Padrão da empresa" for what a phase does not set. Code: `phaseOverrides` on
+the agent settings (model, effort and turn limit per phase).
+The backend owns the sequence (which phase runs, how many times, the wait for
+the plan's approval); the editor sees the drawing and the takeoff, so it
+reports where the takeoff stands and runs the phase it is told to. Distinct
+from a run: a pass is made of several runs, one per run of a phase.
+"Marcação" runs one unit at a time, each in a conversation of its own. UI:
+"Unidades da marcação", shown under the phases as "Exaustão ✓ · Infra AC 2/4 ·
+Kits", and "Fase: Marcação · Exaustão" on a run (App Takeoff → IA). Code:
+`markingUnits` in the editor (derived from the takeoff, never stored),
+`unitAttempts` and `markingUnits` on `takeoffAgentPasses`, `passUnit` on
+`takeoffAgentRuns`. A unit is a discipline of the budget with the inventory
+entries tied to its lines, plus "Kits" (entries quantified by a kit) and "Sem
+disciplina" (entries tied to nothing that has a discipline). Each unit has its
+own runs, so one that does not get done is run again by itself.
+"Conferência" is an audit of the marking that the agent closes itself
+(`finish_check`), with its report and the "Pendências justificadas pelo
+agente": the gaps of the final review it left open, each with a reason the
+estimator reads in the review of suggestions (`aiWorkflow.closing` on the
+takeoff).
+The plan gets one of two answers: "Aprovar plano" (`approvePlan`, which keeps
+what was approved on the pass as `approvedPlan`) or "Pedir ajustes"
+(`requestPlanRevision`: the same pass plans again with the user's text, and
+nothing is recorded as approved).
+
+### Reading on the server
+UI: "Leitura das plantas no servidor" (App Takeoff → IA, off by default), and
+in the agent panel "Enviando as plantas para leitura: 3 de 12". Code:
+`serverReading` on the agent settings, `reading` on `takeoffAgentPasses`,
+`takeoffAgentPassPages` (one per page the editor sent: its pictures in storage
+while the reading lasts, then what the model read on it), `takeoffAgentReading.ts`.
+The "Leitura" phase of a pass done by the backend instead of a conversation in
+the browser: the editor uploads readable pictures of every page once, the
+workflow reads the pages in parallel with one model call each, and the editor
+applies the merged result to the inventory. The reading in the browser is the
+default and what every failure falls back to. The pictures are client
+drawings: they belong to the pass and are deleted when the reading or the pass
+ends.
+
+### Review lessons
+UI: "Lições da revisão" (the run, in App Takeoff → IA and in the editor's
+chat), "Aprender com esta revisão" (the offer when a review of the agent's
+suggestions is completed), "Aprender com a revisão automaticamente" (the
+company setting). Code: `purpose: "review_lessons"` on `takeoffAgentRuns`,
+`autoReviewLessons` on the agent settings, `aiReviewLog` on the takeoff (what
+the person accepted, corrected and discarded, kept as it happens).
+A short run of the agent, outside the pass, that reads what a person decided
+in the review and proposes entries for the company's memory, each waiting for
+approval like any proposal. A "lição" is such a proposal: a rule for the next
+takeoffs, not a note about this one.
+Avoid: feedback, training (the model is not trained; the memory is data it is
+handed).
+
 ## Inventory
 
 ### Inventory location

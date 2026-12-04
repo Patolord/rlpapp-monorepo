@@ -74,9 +74,14 @@ function drawingDoc(entry: OpenDoc, drawing: Drawing): DrawingDoc {
 }
 
 export const appContext: AgentContext = {
-  seen: new ViewLog(),
+  // of the takeoff open now: what its pass saved, and the pictures of this session not saved yet
+  seen: new ViewLog(() => {
+    const { projectSession, project } = useStore.getState();
+    return { session: projectSession, project };
+  }),
   project: () => useStore.getState().project,
-  commit: (mutate) => useStore.getState().commit(mutate),
+  // the agent's own edits are not a person's review of its suggestions (reviewLog.ts)
+  commit: (mutate) => useStore.getState().commit(mutate, { byAgent: true }),
   catalog: () => useStore.getState().catalog,
   async doc(drawing) {
     if (!drawing.path) {
@@ -94,4 +99,25 @@ export const appContext: AgentContext = {
   memory: () => useStore.getState().refreshAgentMemory(),
   proposeMemory: (input) => useStore.getState().addAgentMemory(input, true),
   notify: (message) => useStore.getState().setStatus(message),
+  // dev only, as `?pdf=`: `?plan=auto` lets an evaluation run pass the checkpoint with no one
+  // there to approve it. The installed app always asks.
+  autoApprovePlan: () =>
+    import.meta.env.DEV && new URLSearchParams(window.location.search).get("plan") === "auto",
+  // as the MCP server hands it out; the built-in agent's run binds its own (store/agentProjectBinding.ts)
+  origin: "external",
 };
+
+/**
+ * Write the pictures the agent got since its last pass tool into the takeoff, at the end of a
+ * turn: by then the takeoff must hold them, since it is what is saved and what a reloaded page
+ * comes back to. Not an edit of the user's: it makes no undo step (undoing to an earlier state
+ * goes back to what was read by then), and it marks the takeoff as unsaved. Nothing happens with
+ * no pass under way, or nothing new seen.
+ */
+export function saveAgentViews(): void {
+  const { project } = useStore.getState();
+  const next = appContext.seen.saveTo(project);
+  if (next === project) return;
+  useStore.setState({ project: next, dirty: true });
+  appContext.seen.settle(next);
+}

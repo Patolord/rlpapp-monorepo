@@ -321,7 +321,7 @@ budget.
 **Using the built-in agent.** Sign in with the company account (**Entrar** in the top bar) with
 the `takeoff.agente` permission, then open the **Agente de IA** panel from the sparkles button on
 the tool rail. The agent loop runs inside the app (`src/lib/agent/llm/` on Vercel AI SDK v7) over
-the same 18 local tools (`AGENT_TOOLS`), encodes page crops as WebP (with PNG fallback), keeps a
+the same local tools (`AGENT_TOOLS`), encodes page crops as WebP (with PNG fallback), keeps a
 rolling image window that trims old page images a batch at a time and puts prompt-cache points
 on the conversation (`llm/promptCache.ts`), so each turn reads the history from Anthropic's cache
 instead of paying for it again, saves the text transcript
@@ -329,7 +329,13 @@ locally per takeoff (outside `.takeoff.json`, never embedding images), and route
 through the company's Convex streaming proxy (`POST /takeoff/agent/messages`). Model, reasoning
 effort, global kill switch, company/user monthly USD budgets, prompt version and extra company
 instructions are configured in the dashboard under **App Takeoff → IA** (`/takeoff/ia`), which
-also tracks monthly spend, per-user usage and human review acceptance rates.
+also tracks monthly spend, per-user usage and human review acceptance rates. Under **Por fase da
+passada** each phase of the pass (below) can have its own model, effort and turn limit; what a
+phase does not set is the company's value, and the chat outside a pass always uses the company's.
+The editor has no logic for this: `takeoffAgent.startRun` receives the phase, answers with the
+values to use, and the proxy sends every turn of that run to the model the run started with, which
+is also the one the ledger prices (`resolveTakeoffAgentRunSettings` in
+`@rlpapp/shared/takeoff/agentPhaseSettings`).
 
 **Advanced: local MCP server.** Menu "⋯" → **Agente de IA…** → **MCP externo** → *Ligar o agente*
 keeps the local MCP endpoint (`http://127.0.0.1:47800/mcp`) available for external clients
@@ -351,11 +357,12 @@ in a title block is treated as a claim: `measure` checks it against a written di
 | Tool | What it does |
 | --- | --- |
 | `get_memory`, `propose_memory` | Read the company's conventions; propose a new one (waits for approval) |
+| `get_workflow`, `update_inventory`, `write_handoff`, `request_plan_approval`, `finish_check` | The pass as a workflow (below): its phase and saved inventory; write down what the sheets ask for and where each entry was read; close a phase with a note for the next; put the plan to the user before marking quantities; close the check, and the pass, with the report and a reason for each gap left open |
 | `get_takeoff`, `list_markings` | The takeoff as it stands: drawings, page sizes and scales, items, locations, markings |
 | `view_page`, `read_text` | Picture of a page or region with the grid; selectable text with positions |
 | `detect_room`, `find_similar`, `measure` | Room outline at a point (`ignore_hatch`: hairlines such as ceiling hatch, text and axes are not walls); symbol matches; a length or area in real units |
 | `search_catalog`, `list_kits` | Company catalog (exact matches, then materials sharing some words) and kit presets, each with the company's "quando usar" (`when_to_use`) |
-| `review_takeoff` | What a first pass usually misses: the agent's inventory of schedules and callouts (`expected`) against its marks, parts of a page never seen at a readable zoom, equipment with no run of its own system near it, markings outside every location, off-catalog lines with similar catalog materials, lines on no discipline, lengths on unscaled pages |
+| `review_takeoff` | What a first pass usually misses: the agent's inventory of schedules and callouts (`expected`) against its marks, parts of a page never seen at a readable zoom, equipment with no run of its own system near it, markings outside every location, off-catalog lines with similar catalog materials, lines on no discipline, lengths on unscaled pages. Each gap has a `key` that stays the same while it stands |
 | `set_scale` | 1:N or calibration on two points |
 | `create_item`, `create_location`, `add_markings`, `add_kit_run` | Budget lines, locations, counts / runs / areas, kit runs: all as suggestions |
 | `remove_suggestions` | Take back its own pending suggestions |
@@ -369,6 +376,208 @@ schedule. A catalog material that prices a whole system ("conjunto", "sistema") 
 working method handed to the agent on connect is `src/lib/agent/instructions.ts`. Not in this
 version: duct and VRF runs (the specialty tools), tracing a line along the drawing's vectors, OCR.
 
+**The pass as a workflow.** A full pass is tracked by the app, not only described to the model
+(`src/lib/agent/workflow.ts`, state in `Project.aiWorkflow`, saved with the takeoff). The phase is
+derived from what exists, never set by the model: *Leitura* until an inventory entry is tied to
+a budget line, *Plano* until a person approves the plan, *Marcação* while the inventory has gaps,
+then *Conferência*. The agent writes the inventory down as it reads (`update_inventory`: one entry
+per schedule row and callout), so it survives a compacted conversation, a new chat and a reopened
+file, and `review_takeoff` checks that saved inventory. One gate is enforced in code: once a pass
+has started, `add_markings`, `add_kit_run`, `add_duct_runs` and `add_vrf_runs` are refused until
+the plan is approved. `request_plan_approval` only takes a plan the earlier phases prepared (an
+inventory, a scaled page, locations, lines or kits, every entry tied to a line that exists
+(`item_id`), to a kit (`kit_id`: a kit's lines are only created when its run is marked) or
+carrying a note), shows it in the panel and waits. The card (`components/AgentPlanCard.tsx`) shows
+what the plan settled, read from the takeoff and not from the model's text (`planOverview.ts`):
+the scale of each page, the locations, the disciplines and every inventory entry with what it
+is tied to and the written quantity, the entries nothing accounts for first and marked; the
+agent's summary stays above it. The user clicks **Aprovar plano** or **Pedir ajustes**, which
+takes a short text, reopens the plan with nothing recorded as approved (`requestPlanRevision`,
+the text kept in `aiWorkflow.planRevision`) and runs the planning phase again with that text
+quoted in its opening message and returned by `get_workflow` (`plan_revision`), until a new
+plan is put up. **Pedir ajustes** is for the built-in agent's plan; an external agent's plan is
+corrected by answering that agent. The plan is the
+inventory the user saw: changing it while the answer is awaited, or adding an entry or tying one
+to another line after the approval, reopens the plan; a quantity or note corrected while marking
+does not. Approving continues the built-in agent only when the plan is its own: an external
+agent (MCP) reads the approval in `get_workflow`, so the two never mark side by side. A line the
+inventory counts on with nothing drawn on it (a run has no written count to compare) keeps the
+pass in *Marcação* until it is measured or the entry gets a note. A small request
+(move a marking, add three grilles) starts no pass and meets no gate. The panel shows the phases
+and the inventory count while a pass is under way, and **Encerrar passada** closes it: the
+phases and the inventory leave the takeoff, the markings stay. While a plan waits for approval
+the review of suggestions does not open over it.
+
+**The check is an audit with a closing.** *Conferência* is not the same model looking again at
+its own work. Its prompt frames a second engineer auditing a first pass someone else made: the
+handoff notes and the marks are claims, the drawing settles them; it samples what was marked
+against the sheet and fixes what is wrong with the marking tools plus `update_item`,
+`update_location`, `update_system`, `set_scale`, `set_duct_settings` and `set_vrf_settings`.
+The phase, and the pass, end with `finish_check` (`src/lib/agent/finishCheck.ts`), which runs
+the same review as `review_takeoff` and takes the closing only when every gap is gone or
+justified: `justifications` is a list of `{ gap, reason }`, the gap by its key in the review, the
+reason in Portuguese for the estimator. It is refused, listing what is still open, when a gap
+is neither fixed nor justified, when a justification names a gap the review does not list, and
+when it justifies what has to be fixed. Which is which is in `closing.ts`: a reason can settle
+equipment with no run near it, an off-catalog line, lines on no discipline and markings outside
+the locations (whether each is a defect depends on the drawing or on a choice the estimator can
+check); a part of a page never read, anything about the inventory and a length on an unscaled
+page have to be fixed (the reading or the numbers are incomplete whatever the reason, and an
+inventory entry already has its own recorded way out, its note). The closing is saved on the
+takeoff (`aiWorkflow.finishedAt` and `aiWorkflow.closing`: the report and the justified gaps),
+a change of scope afterwards drops it and reopens the pass, and the review of suggestions shows
+**Pendências justificadas pelo agente** with each reason, for as long as the gap stands. An
+agent walking the pass by itself, in the chat or over MCP, ends it the same way.
+
+**The pass as a workflow that code runs.** **Fazer o levantamento completo** in the panel starts
+a pass that code runs, not the model (`src/lib/agent/pass/`). The workflow as plain data, the
+four phases in order, the tools each is offered and how many runs it gets, is
+`@rlpapp/shared/takeoff/agentPass` (`phases.ts` gives it the editor's names). `runner.ts` is the
+editor's side: it works out which phase the takeoff calls for and what it still lacks
+(`passStep` in `workflow.ts`), asks the driver what to do, runs the phase it is told to as one
+bounded conversation and reports how it ended.
+
+On the web the driver is the backend (`serverDriver.ts`): the pass is a durable Convex workflow
+(`takeoffAgentPass` in the backend, on the `@convex-dev/workflow` component) that owns the
+sequence. The editor is the only one that can see the drawing and the takeoff, so it sends
+where the takeoff stands; the workflow decides the next step, counts the runs of each phase and
+leaves the instruction on the pass (`takeoffAgentPasses`); the editor runs the phase and sends
+how it ended; the answer to the plan is an event the workflow waits for. An approval is
+recorded with who approved and what the plan held (its summary and the counts of locations,
+disciplines and inventory entries, sent by the editor); a request for adjustments records no
+approval, keeps the same pass, counts the plans sent back and gives the planning phase its
+runs again (each of the first three requests also adds the planning's runs to the pass's total,
+`takeoffPassMaxRuns`, so they do not come out of the marking and the check; past those, the
+total is what stops a plan sent back for ever). A plan reopened some
+other way (the inventory changed in the chat) still ends that pass and starts another. Each run of a phase is a `takeoffAgentRuns` filed under the pass with its phase, so
+App Takeoff → IA shows cost and turns per phase, and a reloaded page goes on with the pass
+under way. The editor does not ask for the instruction again and again: the dashboard hands it
+a subscription to the pass from its reactive Convex client (`watchAgentPass` in `WebHostConfig`,
+implemented in `apps/web/src/components/takeoff/agent-pass-watch.ts`), and the driver waits on
+it (`pass/watch.ts`), so the instruction comes the moment the workflow writes it. Stop, the
+45 s limit and a pass that ended elsewhere end the wait as before; if the subscription stays
+silent for 5 s, or fails, the pass is read over HTTP, and a host that gives no subscription
+(standalone dev mode, the tests) keeps the driver reading the pass at short intervals.
+
+A second tab knows about the pass (`pass/elsewhere.ts`, `components/AgentPassElsewhere.tsx`).
+The panel follows the pass under way for the open takeoff (`watchActiveAgentPass`) and, when it
+is not this tab's, says so in one line. While that pass is `running` and showed a sign of life
+in the last 5 minutes (`lastActivityAt` on the pass: an event of the pass or a model call of
+its phase run), **Fazer o levantamento completo** and **Continuar passada** are not offered and
+the store refuses to start a driver on top of it. After 5 minutes with nothing the pass counts
+as abandoned (a tab that was closed) and this tab may take it over. Two cases are never held: a
+pass that waits for the plan's approval, and a pass this same tab drove before a reload (kept
+in the tab's `sessionStorage`), so reloading goes on at once. Known limits: the passes are per
+user, so a colleague's pass on the same takeoff is not seen; a duplicated tab inherits the
+session storage and is taken for the tab that drove the pass; and the 5 minutes are measured
+with the computer's clock against the backend's. With no backend pass (the desktop app, the
+tests) the same rule, `decideTakeoffPassStep`, runs in the editor (`localPassDriver`). A
+phase gets its own system prompt (the principles and only its steps of the method,
+`buildPhaseSystemPrompt`), only its tools (reading cannot draw; nothing before the approval can
+mark a quantity) and a fresh context: what crosses from one phase to the next is the takeoff,
+the saved inventory and the handoff notes (`write_handoff`), never the chat. What ends a phase is
+checked in code: reading, by a handoff that is only accepted once every page of every drawing
+was seen at a readable zoom (a page outside the takeoff is left out with a reason); planning, by
+the plan put to the user; marking, by an inventory with no gap; checking, by `finish_check`
+accepted (the runner infers nothing from the tools a run called). The pass stops at the plan's approval and goes on when it is given, and stops as
+stuck when a phase used its runs without getting done, with what is missing and **Continuar
+passada** to try again. The chat stays for corrections and small requests, which run as before
+with the whole method and every tool.
+
+**The marking runs one discipline per conversation.** One conversation marking every discipline
+and every room of a real job fills its context, and when it did not get done the whole marking
+ran again. So after the plan is approved the marking is a queue of **units**
+(`src/lib/agent/markingUnits.ts`), each its own conversation with a clean context:
+
+- one unit per discipline of the budget, with the inventory entries tied to a line of that
+  discipline (the line's own, else the takeoff's), in the order the budget orders its tabs;
+- **Kits**, with the entries quantified by a kit: a kit's lines, and so its disciplines, only
+  exist once a run of it is marked, so before the marking a kit has no discipline to go under;
+- **Sem disciplina**, with what is tied to nothing that has one (a line on no discipline, a line
+  that was deleted, an entry with neither line, kit nor note).
+
+An entry that is only a note is in no unit, and a discipline whose entries ask for no marking
+(every one explained by a note, or typed by hand) has no unit. The units are derived from the
+takeoff on every step, as the phase is, and nothing about them is stored: a unit is done when
+`inventoryGaps` (`scope.ts`, the one rule) finds no gap in its entries, and an inventory that
+changes during the marking changes the units with it. A takeoff of one discipline has one unit,
+and marks in one conversation as before.
+
+`passStep` names the first unit not done and lists only what that unit lacks; the decision
+(`decideTakeoffPassStep`) carries the unit, and the runs of the marking are counted **per unit**:
+each unit has the phase's `maxAttempts` (4) of its own, so a discipline that does not get done is
+run again by itself, the units already done are not run again, and a unit that uses its runs up
+stops the pass as stuck naming it ("A marcação de Infra AC não terminou..."). A unit the check
+sends back to the marking goes on from the runs it already used. The total of runs of a pass
+grows with the units, `takeoffPassMaxRuns(units) = 10 + (units − 1) × 4` for the units the
+marking ran (the one about to run included), up to `TAKEOFF_PASS_MAX_UNITS` (12) units, so each
+unit brings to the total exactly the runs it may use itself. The kickoff of a marking run names
+the unit and lists its entries still open, each with its line or kit (`unitKickoff`), and
+nothing of the other units; the phase's system prompt, the same for every unit, says to mark
+that unit only and leave the others alone, and `get_workflow` returns `marking_units` (each unit
+with how many entries are covered and the ids of the open ones). The backend's workflow counts
+the same way and records the unit's name on each run (`passUnit`), so App Takeoff → IA shows
+"Fase: Marcação · Exaustão". Under the phases, the panel shows the units in a line
+(`components/AgentMarkingUnits.tsx`): done with a tick, under way with entries covered over
+entries, not started by name alone, as in "Exaustão ✓ · Infra AC 2/4 · Kits".
+
+After a reload between two units the same pass goes on, with the runs of each unit kept. A
+reload in the middle of a unit's run closes that run as interrupted and starts a new pass, as in
+any phase: the units already done are done on the takeoff and are not run again, and the unit
+that was under way runs as the first run of it in the new pass. A pass started before the units
+existed has only its per-phase count: its units start from their first run, and the total it
+already used still bounds it.
+
+**The reading can run on the server (web only, off by default).** With **Leitura das plantas no
+servidor** turned on in App Takeoff → IA, a pass that starts on the web hands its reading to the
+backend instead of opening the reading conversation (`pass/serverReading.ts`,
+`takeoffAgentReading` in the backend). The editor renders every page of every drawing as
+pictures that cover it whole at the zoom the agent reads at (the same render as `view_page`, in
+regions of at most 710 points drawn 1072 pixels wide, so at least 1.5 pixels per point: an A1
+sheet is 12 pictures; `pass/readingPages.ts`), sends them once with the page's text
+(`pass/pageUpload.ts`; the panel shows "Enviando as plantas para leitura: 3 de 12"), and the
+pass's workflow reads the pages in parallel, one model call per page. What comes back is merged
+with no model in it and applied in one undo step (`pass/serverReadingApply.ts`): the inventory
+entries with where each was read, the pages read marked in the view log, and the reading's
+note. When every page was read the note closes the reading and the pass goes straight to the
+plan; when something is left (a page the model failed on, more entries than the inventory
+holds, nothing found) the reading conversation runs in the browser for the rest, told what the
+server already read and what it noted. The reading in the browser is what every failure falls
+back to, with one line in the panel and the status bar saying why: more than 40 pages, a page
+over 24 pictures, a PDF that does not open, an upload that failed, the agent turned off or a
+budget reached. Stop interrupts the upload and the wait. The server is tried once per pass on a
+takeoff (`aiWorkflow.serverReading`), and only for a reading that has not begun, so **Continuar
+passada** never sends the sheets a second time. Each page call is a `takeoffAgentCalls` of a
+reading run, so it shows and counts in App Takeoff → IA like any other. The pictures are deleted
+from the backend when the reading ends and when the pass ends, whatever way it ends. The desktop
+app, standalone dev mode and the eval never ask for it.
+
+**What the agent read is saved with the pass.** `view_page` records each picture sharp enough to
+read (`src/lib/agent/viewLog.ts`), and the pass keeps, per drawing page, the cells of the page
+seen that way (`Project.aiWorkflow.viewed`, one bit per 150-point cell in base64, tens of bytes
+per sheet; `viewedCells.ts`). The log reads them from the takeoff open now, so a reloaded page or
+a takeoff reopened the next day goes on with the reading where it stopped (while the reading is
+open `get_workflow` lists what is left in `unread`, so the conversation that resumes reads only
+that), `review_takeoff` still knows which pages were read, an undo goes back to what was read by then, and another
+takeoff opened in its place shows its own. Pictures are not written one by one: they ride on the
+undo step of the next pass tool (`update_inventory`, `write_handoff`, `request_plan_approval`),
+and whatever is left at the end of a turn is written then with no undo step, before the web
+workspace is saved. With no pass under way they stay in memory and join the pass that starts.
+The saved cells carry what they depend on: the PDF behind the drawing (its path and, after a
+revision, when it was replaced) and the page's grid. A drawing removed, pointed at another file
+or replaced by a revision loses its pages in that same edit, and a page of another size counts
+as not read. The reading belongs to the pass: **Encerrar passada** and `restart` drop it with the
+inventory, since a new pass has to read the sheets again to rebuild it. An external agent (MCP)
+only saves through the pass tools: what it saw after its last one is lost on a reload.
+
+**Where each inventory entry was read.** `update_inventory` takes an `origin` per entry (the
+drawing, the page and optionally the region in page points, as `view_page` reports them),
+checked against the takeoff's drawings and the PDF's pages, and `get_workflow` hands it back.
+It is not part of what the user approves: changing it never reopens the plan.
+`showInventoryOrigin` (`src/components/AiInventoryFocus.ts`) opens that drawing and page and
+frames the region with the review's navigation, and `AiInventoryOriginButton` is the "Ver na
+planta" button for a list of entries.
+
 **Memory.** The model learns nothing between takeoffs; "memory" is data kept and handed back
 (`src/lib/agent/memory.ts`). It is **the company's**: the backend stores it (table
 `takeoffAgentMemory`, functions `takeoffAgentMemory.list / add / approve / remove`, for whoever
@@ -381,8 +590,48 @@ an agent proposes stays a proposal until a person approves it there, for everyon
 fetches the memory when it starts a takeoff; the last copy received is cached on the machine
 (`agent-memory.json` in the app data folder), so offline or signed out the agent still reads it,
 but changing it needs the account. The kinds, the size limits (400 entries, 100 symbols) and the
-validation are shared by the app and the backend in `@rlpapp/shared/takeoff/agentMemory`. In
-browser dev mode, where there is no account, the memory is local to the browser.
+validation are shared by the app and the backend in `@rlpapp/shared/takeoff/agentMemory`. Takeoff
+Web uses the company's memory the same way, with the browser's storage as the cached copy. Only
+in standalone browser dev mode, where there is no account, the memory is local to the browser.
+
+**Learning from the review.** A review used to leave three counters behind: an accepted
+suggestion becomes a normal marking and a discarded one is deleted. What the person decides is
+now kept on the takeoff as it happens (`Project.aiReviewLog`, `src/lib/agent/reviewLog.ts`):
+accepted, corrected or discarded, about which line, kit, duct or VRF run, location outline or
+proposal, in which discipline, location and page, and for a correction what changed (the line
+swapped and for which, the quantity, the geometry, the location or the discipline). The store's
+`commit` writes it by comparing the takeoff before and after each edit, so the review panel, the
+canvas and the Delete key are all seen and the record shares the undo step of the edit that made
+it; the agent's own edits (`commit` with `byAgent`) and markings that leave with a removed
+drawing are not decisions. It holds names, not ids or geometry; identical decisions are one
+entry with a count, and the log is capped at 120 entries (what was learned from leaves first).
+
+When nothing is left pending and the person corrected or discarded at least two suggestions not
+learned from yet, the spot where the review bar was offers **Aprender com esta revisão**
+(`components/AiReviewLessons.tsx`, `store/agentLessons.ts`). It starts a short run that is not a
+phase of the pass but a task of its own (`src/lib/agent/task.ts`, `reviewLessons.ts`), through
+the same `sendAgentMessage` the chat and the phases use: its own system prompt
+(`buildReviewLessonsSystemPrompt`), a fresh context, the digest of the decisions as the user
+message (`reviewDigest`: grouped, counted, the most frequent first) and four tools only,
+`get_memory`, `propose_memory`, `get_takeoff` and `list_kits`. It cannot look at the drawing: a
+discarded marking is gone and a lesson read off one sheet is a note about one job. It is asked
+for at most five lessons general enough for the next job, none when the review shows no
+pattern, and never one that contradicts the memory without saying which rule it revises; the
+cap is also enforced where the proposals are stored. The run is filed on the backend's ledger
+with `purpose: "review_lessons"` (App Takeoff → IA shows it as **Lições da revisão**) and takes
+the company's model and limits, not a phase's.
+
+Each lesson is a proposal in the company's memory and shows up right there with **Aprovar** and
+discard, which call `takeoffAgentMemory.approve / remove` as the signed-in user; an account the
+backend refuses for lack of access sees the lesson as **Enviada para aprovação**, and whatever
+is not decided stays under **Agente de IA… → Memória** as any proposal. When the run ends the
+decisions it read are marked as learned from (`learned` on each entry, written with no undo
+step and kept across undo), so the offer does not come back for them; **Dispensar** marks them
+without a run. The run is never chained to the pass: a review often ends days later. A company
+that wants it by itself turns on **Aprender com a revisão automaticamente** in App Takeoff → IA
+(`autoReviewLessons`, off by default, read from the agent status the editor already fetches):
+the editor then starts the run when a person's edit completes a review, never on opening a
+takeoff reviewed earlier.
 
 **Browser dev mode.** `pnpm -F takeoff dev` exposes the same endpoint at
 `http://localhost:1420/mcp` through the Vite dev server (`scripts/vite-agent-bridge.ts`), so the
@@ -393,33 +642,79 @@ open (with two it refuses, rather than run a call in both).
 ### Avaliação (quanto o agente acerta e quanto custa)
 
 `src/lib/eval/` scores a takeoff made by the agent (the candidate) against the one a person closed
-for the same PDFs (the reference), and can also drive the built-in AI SDK v7 loop directly in
-browser dev mode (`pnpm -F takeoff dev`) to measure accuracy **and USD cost per takeoff**:
+for the same PDFs (the reference), and can also run the agent itself in browser dev mode
+(`pnpm -F takeoff dev`) to measure accuracy **and USD cost per takeoff, phase by phase**:
 
 ```bash
 pnpm -F takeoff eval <referencia.takeoff.json> <candidato.takeoff.json> [--metrics custo.json] [--diff diferencas.takeoff.json]
-pnpm -F takeoff eval --set <casos.json>      # a set of cases, accuracy & cost totals overall and per tag
+pnpm -F takeoff eval --set <casos.json>      # a set of cases, accuracy & cost totals overall, per tag and per phase
 ANTHROPIC_API_KEY=... pnpm -F takeoff eval --run <referencia.takeoff.json> \
   --model claude-opus-5-5 --effort high \
   --save candidato.takeoff.json --save-metrics custo.json --diff diferencas.takeoff.json \
-  --save-transcript transcricao.md
+  --save-transcript transcricao.md --json resultado.json
 ```
 
-With `--run`, open the case's PDFs in a single browser-dev tab (`http://localhost:1420/?pdf=…`)
-and let the runner drive the built-in loop over `/mcp`, fetch the resulting takeoff from
-`/__eval/project`, and report accuracy alongside turns, tokens, cache reads and estimated USD
-cost — making it straightforward to compare `claude-opus-5-5` (`high` vs `medium`) and
-`claude-sonnet-5-5` (`medium`) on the same sheets. `--save-transcript` writes what the agent said
-and called on each turn, to read why a run went the way it did; a run that reaches `--max-turns`
-(default 60) with the agent still working is reported as stopped at the limit, an unfinished
-takeoff rather than a bad one. To look at a result in the browser, where there is no file
-dialog, open `http://localhost:1420/?takeoff=<absolute path>` with the file `--save` or `--diff`
-wrote: a drawing whose own path is outside the repository (as in a reference saved by the
-installed app) is looked for by name beside that file. Editing the app's code reloads the tab
-and empties the takeoff in it; the saved file is how to get it back. A large sheet needs more
-than the default: a full first pass of
-one 1300 x 900 mm floor plan took 100 turns and 76 looks at the page, region by region, so pass
+With `--run`, open the case's PDF in a single browser-dev tab, with the company catalog and
+`plan=auto` (dev only: it approves the plan checkpoint of the pass by itself, since no one is
+there to click):
+
+```
+http://localhost:1420/?pdf=<absolute path of the PDF>&plan=auto&catalog=<absolute path of catalog.json>
+```
+
+The runner then **runs the pass as the app runs it** (`lib/agent/pass/runner.ts` `runPass` with
+the local driver, as `store/agentPass.ts` `runAgentPass` does): reading, planning, marking and checking, each
+run of a phase a fresh conversation with that phase's system prompt, only its tools and the
+kickoff the app sends; a phase that does not get done runs again, up to its limit; the marking
+runs one unit (one discipline) per conversation, as in the app, and a unit that does not get done
+runs again by itself; the plan is approved by the tab. The tools run in the tab over `/mcp`, and the takeoff is read back from
+`/__eval/project` after every run of a phase. Without `&plan=auto` the pass stops at the approval
+and the report says so. Reload the tab before each run: a pass goes on from where the takeoff
+stands (editing the app's code also reloads the tab and empties the takeoff in it; the file
+`--save` wrote is how to get it back).
+
+The report then has, besides the comparison and the totals, a table **per phase**:
+
+- **cost**: for every run of a phase, the turns, the tokens by kind (input, output, cache read,
+  cache written), the estimated USD cost, the wall time, the tool calls and how many came back as
+  an error, and whether the run ended by itself or was cut (turn limit, output-token limit, no
+  final text, a failed model call); summed per phase over its runs, and for the pass. A run of
+  the marking is listed with its unit ("Marcação · Exaustão") and the run number of that unit;
+  the marking's total is the sum over its units;
+- **quality**, each phase on its own job, from the takeoff as that phase left it
+  (`lib/eval/phaseQuality.ts`): for the reading, the share of the pages read in full at a
+  readable zoom, the number of inventory entries, and how many of the reference's lines with a
+  quantity an entry of it ended up tied to (by its line or its kit, once the plan ties them); for
+  the plan, the pages with the right scale, the locations matched by overlap, the reference's
+  lines (or the kits that make them) that exist before anything is marked, and the lines created
+  off the catalog; for the marking, counts and lengths, precision and recall; for the checking,
+  the gaps `review_takeoff` still lists at the end and how the accuracy moved while it ran. A
+  number with nothing to judge in the reference (no location, no length, nothing priced) prints
+  as "—", not as zero.
+
+`--json` and `--save-metrics` carry all of it under `metrics.pass` (every run, the totals per
+phase, the quality), and a set whose cases' `metrics` files have that block gets a "Por fase da
+passada" table: each phase summed over the cases, with the cost and the runs per case. That is
+the baseline to judge a change by: a cheaper model in one phase, a new step in the method.
+`--phase-model reading=claude-haiku-5-5,marking=claude-sonnet-5-5` and
+`--phase-effort reading=low` run some phases on another model or effort (the rest use `--model`
+and `--effort`), so the same sheets can be compared phase by phase. `--save-transcript` writes
+what the agent said and called on each turn, the phases one after another, each run under its
+heading, to read why a run went the way it did; `--save-phases <dir>` keeps the takeoff as each
+run of a phase left it, to open in the app. `--max-turns` (default 60) is per run of a phase: a
+run that reaches it is counted as unfinished and the phase runs again, and a phase that uses up
+its runs ends the pass as stuck, an unfinished takeoff rather than a bad one.
+
+`--single` runs the agent the old way instead, one long conversation with the whole method and
+every tool (`--prompt` replaces its opening message), with the totals only: kept to compare the
+two. There a large sheet needs more than the default turns: a full first pass of one
+1300 x 900 mm floor plan took 100 turns and 76 looks at the page, region by region, so pass
 `--max-turns 150` for sheets that size.
+
+To look at a result in the browser, where there is no file dialog, open
+`http://localhost:1420/?takeoff=<absolute path>` with the file `--save`, `--diff` or
+`--save-phases` wrote: a drawing whose own path is outside the repository (as in a reference
+saved by the installed app) is looked for by name beside that file.
 
 It reports, separately: locations found, missed and extra (outlines matched by overlap) and
 whether their names are right; count marks in the right place on the right item, per item, with
@@ -443,6 +738,62 @@ candidate and compare. `pnpm -F takeoff sample-plan` writes a made-up plan and i
 takeoff to `samples/` to try the whole loop on. In everyday use the review itself is the second
 measure: the file keeps how many suggestions were accepted, corrected and discarded
 (`lib/aiReview.ts`), and the report prints it.
+
+### Avaliação contra a planilha da empresa
+
+A reference takeoff has to be made by hand in the app. What the company already has, for
+hundreds of past jobs, is what the estimator sent: the **Planilha Orçamentária** workbook and the
+**Levantamento Dutos Conforme Norma NBR 16401** workbooks, next to the PDFs they were made from.
+`pnpm eval:budget` scores a takeoff against those, with no reference takeoff:
+
+```bash
+pnpm -F takeoff eval:budget candidato.takeoff.json \
+  --budget "Planilha Orçamentária - Obra X.xlsx" --ducts Levantamentos/
+```
+
+- **The budget workbook** (`src/lib/eval/budgetWorkbook.ts`): each tab is a discipline, with
+  sections and lines (description, unit, quantity, unit prices). Only the tabs the workbook's
+  "Resumo" adds up are scored; a tab it does not point at is an alternative the estimator kept
+  beside the proposal (listed; `--all-tabs` scores them too), and hidden tabs are left over from
+  the template. Sub-totals, Diversos, Transportes, Supervisão, mão de obra and BDI are no takeoff
+  and are skipped.
+- **The lines** (`budgetCompare.ts`): the reference's lines are added up by description over the
+  whole workbook, the takeoff's per item (as its own workbook would list them, `systemSheets`),
+  and the two are paired by what they are (`budgetLines.ts`): family, sizes (510x510, Ø125,
+  3/8", 9.000 BTU) and words, never by the whole text, since "Colarinho Ø100mm S/ Reg." and the
+  catalog's "Colarinho sem Registro — Ø100mm" are the same line. Lines of another size or another
+  kind of unit never pair, and a line the agent split in two (VE-01, VE-02) joins the estimator's
+  one line. It is a matcher of words: the same thing under another name ("Ventilador CLD-630"
+  and "Exaustor — Sicflux TITAN LD 630") shows as one line missing and one extra, and two
+  lines that share their words and size can pair by mistake (a detection cable 2x1,5 with the
+  VRF's shielded 2x1,5), so read the lists. The names known to be one kind of thing (an
+  estimator's "Ventilador" is the catalog's "Exaustor") are in `SAME_THING`.
+- **VRF sets**: the app budgets a VRF system as one set ("VRF … | cj | 1") and keeps its bill in
+  a workbook of its own; an estimator lists the copper, insulation, cables, elbows, boxes and
+  supports line by line. So the bill of every set of the takeoff (`vrfBill`, factory tables
+  of the brand, times the number of sets) joins its lines beside the set, without a value.
+- **The scores**: lines found, missed and extra; **coverage**, the mean of smaller over larger
+  quantity per reference line with a missed line counting 0, also weighed by what each line is
+  worth in the workbook; how many matched lines are within ±10 % (`--tolerance`); the same by
+  kind of quantity (count, length, weight) and by tab; and the share of what was found that sits
+  under the right discipline. "vb" lines and equipment budgeted as one set are listed and not
+  scored, and so are the "Rede de dutos | cj | 1" lines, which the duct workbooks cover.
+- **The duct workbooks** (`ductReference.ts`): they are the workbook the app itself fills
+  (`ductSheet.ts`), read back the same way, so each run of the estimator (larger side, smaller
+  side, length, insulation) becomes a duct run and both sides' kilos come from the app's own
+  bill, with the sheet weights per gauge the workbook has on "Calculos" (the estimators' table
+  is not the app's default one). Reported: kilos and metres per discipline, and how many of the
+  estimator's metres the takeoff has in the same section size. A workbook changed by hand (one
+  gauge forced for the whole network, black sheet) no longer weighs what its runs do: the report
+  lists those. A folder that keeps alternatives of one network (the same runs in another gauge)
+  counts them all, so name the workbooks that went into the proposal instead of the folder.
+
+Read the numbers as "how close to what the company would have sent", not as right and wrong to
+the unit: an estimator rounds a length up, adds a spare, budgets an option the drawings do not
+show. There are no marks to compare here, so a count that is right for the wrong reason scores
+as right; the comparison against a reference takeoff above is what checks the marks. The client's
+PDFs and workbooks stay out of the repository (`samples/` is ignored): copy the PDFs there to run
+the agent on them, and point `--budget` and `--ducts` at the workbooks wherever they are.
 
 ## How it stays fast
 

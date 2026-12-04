@@ -12,7 +12,14 @@ import {
   type TakeoffAgentEffort,
   type TakeoffAgentSettings,
 } from "@rlpapp/shared/takeoff/agentModels";
+import type { TakeoffAgentPhaseOverridesInput } from "@rlpapp/shared/takeoff/agentPhaseSettings";
 
+import {
+  type AiPhaseDrafts,
+  AiPhaseSettingsSection,
+  draftToPhaseOverrides,
+  phaseOverridesToDraft,
+} from "@/components/takeoff/ai-phase-settings-section";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,6 +50,12 @@ export interface AiSettingsDraft {
   maxTokensPerTurn: string;
   promptVersion: string;
   instructionsExtra: string;
+  /** Model, effort and turn limit per phase of the pass ("" = padrão da empresa). */
+  phases: AiPhaseDrafts;
+  /** The editor runs the lessons of a review by itself when the review is completed. */
+  autoReviewLessons: boolean;
+  /** The reading phase of a pass runs on the server (off unless turned on). */
+  serverReading: boolean;
 }
 
 export function settingsToDraft(s: {
@@ -55,6 +68,9 @@ export function settingsToDraft(s: {
   maxTokensPerTurn: number;
   promptVersion: string;
   instructionsExtra?: string;
+  phaseOverrides?: TakeoffAgentPhaseOverridesInput;
+  autoReviewLessons?: boolean;
+  serverReading?: boolean;
 }): AiSettingsDraft {
   return {
     enabled: s.enabled,
@@ -66,6 +82,9 @@ export function settingsToDraft(s: {
     maxTokensPerTurn: String(s.maxTokensPerTurn),
     promptVersion: s.promptVersion,
     instructionsExtra: s.instructionsExtra ?? "",
+    phases: phaseOverridesToDraft(s.phaseOverrides),
+    autoReviewLessons: s.autoReviewLessons === true,
+    serverReading: s.serverReading === true,
   };
 }
 
@@ -115,6 +134,7 @@ export function validateAiSettingsDraft(
     return Math.min(max, Math.max(min, n));
   };
   const extra = d.instructionsExtra.trim();
+  const phaseOverrides = draftToPhaseOverrides(d.phases);
   return {
     ok: true,
     errors,
@@ -138,6 +158,10 @@ export function validateAiSettingsDraft(
       ),
       promptVersion: d.promptVersion.trim() || "v1",
       ...(extra ? { instructionsExtra: extra } : {}),
+      ...(phaseOverrides ? { phaseOverrides } : {}),
+      // off is the absence of the field, as the backend stores it
+      ...(d.autoReviewLessons ? { autoReviewLessons: true } : {}),
+      ...(d.serverReading ? { serverReading: true } : {}),
     },
   };
 }
@@ -189,7 +213,8 @@ export function AiSettingsCard({
           </div>
           <CardDescription>
             As alterações valem imediatamente no proxy da empresa para todos os usuários com a
-            permissão <code className="font-mono text-xs">takeoff.agente</code>.
+            permissão <code className="font-mono text-xs">takeoff.agente</code>. Uma execução em
+            andamento termina com o modelo e o esforço com que começou.
           </CardDescription>
         </div>
         {meta && (
@@ -338,7 +363,60 @@ export function AiSettingsCard({
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-4">
+        <AiPhaseSettingsSection
+          phases={draft.phases}
+          company={{
+            model: draft.model,
+            effort: draft.effort,
+            maxTurnsPerRun: draft.maxTurnsPerRun,
+          }}
+          canWrite={canWrite}
+          onChange={(phases) => patch({ phases })}
+        />
+
+        <div className="flex items-start gap-3 rounded-lg border border-control-border bg-muted/30 p-3.5">
+          <Checkbox
+            id="ai-auto-review-lessons"
+            checked={draft.autoReviewLessons}
+            disabled={!canWrite}
+            onCheckedChange={(checked) => patch({ autoReviewLessons: checked === true })}
+            className="mt-0.5"
+          />
+          <div className="space-y-0.5">
+            <Label htmlFor="ai-auto-review-lessons" className="cursor-pointer font-medium">
+              Aprender com a revisão automaticamente
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              Quando a pessoa termina de revisar as sugestões da IA num levantamento, o editor roda
+              sozinho uma execução curta que lê o que foi aceito, corrigido e descartado e propõe
+              lições para a memória da empresa. Nada passa a valer sem aprovação. Desmarcado, o
+              editor só oferece o botão &ldquo;Aprender com esta revisão&rdquo;. A execução aparece
+              no diagnóstico como &ldquo;Lições da revisão&rdquo; e conta no orçamento.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-start gap-3 rounded-lg border border-control-border bg-muted/30 p-3.5">
+          <Checkbox
+            id="ai-server-reading"
+            checked={draft.serverReading}
+            disabled={!canWrite}
+            onCheckedChange={(checked) => patch({ serverReading: checked === true })}
+            className="mt-0.5"
+          />
+          <div className="space-y-0.5">
+            <Label htmlFor="ai-server-reading" className="cursor-pointer font-medium">
+              Leitura das plantas no servidor (Takeoff Web)
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              O editor envia as páginas uma vez e o servidor lê todas em paralelo, uma chamada ao
+              modelo por página, contando nos orçamentos acima; se algo falhar, a leitura segue no
+              navegador como hoje.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-4 border-t border-control-border pt-5 sm:grid-cols-4">
           <div className="space-y-1.5 sm:col-span-1">
             <Label htmlFor="ai-prompt-version">Versão do prompt</Label>
             <Input

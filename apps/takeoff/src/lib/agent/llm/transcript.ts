@@ -30,6 +30,12 @@ export interface TranscriptMessage {
   text: string;
   tools?: TranscriptToolItem[];
   notice?: TranscriptNotice;
+  /**
+   * On a user message the app wrote to open a phase of a pass (lib/agent/pass) or a task of
+   * its own outside the pass (lib/agent/task.ts, whose id is a run purpose): the chat shows it
+   * as the start of that run, not as something the user typed.
+   */
+  phase?: { id: string; label: string; attempt: number };
   createdAt: number;
 }
 
@@ -113,12 +119,23 @@ export function parseTranscript(raw: unknown, projectId: string): AgentTranscrip
         };
       }
     }
+    let phase: TranscriptMessage["phase"];
+    if (m.role === "user" && m.phase && typeof m.phase === "object") {
+      const p = m.phase as Record<string, unknown>;
+      const phaseId = clipText(p.id, 32).trim();
+      const label = clipText(p.label, 64).trim();
+      if (phaseId && label) {
+        const attempt = typeof p.attempt === "number" && p.attempt >= 1 ? Math.floor(p.attempt) : 1;
+        phase = { id: phaseId, label, attempt };
+      }
+    }
     messages.push({
       id,
       role: m.role,
       text,
       ...(tools.length > 0 ? { tools } : {}),
       ...(notice ? { notice } : {}),
+      ...(phase ? { phase } : {}),
       createdAt: typeof m.createdAt === "number" && Number.isFinite(m.createdAt) ? m.createdAt : 0,
     });
   }

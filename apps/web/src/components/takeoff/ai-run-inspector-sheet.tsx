@@ -10,6 +10,7 @@ import {
   formatUsdFromMicroUsd,
   TAKEOFF_AGENT_EFFORT_LABELS,
 } from "@rlpapp/shared/takeoff/agentModels";
+import { takeoffAgentRunKindLabel } from "@rlpapp/shared/takeoff/agentRunPurpose";
 import { useQuery } from "convex/react";
 import { AlertTriangle, CheckCircle2, Clock, Cpu, ImageIcon, Layers, XCircle } from "lucide-react";
 
@@ -31,6 +32,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+
+import { AiRunPassPlan, hasPassPlanHistory } from "./ai-run-pass-plan";
 
 function formatDateTimeBrt(ts: number): string {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -118,6 +121,8 @@ export function AiRunInspectorSheet({
   onClose: () => void;
 }) {
   const detail = useQuery(api.takeoffAgent.getRunDetail, runId ? { runId, now } : "skip");
+  // a phase of the pass, or a run of its own (the lessons of a review)
+  const runKind = detail ? takeoffAgentRunKindLabel(detail.run) : null;
 
   return (
     <Sheet open={runId !== null} onOpenChange={(open) => !open && onClose()}>
@@ -130,6 +135,7 @@ export function AiRunInspectorSheet({
             {detail ? (
               <>
                 {detail.run.userName} ·{" "}
+                {runKind ? `${runKind} · ` : ""}
                 {findTakeoffAgentModel(detail.run.model)?.label ?? detail.run.model} · Esforço{" "}
                 {TAKEOFF_AGENT_EFFORT_LABELS[detail.run.effort]} · Início{" "}
                 {formatDateTimeBrt(detail.run.startedAt)} (BRT)
@@ -199,7 +205,7 @@ export function AiRunInspectorSheet({
                   {detail.metrics.errorTurns > 0
                     ? `${detail.metrics.errorTurns} turno(s) com erro`
                     : "Sem turnos com erro"}{" "}
-                  · limite atual
+                  · limite atual{detail.run.passPhase ? " da fase" : ""}
                 </p>
               </div>
 
@@ -252,6 +258,8 @@ export function AiRunInspectorSheet({
                 </p>
               </div>
             </div>
+
+            {hasPassPlanHistory(detail.passPlan) && <AiRunPassPlan plan={detail.passPlan} />}
 
             {/* Tool frequency */}
             {detail.metrics.toolCounts.length > 0 && (

@@ -82,6 +82,16 @@ export interface AgentContext {
   proposeMemory(input: AgentMemoryInput): Promise<MemoryAdded>;
   /** A short line for the app's status bar, so the user sees what the agent is doing. */
   notify(message: string): void;
+  /**
+   * True when no person is there to approve the plan of a pass (an evaluation run): the
+   * checkpoint of request_plan_approval then approves itself. False in everyday use.
+   */
+  autoApprovePlan(): boolean;
+  /**
+   * Who is calling the tools: the agent built into the app (its chat panel) or an external
+   * client of the local MCP server. Recorded on a plan so its approval continues that agent only.
+   */
+  readonly origin: "builtin" | "external";
   /** What the agent has looked at closely enough to read, for review_takeoff. */
   readonly seen: ViewLog;
 }

@@ -25,16 +25,35 @@ import {
   type TakeoffAgentSettings,
   usdCentsToMicroUsd,
 } from "@rlpapp/shared/takeoff/agentModels";
+import {
+  countTakeoffAgentPhaseOverrides,
+  normalizeTakeoffAgentPhaseOverrides,
+  resolveTakeoffAgentRunSettings,
+  type TakeoffAgentPhaseOverridesInput,
+} from "@rlpapp/shared/takeoff/agentPhaseSettings";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { getUserByIdentity } from "../../lib/auth";
+import { ruleViolation } from "../../lib/domainErrors";
 import { hasPermission } from "../../lib/rbac";
 import {
   takeoffAgentCallStatus,
   takeoffAgentEffort,
+  takeoffAgentPassPhase,
+  takeoffAgentPhaseOverrides,
   takeoffAgentReviewStats,
+  takeoffAgentRunPurpose,
   takeoffAgentRunStatus,
 } from "../../schema/procurement";
+import {
+  MAX_UNIT_LABEL_LEN,
+  takeoffAgentPassPlanAudit,
+  takeoffAgentPassPlanAuditValidator,
+} from "./takeoffAgentPass";
+import {
+  sanitizeTakeoffAgentPhaseOverrides,
+  takeoffAgentSettingsForRun,
+} from "./takeoffAgentPhaseSettings";
 import { MAX_IN_FLIGHT_CALLS_PER_RUN } from "./takeoffAgentPolicy";
 import { getTakeoffSetting, saveTakeoffSetting } from "./takeoffSettings";
 
@@ -51,7 +70,7 @@ const MAX_ERROR_MESSAGE_LEN = 400;
  * Small budget buffer reserved per concurrent in-flight turn (US$ 0.25) so two
  * simultaneous turns cannot both pass a nearly-empty budget check.
  */
-const IN_FLIGHT_RESERVATION_MICRO_USD = 250_000;
+export const IN_FLIGHT_RESERVATION_MICRO_USD = 250_000;
 
 export const takeoffAgentSettingsValidator = v.object({
   enabled: v.boolean(),
@@ -63,6 +82,12 @@ export const takeoffAgentSettingsValidator = v.object({
   maxTokensPerTurn: v.number(),
   promptVersion: v.string(),
   instructionsExtra: v.optional(v.string()),
+  /** Model, effort and turn limit per phase of the pass; absent = the values above. */
+  phaseOverrides: v.optional(takeoffAgentPhaseOverrides),
+  /** Run the lessons of a review by itself when the review is completed; absent = off. */
+  autoReviewLessons: v.optional(v.boolean()),
+  /** The reading phase runs on the server (takeoffAgentReading.ts); absent = off. */
+  serverReading: v.optional(v.boolean()),
 });
 
 export const takeoffAgentClientStatusValidator = v.object({
@@ -74,6 +99,10 @@ export const takeoffAgentClientStatusValidator = v.object({
   maxTokensPerTurn: v.number(),
   promptVersion: v.string(),
   instructionsExtra: v.optional(v.string()),
+  /** The editor runs the lessons of a review by itself when the review is completed. */
+  autoReviewLessons: v.boolean(),
+  /** The company turned the server reading on: a pass on the web may ask for it. */
+  serverReading: v.boolean(),
   month: v.string(),
   companyUsedMicroUsd: v.number(),
   companyBudgetUsdCents: v.number(),
@@ -104,6 +133,14 @@ export const takeoffAgentRunSummaryValidator = v.object({
   model: v.string(),
   effort: takeoffAgentEffort,
   promptVersion: v.string(),
+  /** Fase da passada a que a execução pertence; null fora de uma passada. */
+  passPhase: v.union(takeoffAgentPassPhase, v.null()),
+  /** Para que a execução serviu quando não é chat nem fase (lições da revisão); null nas demais. */
+  purpose: v.union(takeoffAgentRunPurpose, v.null()),
+  /** Na marcação, o nome da unidade (a disciplina) que a execução marcou; null nas demais. */
+  passUnit: v.union(v.string(), v.null()),
+  /** Limite de turnos que vale para esta execução hoje (o da fase dela, ou o da empresa). */
+  maxTurnsPerRun: v.number(),
   status: takeoffAgentRunStatus,
   turns: v.number(),
   inputTokens: v.number(),
@@ -164,6 +201,8 @@ export const takeoffAgentCallDetailValidator = v.object({
 
 export const takeoffAgentRunDetailValidator = v.object({
   run: takeoffAgentRunSummaryValidator,
+  /** O plano da passada a que a execução pertence: o aprovado e os ajustes pedidos. */
+  passPlan: v.union(takeoffAgentPassPlanAuditValidator, v.null()),
   settings: v.object({
     maxTurnsPerRun: v.number(),
     maxTokensPerTurn: v.number(),
@@ -223,6 +262,7 @@ export async function getTakeoffAgentSettings(
 ): Promise<TakeoffAgentSettings> {
   const doc = await getTakeoffSetting(ctx, "agent");
   if (!doc) return { ...DEFAULT_TAKEOFF_AGENT_SETTINGS };
+  const phaseOverrides = normalizeTakeoffAgentPhaseOverrides(doc.phaseOverrides);
   return {
     enabled: doc.enabled,
     model: isTakeoffAgentModelId(doc.model)
@@ -237,6 +277,9 @@ export async function getTakeoffAgentSettings(
     maxTokensPerTurn: doc.maxTokensPerTurn,
     promptVersion: doc.promptVersion || DEFAULT_TAKEOFF_AGENT_SETTINGS.promptVersion,
     ...(doc.instructionsExtra ? { instructionsExtra: doc.instructionsExtra } : {}),
+    ...(phaseOverrides ? { phaseOverrides } : {}),
+    ...(doc.autoReviewLessons ? { autoReviewLessons: true } : {}),
+    ...(doc.serverReading ? { serverReading: true } : {}),
   };
 }
 
@@ -250,6 +293,9 @@ export function sanitizeTakeoffAgentSettings(input: {
   maxTokensPerTurn: number;
   promptVersion: string;
   instructionsExtra?: string;
+  phaseOverrides?: TakeoffAgentPhaseOverridesInput;
+  autoReviewLessons?: boolean;
+  serverReading?: boolean;
 }): TakeoffAgentSettings {
   const model = input.model.trim();
   if (!isTakeoffAgentModelId(model)) {
@@ -326,6 +372,8 @@ export function sanitizeTakeoffAgentSettings(input: {
     });
   }
 
+  const phaseOverrides = sanitizeTakeoffAgentPhaseOverrides(input.phaseOverrides);
+
   return {
     enabled: Boolean(input.enabled),
     model,
@@ -336,6 +384,11 @@ export function sanitizeTakeoffAgentSettings(input: {
     maxTokensPerTurn,
     promptVersion,
     ...(instructionsExtra ? { instructionsExtra } : {}),
+    ...(phaseOverrides ? { phaseOverrides } : {}),
+    // stored only when on: off is the absence of the field, as before it existed
+    ...(input.autoReviewLessons === true ? { autoReviewLessons: true } : {}),
+    // left out when off, so the stored settings of a company that never used it stay as they were
+    ...(input.serverReading === true ? { serverReading: true } : {}),
   };
 }
 
@@ -345,13 +398,19 @@ export async function saveTakeoffAgentSettings(
   input: Parameters<typeof sanitizeTakeoffAgentSettings>[0]
 ): Promise<void> {
   const clean = sanitizeTakeoffAgentSettings(input);
+  const phasesWithOverride = countTakeoffAgentPhaseOverrides(clean.phaseOverrides);
   await saveTakeoffSetting(
     ctx,
     user,
     "agent",
     clean,
     "IA integrada do App Takeoff",
-    `${clean.enabled ? "ativada" : "desativada"} · ${clean.model} (${clean.effort})`
+    `${clean.enabled ? "ativada" : "desativada"} · ${clean.model} (${clean.effort})` +
+      (phasesWithOverride > 0
+        ? ` · ${phasesWithOverride} ${phasesWithOverride === 1 ? "fase com ajuste próprio" : "fases com ajuste próprio"}`
+        : "") +
+      (clean.autoReviewLessons ? " · lições da revisão automáticas" : "") +
+      (clean.serverReading ? " · leitura no servidor" : "")
   );
 }
 
@@ -369,7 +428,7 @@ interface MonthlyUsageDelta {
   rejectedCount?: number;
 }
 
-async function bumpMonthlyUsage(
+export async function bumpMonthlyUsage(
   ctx: MutationCtx,
   args: {
     month: string;
@@ -426,7 +485,7 @@ async function bumpMonthlyUsage(
   });
 }
 
-async function listMonthlyUsageRows(
+export async function listMonthlyUsageRows(
   ctx: QueryCtx,
   month: string
 ): Promise<Doc<"takeoffAgentMonthlyUsage">[]> {
@@ -449,7 +508,7 @@ async function listRecentMonthlyRuns(
     .take(MAX_DASHBOARD_RECENT_RUNS);
 }
 
-function summarizeMonthlySpend(
+export function summarizeMonthlySpend(
   rows: readonly Doc<"takeoffAgentMonthlyUsage">[],
   userId: Id<"users">
 ): {
@@ -495,6 +554,8 @@ export async function getTakeoffAgentClientStatus(
     ...(settings.instructionsExtra
       ? { instructionsExtra: settings.instructionsExtra }
       : {}),
+    autoReviewLessons: settings.autoReviewLessons === true,
+    serverReading: settings.serverReading === true,
     month,
     companyUsedMicroUsd: company.costMicroUsd,
     companyBudgetUsdCents: settings.monthlyCompanyBudgetUsdCents,
@@ -514,8 +575,30 @@ export async function startTakeoffAgentRun(
   args: {
     takeoffExternalId?: string;
     takeoffName?: string;
+    passId?: Id<"takeoffAgentPasses">;
+    passPhase?: Doc<"takeoffAgentRuns">["passPhase"];
+    purpose?: Doc<"takeoffAgentRuns">["purpose"];
+    /** O nome da unidade da marcação que a execução marca (uma disciplina). */
+    passUnit?: string;
   }
 ) {
+  // uma execução com finalidade própria não é uma fase da passada: os ajustes
+  // por fase não valem para ela e ela não entra na contagem de rodadas
+  if (args.purpose && (args.passId || args.passPhase)) {
+    throw ruleViolation(
+      "Uma execução com finalidade própria não pode pertencer a uma fase da passada."
+    );
+  }
+  // uma rodada de fase só entra na passada de quem a iniciou
+  if (args.passId) {
+    const pass = await ctx.db.get("takeoffAgentPasses", args.passId);
+    if (!pass || pass.userId !== user._id) {
+      throw new ConvexError({
+        code: "NOT_FOUND",
+        message: "Passada do agente não encontrada.",
+      });
+    }
+  }
   const settings = await getTakeoffAgentSettings(ctx);
   if (!settings.enabled) {
     throw new ConvexError({
@@ -523,6 +606,12 @@ export async function startTakeoffAgentRun(
       message: "A IA integrada do App Takeoff está desativada nas configurações da empresa.",
     });
   }
+  // a run of a phase of the pass gets the phase's model, effort and turn limit
+  const runSettings = resolveTakeoffAgentRunSettings(settings, args.passPhase);
+  const passUnit =
+    args.passId && args.passPhase === "marking"
+      ? clipOpt(args.passUnit, MAX_UNIT_LABEL_LEN)
+      : undefined;
   const now = Date.now();
   const month = agentMonthKey(now);
   const usageRows = await listMonthlyUsageRows(ctx, month);
@@ -552,8 +641,8 @@ export async function startTakeoffAgentRun(
     month,
     takeoffExternalId: clipOpt(args.takeoffExternalId, 120),
     takeoffName: clipOpt(args.takeoffName, MAX_TAKEOFF_NAME_LEN),
-    model: settings.model,
-    effort: settings.effort,
+    model: runSettings.model,
+    effort: runSettings.effort,
     promptVersion: settings.promptVersion,
     status: "running",
     turns: 0,
@@ -563,6 +652,12 @@ export async function startTakeoffAgentRun(
     cacheCreationTokens: 0,
     costMicroUsd: 0,
     inFlightCalls: 0,
+    ...(args.passId ? { passId: args.passId } : {}),
+    // the phase stays on the run: its turn limit is looked up by it on each turn
+    ...(args.passPhase ? { passPhase: args.passPhase } : {}),
+    ...(args.purpose ? { purpose: args.purpose } : {}),
+    // só a marcação roda por unidade, e só dentro de uma passada
+    ...(passUnit ? { passUnit } : {}),
     startedAt: now,
     updatedAt: now,
   });
@@ -576,9 +671,9 @@ export async function startTakeoffAgentRun(
 
   return {
     runId,
-    model: settings.model,
-    effort: settings.effort,
-    maxTurnsPerRun: settings.maxTurnsPerRun,
+    model: runSettings.model,
+    effort: runSettings.effort,
+    maxTurnsPerRun: runSettings.maxTurnsPerRun,
     maxTokensPerTurn: settings.maxTokensPerTurn,
     promptVersion: settings.promptVersion,
     ...(settings.instructionsExtra
@@ -793,12 +888,13 @@ export async function authorizeTakeoffAgentTurn(
           "Esta execução pertence ao mês anterior. Inicie uma nova mensagem no mês atual.",
       };
     }
-    if (run.turns + run.inFlightCalls >= settings.maxTurnsPerRun) {
+    const turnLimit = resolveTakeoffAgentRunSettings(settings, run.passPhase).maxTurnsPerRun;
+    if (run.turns + run.inFlightCalls >= turnLimit) {
       return {
         ok: false as const,
         status: 429,
         code: "TURN_LIMIT_REACHED",
-        message: `Limite de ${settings.maxTurnsPerRun} turnos por execução atingido.`,
+        message: `Limite de ${turnLimit} turnos por execução atingido.`,
       };
     }
     if (run.inFlightCalls >= MAX_IN_FLIGHT_CALLS_PER_RUN) {
@@ -892,7 +988,9 @@ export async function authorizeTakeoffAgentTurn(
     userId: user._id,
     month,
     turn,
-    settings,
+    // what the proxy enforces and prices: the model and effort the run was
+    // started with (a run created just above started with the company's)
+    settings: run ? takeoffAgentSettingsForRun(settings, run) : settings,
   };
 }
 
@@ -1121,6 +1219,12 @@ export async function getTakeoffAgentDashboard(
           model: run.model,
           effort: run.effort,
           promptVersion: run.promptVersion,
+
+          passPhase: run.passPhase ?? null,
+          purpose: run.purpose ?? null,
+          passUnit: run.passUnit ?? null,
+          maxTurnsPerRun: resolveTakeoffAgentRunSettings(settings, run.passPhase)
+            .maxTurnsPerRun,
           status: run.status,
           turns: run.turns,
           inputTokens: run.inputTokens,
@@ -1164,7 +1268,6 @@ export async function getTakeoffAgentDashboard(
     nearTokenLimitCount: 0,
   };
 
-  const turnNearThreshold = Math.max(1, Math.ceil(settings.maxTurnsPerRun * 0.85));
   const tokenNearThreshold = Math.max(1, Math.ceil(settings.maxTokensPerTurn * 0.9));
 
   const bumpDiagnostic = (code: TakeoffAgentDiagnosticCode) => {
@@ -1208,7 +1311,8 @@ export async function getTakeoffAgentDashboard(
     if (run.turns > diagnostics.maxTurnsObserved) {
       diagnostics.maxTurnsObserved = run.turns;
     }
-    if (run.turns >= turnNearThreshold) {
+    // each run against its own limit: a phase of the pass may have its own
+    if (run.turns >= Math.max(1, Math.ceil(run.maxTurnsPerRun * 0.85))) {
       diagnostics.nearTurnLimitCount += 1;
     }
     if (peakOutputTokens !== null) {
@@ -1245,7 +1349,7 @@ export async function getTakeoffAgentRunDetail(
     });
   }
 
-  const [user, settings, callDocs] = await Promise.all([
+  const [user, settings, callDocs, pass] = await Promise.all([
     ctx.db.get("users", run.userId),
     getTakeoffAgentSettings(ctx),
     ctx.db
@@ -1253,8 +1357,10 @@ export async function getTakeoffAgentRunDetail(
       .withIndex("by_run", (q) => q.eq("runId", run._id))
       .order("asc")
       .take(MAX_RUN_DETAIL_CALLS),
+    run.passId ? ctx.db.get("takeoffAgentPasses", run.passId) : null,
   ]);
 
+  const runSettings = resolveTakeoffAgentRunSettings(settings, run.passPhase);
   const lastCall = callDocs.length > 0 ? callDocs[callDocs.length - 1] : null;
   const diagnostic = diagnoseTakeoffAgentRun({
     status: run.status,
@@ -1322,6 +1428,11 @@ export async function getTakeoffAgentRunDetail(
       model: run.model,
       effort: run.effort,
       promptVersion: run.promptVersion,
+
+      passPhase: run.passPhase ?? null,
+      purpose: run.purpose ?? null,
+      passUnit: run.passUnit ?? null,
+      maxTurnsPerRun: runSettings.maxTurnsPerRun,
       status: run.status,
       turns: run.turns,
       inputTokens: run.inputTokens,
@@ -1341,10 +1452,12 @@ export async function getTakeoffAgentRunDetail(
       lastOutputTokens: lastCall ? lastCall.outputTokens : null,
       lastDurationMs: lastCall ? lastCall.durationMs : null,
     },
+    passPlan: pass ? takeoffAgentPassPlanAudit(pass) : null,
+    // the limits this run is measured against: its phase's, when it has one
     settings: {
-      maxTurnsPerRun: settings.maxTurnsPerRun,
+      maxTurnsPerRun: runSettings.maxTurnsPerRun,
       maxTokensPerTurn: settings.maxTokensPerTurn,
-      effort: settings.effort,
+      effort: runSettings.effort,
     },
     metrics: {
       peakOutputTokens,

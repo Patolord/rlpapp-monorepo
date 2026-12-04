@@ -7,6 +7,9 @@ import type { State } from "./index";
 /** A slice of the store: it may read and set the whole state through `get`/`set`. */
 export type Slice<T> = StateCreator<State, [], [], T>;
 
+/** The `set` a slice is created with, for the parts of a slice kept in a module of their own. */
+export type SetState = Parameters<Slice<unknown>>[0];
+
 export type Tool =
   | "select"
   | "pan"

@@ -168,7 +168,7 @@ const nameKey = (i: Pick<Item, "kind" | "name">) => `${i.kind}|${foldName(i.name
  * name and kind. A material split over several lines (one per discipline) is one key; which tab
  * each quantity sits on is compared apart (lines.ts).
  */
-function itemKeys(ref: Project, cand: Project) {
+export function itemKeys(ref: Project, cand: Project) {
   const refKey = new Map<string, string>();
   const byCatalog = new Map<string, string>();
   const label = new Map<string, Item>();
@@ -192,7 +192,7 @@ function itemKeys(ref: Project, cand: Project) {
 }
 
 /** Measured quantity per item key: what the markings give, without anything typed by hand. */
-function measuredQuantities(project: Project, keys: Map<string, string>) {
+export function measuredQuantities(project: Project, keys: Map<string, string>) {
   const items = new Map(project.items.map((i) => [i.id, i]));
   const qty = new Map<string, number>();
   let unscaled = 0;

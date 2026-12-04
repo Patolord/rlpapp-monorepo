@@ -1,5 +1,6 @@
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
+import { REVIEW_LESSONS_TASK } from "../reviewLessons";
 import { fakeApp } from "../testContext";
 import { buildAgentSystemPrompt, runTakeoffAgentTurn, transcriptToModelMessages } from "./run";
 
@@ -214,5 +215,50 @@ describe("runTakeoffAgentTurn", () => {
       modelOverride: truncatedModel,
     });
     expect(tokenLimited.hitTokenLimit).toBe(true);
+  });
+
+  it("gives a task its own system prompt and only its tools", async () => {
+    const app = fakeApp();
+    const calls: { tools: string[]; system: string }[] = [];
+    const model = new MockLanguageModelV4({
+      doStream: async (options) => {
+        const system = options.prompt.find((m) => m.role === "system");
+        calls.push({
+          tools: (options.tools ?? []).map((t) => t.name),
+          system: typeof system?.content === "string" ? system.content : "",
+        });
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "text-start", id: "t1" },
+              { type: "text-delta", id: "t1", delta: "Nada a propor." },
+              { type: "text-end", id: "t1" },
+              { type: "finish", finishReason: { unified: "stop", raw: "end_turn" }, usage: USAGE },
+            ],
+          }),
+        };
+      },
+    });
+    const run = (task?: typeof REVIEW_LESSONS_TASK) =>
+      runTakeoffAgentTurn({
+        history: [],
+        prompt: "Review of the AI suggestions",
+        ctx: app.ctx,
+        modelId: "claude-opus-5-5",
+        maxTurns: 5,
+        maxTokensPerTurn: 1024,
+        modelOverride: model,
+        instructionsExtra: "Use padrão hospitalar.",
+        task,
+      });
+
+    await run(REVIEW_LESSONS_TASK);
+    expect(calls[0].tools.sort()).toEqual([...REVIEW_LESSONS_TASK.tools].sort());
+    expect(calls[0].system).toBe(REVIEW_LESSONS_TASK.systemPrompt("Use padrão hospitalar."));
+
+    // the chat keeps the whole method and every tool
+    await run();
+    expect(calls[1].tools.length).toBeGreaterThan(REVIEW_LESSONS_TASK.tools.length);
+    expect(calls[1].system).toBe(buildAgentSystemPrompt("Use padrão hospitalar."));
   });
 });

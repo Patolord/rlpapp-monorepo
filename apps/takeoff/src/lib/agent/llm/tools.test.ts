@@ -197,4 +197,76 @@ describe("AI SDK tool adapter", () => {
       ),
     ).toBe("1 trecho VRF sugerido");
   });
+
+  it("names the steps of the pass as a workflow", () => {
+    const result = (data: unknown) => ({
+      content: [{ type: "text" as const, text: JSON.stringify(data) }],
+    });
+    expect(formatToolStartLabel("get_workflow", {})).toContain("passada");
+    expect(formatToolStartLabel("update_inventory", {})).toContain("inventário");
+    expect(formatToolStartLabel("request_plan_approval", {})).toContain("aprovação");
+    expect(formatToolStartLabel("write_handoff", { phase: "reading" })).toBe(
+      "Fechando a leitura das pranchas…",
+    );
+    expect(formatToolStartLabel("write_handoff", { phase: "marking" })).toContain("próxima fase");
+    expect(
+      formatToolFinishSummary("write_handoff", { phase: "reading" }, result({ saved: "reading" })),
+    ).toBe("Leitura fechada");
+    expect(
+      formatToolFinishSummary(
+        "write_handoff",
+        { phase: "planning" },
+        result({ saved: "planning" }),
+      ),
+    ).toBe("Nota para a próxima fase salva");
+    expect(formatToolFinishSummary("update_inventory", {}, result({ total: 1 }))).toBe(
+      "Inventário anotado (1 linha)",
+    );
+    expect(formatToolFinishSummary("update_inventory", {}, result({ total: 12 }))).toBe(
+      "Inventário anotado (12 linhas)",
+    );
+    expect(
+      formatToolFinishSummary("request_plan_approval", {}, result({ status: "awaiting_approval" })),
+    ).toBe("Plano pronto: aguardando a sua aprovação");
+    expect(
+      formatToolFinishSummary("request_plan_approval", {}, result({ status: "approved" })),
+    ).toBe("Plano aprovado automaticamente");
+  });
+
+  it("names the closing of the check, taken or refused", () => {
+    const result = (data: unknown) => ({
+      content: [{ type: "text" as const, text: JSON.stringify(data) }],
+    });
+    expect(formatToolStartLabel("finish_check", { report: "Relatório." })).toBe(
+      "Fechando a conferência…",
+    );
+    expect(
+      formatToolFinishSummary("finish_check", {}, result({ finished: true, justified: [] })),
+    ).toBe("Conferência fechada");
+    expect(
+      formatToolFinishSummary(
+        "finish_check",
+        {},
+        result({ finished: true, justified: [{ gap: "off_catalog:1" }] }),
+      ),
+    ).toBe("Conferência fechada com 1 pendência justificada");
+    expect(
+      formatToolFinishSummary(
+        "finish_check",
+        {},
+        result({ finished: true, justified: [{ gap: "a" }, { gap: "b" }] }),
+      ),
+    ).toBe("Conferência fechada com 2 pendências justificadas");
+    // a refusal is in English, for the model: the user reads what it means
+    expect(
+      formatToolFinishSummary(
+        "finish_check",
+        {},
+        {
+          content: [{ type: "text", text: "The check cannot be closed yet." }],
+          isError: true,
+        },
+      ),
+    ).toBe("Conferência ainda aberta: há pendências a resolver");
+  });
 });

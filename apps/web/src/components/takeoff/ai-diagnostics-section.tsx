@@ -11,6 +11,8 @@ import {
   MAX_AGENT_TOKENS_PER_TURN,
   MAX_AGENT_TURNS_PER_RUN,
 } from "@rlpapp/shared/takeoff/agentModels";
+import { countTakeoffAgentPhaseOverrides } from "@rlpapp/shared/takeoff/agentPhaseSettings";
+import { takeoffAgentRunKindLabel } from "@rlpapp/shared/takeoff/agentRunPurpose";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -141,6 +143,8 @@ export function AiDiagnosticsSection({
     { id: "aborted", label: "Interrompidas", count: diagnostics.aborted },
     { id: "normal", label: "Normais", count: diagnostics.normal },
   ];
+
+  const hasPhaseOverrides = countTakeoffAgentPhaseOverrides(settings.phaseOverrides) > 0;
 
   const hasLimitRecommendations =
     diagnostics.turnLimit > 0 ||
@@ -303,6 +307,8 @@ export function AiDiagnosticsSection({
                     (<code className="font-mono">tool_use</code>), indicando que o limite de turnos
                     vigente na ocasião não bastou (configuração atual:{" "}
                     <strong>{settings.maxTurnsPerRun} turnos</strong>).
+                    {hasPhaseOverrides &&
+                      " Fases com limite próprio em “Por fase da passada” seguem o limite da fase, mostrado em cada linha abaixo."}
                   </li>
                 )}
                 {diagnostics.maxTokens > 0 && (
@@ -435,11 +441,14 @@ export function AiDiagnosticsSection({
                     const meta = TAKEOFF_AGENT_DIAGNOSTIC_META[run.diagnostic];
                     const badgeProps = diagnosticBadgeProps(run.diagnostic);
                     const modelLabel = findTakeoffAgentModel(run.model)?.label ?? run.model;
-                    const nearTurns = run.turns >= Math.ceil(settings.maxTurnsPerRun * 0.85);
+                    // each run against its own limit: a phase of the pass may have its own
+                    const nearTurns = run.turns >= Math.ceil(run.maxTurnsPerRun * 0.85);
                     const nearTokens =
                       run.lastOutputTokens !== null &&
                       run.lastOutputTokens >= Math.ceil(settings.maxTokensPerTurn * 0.9);
                     const inlineError = run.errorMessage ?? run.lastCallError;
+                    // a phase of the pass, or a run of its own (the lessons of a review)
+                    const kindLabel = takeoffAgentRunKindLabel(run);
                     const stopLabel = run.lastStopReason
                       ? (STOP_REASON_LABELS[run.lastStopReason] ?? run.lastStopReason)
                       : "—";
@@ -462,6 +471,7 @@ export function AiDiagnosticsSection({
                           </div>
                           <div className="truncate text-[11px] text-muted-foreground">
                             {run.userName} · {modelLabel} ({run.effort})
+                            {kindLabel ? ` · ${kindLabel}` : ""}
                           </div>
                         </TableCell>
                         <TableCell className="max-w-60 space-y-1">
@@ -489,7 +499,7 @@ export function AiDiagnosticsSection({
                         >
                           {run.turns}
                           <span className="text-[10px] text-muted-foreground">
-                            /{settings.maxTurnsPerRun}
+                            /{run.maxTurnsPerRun}
                           </span>
                         </TableCell>
                         <TableCell className="max-w-56 space-y-1">

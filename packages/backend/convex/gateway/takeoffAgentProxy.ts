@@ -20,7 +20,9 @@ import { json } from "./responses";
  * Convex verifies the JWT automatically via `auth.config.ts`, then this handler:
  * 1. checks `takeoff.agente`, kill switch, monthly budgets and turn cap via
  *    `internal.takeoffAgent.authorizeTurn`;
- * 2. enforces company model, effort, `max_tokens` and allowed top-level fields;
+ * 2. enforces the model and effort the run was started with (the company's, or
+ *    those of the run's phase of the pass: `auth.settings` brings them),
+ *    `max_tokens` and the allowed top-level fields;
  * 3. forwards to Anthropic `/v1/messages` with `ANTHROPIC_API_KEY`;
  * 4. tees the SSE stream chunk-by-chunk, parsing usage + tool names and
  *    committing `internal.takeoffAgent.recordCall` BEFORE closing or cancelling

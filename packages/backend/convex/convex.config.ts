@@ -1,3 +1,4 @@
+import workflow from "@convex-dev/workflow/convex.config";
 import { defineApp } from "convex/server";
 import { v } from "convex/values";
 
@@ -31,5 +32,8 @@ const app = defineApp({
     MS_GRAPH_CLIENT_SECRET: v.optional(v.string()),
   },
 });
+
+// Workflows duráveis: a passada do agente de IA do RLP Takeoff (takeoffAgentPass.ts).
+app.use(workflow);
 
 export default app;
