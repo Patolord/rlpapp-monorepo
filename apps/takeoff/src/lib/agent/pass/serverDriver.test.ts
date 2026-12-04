@@ -881,7 +881,8 @@ describe("a whole pass through the backend's driver", () => {
    * however the driver follows the backend (reads, or the host's subscription).
    */
   function passUnderTest(server: ReturnType<typeof fakeServer> = fakeServer({ lag: 1 })) {
-    const app = fakeApp({ origin: "builtin" });
+    // the user chose to approve the plan: these passes wait for it on the backend
+    const app = fakeApp({ origin: "builtin", reviewPlan: true });
     const ran: { phase: string; unit?: string; passId?: string; kickoff: string }[] = [];
     const runPhase = async (run: PhaseRun): Promise<PhaseTurn> => {
       ran.push({

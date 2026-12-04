@@ -22,7 +22,7 @@ import {
 } from "../lib/agent/llm/transcript";
 import type { PhaseRun, PhaseTurn } from "../lib/agent/pass/runner";
 import type { AgentTaskRun } from "../lib/agent/task";
-import type { WorkflowPhase } from "../lib/agent/workflow";
+import type { PassStart, WorkflowPhase } from "../lib/agent/workflow";
 import { aiStats } from "../lib/aiReview";
 import { approveAgentPlan, endAgentPass, runAgentPass } from "./agentPass";
 import { sendAgentPlanBack } from "./agentPlanRevision";
@@ -58,9 +58,11 @@ export interface AgentChatSlice {
   sendAgentMessage(prompt: string, run?: PhaseRun | AgentTaskRun): Promise<PhaseTurn>;
   /**
    * Start or go on with the pass over this takeoff, driven by the app: each phase in its own
-   * turn, until the plan needs approval, a phase does not get done, or the pass is finished.
+   * turn, until the pass is finished, a phase does not get done, or the plan waits for the user
+   * (only when they chose to approve it). `start` is what the user said when starting a new
+   * pass; a pass under way keeps its own.
    */
-  runAgentPass(): Promise<void>;
+  runAgentPass(start?: PassStart): Promise<void>;
   compactAgentConversation(): Promise<boolean>;
   stopAgentRun(): void;
   clearAgentConversation(): Promise<void>;
@@ -142,7 +144,7 @@ export const createAgentChatSlice: Slice<AgentChatSlice> = (set, get) => {
 
     sendAgentMessage: (rawPrompt, run) => sendAgentMessage(set, get, rawPrompt, run),
 
-    runAgentPass: () => runAgentPass(set, get),
+    runAgentPass: (start) => runAgentPass(set, get, start),
 
     compactAgentConversation: async () => {
       if (get().agentRunning || get().agentCompacting) return false;

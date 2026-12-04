@@ -23,6 +23,7 @@ import { type AgentTool, json, ToolError } from "./toolTypes";
 import { commitWithViews } from "./viewLog";
 import { clampRegion } from "./viewMath";
 import {
+  appApprovesPlan,
   type InventoryChange,
   nextStep,
   planGateError,
@@ -56,6 +57,8 @@ const getWorkflow: AgentTool = {
       phase: status.phase,
       awaiting_approval: status.awaitingApproval,
       quantities_allowed: planGateError(project) === null,
+      // what the user said when starting the pass: directions for every phase
+      ...(project.aiWorkflow?.brief ? { user_brief: project.aiWorkflow.brief } : {}),
       ...(checkpoint ? { plan: { status: checkpoint.status, summary: checkpoint.summary } } : {}),
       // the user's own words: what to change in the plan they did not approve
       ...(revision
@@ -322,7 +325,7 @@ const requestPlanApprovalTool: AgentTool = {
   name: "request_plan_approval",
   title: "Pedir aprovação do plano",
   description:
-    "Put the plan of the pass to the user, before marking any quantity: a wrong scale, scope or split of disciplines is cheap to fix now and costs the whole pass later. Call it once the inventory is recorded, the scale is set and checked, the locations and budget lines exist and every inventory entry is tied to its line or has a note. summary is what the user reads, in Portuguese: each page's scale and how you checked it, the disciplines, the locations, the lines (kits and off-catalog ones named) and your doubts. Then end your turn: counts and runs are refused until the user approves in the app. When the user answers with corrections, fix the plan and call this again.",
+    "Close the plan of the pass, before marking any quantity: a wrong scale, scope or split of disciplines is cheap to fix now and costs the whole pass later. Call it once the inventory is recorded, the scale is set and checked, the locations and budget lines exist and every inventory entry is tied to its line or has a note. summary is what the user reads, in Portuguese: each page's scale and how you checked it, the disciplines, the locations, the lines (kits and off-catalog ones named) and your doubts. The app approves the plan at once and the pass goes on to the marking, unless the user chose to approve it: then the result says so, end your turn, and counts and runs are refused until they approve. When the user answers with corrections, fix the plan and call this again.",
   inputSchema: {
     type: "object",
     properties: {
@@ -336,14 +339,16 @@ const requestPlanApprovalTool: AgentTool = {
   readOnly: false,
   async run(args, ctx) {
     const summary = str(args, "summary");
-    const auto = ctx.autoApprovePlan();
+    // the user approves the plan only when they chose to when starting the pass
+    const auto = ctx.autoApprovePlan() || appApprovesPlan(ctx.project());
     commitWithViews(ctx, (p) =>
       requestPlanApproval(p, summary, Date.now(), { auto, requestedBy: ctx.origin }),
     );
     if (auto) {
+      ctx.notify("IA: plano pronto, a passada segue para a marcação");
       return json({
         status: "approved",
-        note: "No one reviews this run, so the plan was approved by the app. Go on to the quantities.",
+        note: "The plan was approved by the app: the user follows the pass and can stop it. Go on to the quantities.",
       });
     }
     ctx.notify("IA: plano pronto, aguardando a sua aprovação no painel do agente");

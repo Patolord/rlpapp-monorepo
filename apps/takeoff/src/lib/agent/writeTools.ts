@@ -209,12 +209,15 @@ const createItem: AgentTool = {
     if (!found) throw new ToolError(`"${name}" could not be created.`);
     const why = optStr(args, "why_not_catalog")?.trim();
     const reason = found.created && !found.fromCatalog && why ? why : undefined;
+    // a line the agent creates is its own to correct later (update_item)
     ctx.commit(() =>
-      reason
+      found.created
         ? {
             ...found.project,
             items: found.project.items.map((i) =>
-              i.id === found.item.id ? { ...i, offCatalogReason: reason } : i,
+              i.id === found.item.id
+                ? { ...i, byAgent: true, ...(reason ? { offCatalogReason: reason } : {}) }
+                : i,
             ),
           }
         : found.project,

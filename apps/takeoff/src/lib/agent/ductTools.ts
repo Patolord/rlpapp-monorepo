@@ -210,7 +210,7 @@ const createDuctNetwork: AgentTool = {
     }
     let createdItem = newDuctNetwork(project, askedName, system);
     ctx.commit((p) => {
-      createdItem = newDuctNetwork(p, askedName, system);
+      createdItem = { ...newDuctNetwork(p, askedName, system), byAgent: true };
       return { ...p, items: [...p.items, createdItem] };
     });
     ctx.notify(`IA: rede de dutos criada: ${createdItem.name}`);

@@ -379,7 +379,7 @@ version: duct and VRF runs (the specialty tools), tracing a line along the drawi
 **The pass as a workflow.** A full pass is tracked by the app, not only described to the model
 (`src/lib/agent/workflow.ts`, state in `Project.aiWorkflow`, saved with the takeoff). The phase is
 derived from what exists, never set by the model: *Leitura* until an inventory entry is tied to
-a budget line, *Plano* until a person approves the plan, *Marcação* while the inventory has gaps,
+a budget line, *Plano* until the plan is approved, *Marcação* while the inventory has gaps,
 then *Conferência*. The agent writes the inventory down as it reads (`update_inventory`: one entry
 per schedule row and callout), so it survives a compacted conversation, a new chat and a reopened
 file, and `review_takeoff` checks that saved inventory. One gate is enforced in code: once a pass
@@ -387,7 +387,10 @@ has started, `add_markings`, `add_kit_run`, `add_duct_runs` and `add_vrf_runs` a
 the plan is approved. `request_plan_approval` only takes a plan the earlier phases prepared (an
 inventory, a scaled page, locations, lines or kits, every entry tied to a line that exists
 (`item_id`), to a kit (`kit_id`: a kit's lines are only created when its run is marked) or
-carrying a note), shows it in the panel and waits. The card (`components/AgentPlanCard.tsx`) shows
+carrying a note). By default the app approves it at once (`checkpoint.auto`) and the pass goes
+on to the marking without stopping: the user follows it in the panel and can stop it. Whoever
+starts the pass can tick **Aprovar o plano antes da marcação** (`aiWorkflow.reviewPlan`): then
+the plan is shown in the panel and waits. The card (`components/AgentPlanCard.tsx`) shows
 what the plan settled, read from the takeoff and not from the model's text (`planOverview.ts`):
 the scale of each page, the locations, the disciplines and every inventory entry with what it
 is tied to and the written quantity, the entries nothing accounts for first and marked; the
@@ -399,11 +402,17 @@ plan is put up. **Pedir ajustes** is for the built-in agent's plan; an external 
 corrected by answering that agent. The plan is the
 inventory the user saw: changing it while the answer is awaited, or adding an entry or tying one
 to another line after the approval, reopens the plan; a quantity or note corrected while marking
-does not. Approving continues the built-in agent only when the plan is its own: an external
+does not. A plan the app approved by itself is never reopened: a new entry found while marking
+is the agent's to tie to a line and mark. Approving continues the built-in agent only when the plan is its own: an external
 agent (MCP) reads the approval in `get_workflow`, so the two never mark side by side. A line the
 inventory counts on with nothing drawn on it (a run has no written count to compare) keeps the
 pass in *Marcação* until it is measured or the entry gets a note. A small request
-(move a marking, add three grilles) starts no pass and meets no gate. The panel shows the phases
+(move a marking, add three grilles) starts no pass and meets no gate. What the user types in
+**Orientações para a IA** when starting the pass (`aiWorkflow.brief`) is quoted in the opening
+message of every phase and returned by `get_workflow` (`user_brief`). A budget line the agent
+created (`Item.byAgent`: `create_item`, a duct network, a VRF system) is its own to correct:
+`update_item` changes it at once, and so does `update_system` on a tab holding only its lines
+and markings; a person's line still gets a proposal for the review. The panel shows the phases
 and the inventory count while a pass is under way, and **Encerrar passada** closes it: the
 phases and the inventory leave the takeoff, the markings stay. While a plan waits for approval
 the review of suggestions does not open over it.
@@ -479,7 +488,7 @@ the saved inventory and the handoff notes (`write_handoff`), never the chat. Wha
 checked in code: reading, by a handoff that is only accepted once every page of every drawing
 was seen at a readable zoom (a page outside the takeoff is left out with a reason); planning, by
 the plan put to the user; marking, by an inventory with no gap; checking, by `finish_check`
-accepted (the runner infers nothing from the tools a run called). The pass stops at the plan's approval and goes on when it is given, and stops as
+accepted (the runner infers nothing from the tools a run called). When the user chose to approve the plan, the pass stops at it and goes on when it is given; it stops as
 stuck when a phase used its runs without getting done, with what is missing and **Continuar
 passada** to try again. The chat stays for corrections and small requests, which run as before
 with the whole method and every tool.
@@ -668,8 +677,8 @@ run of a phase a fresh conversation with that phase's system prompt, only its to
 kickoff the app sends; a phase that does not get done runs again, up to its limit; the marking
 runs one unit (one discipline) per conversation, as in the app, and a unit that does not get done
 runs again by itself; the plan is approved by the tab. The tools run in the tab over `/mcp`, and the takeoff is read back from
-`/__eval/project` after every run of a phase. Without `&plan=auto` the pass stops at the approval
-and the report says so. Reload the tab before each run: a pass goes on from where the takeoff
+`/__eval/project` after every run of a phase. A pass started with the plan to approve (`aiWorkflow.reviewPlan`)
+stops at the approval without `&plan=auto`, and the report says so. Reload the tab before each run: a pass goes on from where the takeoff
 stands (editing the app's code also reloads the tab and empties the takeoff in it; the file
 `--save` wrote is how to get it back).
 

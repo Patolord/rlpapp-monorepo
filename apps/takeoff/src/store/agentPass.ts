@@ -19,7 +19,7 @@ import { localPassDriver, runPass, stuckSummary } from "../lib/agent/pass/runner
 import { serverPassApi } from "../lib/agent/pass/serverApi";
 import { openServerPass, PassAbortedError } from "../lib/agent/pass/serverDriver";
 import { planSnapshot } from "../lib/agent/planOverview";
-import { approvePlan, endPass, passStep, startPass } from "../lib/agent/workflow";
+import { approvePlan, endPass, type PassStart, passStep, startPass } from "../lib/agent/workflow";
 import { aiStats } from "../lib/aiReview";
 import { isWebMode } from "../lib/webHost";
 import { getActiveWebWorkspace, saveWebWorkspace } from "../lib/webWorkspace";
@@ -29,7 +29,11 @@ import type { State } from "./index";
 import type { SetState } from "./shared";
 
 /** Start or go on with the pass over this takeoff, driven by the app. */
-export async function runAgentPass(set: SetState, get: () => State): Promise<void> {
+export async function runAgentPass(
+  set: SetState,
+  get: () => State,
+  start: PassStart = {},
+): Promise<void> {
   if (get().agentPassActive || get().agentRunning || get().agentCompacting) return;
   const { account, project, projectSession: originSession } = get();
   if (account.status !== "signedIn") {
@@ -58,7 +62,7 @@ export async function runAgentPass(set: SetState, get: () => State): Promise<voi
     // begins, on the takeoff open now or on the backend
     if (!sameProject() || passAbort.signal.aborted) return;
     // started here, not by the model: the plan gate holds from the first tool call
-    get().commit(startPass);
+    get().commit((p) => startPass(p, start));
     // with the company's setting on, a pass that starts hands its reading to the server
     const serverReading = agentWantsServerReading(get);
     // On the web the backend's workflow owns the pass: it decides each step, counts the

@@ -248,7 +248,7 @@ describe("the eval running the pass as the app runs it", () => {
       expect((call.tools ?? []).map((t) => t.name).sort()).toEqual([...phase.tools].sort());
     }
     expect(result.phases[0].kickoff).toContain("Leitura (reading)");
-    expect(result.phases[2].kickoff).toContain("Plano aprovado pelo usuário:\nEscala 1:50");
+    expect(result.phases[2].kickoff).toContain("Plano da passada:\nEscala 1:50");
     expect(opened[0].providerOptions?.anthropic?.effort).toBe("low");
     expect(opened[1].providerOptions?.anthropic?.effort).toBe("medium");
 
@@ -784,7 +784,8 @@ describe("the pass against the app open in a dev tab", () => {
   });
 
   it("stops at the approval when the tab was not, with the phases so far measured", async () => {
-    const app = fakeApp();
+    // a pass whose plan the user chose to approve: only `&plan=auto` approves it with no one there
+    const app = fakeApp({ reviewPlan: true });
     vi.stubGlobal("fetch", fakeDevTab(app).fetch);
 
     const result = await runEvalPass({

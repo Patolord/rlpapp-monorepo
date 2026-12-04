@@ -24,6 +24,7 @@ import { AgentComposer } from "./AgentComposer";
 import { MessageBubble } from "./AgentMessageBubble";
 import { AgentPassElsewhereNotice, useAgentPassElsewhere } from "./AgentPassElsewhere";
 import { AgentPassPhases } from "./AgentPassPhases";
+import { AgentPassStart } from "./AgentPassStart";
 import { AgentPlanCard } from "./AgentPlanCard";
 import { AgentReadingNotice } from "./AgentReadingNotice";
 import { AgentContextBanner, AgentStatusStrip } from "./AgentStatusStrip";
@@ -320,18 +321,7 @@ export function AgentPanel() {
                 </p>
                 {numPages > 0 ? (
                   <div className="flex flex-col gap-1.5">
-                    {!workflow && (
-                      <button
-                        type="button"
-                        disabled={!canStartPass || busy}
-                        onClick={() => void runAgentPass()}
-                        title="O app conduz a passada em fases: leitura, plano (com a sua aprovação), marcação e conferência"
-                        className="select-none flex items-center justify-center gap-1.5 rounded-md bg-violet-600 px-2.5 py-2 text-xs font-medium text-white hover:bg-violet-700 disabled:bg-neutral-800 disabled:text-neutral-500"
-                      >
-                        <Play size={11} className="fill-current" />
-                        Fazer o levantamento completo
-                      </button>
-                    )}
+                    {!workflow && <AgentPassStart disabled={!canStartPass || busy} />}
                     <span className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">
                       Sugestões para começar
                     </span>
