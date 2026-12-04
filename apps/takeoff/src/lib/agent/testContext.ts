@@ -7,6 +7,7 @@ import { type CatalogEntry, type CatalogStore, emptyCatalogStore, mergeCatalog }
 import { syncDuctItems } from "../ductItems";
 import type { MagicResult } from "../pdf/magic";
 import type { TextBox } from "../pdf/text";
+import { buildIndex } from "../pdf/vectorsCore";
 import type { DocumentText } from "../projectDocuments";
 import { emptyProject, type Project } from "../types";
 import { syncVrfItems, vrfPricingOf } from "../vrfItems";
@@ -20,6 +21,8 @@ export interface FakeDoc {
   text?: TextBox[];
   room?: MagicResult | null;
   hits?: SimilarHit[];
+  /** The page's vector lines, each segment [x1, y1, x2, y2]; none means no index (a scan). */
+  lines?: [number, number, number, number][];
   /** Runs while a room is being traced: what the user does while the agent waits. */
   whileTracing?: () => void;
 }
@@ -118,6 +121,7 @@ export function fakeApp(
     },
     ctx: undefined as unknown as AgentContext,
   };
+  const lineIndex = init.doc?.lines ? buildIndex(Float32Array.from(init.doc.lines.flat())) : null;
   const doc: DrawingDoc = {
     sizes: init.doc?.sizes ?? [{ w: 1000, h: 800 }],
     text: async () => init.doc?.text ?? [],
@@ -137,6 +141,7 @@ export function fakeApp(
     },
     findSimilar: async (_page, _box, minScore) =>
       (init.doc?.hits ?? []).filter((h) => h.score >= minScore),
+    lines: async () => lineIndex,
   };
   app.ctx = {
     seen: new ViewLog(() => ({ session, project })),

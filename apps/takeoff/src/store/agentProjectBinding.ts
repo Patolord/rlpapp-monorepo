@@ -63,6 +63,12 @@ export function bindAgentContextToProject(
           assertOrigin();
           return res;
         },
+        lines: async (page) => {
+          assertOrigin();
+          const res = await d.lines(page);
+          assertOrigin();
+          return res;
+        },
       };
     },
     async documentText(document) {

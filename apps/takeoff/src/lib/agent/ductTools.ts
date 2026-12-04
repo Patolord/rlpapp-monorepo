@@ -25,6 +25,7 @@ import { ductBillFor, ductNetworks, ductRunsByNetwork, newDuctNetwork } from "..
 import { locationIdOf, measurementQty, NO_LOCATION, pageScale } from "../quantities";
 import { foldName } from "../text";
 import { DISCIPLINE_SUGGESTIONS, locationOf, type Measurement, newId } from "../types";
+import { toBaseUnit } from "../units";
 import {
   DRAWING_SCHEMA,
   num,
@@ -38,6 +39,7 @@ import {
   str,
   stringList,
 } from "./args";
+import { centreDuct, SnapTally, snapSource } from "./drawnLines";
 import { disciplineFor, disciplineOptions } from "./edits";
 import { assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
@@ -48,6 +50,11 @@ import {
   parseLocationOverrideForUpdate,
   REASON_SCHEMA,
 } from "./updateTools";
+
+const NO_SCALE_TO_CENTRE =
+  "off: this page has no scale, so the duct's drawn width is unknown and the runs are where you put them";
+const NOT_CENTRED =
+  "No pair of drawn sides one section side apart runs beside these legs: they stay where you put them. Check them on view_page (is the section right, is the run inside the duct's two lines?).";
 
 const INSULATIONS: readonly DuctInsulation[] = ["S", "L", "I", "P", "T"];
 const INNERS: readonly DuctInner[] = ["S", "B", "F"];
@@ -227,7 +234,7 @@ const addDuctRuns: AgentTool = {
   name: "add_duct_runs",
   title: "Marcar dutos retangulares",
   description:
-    'Trace one or more rectangular sheet-metal duct runs on a page as suggestions for review, computing NBR 16401 sheet gauges, insulation, flanges, supports and labour automatically. Each run has a polyline (points, min 2), section sides a and b in cm (e.g. 40×25), external insulation ("S" none, "L" manta lã de vidro, "I" isopor, "P" placa lã de vidro, "T" pintura), internal lining ("S" none, "B" bidim, "F" flexiliner), flange ("S" none, "P" Powermatic, "C" cantoneira), optional rechapeado/paint_rechap, and optional vertical rise/drop in metres.',
+    'Trace one or more rectangular sheet-metal duct runs on a page as suggestions for review, computing NBR 16401 sheet gauges, insulation, flanges, supports and labour automatically. Each run has a polyline (points, min 2), section sides a and b in cm (e.g. 40×25), external insulation ("S" none, "L" manta lã de vidro, "I" isopor, "P" placa lã de vidro, "T" pintura), internal lining ("S" none, "B" bidim, "F" flexiliner), flange ("S" none, "P" Powermatic, "C" cantoneira), optional rechapeado/paint_rechap, and optional vertical rise/drop in metres. A duct is drawn as its two sides: when the page has a scale, each leg of your polyline is moved sideways onto the middle of the two drawn lines one section side apart (a or b) around it, so put the points inside the duct, near its middle; centring in the result lists the legs that found no such pair, to check.',
   inputSchema: {
     type: "object",
     properties: {
@@ -237,6 +244,11 @@ const addDuctRuns: AgentTool = {
       },
       drawing: DRAWING_SCHEMA,
       page: PAGE_SCHEMA,
+      snap: {
+        type: "boolean",
+        description:
+          "Centre each leg between the duct's two drawn sides (default true). Pass false only for a duct the sheet does not draw.",
+      },
       runs: {
         type: "array",
         minItems: 1,
@@ -340,16 +352,32 @@ const addDuctRuns: AgentTool = {
       return { pts, spec, vertical, repeat, label, locationId };
     });
 
+    // a duct is drawn as its two sides: each leg goes midway between them, not onto one
+    const src = await snapSource(args, target.doc, target.page);
+    const drawnScale = pageScale(project, target.drawingId, target.page);
+    const centring = src.idx && !drawnScale ? new SnapTally(NO_SCALE_TO_CENTRE) : src.tally;
+    const placed = parsed.map((run, i) => {
+      if (!src.idx || !drawnScale) return run.pts;
+      const sides = [run.spec.a, run.spec.b].map(
+        (cm) => toBaseUnit(cm, "cm", drawnScale.unit) * drawnScale.pointsPerUnit,
+      );
+      const out = centreDuct(src.idx, run.pts, sides);
+      out.centred.forEach((ok, j) => {
+        centring.add(`runs[${i}] leg ${j + 1}`, ok);
+      });
+      return out.points;
+    });
+
     const made = editOnDrawing(ctx, target.drawingId, (p) => {
       if (!p.items.some((i) => i.id === networkId && i.derived === "duct")) {
         throw new ToolError(`Duct network "${networkId}" is no longer in the open takeoff.`);
       }
-      const added: Measurement[] = parsed.map((item) => ({
+      const added: Measurement[] = parsed.map((item, k) => ({
         id: newId(),
         itemId: networkId,
         drawingId: target.drawingId,
         page: target.page,
-        points: item.pts,
+        points: placed[k],
         duct: item.spec,
         ...(item.vertical && item.vertical > 0 ? { vertical: item.vertical } : {}),
         ...(item.repeat && item.repeat > 1 ? { repeat: Math.round(item.repeat) } : {}),
@@ -381,6 +409,7 @@ const addDuctRuns: AgentTool = {
           length: plan === null ? null : r1((plan + (m.vertical ?? 0)) * (m.repeat ?? 1)),
         };
       }),
+      centring: centring.report("legs", NOT_CENTRED),
       ...(!scale
         ? { warning: "This page has no scale: duct runs have no length until set_scale." }
         : {}),

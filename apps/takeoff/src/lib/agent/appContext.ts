@@ -9,7 +9,7 @@ import { readDocumentText } from "../documentRead";
 import { magicArea } from "../pdf/magic";
 import { crop, type Gray } from "../pdf/visual";
 import { findVisual, rasterizePage, searchScale } from "../pdf/visualClient";
-import { ensureDocText, loadPdf, type OpenDoc } from "../session";
+import { docVectors, ensureDocText, loadPdf, type OpenDoc } from "../session";
 import type { Drawing } from "../types";
 import { renderInBackground } from "./background";
 import type { AgentContext, DrawingDoc, Region } from "./context";
@@ -36,7 +36,9 @@ function searchRaster(entry: OpenDoc, page: number) {
     return cached.raster;
   }
   const raster = (async () => {
-    const proxy = await entry.doc.getPage(page + 1);
+    // through the renderer, which copies the page's vector paths before anything renders it
+    // (pdf.js replaces them on render): rasterizing first would leave lines() without them
+    const proxy = await entry.renderer.getPage(page);
     const size = entry.sizes[page];
     const scale = searchScale(size.w, size.h);
     return { scale, gray: await renderInBackground(() => rasterizePage(proxy, scale)) };
@@ -71,6 +73,7 @@ function drawingDoc(entry: OpenDoc, drawing: Drawing): DrawingDoc {
       const matches = await findVisual(gray, tpl, { minScore });
       return matches.map((m) => ({ x: m.cx / scale, y: m.cy / scale, score: m.score }));
     },
+    lines: (page) => docVectors(entry, page),
   };
 }
 

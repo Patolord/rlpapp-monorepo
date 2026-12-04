@@ -1,6 +1,7 @@
 import { DELETE_TOOLS } from "./deleteTools";
 import { DOCUMENT_TOOLS } from "./documentTools";
 import { DUCT_TOOLS } from "./ductTools";
+import { LINE_TOOLS } from "./lineTools";
 import { MEMORY_TOOLS } from "./memoryTools";
 import { READ_TOOLS } from "./readTools";
 import type { AgentTool } from "./toolTypes";
@@ -19,6 +20,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
   ...WORKFLOW_TOOLS,
   ...READ_TOOLS,
   ...DOCUMENT_TOOLS,
+  ...LINE_TOOLS,
   ...WRITE_TOOLS,
   ...UPDATE_TOOLS,
   ...DELETE_TOOLS,

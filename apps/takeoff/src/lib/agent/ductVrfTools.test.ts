@@ -700,3 +700,164 @@ describe("VRF agent tools", () => {
     expect(app.project().aiProposals?.length).toBe(2);
   });
 });
+
+describe("duct and VRF runs on the drawing's lines", () => {
+  // at 1:50 a 40 cm side is drawn 22.68 pt wide
+  const side40 = (0.4 * 1000 * 72) / 50 / 25.4;
+
+  it("centres each duct leg between the duct's two drawn sides", async () => {
+    const app = fakeApp({
+      doc: {
+        lines: [
+          [0, 100, 600, 100],
+          [0, 100 + side40, 600, 100 + side40],
+        ],
+      },
+    });
+    await call(app, "set_scale", { ratio: 50 });
+    const net = (
+      await call(app, "create_duct_network", { name: "Rede de dutos", discipline: "Exaustão" })
+    ).data;
+    const { data } = await call(app, "add_duct_runs", {
+      network_id: net.network_id,
+      runs: [
+        {
+          points: [
+            { x: 10, y: 104 },
+            { x: 500, y: 104 },
+          ],
+          // the plan shows side 40 even though a is the smaller one here
+          a: 25,
+          b: 40,
+        },
+        {
+          points: [
+            { x: 10, y: 400 },
+            { x: 200, y: 400 },
+          ],
+          a: 40,
+          b: 25,
+        },
+      ],
+    });
+    const [centred, alone] = app.project().measurements;
+    expect(centred.points[0].x).toBeCloseTo(10);
+    expect(centred.points[0].y).toBeCloseTo(100 + side40 / 2);
+    expect(centred.points[1].y).toBeCloseTo(100 + side40 / 2);
+    expect(alone.points).toEqual([
+      { x: 10, y: 400 },
+      { x: 200, y: 400 },
+    ]);
+    expect(data.centring).toMatchObject({
+      legs_on_drawn_line: 1,
+      legs_kept_as_given: 1,
+      kept: ["runs[1] leg 1"],
+    });
+  });
+
+  it("leaves duct runs as given on a page with no scale", async () => {
+    const app = fakeApp({ doc: { lines: [[0, 100, 600, 100]] } });
+    const net = (
+      await call(app, "create_duct_network", { name: "Rede de dutos", discipline: "Exaustão" })
+    ).data;
+    const points = [
+      { x: 10, y: 104 },
+      { x: 500, y: 104 },
+    ];
+    const { data } = await call(app, "add_duct_runs", {
+      network_id: net.network_id,
+      runs: [{ points, a: 40, b: 25 }],
+    });
+    expect(app.project().measurements[0].points).toEqual(points);
+    expect(data.centring).toMatch(/no scale/);
+  });
+
+  it("puts VRF runs on the drawn line, joined at their shared end", async () => {
+    const app = fakeApp({
+      project: { system: "AC Áreas Comuns" },
+      doc: {
+        lines: [
+          [100, 100, 300, 100],
+          [300, 100, 300, 250],
+        ],
+      },
+    });
+    await call(app, "set_scale", { ratio: 50 });
+    const sys = (await call(app, "create_vrf_system", { name: "VRF Torre", hp: 10 })).data;
+    const { data } = await call(app, "add_vrf_runs", {
+      system_id: sys.system_id,
+      runs: [
+        {
+          role: "main",
+          points: [
+            { x: 102, y: 103 },
+            { x: 297, y: 98 },
+          ],
+        },
+        {
+          role: "branch",
+          hp: 4,
+          points: [
+            { x: 303, y: 102 },
+            { x: 302, y: 247 },
+            { x: 450, y: 247 },
+          ],
+        },
+      ],
+    });
+    const [main, branch] = app.project().measurements;
+    expect(main.points).toEqual([
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+    ]);
+    expect(branch.points).toEqual([
+      { x: 300, y: 100 },
+      { x: 300, y: 250 },
+      { x: 450, y: 247 },
+    ]);
+    expect(data).toMatchObject({ tree_has_root: true, loose_runs: [] });
+    expect(data.vertex_snap).toMatchObject({
+      vertices_on_drawn_line: 4,
+      kept: ["runs[1].points[2]"],
+    });
+  });
+
+  it("keeps a new VRF run joined to a run already on the page", async () => {
+    const app = fakeApp({
+      project: { system: "AC Áreas Comuns" },
+      doc: { lines: [[100, 100, 300, 100]] },
+    });
+    const sys = (await call(app, "create_vrf_system", { name: "VRF Torre", hp: 10 })).data;
+    await call(app, "add_vrf_runs", {
+      system_id: sys.system_id,
+      snap: false,
+      runs: [
+        {
+          role: "main",
+          points: [
+            { x: 20, y: 300 },
+            { x: 104, y: 104 },
+          ],
+        },
+      ],
+    });
+    // the end given near the existing run's end goes onto it, not onto the drawn line's end
+    await call(app, "add_vrf_runs", {
+      system_id: sys.system_id,
+      runs: [
+        {
+          role: "branch",
+          hp: 4,
+          points: [
+            { x: 101, y: 101 },
+            { x: 298, y: 101 },
+          ],
+        },
+      ],
+    });
+    expect(app.project().measurements[1].points).toEqual([
+      { x: 104, y: 104 },
+      { x: 300, y: 100 },
+    ]);
+  });
+});

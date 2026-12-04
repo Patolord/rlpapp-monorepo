@@ -7,6 +7,7 @@ import type { CatalogStore } from "../catalog";
 import type { Pt } from "../geom";
 import type { MagicResult } from "../pdf/magic";
 import type { TextBox } from "../pdf/text";
+import type { VectorIndex } from "../pdf/vectorsCore";
 import type { DocumentText } from "../projectDocuments";
 import type { Drawing, Project, ProjectDocument } from "../types";
 import type { AgentMemory, AgentMemoryInput, MemoryAdded } from "./memory";
@@ -45,7 +46,10 @@ export interface SimilarHit {
   score: number;
 }
 
-/** One drawing's PDF, by 0-based page. Everything here reads the rendered page, not its layers. */
+/**
+ * One drawing's PDF, by 0-based page. Everything here but `lines` reads the rendered page, not
+ * its layers.
+ */
 export interface DrawingDoc {
   sizes: PageSize[];
   /** Positioned text runs; empty when the PDF carries its text as outlines or is a scan. */
@@ -63,6 +67,11 @@ export interface DrawingDoc {
   detectRoom(page: number, seed: Pt, opts?: { ignoreThin?: boolean }): Promise<MagicResult | null>;
   /** Every place on the page that looks like the boxed symbol (image correlation). */
   findSimilar(page: number, box: Region, minScore: number): Promise<SimilarHit[]>;
+  /**
+   * The page's vector lines, indexed: the same index the canvas snaps a person's clicks to.
+   * Null when the PDF carries none for the page (a scan) or they could not be read.
+   */
+  lines(page: number): Promise<VectorIndex | null>;
 }
 
 export interface AgentContext {

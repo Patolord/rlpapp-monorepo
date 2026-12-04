@@ -42,6 +42,7 @@ const MARKING = [
   "list_markings",
   "find_similar",
   "measure",
+  "trace_line",
   "detect_room",
   "list_kits",
   "search_catalog",
