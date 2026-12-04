@@ -95,22 +95,19 @@ export async function newProject(
     }
     const documents = extras.documents ?? [];
     const filed = documents.length > 0 ? (await addWebDocuments(documents)).filed : 0;
-    let saved = true;
-    if (webFiles.length > 0) await openWebPdfFiles(webFiles);
-    else saved = await saveWebWorkspace({ silent: true });
+    const drawings =
+      webFiles.length > 0 ? await openWebPdfFiles(webFiles) : { missing: 0, saved: null };
+    // the last save that ran holds everything; when none ran (no plantas went up), save now
+    const saved = drawings.saved ?? (await saveWebWorkspace({ silent: true }));
     // the takeoff exists either way: what did not make it is said last, so it is fixed on this
     // takeoff (Ctrl+S, its files) instead of being taken for done or created again
-    const missing = documents.length - filed;
-    const problems = [
-      saved ? "" : `não foi salvo na nuvem (salve com ${mod("S")})`,
-      missing === 0
-        ? ""
-        : `${missing === 1 ? "1 documento não foi enviado" : `${missing} documentos não foram enviados`} (adicione de novo em Arquivos → Documentos)`,
-    ].filter(Boolean);
-    if (problems.length > 0) {
-      useStore
-        .getState()
-        .setStatus(`Takeoff "${project.name}" criado, mas ${problems.join(" e ")}.`);
+    const problems = uploadProblems({
+      saved,
+      missingDrawings: drawings.missing,
+      missingDocuments: documents.length - filed,
+    });
+    if (problems) {
+      useStore.getState().setStatus(`Takeoff "${project.name}" criado. ${problems}`);
     } else if (webFiles.length === 0) {
       store.setStatus(
         `Takeoff "${project.name}" criado na nuvem. Use as calculadoras de estimativa (E) ou adicione plantas (PDF) com ${mod("O")}.`,
@@ -152,10 +149,39 @@ export async function pickPdfs(title?: string): Promise<string[]> {
   return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
 }
 
-/** Upload browser-selected or dropped PDFs to Convex Storage and add them to the open takeoff. */
-export async function openWebPdfFiles(files: readonly File[]): Promise<void> {
+/**
+ * What did not make it to the cloud, as sentences for the status bar (each says how to fix it
+ * on the takeoff that is open); empty when everything did.
+ */
+function uploadProblems(p: {
+  saved: boolean;
+  missingDrawings: number;
+  missingDocuments: number;
+}): string {
+  const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+  return [
+    p.saved ? "" : `O takeoff não foi salvo na nuvem: salve com ${mod("S")}.`,
+    p.missingDrawings > 0
+      ? `${plural(p.missingDrawings, "planta não foi enviada", "plantas não foram enviadas")}: adicione de novo com ${mod("O")}.`
+      : "",
+    p.missingDocuments > 0
+      ? `${plural(p.missingDocuments, "documento não foi enviado", "documentos não foram enviados")}: adicione de novo em Arquivos → Documentos.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Upload browser-selected or dropped PDFs to Convex Storage and add them to the open takeoff.
+ * `missing` counts the ones that did not go up; `saved` is the result of the save that followed
+ * (null when none ran, because none went up). A failed save is said in the status.
+ */
+export async function openWebPdfFiles(
+  files: readonly File[],
+): Promise<{ missing: number; saved: boolean | null }> {
   const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
-  if (pdfs.length === 0) return;
+  if (pdfs.length === 0) return { missing: 0, saved: null };
   const store = useStore.getState();
   store.setStatus(
     pdfs.length === 1
@@ -164,7 +190,7 @@ export async function openWebPdfFiles(files: readonly File[]): Promise<void> {
   );
   try {
     const uploaded = await uploadWebPdfFiles(pdfs);
-    if (uploaded.length === 0) return;
+    if (uploaded.length === 0) return { missing: pdfs.length, saved: null };
     for (const item of uploaded) {
       await preloadPdfBytes(item.bytes, item.name, item.path);
     }
@@ -176,13 +202,18 @@ export async function openWebPdfFiles(files: readonly File[]): Promise<void> {
     }
     const firstId = ids[0];
     if (firstId) await switchDrawing(firstId);
-    await saveWebWorkspace({ silent: true });
-    if (ids.length > 1)
+    const saved = await saveWebWorkspace({ silent: true });
+    const missing = pdfs.length - uploaded.length;
+    const problems = uploadProblems({ saved, missingDrawings: missing, missingDocuments: 0 });
+    if (problems) useStore.getState().setStatus(problems);
+    else if (ids.length > 1)
       useStore.getState().setStatus(`${ids.length} plantas adicionadas na nuvem.`);
+    return { missing, saved };
   } catch (e) {
     useStore
       .getState()
       .setStatus(`Não foi possível enviar a planta: ${errorMessage(e, String(e))}`);
+    return { missing: pdfs.length, saved: null };
   }
 }
 
@@ -197,8 +228,19 @@ export async function openDroppedWebFiles(files: readonly File[]): Promise<void>
   // a memorial or a specification dropped with the plantas is filed with the documents
   const documents = files.filter((f) => fileFolder(f.name, f.type || undefined) === "document");
   const pdfs = files.filter((f) => fileFolder(f.name, f.type || undefined) === "drawing");
-  if (documents.length > 0) await addWebDocuments(documents);
-  if (pdfs.length > 0) await openWebPdfFiles(pdfs);
+  const docs = documents.length > 0 ? await addWebDocuments(documents) : null;
+  const drawings = pdfs.length > 0 ? await openWebPdfFiles(pdfs) : null;
+  // each upload says its own outcome; when both ran, the plantas' status came last and would
+  // hide the documents' problems, so both are said together
+  if (docs && drawings) {
+    const saved = drawings.saved ?? (docs.filed > 0 ? docs.saved : true);
+    const problems = uploadProblems({
+      saved,
+      missingDrawings: drawings.missing,
+      missingDocuments: documents.length - docs.filed,
+    });
+    if (problems) useStore.getState().setStatus(problems);
+  }
 }
 
 /** Open a cloud workspace by Convex ID (used when mounting `/takeoff/app/$workspaceId`). */
