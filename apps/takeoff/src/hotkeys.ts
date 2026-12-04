@@ -114,7 +114,9 @@ export function useHotkeys() {
             return;
           case "b":
             e.preventDefault();
-            s.setSidebarOpen(!s.sidebarOpen);
+            // Ctrl+Shift+B: the takeoff's files on the left; Ctrl+B: the side panel
+            if (e.shiftKey) s.setFilesOpen(!s.filesOpen);
+            else s.setSidebarOpen(!s.sidebarOpen);
             return;
           case "n":
             e.preventDefault();

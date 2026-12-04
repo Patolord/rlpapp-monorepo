@@ -1,23 +1,41 @@
-import { Play } from "lucide-react";
+import { FolderOpen, Play } from "lucide-react";
 import { useState } from "react";
 import { MAX_BRIEF_TEXT } from "../lib/agent/workflow";
+import { isNote } from "../lib/projectDocuments";
 import { useStore } from "../store";
-import { AgentDocuments } from "./AgentDocuments";
 
 /**
- * Starts the full pass: the job's documents besides the drawings, the user's directions for it
- * (every phase is told them) and whether they want to approve the plan before the marking. Left
- * as it is, the pass runs from the reading to the check without stopping, and the user follows
- * it in the panel.
+ * Starts the full pass: the user's directions for it (every phase is told them) and whether they
+ * want to approve the plan before the marking. The job's documents and notes are filed in the
+ * takeoff's files (`FilesPanel`); this only says how many the agent will read. Left as it is, the
+ * pass runs from the reading to the check without stopping, and the user follows it in the panel.
  */
 export function AgentPassStart({ disabled }: { disabled: boolean }) {
   const [brief, setBrief] = useState("");
   const [reviewPlan, setReviewPlan] = useState(false);
-  const { runAgentPass } = useStore.getState();
+  const documents = useStore((s) => s.project.documents);
+  const { runAgentPass, setFilesOpen } = useStore.getState();
+  const notes = (documents ?? []).filter(isNote).length;
+  const files = (documents ?? []).length - notes;
 
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-neutral-800 bg-neutral-950/60 p-2">
-      <AgentDocuments disabled={disabled} />
+      <button
+        type="button"
+        onClick={() => setFilesOpen(true)}
+        title="Os documentos e as notas ficam nos arquivos do takeoff, à esquerda"
+        className="flex items-center gap-1.5 rounded px-1 py-0.5 text-left text-[11px] leading-snug text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+      >
+        <FolderOpen size={12} className="shrink-0 text-neutral-500" />
+        {files + notes === 0
+          ? "Documentos e notas para a IA ler: nos arquivos do takeoff, à esquerda."
+          : `A IA lê ${[
+              files ? `${files} documento${files > 1 ? "s" : ""}` : "",
+              notes ? `${notes} nota${notes > 1 ? "s" : ""}` : "",
+            ]
+              .filter(Boolean)
+              .join(" e ")} dos arquivos do takeoff.`}
+      </button>
       <label className="flex flex-col gap-1">
         <span className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">
           Orientações para a IA (opcional)

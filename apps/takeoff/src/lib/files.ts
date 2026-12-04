@@ -6,8 +6,10 @@ import { type RevisionChoice, useStore } from "../store";
 import { asksSameBudget, identityForSave, type SaveKind, withIdentityOf } from "./appLink";
 import { mergeCatalog } from "./catalog";
 import { chooseDialog, confirmDialog } from "./dialogs";
+import { addWebDocuments } from "./documentUpload";
 import { DUCT_TEMPLATE_URL, ductSheetInput, fillDuctWorkbook } from "./ductSheet";
 import { isTauri, mod } from "./platform";
+import { addNote, fileFolder } from "./projectDocuments";
 import {
   contentHash,
   copyPathFor,
@@ -61,17 +63,23 @@ export async function confirmDiscard(): Promise<boolean> {
 }
 
 /**
- * Start a fresh project (obra). Clears the viewer; the plantas chosen in the dialog are added
- * right away (the first one is shown), more can be added afterwards.
+ * Start a fresh project (obra). Clears the viewer; the files chosen in the dialog are added
+ * right away (the plantas, the first one shown; on the web the other documents; the notes),
+ * more can be added afterwards.
  */
 export async function newProject(
   meta: { name: string; client: string; site: string; system: string },
   pdfs: string[] = [],
   webFiles: readonly File[] = [],
+  extras: { documents?: readonly File[]; notes?: readonly { title: string; text: string }[] } = {},
 ): Promise<boolean> {
   if (!(await confirmDiscard())) return false;
   const store = useStore.getState();
-  const project = { ...emptyProject(), ...meta };
+  let project: Project = { ...emptyProject(), ...meta };
+  // the notes are part of the new takeoff, not a step to undo
+  for (const note of extras.notes ?? []) {
+    project = addNote(project, note, Date.now())?.project ?? project;
+  }
   closePdf();
   fileStamp = null;
   if (isWebMode()) resetWebWorkspaceSession();
@@ -84,6 +92,9 @@ export async function newProject(
       store.setStatus(
         `Takeoff criado localmente (falha ao criar na nuvem: ${errorMessage(e, String(e))})`,
       );
+    }
+    if (extras.documents && extras.documents.length > 0) {
+      await addWebDocuments(extras.documents);
     }
     if (webFiles.length > 0) {
       await openWebPdfFiles(webFiles);
@@ -171,7 +182,10 @@ export async function openDroppedWebFiles(files: readonly File[]): Promise<void>
     await importProjectJsonFile(proj, closePdf);
     return;
   }
-  const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  // a memorial or a specification dropped with the plantas is filed with the documents
+  const documents = files.filter((f) => fileFolder(f.name, f.type || undefined) === "document");
+  const pdfs = files.filter((f) => fileFolder(f.name, f.type || undefined) === "drawing");
+  if (documents.length > 0) await addWebDocuments(documents);
   if (pdfs.length > 0) await openWebPdfFiles(pdfs);
 }
 

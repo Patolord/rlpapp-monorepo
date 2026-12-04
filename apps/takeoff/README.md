@@ -96,6 +96,7 @@ pnpm bench <pdf>       # vector extraction + indexing timings
 | `M` | Magic area: click inside an enclosed room to detect its outline |
 | `Z` | Location: outline a region (floor, apartment, room) and name it; everything measured inside is grouped by it |
 | `Ctrl+K` | Material catalog: search and create a named, grouped, priced item |
+| `Ctrl+B` `Ctrl+Shift+B` | Fold the side panel (Itens · Locais · Orçamento) / the takeoff's files on the left (Planilha, Plantas, Documentos, Notas) |
 | `Alt`+click / `Alt`+drag | Name the active item from text in the drawing / turn a legend box into items |
 | Drag a handle of the selected marking | Reshape one run, area or location: drag a vertex (snapping and `Shift` apply, `Esc` cancels) or a segment's middle diamond to add one. Kit members follow; duct and VRF runs joined at a dragged end follow it (`Ctrl` pulls the end away) |
 | `Alt`+click a vertex / `Delete` over it | Remove the vertex (a run keeps 2 points, an area or location 3) |
@@ -409,14 +410,19 @@ inventory counts on with nothing drawn on it (a run has no written count to comp
 pass in *Marcação* until it is measured or the entry gets a note. A small request
 (move a marking, add three grilles) starts no pass and meets no gate. What the user types in
 **Orientações para a IA** when starting the pass (`aiWorkflow.brief`) is quoted in the opening
-message of every phase and returned by `get_workflow` (`user_brief`). The same box files the
-job's **Documentos do projeto** besides the drawings (`Project.documents`,
-`lib/projectDocuments.ts`): memorial descritivo, specification, equipment list or scope, as PDF,
-XLSX, CSV or TXT, uploaded with the takeoff on the web, with a kind and an optional note. Every
-phase is told they exist, `get_takeoff` lists them, and `read_document` searches them or reads
-their pages (`lib/documentRead.ts` gets the text out); the reading phase reads them before the
-sheets, for scope and specification, while quantities still come from the drawings. A scanned
-document has no text for it. A budget line the agent
+message of every phase and returned by `get_workflow` (`user_brief`). The takeoff is a folder:
+the **Arquivos** panel on the left (`components/FilesPanel.tsx`, `Ctrl+Shift+B` folds it) lists
+the Planilha, the **Plantas** (click to show, drag to reorder, filter when there are many), the
+**Documentos** and the **Notas**, and the new-takeoff dialog builds the same folder (a PDF goes to
+Plantas unless its name says memorial, especificação, escopo...; it can be moved; files can be
+dropped there or on the window). Documents (`Project.documents`, `lib/projectDocuments.ts`) are
+the memorial descritivo, specification, equipment list or scope, as PDF, XLSX, CSV or TXT,
+uploaded with the takeoff on the web, with a kind and an optional note; notes are text the user
+writes in the app (`kind: "nota"`, the text on the document). Every phase is told the documents
+exist and is quoted the notes, `get_takeoff` lists them, and `read_document` searches them or
+reads their pages (`lib/documentRead.ts` gets the text out); the reading phase reads them before
+the sheets, for scope and specification, while quantities still come from the drawings. A
+scanned document has no text for it. A budget line the agent
 created (`Item.byAgent`: `create_item`, a duct network, a VRF system) is its own to correct:
 `update_item` changes it at once, and so does `update_system` on a tab holding only its lines
 and markings; a person's line still gets a proposal for the review. The panel shows the phases

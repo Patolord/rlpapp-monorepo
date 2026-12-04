@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   addDocuments,
+  addNote,
   chunkLines,
+  DOCUMENT_KINDS,
   type DocumentText,
   documentFormat,
   documentsKickoff,
+  fileFolder,
   guessDocumentKind,
+  KICKOFF_NOTE_CHARS,
+  noteTitle,
   removeDocument,
   searchDocument,
   sliceDocument,
@@ -71,6 +76,64 @@ describe("project documents", () => {
     expect(kickoff).toContain(`${ids[0]}: "Escopo.pdf" (Escopo / pedido de cotação)`);
     expect(kickoff).toContain("Nota do usuário: dreno fora");
     expect(kickoff).toContain("read_document");
+  });
+
+  it("sorts added files into the takeoff's folders", () => {
+    expect(fileFolder("Planta baixa - 2º pav.pdf")).toBe("drawing");
+    expect(fileFolder("QUADRO DE CARGAS.pdf")).toBe("drawing");
+    expect(fileFolder("Memorial Descritivo HVAC.pdf")).toBe("document");
+    expect(fileFolder("Especificação técnica.pdf")).toBe("document");
+    expect(fileFolder("Pedido de cotação.pdf")).toBe("document");
+    expect(fileFolder("planta", "application/pdf")).toBe("drawing");
+    expect(fileFolder("equipamentos.xlsx")).toBe("document");
+    expect(fileFolder("obs.txt")).toBe("document");
+    expect(fileFolder("foto.jpg", "image/jpeg")).toBeNull();
+  });
+
+  it("files a note the user wrote, titled by its first line when untitled", () => {
+    expect(addNote(emptyProject(), { title: "x", text: "  " }, 1)).toBeNull();
+    const added = addNote(
+      emptyProject(),
+      { title: " ", text: " O cliente fornece as condensadoras\nresto" },
+      7,
+    );
+    expect(added?.project.documents).toEqual([
+      {
+        id: added?.id,
+        name: "O cliente fornece as condensadoras",
+        path: null,
+        kind: "nota",
+        text: "O cliente fornece as condensadoras\nresto",
+        addedAt: 7,
+      },
+    ]);
+    const id = added?.id ?? "";
+    const project = added?.project ?? emptyProject();
+    const edited = updateDocument(project, id, { name: "Escopo", text: " só bloco B " });
+    expect(edited.documents?.[0]).toMatchObject({ name: "Escopo", text: "só bloco B" });
+    // an emptied text keeps the note, and a note is not turned into a file
+    expect(
+      updateDocument(edited, id, { text: " ", kind: "memorial" }).documents?.[0],
+    ).toMatchObject({ kind: "nota", text: "só bloco B" });
+    expect(noteTitle("", "x".repeat(80))).toBe(`${"x".repeat(60)}…`);
+    expect(DOCUMENT_KINDS).not.toContain("nota");
+  });
+
+  it("quotes the user's notes to every phase, the start of a long one", () => {
+    const short = addNote(emptyProject(), { title: "Escopo", text: "dreno fora" }, 1);
+    const kickoff = documentsKickoff(short?.project ?? emptyProject());
+    expect(kickoff).toContain("Notas do usuário sobre o projeto:");
+    expect(kickoff).toContain(`"Escopo" (${short?.id}):\n"""\ndreno fora\n"""`);
+    expect(kickoff).not.toContain("Documentos do projeto");
+
+    const long = addNote(
+      emptyProject(),
+      { title: "", text: "a".repeat(KICKOFF_NOTE_CHARS + 50) },
+      1,
+    );
+    const cut = documentsKickoff(long?.project ?? emptyProject());
+    expect(cut).toContain(`… (continua: read_document ${long?.id})`);
+    expect(cut).not.toContain("a".repeat(KICKOFF_NOTE_CHARS + 1));
   });
 
   it("cuts long texts into pages of lines", () => {

@@ -112,25 +112,32 @@ export interface Drawing {
   revisions?: DrawingRevision[];
 }
 
-/** What a project document is, as the user filed it: it tells the AI agent what to look for in it. */
+/**
+ * What a project document is, as the user filed it: it tells the AI agent what to look for in it.
+ * "nota" is a note the user wrote in the app (its text is on the document, there is no file).
+ */
 export type ProjectDocumentKind =
   | "memorial"
   | "especificacao"
   | "equipamentos"
   | "escopo"
-  | "outro";
+  | "outro"
+  | "nota";
 
 /**
- * A document of the job that is not a drawing: a PDF, a spreadsheet or a text file the AI agent
- * reads (read_document) for scope, specification and equipment. Nothing is marked on it.
+ * A file of the job that is not a drawing (a PDF, a spreadsheet or a text file), or a note the
+ * user wrote: the AI agent reads them (read_document) for scope, specification and equipment.
+ * Nothing is marked on them. They are listed in the takeoff's files beside the drawings.
  */
 export interface ProjectDocument {
   id: string;
-  /** File name as uploaded. */
+  /** File name as uploaded; a note's title. */
   name: string;
-  /** Where its bytes are: `cloud://<storageId>` on the web, a path in browser dev mode. */
+  /** Where its bytes are: `cloud://<storageId>` on the web, a path in browser dev mode; null for a note. */
   path: string | null;
   kind: ProjectDocumentKind;
+  /** A note's text (kind "nota"). */
+  text?: string;
   /** What the user says about it ("vale só para o bloco B"); shown to the agent with the document. */
   note?: string;
   /** Media type as uploaded, when the browser knew it. */
