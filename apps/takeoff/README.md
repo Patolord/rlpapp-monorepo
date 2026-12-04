@@ -763,8 +763,15 @@ pnpm -F takeoff eval:budget candidato.takeoff.json \
   3/8", 9.000 BTU) and words, never by the whole text, since "Colarinho Ø100mm S/ Reg." and the
   catalog's "Colarinho sem Registro — Ø100mm" are the same line. Lines of another size or another
   kind of unit never pair, and a line the agent split in two (VE-01, VE-02) joins the estimator's
-  one line. It is a matcher of words: the same thing under another name ("Ventilador Axial
-  Sictell MAXX S 125" and "Exaustor — Sicflux MAXX 125") shows as one line missing and one extra.
+  one line. It is a matcher of words: the same thing under another name ("Ventilador CLD-630"
+  and "Exaustor — Sicflux TITAN LD 630") shows as one line missing and one extra, and two
+  lines that share their words and size can pair by mistake (a detection cable 2x1,5 with the
+  VRF's shielded 2x1,5), so read the lists. The names known to be one kind of thing (an
+  estimator's "Ventilador" is the catalog's "Exaustor") are in `SAME_THING`.
+- **VRF sets**: the app budgets a VRF system as one set ("VRF … | cj | 1") and keeps its bill in
+  a workbook of its own; an estimator lists the copper, insulation, cables, elbows, boxes and
+  supports line by line. So the bill of every set of the takeoff (`vrfBill`, factory tables
+  of the brand, times the number of sets) joins its lines beside the set, without a value.
 - **The scores**: lines found, missed and extra; **coverage**, the mean of smaller over larger
   quantity per reference line with a missed line counting 0, also weighed by what each line is
   worth in the workbook; how many matched lines are within ±10 % (`--tolerance`); the same by

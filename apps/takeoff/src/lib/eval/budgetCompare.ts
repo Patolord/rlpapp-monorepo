@@ -13,6 +13,8 @@ import { normalizeDiscipline } from "../catalog";
 import { systemSheets } from "../quantities";
 import { foldName } from "../text";
 import type { Project } from "../types";
+import { brandOf, DEFAULT_VRF_SETTINGS, LABOR_ROW, SEED_BRANDS, vrfBill } from "../vrf";
+import { DEFAULT_SYSTEM_HP, vrfRunsBySystem } from "../vrfItems";
 import {
   type LineFeatures,
   lineFeatures,
@@ -132,8 +134,50 @@ export function referenceLines(ref: BudgetReference, allTabs = false): BudgetLin
 }
 
 /**
- * The takeoff's budget lines, as its workbook would list them, added up per item; `ducts` picks
- * the duct networks instead of everything else.
+ * What the VRF sets of the takeoff hold, line by line. The app's budget lists a system as one
+ * set ("VRF … | cj | 1") and its bill in a workbook of its own; an estimator's budget lists the
+ * copper, the insulation, the cables and the boxes one by one, beside the sets. So the bill of
+ * every set joins the takeoff's lines, added up per material over the systems and without a
+ * value (the set's line carries it). The sizes come from the factory tables of the brand: a
+ * table the company edited in its catalog is not read here.
+ */
+function vrfSetLines(project: Project): BudgetLine[] {
+  const lines = new Map<string, BudgetLine>();
+  const runs = vrfRunsBySystem(project);
+  for (const sheet of systemSheets(project)) {
+    for (const section of sheet.sections) {
+      for (const row of section.rows) {
+        const item = row.item;
+        if (item.derived !== "vrf" || !(row.qty > 0)) continue;
+        const bill = vrfBill(
+          runs.get(item.id) ?? [],
+          brandOf(SEED_BRANDS, item.vrf?.brand),
+          item.vrf?.hp ?? DEFAULT_SYSTEM_HP,
+          project.vrfSettings ?? DEFAULT_VRF_SETTINGS,
+        );
+        for (const part of bill.rows) {
+          if (part.name === LABOR_ROW || !(part.qty > 0)) continue;
+          const line = lines.get(part.name) ?? {
+            description: part.name,
+            unit: part.unit,
+            qty: 0,
+            tabs: {},
+            value: null,
+          };
+          line.qty += part.qty * row.qty;
+          add(line.tabs, sheet.system, part.qty * row.qty);
+          lines.set(part.name, line);
+        }
+      }
+    }
+  }
+  return [...lines.values()];
+}
+
+/**
+ * The takeoff's budget lines, as its workbook would list them, added up per item, and then
+ * the materials inside its VRF sets (vrfSetLines); `ducts` picks the duct networks instead of
+ * everything else.
  */
 export function candidateLines(project: Project, ducts = false): BudgetLine[] {
   const lines = new Map<string, BudgetLine>();
@@ -156,7 +200,7 @@ export function candidateLines(project: Project, ducts = false): BudgetLine[] {
       }
     }
   }
-  return [...lines.values()];
+  return ducts ? [...lines.values()] : [...lines.values(), ...vrfSetLines(project)];
 }
 
 const unitOf = (line: BudgetLine) => foldName(line.unit).replace(/\./g, "");

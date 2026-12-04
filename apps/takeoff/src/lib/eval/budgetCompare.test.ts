@@ -2,7 +2,9 @@ import { DEFAULT_DUCT_SPEC } from "@rlpapp/shared/engenharia/ducts";
 import { describe, expect, it } from "vitest";
 import { emptyProject, type Item, type Measurement, type Project } from "../types";
 import { metricScale } from "../units";
-import { compareBudget } from "./budgetCompare";
+import { brandOf, DEFAULT_VRF_SETTINGS, LABOR_ROW, SEED_BRANDS, vrfBill } from "../vrf";
+import { vrfRunsBySystem } from "../vrfItems";
+import { candidateLines, compareBudget } from "./budgetCompare";
 import { formatBudgetReport, formatDuctsReport } from "./budgetReport";
 import type { BudgetReference, WorkbookSheet } from "./budgetWorkbook";
 import { compareDucts, parseDuctWorkbook } from "./ductReference";
@@ -254,6 +256,95 @@ function ductWorkbook(
     ...(weights ? [{ name: "Calculos", rows: fill(calc) }] : []),
   ];
 }
+
+describe("a VRF set of the takeoff", () => {
+  /** Two identical systems, each with a main line of 10 m and a branch of 5 m. */
+  function withVrf(): Project {
+    const run = (id: string, x: number, vrf: Measurement["vrf"]): Measurement => ({
+      id,
+      itemId: "ssc",
+      drawingId: "d1",
+      page: 0,
+      points: [
+        { x: 0, y: 0 },
+        { x, y: 0 },
+      ],
+      vrf,
+    });
+    const base = candidate();
+    return {
+      ...base,
+      items: [
+        ...base.items,
+        item("ssc", "VRF SSC-01 — Salão", "linear", {
+          unit: "cj",
+          manualQty: 2,
+          derived: "vrf",
+          vrf: { brand: SEED_BRANDS[0].id, hp: 8 },
+          system: "Infra AC",
+          materialPrice: 5000,
+          laborPrice: 1000,
+        }),
+      ],
+      measurements: [
+        ...base.measurements,
+        run("main", 566.9291338582677, { role: "main", hp: 0, curves: 2 }),
+        run("branch", 283.46456692913387, { role: "branch", hp: 2, curves: 1 }),
+      ],
+    };
+  }
+
+  it("is scored by its set and by the materials of its bill, times the sets", () => {
+    const project = withVrf();
+    const bill = vrfBill(
+      vrfRunsBySystem(project).get("ssc") ?? [],
+      brandOf(SEED_BRANDS, SEED_BRANDS[0].id),
+      8,
+      DEFAULT_VRF_SETTINGS,
+    );
+    const copper = bill.rows.filter((r) => r.copper);
+    expect(copper.length).toBeGreaterThan(0);
+
+    const lines = candidateLines(project);
+    expect(lines.find((l) => l.description === "VRF SSC-01 — Salão")).toMatchObject({
+      unit: "cj",
+      qty: 2,
+      value: 12000,
+    });
+    for (const row of copper) {
+      const line = lines.find((l) => l.description === row.name);
+      // no value of its own: the set's line carries it
+      expect(line).toMatchObject({ unit: "m", tabs: { "Infra AC": row.qty * 2 }, value: null });
+      expect(line?.qty).toBeCloseTo(row.qty * 2);
+    }
+    expect(lines.some((l) => l.description === LABOR_ROW)).toBe(false);
+    // the duct side is left as it was
+    expect(candidateLines(project, true).map((l) => l.description)).toEqual(["Rede de dutos"]);
+  });
+
+  it("meets the copper an estimator lists line by line", () => {
+    const project = withVrf();
+    const first = candidateLines(project).find((l) =>
+      l.description.startsWith("Tubulação de Cobre"),
+    );
+    if (!first) throw new Error("no copper line");
+    const size = first.description.replace("Tubulação de Cobre ", "");
+    const ref: BudgetReference = {
+      tabs: [
+        {
+          name: "AC com Equip",
+          inSummary: true,
+          sections: [{ name: "Infra", rows: [row(`Cobre de ${size}`, "mt", first.qty, 50, 20)] }],
+        },
+      ],
+      left: [],
+    };
+    const report = compareBudget(ref, project);
+    expect(report.lines.matched).toBe(1);
+    expect(report.matched[0].candidate.map((l) => l.description)).toEqual([first.description]);
+    expect(report.matched[0].agreement).toBeCloseTo(1);
+  });
+});
 
 describe("the duct takeoffs", () => {
   const ref = parseDuctWorkbook(

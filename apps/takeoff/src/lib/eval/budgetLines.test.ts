@@ -28,7 +28,8 @@ describe("lineFeatures", () => {
 
   it("keeps the other numbers as detail and codes as words", () => {
     const fan = lineFeatures("Ventilador CLD-630, vazão 20.000 m³/h - 12,5 cv");
-    expect(fan.family).toBe("ventilador");
+    // read as the word the catalog has for a fan
+    expect(fan.family).toBe("exaustor");
     expect(fan.weak).toEqual(["630", "20000m3/h", "12.5cv"]);
     expect(lineFeatures("R140").tokens).toEqual(["r140"]);
     expect(lineFeatures('Isolamento de 1/4" - Espessura 09 mm').weak).toEqual(["9mm"]);
@@ -75,6 +76,16 @@ describe("lineSimilarity", () => {
         "Veneziana para Descarga de Ar — Branca, Com tela, 1000x1000mm",
       ),
     ).toBe(true);
+  });
+
+  it("pairs a fan the estimator calls ventilador with the catalog's exaustor of that model", () => {
+    const fan = "Ventilador Axial/Centrifugo Marca modelo: MAXX S 125 (220V)";
+    expect(same(fan, "Exaustor — Fabricante MAXX 125 220V")).toBe(true);
+    // the model still has to be the same one
+    const right = sim(fan, "Exaustor — Fabricante MAXX 125 220V") ?? 0;
+    const other = sim(fan, "Exaustor — Fabricante MAXX 200 220V") ?? 0;
+    expect(right).toBeGreaterThan(other);
+    expect(same(fan, "Exaustor — Fabricante SONORA 11")).toBe(false);
   });
 
   it("never pairs lines of another size", () => {

@@ -4,9 +4,10 @@
  * A line is read as a family (its first word), its sizes and its other words, and two lines
  * match by those, never by the whole text. Pure; budgetCompare.ts pairs the lines with it.
  *
- * It is a matcher of words, not of meaning: "Ventilador Axial Sictell MAXX S 125" and "Exaustor
- * — Sicflux MAXX 125" are the same fan and do not pair. Such lines show up as one missing and
- * one extra, next to each other in the report for a person to see.
+ * It is a matcher of words, not of meaning: "Ventilador CLD-630, vazão 20.000 m³/h" and "Exaustor
+ * — Sicflux TITAN LD 630" are the same fan and do not pair. Such lines show up as one missing
+ * and one extra, next to each other in the report for a person to see. The few names known to
+ * be one kind of thing are in SAME_THING.
  */
 import { foldName } from "../text";
 
@@ -40,6 +41,13 @@ const STOPWORDS = new Set(
     " ",
   ),
 );
+
+/**
+ * Two words for one kind of thing, the second being the one the features keep: an estimator
+ * budgets a "Ventilador" that the catalog sells as an "Exaustor" (a fan either way; the model
+ * and the size still have to agree for the lines to pair).
+ */
+const SAME_THING: Record<string, string> = { ventilador: "exaustor" };
 
 /** What a person abbreviates in a budget line, written out. */
 const ABBREVIATIONS: [RegExp, string][] = [
@@ -131,7 +139,8 @@ export function lineFeatures(description: string): LineFeatures {
   );
   const words = (s.match(/[a-z][a-z]+/g) ?? [])
     .filter((w) => !STOPWORDS.has(w))
-    .map((w) => singular(w));
+    .map((w) => singular(w))
+    .map((w) => SAME_THING[w] ?? w);
   const tokens = [...new Set([...words, ...codes])];
   return {
     family: tokens[0] ?? "",
