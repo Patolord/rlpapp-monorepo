@@ -45,6 +45,8 @@ export function formatToolStartLabel(toolName: string, args: Record<string, unkn
       return "Procurando símbolos semelhantes…";
     case "measure":
       return "Medindo distância na planta…";
+    case "trace_line":
+      return "Seguindo a linha da planta…";
     case "search_catalog":
       return query ? `Buscando "${query}" no catálogo…` : "Buscando no catálogo…";
     case "list_kits":
@@ -338,6 +340,8 @@ export function formatToolFinishSummary(
       return "Parâmetros de VRF atualizados";
     case "find_similar":
       return "Símbolos semelhantes buscados";
+    case "trace_line":
+      return "Linha da planta seguida";
     case "search_catalog":
       return "Catálogo consultado";
     case "list_kits":

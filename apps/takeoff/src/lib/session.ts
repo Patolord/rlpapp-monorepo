@@ -68,6 +68,8 @@ export interface OpenDoc {
   transforms: ViewportTransform[];
   vectors: Map<number, VectorIndex>;
   vectorTime: Map<number, number>;
+  /** Each prepared page's indexing, settled to its index or null when it failed. */
+  vectorPending: Map<number, Promise<VectorIndex | null>>;
   texts: Map<number, TextBox[]>;
   textPending: Map<number, Promise<TextBox[]>>;
   raster: PageRaster | null;
@@ -141,6 +143,21 @@ export function ensureDocText(key: string, page: number): Promise<TextBox[]> | u
   return entry ? textOf(entry, page) : undefined;
 }
 
+/**
+ * The vector index of a page of an open PDF, the one the canvas snaps to: prepares the page
+ * when nothing has shown it yet, then waits for the worker. Null when the page has no index.
+ */
+export async function docVectors(entry: OpenDoc, page: number): Promise<VectorIndex | null> {
+  const ready = entry.vectors.get(page);
+  if (ready) return ready;
+  try {
+    await entry.renderer.getPage(page);
+  } catch {
+    return null;
+  }
+  return (await entry.vectorPending.get(page)) ?? null;
+}
+
 function textOf(entry: OpenDoc, page: number): Promise<TextBox[]> {
   const cached = entry.texts.get(page);
   if (cached) return Promise.resolve(cached);
@@ -168,6 +185,7 @@ function destroyEntry(entry: OpenDoc) {
   entry.renderer.destroy();
   void entry.task.destroy();
   entry.vectors.clear();
+  entry.vectorPending.clear();
   entry.texts.clear();
   entry.textPending.clear();
   entry.raster = null;
@@ -205,22 +223,30 @@ async function parseDoc(
   }
   const vectors = new Map<number, VectorIndex>();
   const vectorTime = new Map<number, number>();
+  const vectorPending = new Map<number, Promise<VectorIndex | null>>();
   const renderer = new PageRenderer(doc, async (index, proxy) => {
     // Copy the path data before the first render (pdf.js mutates it), but let the page
     // render while the worker flattens and indexes the geometry for snapping.
     const t = performance.now();
     try {
-      const { collected, index: indexed } = await collectThenIndex(proxy);
+      const { collected, index: indexed } = collectThenIndex(proxy);
+      vectorPending.set(
+        index,
+        indexed
+          .then((idx) => {
+            vectors.set(index, idx);
+            vectorTime.set(index, performance.now() - t);
+            console.info(
+              `${name} page ${index + 1}: ${idx.count} segments indexed in ${(performance.now() - t).toFixed(0)}ms`,
+            );
+            return idx;
+          })
+          .catch((e) => {
+            console.warn("vector indexing failed for page", index + 1, e);
+            return null;
+          }),
+      );
       await collected;
-      void indexed
-        .then((idx) => {
-          vectors.set(index, idx);
-          vectorTime.set(index, performance.now() - t);
-          console.info(
-            `${name} page ${index + 1}: ${idx.count} segments indexed in ${(performance.now() - t).toFixed(0)}ms`,
-          );
-        })
-        .catch((e) => console.warn("vector indexing failed for page", index + 1, e));
     } catch (e) {
       console.warn("vector extraction failed for page", index + 1, e);
     }
@@ -239,6 +265,7 @@ async function parseDoc(
     transforms,
     vectors,
     vectorTime,
+    vectorPending,
     texts: new Map(),
     textPending: new Map(),
     raster: null,

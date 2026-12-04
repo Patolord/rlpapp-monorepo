@@ -23,6 +23,7 @@ import {
   type VrfSpec,
 } from "../vrf";
 import { newVrfSystem, vrfBillFor, vrfPricingOf, vrfSystems } from "../vrfItems";
+import { JOIN_TOLERANCE } from "../vrfTree";
 import {
   DRAWING_SCHEMA,
   num,
@@ -35,6 +36,7 @@ import {
   str,
   stringList,
 } from "./args";
+import { keepJoined, SNAP_SCHEMA, snapShapes, snapSource } from "./drawnLines";
 import { disciplineFor, disciplineOptions } from "./edits";
 import { assertOnPage, editOnDrawing, resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError } from "./toolTypes";
@@ -319,7 +321,7 @@ const addVrfRuns: AgentTool = {
   name: "add_vrf_runs",
   title: "Marcar trechos VRF",
   description:
-    'Trace one or more VRF refrigerant runs on a page as suggestions for review. Roles: "main" (condenser outlet to first Y-kit, sized by system HP), "trunk" (intermediate run between Y-kits; downstream HP is derived automatically when connected in the tree), "branch" (Y-kit to one evaporator; requires evaporator hp and counts 1 evaporator). IMPORTANT: share exact endpoint coordinates (within 6 pt) between connected runs on the same page, or pass parent (upstream run id) for risers/cross-page runs so the VRF tree builds automatically and selects exact Y-kits and trunk diameters.',
+    'Trace one or more VRF refrigerant runs on a page as suggestions for review. Roles: "main" (condenser outlet to first Y-kit, sized by system HP), "trunk" (intermediate run between Y-kits; downstream HP is derived automatically when connected in the tree), "branch" (Y-kit to one evaporator; requires evaporator hp and counts 1 evaporator). IMPORTANT: share exact endpoint coordinates (within 6 pt) between connected runs on the same page, or pass parent (upstream run id) for risers/cross-page runs so the VRF tree builds automatically and selects exact Y-kits and trunk diameters. Vertices are moved onto the drawn refrigerant line within 6 page points (its end or bend first), and an end you put on another run\'s end stays joined to it; vertex_snap in the result lists the vertices no line was near, to check. trace_line gives a drawn run\'s exact polyline.',
   inputSchema: {
     type: "object",
     properties: {
@@ -329,6 +331,7 @@ const addVrfRuns: AgentTool = {
       },
       drawing: DRAWING_SCHEMA,
       page: PAGE_SCHEMA,
+      snap: SNAP_SCHEMA,
       runs: {
         type: "array",
         minItems: 1,
@@ -433,16 +436,34 @@ const addVrfRuns: AgentTool = {
       return { pts, spec, vertical, repeat, label, locationId };
     });
 
+    const src = await snapSource(args, target.doc, target.page);
+    const onPage = project.measurements.filter(
+      (m) =>
+        m.itemId === systemId &&
+        m.vrf &&
+        m.drawingId === target.drawingId &&
+        m.page === target.page &&
+        m.points.length > 0,
+    );
+    const placed = keepJoined(
+      parsed.map((run, i) => ({
+        given: run.pts,
+        snapped: snapShapes(src, [run.pts], 2, (_, j) => `runs[${i}].points[${j}]`)[0],
+      })),
+      onPage.flatMap((m) => [m.points[0], m.points[m.points.length - 1]]),
+      JOIN_TOLERANCE,
+    );
+
     const made = editOnDrawing(ctx, target.drawingId, (p) => {
       if (!p.items.some((i) => i.id === systemId && i.derived === "vrf")) {
         throw new ToolError(`VRF system "${systemId}" is no longer in the open takeoff.`);
       }
-      const added: Measurement[] = parsed.map((item) => ({
+      const added: Measurement[] = parsed.map((item, k) => ({
         id: newId(),
         itemId: systemId,
         drawingId: target.drawingId,
         page: target.page,
-        points: item.pts,
+        points: placed[k],
         vrf: item.spec,
         ...(item.vertical && item.vertical > 0 ? { vertical: item.vertical } : {}),
         ...(item.repeat && item.repeat > 1 ? { repeat: Math.round(item.repeat) } : {}),
@@ -487,6 +508,7 @@ const addVrfRuns: AgentTool = {
           length: plan === null ? null : r1((plan + (m.vertical ?? 0)) * (m.repeat ?? 1)),
         };
       }),
+      vertex_snap: src.tally.report("vertices"),
       ...(!scale
         ? { warning: "This page has no scale: VRF runs have no length until set_scale." }
         : {}),

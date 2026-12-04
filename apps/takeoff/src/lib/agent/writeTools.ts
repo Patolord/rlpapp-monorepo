@@ -37,6 +37,7 @@ import {
   stringList,
 } from "./args";
 import { rankCatalog } from "./catalogMatch";
+import { SNAP_SCHEMA, type SnapTally, snapShapes, snapSource } from "./drawnLines";
 import {
   addAiMeasurements,
   addAiZone,
@@ -311,7 +312,7 @@ const addMarkings: AgentTool = {
   name: "add_markings",
   title: "Marcar medições",
   description:
-    "Measure an item on a page, as suggestions for the user to review. For a count item pass points: one position per piece (the centre of each symbol; the hits of find_similar can go straight in). For a linear item pass paths: each a polyline along the run. For an area item pass paths: each a polygon. A count mark on top of an existing mark of the same item is skipped. Lengths and areas need the page's scale (set_scale). Returns the ids of what was created.",
+    "Measure an item on a page, as suggestions for the user to review. For a count item pass points: one position per piece (the centre of each symbol; the hits of find_similar can go straight in). For a linear item pass paths: each a polyline along the run (trace_line gives a drawn run's exact polyline). For an area item pass paths: each a polygon. The vertices of paths are moved onto the drawn line within 6 page points (a line's end or bend first); vertex_snap in the result lists the ones no line was near, to check. A count mark on top of an existing mark of the same item is skipped. Lengths and areas need the page's scale (set_scale). Returns the ids of what was created.",
   inputSchema: {
     type: "object",
     properties: {
@@ -333,6 +334,7 @@ const addMarkings: AgentTool = {
         description: 'Short label shown on the drawing, e.g. the tag "VE-01".',
       },
       location_id: LOCATION_ID_CREATE_SCHEMA,
+      snap: SNAP_SCHEMA,
     },
     required: ["item_id"],
   },
@@ -351,11 +353,13 @@ const addMarkings: AgentTool = {
       );
     }
     let list: { x: number; y: number }[][];
+    let snap: SnapTally | null = null;
     if (item.kind === "count") {
       if (args.points === undefined) {
         throw new ToolError(`"${item.name}" is a count item: pass "points", one per piece.`);
       }
       list = points(args, "points").map((p) => [p]);
+      assertOnPage(list.flat(), target.size);
     } else {
       if (args.paths === undefined) {
         throw new ToolError(
@@ -364,9 +368,13 @@ const addMarkings: AgentTool = {
             : `"${item.name}" is an area item: pass "paths", each a polygon.`,
         );
       }
-      list = shapes(args, "paths", item.kind === "linear" ? 2 : 3);
+      const min = item.kind === "linear" ? 2 : 3;
+      const given = shapes(args, "paths", min);
+      assertOnPage(given.flat(), target.size);
+      const src = await snapSource(args, target.doc, target.page);
+      list = snapShapes(src, given, min, (i, j) => `paths[${i}][${j}]`);
+      snap = src.tally;
     }
-    assertOnPage(list.flat(), target.size);
     const label = optStr(args, "label");
     const locationId = parseLocationOverrideForCreate(args, project);
     const made = editOnDrawing(ctx, target.drawingId, (p) =>
@@ -385,6 +393,7 @@ const addMarkings: AgentTool = {
       created: made.ids.length,
       ids: made.ids,
       ...(made.skipped ? { skipped_duplicates: made.skipped } : {}),
+      ...(snap ? { vertex_snap: snap.report("vertices") } : {}),
       ...(unscaled
         ? { warning: "This page has no scale: these markings have no quantity until set_scale." }
         : {}),
@@ -396,7 +405,7 @@ const addKitRun: AgentTool = {
   name: "add_kit_run",
   title: "Marcar com kit",
   description:
-    'Measure every material of a kit at once (see list_kits), as a suggestion for the user to review. A kit whose mode is "linear" takes points as the polyline of the run (e.g. the refrigerant line from the evaporator to the condenser); a "count" kit takes a single point where the equipment is. Pass location_id when the run belongs to a specific location even if it crosses another room (e.g. an apartment line crossing a corridor). The budget lines are created from the catalog as needed and the measurements stay grouped.',
+    'Measure every material of a kit at once (see list_kits), as a suggestion for the user to review. A kit whose mode is "linear" takes points as the polyline of the run (e.g. the refrigerant line from the evaporator to the condenser; trace_line gives a drawn run\'s exact polyline), its vertices moved onto the drawn line within 6 page points (vertex_snap in the result lists the ones no line was near); a "count" kit takes a single point where the equipment is. Pass location_id when the run belongs to a specific location even if it crosses another room (e.g. an apartment line crossing a corridor). The budget lines are created from the catalog as needed and the measurements stay grouped.',
   inputSchema: {
     type: "object",
     properties: {
@@ -405,6 +414,7 @@ const addKitRun: AgentTool = {
       page: PAGE_SCHEMA,
       points: { type: "array", items: POINT_SCHEMA, minItems: 1 },
       location_id: LOCATION_ID_CREATE_SCHEMA,
+      snap: SNAP_SCHEMA,
     },
     required: ["kit_id", "points"],
   },
@@ -417,8 +427,10 @@ const addKitRun: AgentTool = {
     if (!kit) throw new ToolError(`No kit with id "${kitId}". Call list_kits.`);
     if (kit.components.length === 0) throw new ToolError(`The kit "${kit.name}" has no materials.`);
     const linear = kitMode(kit) === "linear";
-    const run = points(args, "points", linear ? 2 : 1);
-    assertOnPage(run, target.size);
+    const given = points(args, "points", linear ? 2 : 1);
+    assertOnPage(given, target.size);
+    const src = linear ? await snapSource(args, target.doc, target.page) : null;
+    const run = src ? snapShapes(src, [given], 2, (_, j) => `points[${j}]`)[0] : given;
     const locationId = parseLocationOverrideForCreate(args, ctx.project());
     const { project: next, ids } = editOnDrawing(ctx, target.drawingId, (p) => {
       const project = kitRun(p, catalog, kit, {
@@ -439,6 +451,7 @@ const addKitRun: AgentTool = {
       kit: kit.name,
       created: ids.length,
       ids,
+      ...(src ? { vertex_snap: src.tally.report("vertices") } : {}),
       ...(linear && !pageScale(next, target.drawingId, target.page)
         ? { warning: "This page has no scale: the run has no length until set_scale." }
         : {}),

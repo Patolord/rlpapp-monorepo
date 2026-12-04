@@ -1741,3 +1741,133 @@ describe("read_document", () => {
     expect(data.note).toContain("no readable text");
   });
 });
+
+describe("runs on the drawing's lines", () => {
+  // a refrigerant line drawn as an L: (100,100) → (300,100) → (300,250)
+  const lShape: [number, number, number, number][] = [
+    [100, 100, 300, 100],
+    [300, 100, 300, 250],
+  ];
+
+  const linearItem = async (app: FakeApp) =>
+    (
+      await call(app, "create_item", {
+        name: "Tubo de cobre",
+        kind: "linear",
+        discipline: "Exaustão",
+        why_not_catalog: "teste",
+      })
+    ).data.item_id as string;
+
+  it("moves the vertices of a run onto the drawn line and names the ones it kept", async () => {
+    const app = fakeApp({ doc: { lines: lShape } });
+    const itemId = await linearItem(app);
+    const { data } = await call(app, "add_markings", {
+      item_id: itemId,
+      paths: [
+        [
+          { x: 103, y: 97 },
+          { x: 296, y: 104 },
+          { x: 304, y: 246 },
+          { x: 500, y: 500 },
+        ],
+      ],
+    });
+    expect(app.project().measurements[0].points).toEqual([
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+      { x: 300, y: 250 },
+      { x: 500, y: 500 },
+    ]);
+    expect(data.vertex_snap).toMatchObject({
+      vertices_on_drawn_line: 3,
+      vertices_kept_as_given: 1,
+      kept: ["paths[0][3]"],
+    });
+  });
+
+  it("keeps the vertices as given with snap: false, on a page with no lines, and for counts", async () => {
+    const off = fakeApp({ doc: { lines: lShape } });
+    const given = [
+      { x: 103, y: 97 },
+      { x: 296, y: 104 },
+    ];
+    const run = (
+      await call(off, "add_markings", {
+        item_id: await linearItem(off),
+        paths: [given],
+        snap: false,
+      })
+    ).data;
+    expect(off.project().measurements[0].points).toEqual(given);
+    expect(run.vertex_snap).toMatch(/snap: false/);
+
+    const scan = fakeApp();
+    const unsnapped = (
+      await call(scan, "add_markings", { item_id: await linearItem(scan), paths: [given] })
+    ).data;
+    expect(scan.project().measurements[0].points).toEqual(given);
+    expect(unsnapped.vertex_snap).toMatch(/no vector lines/);
+
+    const counts = fakeApp({ doc: { lines: lShape } });
+    const grille = (
+      await call(counts, "create_item", {
+        name: "Grelha",
+        kind: "count",
+        discipline: "Exaustão",
+        why_not_catalog: "teste",
+      })
+    ).data;
+    const marked = (
+      await call(counts, "add_markings", { item_id: grille.item_id, points: [{ x: 102, y: 102 }] })
+    ).data;
+    expect(counts.project().measurements[0].points).toEqual([{ x: 102, y: 102 }]);
+    expect(marked.vertex_snap).toBeUndefined();
+  });
+
+  it("snaps a linear kit run", async () => {
+    const app = fakeApp({ doc: { lines: lShape } });
+    const kit = app.ctx.catalog().kits.find((k) => kitMode(k) === "linear");
+    if (!kit) throw new Error("no linear factory kit");
+    const { data } = await call(app, "add_kit_run", {
+      kit_id: kit.id,
+      points: [
+        { x: 98, y: 102 },
+        { x: 302, y: 98 },
+        { x: 250, y: 180 },
+      ],
+    });
+    expect(app.project().measurements[0].points).toEqual([
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+      { x: 250, y: 180 },
+    ]);
+    expect(data.vertex_snap).toMatchObject({ vertices_on_drawn_line: 2, kept: ["points[2]"] });
+  });
+
+  it("traces a drawn line from a point on it", async () => {
+    const app = fakeApp({ doc: { lines: lShape } });
+    await call(app, "set_scale", { ratio: 50 });
+    const { data } = await call(app, "trace_line", { point: { x: 200, y: 103 } });
+    expect(data).toMatchObject({
+      points: [
+        { x: 100, y: 100 },
+        { x: 300, y: 100 },
+        { x: 300, y: 250 },
+      ],
+      ends: ["end", "end"],
+      length_page_points: 350,
+      unit: "m",
+    });
+    // 350 pt at 1:50 is 6.174 m
+    expect(data.length).toBeCloseTo(6.174, 3);
+    expect(app.commits).toBe(1);
+
+    expect(await failure(app, "trace_line", { point: { x: 200, y: 140 } })).toMatch(
+      /No drawn line passes within 6/,
+    );
+    expect(await failure(fakeApp(), "trace_line", { point: { x: 200, y: 100 } })).toMatch(
+      /no vector lines/,
+    );
+  });
+});
