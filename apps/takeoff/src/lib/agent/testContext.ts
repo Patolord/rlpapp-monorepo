@@ -25,6 +25,8 @@ export interface FakeDoc {
   lines?: [number, number, number, number][];
   /** Runs while a room is being traced: what the user does while the agent waits. */
   whileTracing?: () => void;
+  /** Runs while the page's lines are being read: what the user does while the agent waits. */
+  whileReadingLines?: () => void;
 }
 
 export interface FakeApp {
@@ -141,7 +143,10 @@ export function fakeApp(
     },
     findSimilar: async (_page, _box, minScore) =>
       (init.doc?.hits ?? []).filter((h) => h.score >= minScore),
-    lines: async () => lineIndex,
+    async lines() {
+      init.doc?.whileReadingLines?.();
+      return lineIndex;
+    },
   };
   app.ctx = {
     seen: new ViewLog(() => ({ session, project })),

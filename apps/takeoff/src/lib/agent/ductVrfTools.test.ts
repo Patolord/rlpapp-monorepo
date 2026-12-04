@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aiStats } from "../aiReview";
+import { metricScale } from "../units";
+import { withPageScale } from "./edits";
 import { type FakeApp, fakeApp } from "./testContext";
 import { AGENT_TOOLS } from "./tools";
 
@@ -859,5 +861,136 @@ describe("duct and VRF runs on the drawing's lines", () => {
       { x: 104, y: 104 },
       { x: 300, y: 100 },
     ]);
+  });
+});
+
+describe("duct and VRF runs when the takeoff changes while the lines are read", () => {
+  it("centres a duct with the scale the takeoff has when the runs are saved", async () => {
+    const side40 = (0.4 * 1000 * 72) / 50 / 25.4;
+    let during: (() => void) | undefined;
+    const app = fakeApp({
+      doc: {
+        lines: [
+          [0, 100, 600, 100],
+          [0, 100 + side40, 600, 100 + side40],
+        ],
+        whileReadingLines: () => during?.(),
+      },
+    });
+    const net = (
+      await call(app, "create_duct_network", { name: "Rede de dutos", discipline: "Exaustão" })
+    ).data;
+    // the page had no scale when the call started; the user sets 1:50 meanwhile
+    during = () =>
+      app.ctx.commit((p) => withPageScale(p, { drawingId: "d1", page: 0 }, metricScale(50), 1));
+    const { data } = await call(app, "add_duct_runs", {
+      network_id: net.network_id,
+      runs: [
+        {
+          points: [
+            { x: 10, y: 104 },
+            { x: 500, y: 104 },
+          ],
+          a: 40,
+          b: 25,
+        },
+      ],
+    });
+    expect(app.project().measurements[0].points[0].y).toBeCloseTo(100 + side40 / 2);
+    expect(data.centring).toMatchObject({ legs_on_drawn_line: 1 });
+  });
+
+  it("joins a VRF run to where another run's end is now, and says which end it joined", async () => {
+    let during: (() => void) | undefined;
+    const app = fakeApp({
+      project: { system: "AC Áreas Comuns" },
+      doc: { lines: [[100, 100, 300, 100]], whileReadingLines: () => during?.() },
+    });
+    const sys = (await call(app, "create_vrf_system", { name: "VRF Torre", hp: 10 })).data;
+    const main = (
+      await call(app, "add_vrf_runs", {
+        system_id: sys.system_id,
+        snap: false,
+        runs: [
+          {
+            role: "main",
+            points: [
+              { x: 20, y: 300 },
+              { x: 104, y: 104 },
+            ],
+          },
+        ],
+      })
+    ).data.runs[0].id as string;
+    // the user drags that end from (104,104) to (102,97) while the lines are read
+    during = () =>
+      app.ctx.commit((p) => ({
+        ...p,
+        measurements: p.measurements.map((m) =>
+          m.id === main ? { ...m, points: [m.points[0], { x: 102, y: 97 }] } : m,
+        ),
+      }));
+    const { data } = await call(app, "add_vrf_runs", {
+      system_id: sys.system_id,
+      runs: [
+        {
+          role: "branch",
+          hp: 4,
+          points: [
+            { x: 101, y: 101 },
+            { x: 298, y: 101 },
+          ],
+        },
+      ],
+    });
+    expect(app.project().measurements[1].points).toEqual([
+      { x: 102, y: 97 },
+      { x: 300, y: 100 },
+    ]);
+    expect(data.vertex_snap).toMatchObject({
+      vertices_on_drawn_line: 1,
+      ends_joined_to_other_runs: ["runs[0].points[0]"],
+    });
+  });
+
+  it("refuses VRF runs whose upstream run was removed meanwhile", async () => {
+    let during: (() => void) | undefined;
+    const app = fakeApp({
+      project: { system: "AC Áreas Comuns" },
+      doc: { lines: [[100, 100, 300, 100]], whileReadingLines: () => during?.() },
+    });
+    const sys = (await call(app, "create_vrf_system", { name: "VRF Torre", hp: 10 })).data;
+    const main = (
+      await call(app, "add_vrf_runs", {
+        system_id: sys.system_id,
+        runs: [
+          {
+            role: "main",
+            points: [
+              { x: 100, y: 100 },
+              { x: 300, y: 100 },
+            ],
+          },
+        ],
+      })
+    ).data.runs[0].id as string;
+    during = () =>
+      app.ctx.commit((p) => ({ ...p, measurements: p.measurements.filter((m) => m.id !== main) }));
+    expect(
+      await failure(app, "add_vrf_runs", {
+        system_id: sys.system_id,
+        runs: [
+          {
+            role: "trunk",
+            parent: main,
+            points: [
+              { x: 500, y: 500 },
+              { x: 600, y: 500 },
+            ],
+          },
+        ],
+      }),
+    ).toMatch(/was removed while this call ran/);
+    expect(app.project().measurements).toHaveLength(0);
   });
 });

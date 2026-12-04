@@ -12,6 +12,8 @@ const JOIN = 0.5;
 const AHEAD_COS = Math.cos((15 * Math.PI) / 180);
 /** Segments walked in one direction before giving up (a hatch or a text outline). */
 const MAX_STEPS = 20_000;
+/** A line within this angle (as a sine) of the one walked runs along it, not across it. */
+const PARALLEL_SIN = 0.1;
 /** Bends closer to a straight line than this (page points) are dropped from the result. */
 const SIMPLIFY = 0.3;
 
@@ -106,9 +108,16 @@ function walk(
       next = (dash as { seg: Seg }).seg;
       points.push(next.a);
     }
-    if (!next) return { points, stop: "end" };
+    if (!next) {
+      return { points, stop: endsOnLine(idx, cur, heading, visited) ? "junction" : "end" };
+    }
     for (const s of joined) visited.add(s.i);
     visited.add(next.i);
+    const tee = teesOn(idx, next.a, next.b, next.i)[0];
+    if (tee !== undefined) {
+      points.push(along(next.a, next.b, tee));
+      return { points, stop: "junction" };
+    }
     heading = unit(next.a, next.b);
     prev = next.a;
     cur = next.b;
@@ -127,14 +136,84 @@ export function traceLine(idx: VectorIndex, p: Pt, r: number, maxGap: number): T
   const seg = nearestSegment(idx, p, r);
   if (!seg) return null;
   const visited = new Set<number>([seg.i]);
-  const forward = walk(idx, seg.a, seg.a, seg.b, maxGap, visited);
+  // another line ending on the very segment picked bounds the run on that side
+  const at = closestOnSegment(p, seg.a, seg.b).t;
+  const tees = teesOn(idx, seg.a, seg.b, seg.i);
+  const teeAhead = tees.find((t) => t > at);
+  const teeBehind = tees.filter((t) => t < at).pop();
+  const head = teeAhead === undefined ? seg.b : along(seg.a, seg.b, teeAhead);
+  const tail = teeBehind === undefined ? seg.a : along(seg.a, seg.b, teeBehind);
+  const forward: { points: Pt[]; stop: TraceStop } =
+    teeAhead === undefined
+      ? walk(idx, seg.a, seg.a, seg.b, maxGap, visited)
+      : { points: [], stop: "junction" };
   if (forward.stop === "closed") {
     return {
       points: simplify([seg.a, seg.b, ...forward.points], SIMPLIFY),
       stops: ["closed", "closed"],
     };
   }
-  const backward = walk(idx, seg.b, seg.b, seg.a, maxGap, visited);
-  const all = [...backward.points.reverse(), seg.a, seg.b, ...forward.points];
+  const backward: { points: Pt[]; stop: TraceStop } =
+    teeBehind === undefined
+      ? walk(idx, seg.b, seg.b, seg.a, maxGap, visited)
+      : { points: [], stop: "junction" };
+  const all = [...backward.points.reverse(), tail, head, ...forward.points];
   return { points: simplify(all, SIMPLIFY), stops: [backward.stop, forward.stop] };
+}
+
+/** The point a fraction `t` of the way from `a` to `b`. */
+const along = (a: Pt, b: Pt, t: number): Pt => ({
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+});
+
+/** Whether the segment from (x1, y1) to (x2, y2) runs along `u` (overlapping or continuing). */
+function parallel(u: Pt, x1: number, y1: number, x2: number, y2: number): boolean {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  return len === 0 || Math.abs(u.x * (y2 - y1) - u.y * (x2 - x1)) / len < PARALLEL_SIN;
+}
+
+/**
+ * Where, along the segment `self` from `a` to `b` (as fractions strictly inside it, sorted),
+ * another line ends on it: a tee or a branch. The index keeps each path as drawn, never split
+ * where another one meets it, so a walk from end to end would run past these.
+ */
+function teesOn(idx: VectorIndex, a: Pt, b: Pt, self: number): number[] {
+  const len = dist(a, b);
+  if (len <= 2 * JOIN) return [];
+  const u = unit(a, b);
+  const step = idx.cell / 2;
+  const samples = Math.max(1, Math.ceil(len / step));
+  const seen = new Set<number>([self]);
+  const found: number[] = [];
+  for (let k = 0; k <= samples; k++) {
+    const s = along(a, b, k / samples);
+    forEachSegmentNear(idx, s.x, s.y, step / 2 + JOIN, (x1, y1, x2, y2, i) => {
+      if (seen.has(i)) return;
+      seen.add(i);
+      if (parallel(u, x1, y1, x2, y2)) return;
+      for (const e of [
+        { x: x1, y: y1 },
+        { x: x2, y: y2 },
+      ]) {
+        const t = (e.x - a.x) * u.x + (e.y - a.y) * u.y;
+        const off = Math.abs((e.x - a.x) * u.y - (e.y - a.y) * u.x);
+        if (t > JOIN && t < len - JOIN && off <= JOIN) found.push(t / len);
+      }
+    });
+  }
+  return found.sort((p, q) => p - q);
+}
+
+/** Whether the walk, ending at `at`, ends on another line's side: the foot of a tee. */
+function endsOnLine(idx: VectorIndex, at: Pt, heading: Pt, visited: Set<number>): boolean {
+  let hit = false;
+  forEachSegmentNear(idx, at.x, at.y, JOIN, (x1, y1, x2, y2, i) => {
+    if (hit || visited.has(i) || parallel(heading, x1, y1, x2, y2)) return;
+    const a = { x: x1, y: y1 };
+    const b = { x: x2, y: y2 };
+    const foot = closestOnSegment(at, a, b).pt;
+    hit = dist(at, foot) <= JOIN && dist(foot, a) > JOIN && dist(foot, b) > JOIN;
+  });
+  return hit;
 }
