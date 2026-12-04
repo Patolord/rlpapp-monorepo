@@ -93,7 +93,7 @@ function NoteRow({
           }
           title="Apagar a nota"
           aria-label={`Apagar a nota ${note.name}`}
-          className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-red-400 focus:block group-hover:block"
+          className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-red-400 group-hover:block group-focus-within:block"
         >
           <X size={13} />
         </button>

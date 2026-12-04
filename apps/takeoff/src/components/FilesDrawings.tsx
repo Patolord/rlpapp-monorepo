@@ -168,7 +168,7 @@ export function FilesDrawings({ filter }: { filter: string }) {
                 />
                 <span className="truncate">{d.name}</span>
               </button>
-              <span className="shrink-0 font-mono text-[11px] text-neutral-500 group-hover:hidden">
+              <span className="shrink-0 font-mono text-[11px] text-neutral-500 group-hover:hidden group-focus-within:hidden">
                 {n || ""}
               </span>
               <button
@@ -180,7 +180,7 @@ export function FilesDrawings({ filter }: { filter: string }) {
                   e.stopPropagation();
                   void replaceDrawingPdf(d.id);
                 }}
-                className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-orange-300 focus:block group-hover:block"
+                className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-orange-300 group-hover:block group-focus-within:block"
               >
                 <FileUp size={13} />
               </button>
@@ -200,7 +200,7 @@ export function FilesDrawings({ filter }: { filter: string }) {
                     }
                   });
                 }}
-                className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-red-400 focus:block group-hover:block"
+                className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-red-400 group-hover:block group-focus-within:block"
               >
                 <X size={13} />
               </button>

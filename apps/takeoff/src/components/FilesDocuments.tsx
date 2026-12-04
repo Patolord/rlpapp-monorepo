@@ -8,6 +8,7 @@ import {
   DOCUMENT_ACCEPT,
   DOCUMENT_KIND_LABELS,
   DOCUMENT_KINDS,
+  type DocumentFormat,
   documentFormat,
   isNote,
   MAX_DOCUMENT_NOTE,
@@ -74,6 +75,15 @@ export function FilesDocuments({ filter }: { filter: string }) {
   );
 }
 
+/** How an opened document is shown: a PDF in the viewer, text as inert text, the rest downloaded. */
+const OPEN_TYPES: Record<DocumentFormat | "none", string> = {
+  pdf: "application/pdf",
+  text: "text/plain;charset=utf-8",
+  csv: "text/plain;charset=utf-8",
+  xlsx: "application/octet-stream",
+  none: "application/octet-stream",
+};
+
 function DocumentRow({
   document,
   open,
@@ -99,8 +109,10 @@ function DocumentRow({
     const tab = window.open("", "_blank");
     try {
       const bytes = await readPdfBytes(document.path);
+      // the type comes from the format the app reads, never from the upload's own type: a file
+      // sent as text/html would otherwise run in a tab of the app's origin
       const url = URL.createObjectURL(
-        new Blob([bytes.slice()], { type: document.contentType ?? "application/octet-stream" }),
+        new Blob([bytes.slice()], { type: OPEN_TYPES[format ?? "none"] }),
       );
       if (tab) tab.location.href = url;
       else window.open(url, "_blank");
@@ -137,7 +149,7 @@ function DocumentRow({
             onClick={() => void openFile()}
             title="Abrir o arquivo em outra aba"
             aria-label={`Abrir ${document.name}`}
-            className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-neutral-100 focus:block group-hover:block"
+            className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-neutral-100 group-hover:block group-focus-within:block"
           >
             <ExternalLink size={13} />
           </button>
@@ -151,7 +163,7 @@ function DocumentRow({
           }
           title="Tirar o documento do takeoff"
           aria-label={`Remover ${document.name}`}
-          className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-red-400 focus:block group-hover:block"
+          className="hidden shrink-0 rounded p-0.5 text-neutral-500 hover:text-red-400 group-hover:block group-focus-within:block"
         >
           <X size={13} />
         </button>

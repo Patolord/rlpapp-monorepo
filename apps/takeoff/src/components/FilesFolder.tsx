@@ -46,7 +46,11 @@ export function FilesFolder({
         {onAdd && (
           <button
             type="button"
-            onClick={onAdd}
+            onClick={() => {
+              // what is added shows up in the folder, so a folded one opens
+              setOpen(true);
+              onAdd();
+            }}
             disabled={addDisabled}
             title={addLabel}
             aria-label={addLabel}
@@ -56,14 +60,15 @@ export function FilesFolder({
           </button>
         )}
       </div>
-      {shown &&
-        (count === 0 && !filtering ? (
-          empty ? (
+      {shown && (
+        <>
+          {count === 0 && !filtering && empty && (
             <p className="px-6 pb-1 text-[11px] leading-snug text-neutral-500">{empty}</p>
-          ) : null
-        ) : (
+          )}
+          {/* an empty folder still shows what it is given, as the editor of a first note */}
           <ul className="flex flex-col">{children}</ul>
-        ))}
+        </>
+      )}
     </div>
   );
 }

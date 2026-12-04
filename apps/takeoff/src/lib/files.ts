@@ -93,17 +93,26 @@ export async function newProject(
         `Takeoff criado localmente (falha ao criar na nuvem: ${errorMessage(e, String(e))})`,
       );
     }
-    if (extras.documents && extras.documents.length > 0) {
-      await addWebDocuments(extras.documents);
-    }
+    const documents = extras.documents ?? [];
+    const filed = documents.length > 0 ? (await addWebDocuments(documents)).filed : 0;
     if (webFiles.length > 0) {
       await openWebPdfFiles(webFiles);
-      return true;
+    } else {
+      await saveWebWorkspace({ silent: true });
+      store.setStatus(
+        `Takeoff "${project.name}" criado na nuvem. Use as calculadoras de estimativa (E) ou adicione plantas (PDF) com ${mod("O")}.`,
+      );
     }
-    await saveWebWorkspace({ silent: true });
-    store.setStatus(
-      `Takeoff "${project.name}" criado na nuvem. Use as calculadoras de estimativa (E) ou adicione plantas (PDF) com ${mod("O")}.`,
-    );
+    // the takeoff exists either way: say last which documents did not come with it, so they
+    // are added again from its files instead of being taken for filed
+    const missing = documents.length - filed;
+    if (missing > 0) {
+      useStore
+        .getState()
+        .setStatus(
+          `Takeoff "${project.name}" criado, mas ${missing === 1 ? "1 documento não foi enviado" : `${missing} documentos não foram enviados`}: adicione de novo em Arquivos → Documentos.`,
+        );
+    }
     return true;
   }
   if (pdfs.length > 0) {

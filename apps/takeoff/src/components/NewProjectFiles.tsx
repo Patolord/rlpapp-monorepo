@@ -55,7 +55,10 @@ export function NewProjectFiles({
   const [over, setOver] = useState(false);
   const pick = async () => {
     if (webMode) {
-      add(await pickBrowserFiles(DOCUMENT_ACCEPT, true));
+      // a cancelled picker comes back empty, late: writing the list read when it opened would
+      // bring back a file removed meanwhile
+      const picked = await pickBrowserFiles(DOCUMENT_ACCEPT, true);
+      if (picked.length > 0) add(picked);
       return;
     }
     const picked = await pickPdfs("Plantas do takeoff");
