@@ -263,7 +263,7 @@ function PunchRulesCard({ canWrite }: { canWrite: boolean }) {
               Exigir foto na marcação
             </label>
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Label htmlFor="punch-duplicate-window">Ignorar marcação repetida por</Label>
+              <Label htmlFor="punch-duplicate-window">Alertar marcação repetida em até</Label>
               <Input
                 id="punch-duplicate-window"
                 disabled={!canWrite}
@@ -277,8 +277,13 @@ function PunchRulesCard({ canWrite }: { canWrite: boolean }) {
                   setDraft({ ...draft, duplicateWindowMinutes: event.target.value })
                 }
               />
-              <span className="text-muted-foreground">minuto(s). 0 desliga a regra.</span>
+              <span className="text-muted-foreground">minuto(s). 0 desliga o alerta.</span>
             </div>
+            <p className="text-xs text-muted-foreground">
+              Nenhuma marcação é recusada por estas regras: o app pede foto e localização, e a
+              marcação que vier sem elas (ou repetida) é registrada no horário real com um alerta
+              para o RH conferir.
+            </p>
             {!minutesValid ? (
               <p className="text-xs text-destructive">Informe um valor entre 0 e 60.</p>
             ) : null}

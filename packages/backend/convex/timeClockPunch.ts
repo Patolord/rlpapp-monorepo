@@ -23,6 +23,7 @@ import { dayDetailValidator } from "./model/hr/timeClockValidators";
 import {
   timeClockDeclarableRole,
   timeClockGeofenceStatus,
+  timeClockPunchFlag,
   timeClockPunchKind,
   timeClockPunchRole,
   timeClockRequestStatus,
@@ -65,6 +66,8 @@ const punchValidator = v.object({
   offline: v.boolean(),
   nsr: v.number(),
   hash: v.string(),
+  /** Alertas da marcação (sem foto, sem localização...). */
+  flags: v.array(timeClockPunchFlag),
   /** Horários esquecidos enviados junto que ficaram de fora. */
   missedNotSent: v.number(),
 });
@@ -82,6 +85,8 @@ const receiptValidator = v.object({
   worksiteName: v.union(v.string(), v.null()),
   nsr: v.number(),
   hash: v.string(),
+  /** Alertas da marcação: ela foi registrada, mas o RH vai conferir. */
+  flags: v.array(timeClockPunchFlag),
   /** `true` quando o `clientPunchId` já existia (reenvio da fila offline). */
   duplicate: v.boolean(),
   /** Horários esquecidos enviados junto que não conferiam e ficaram de fora. */

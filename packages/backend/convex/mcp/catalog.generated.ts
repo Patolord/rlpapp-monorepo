@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 57 módulos, 435 funções públicas.
+// 57 módulos, 437 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -526,6 +526,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:adjustPunch": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:getDay": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getLiveStatus": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClock:getMonthIntegrity": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getMonthStats": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getPersonDay": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getTimeClockSettings": { kind: "permission", permission: "rh.ponto.read" },
@@ -538,6 +539,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:setProjectGeofence": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setUserSchedule": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:updateTimeClockSettings": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClock:verifyPunchChain": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockPunch:cancelRequest": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:generatePhotoUploadUrl": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:getContext": { kind: "authenticated" },

@@ -1,5 +1,6 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
 import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
+import { PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
 import type { FunctionReturnType } from "convex/server";
 import { CheckCircle2 } from "lucide-react-native";
 import { Modal, Platform, StyleSheet, Text, View } from "react-native";
@@ -46,6 +47,12 @@ export function ReceiptModal({ receipt, onClose }: { receipt: Receipt | null; on
               {receipt.duplicate ? (
                 <Text style={[type.caption, { color: colors.warning }]}>
                   Esta marcação já havia sido registrada.
+                </Text>
+              ) : null}
+              {receipt.flags.length > 0 ? (
+                <Text style={[type.caption, { color: colors.warning, textAlign: "center" }]}>
+                  Registrada com alerta para o RH:{" "}
+                  {receipt.flags.map((flag) => PUNCH_FLAG_LABELS[flag].toLowerCase()).join(", ")}.
                 </Text>
               ) : null}
               {receipt.missedNotSent > 0 ? (

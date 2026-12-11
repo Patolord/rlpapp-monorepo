@@ -130,6 +130,7 @@ import type * as model_hr_payrollWorkspace from "../model/hr/payrollWorkspace.js
 import type * as model_hr_timeClock from "../model/hr/timeClock.js";
 import type * as model_hr_timeClockDay from "../model/hr/timeClockDay.js";
 import type * as model_hr_timeClockDb from "../model/hr/timeClockDb.js";
+import type * as model_hr_timeClockIntegrity from "../model/hr/timeClockIntegrity.js";
 import type * as model_hr_timeClockPresence from "../model/hr/timeClockPresence.js";
 import type * as model_hr_timeClockPunch from "../model/hr/timeClockPunch.js";
 import type * as model_hr_timeClockRegister from "../model/hr/timeClockRegister.js";
@@ -396,6 +397,7 @@ declare const fullApi: ApiFromModules<{
   "model/hr/timeClock": typeof model_hr_timeClock;
   "model/hr/timeClockDay": typeof model_hr_timeClockDay;
   "model/hr/timeClockDb": typeof model_hr_timeClockDb;
+  "model/hr/timeClockIntegrity": typeof model_hr_timeClockIntegrity;
   "model/hr/timeClockPresence": typeof model_hr_timeClockPresence;
   "model/hr/timeClockPunch": typeof model_hr_timeClockPunch;
   "model/hr/timeClockRegister": typeof model_hr_timeClockRegister;

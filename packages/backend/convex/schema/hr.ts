@@ -86,6 +86,17 @@ export const timeClockRequestStatus = v.union(
   v.literal("canceled")
 );
 
+// Alertas da marcação (ver @rlpapp/shared/rh/punchFlags): o que fugiu da regra.
+// A marcação é registrada mesmo assim, com o horário real.
+export const timeClockPunchFlag = v.union(
+  v.literal("no_location"),
+  v.literal("no_photo"),
+  v.literal("photo_stale"),
+  v.literal("device_clock"),
+  v.literal("offline_late"),
+  v.literal("repeated")
+);
+
 // Resultado da checagem da posição contra as cercas das obras.
 export const timeClockGeofenceStatus = v.union(
   v.literal("not_controlled"),
@@ -310,10 +321,19 @@ export const hrTables = {
     offline: v.boolean(),
     deviceModel: v.optional(v.string()),
     appVersion: v.optional(v.string()),
+    // Alertas da marcação (sem foto, sem localização, relógio divergente...).
+    flags: v.optional(v.array(timeClockPunchFlag)),
     // Comprovante: número sequencial e hash SHA-256 da marcação.
     nsr: v.number(),
     hash: v.string(),
+    // Cadeia: com `hashVersion` 2, o hash cobre o conteúdo da marcação e o
+    // hash da marcação de NSR anterior (`prevHash`), então mudar ou apagar
+    // uma marcação quebra a cadeia. Sem versão: hash antigo, só do NSR,
+    // pessoa e horário.
+    hashVersion: v.optional(v.literal(2)),
+    prevHash: v.optional(v.string()),
   })
+    .index("by_nsr", ["nsr"])
     .index("by_date", ["date"])
     .index("by_user_and_date", ["userId", "date"])
     .index("by_client_punch_id", ["clientPunchId"]),

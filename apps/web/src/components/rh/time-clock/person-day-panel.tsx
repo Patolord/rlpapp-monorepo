@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
 import {
   describeWorkSchedule,
   PUNCH_ROLE_LABEL,
@@ -286,6 +287,11 @@ export function PersonDayPanel({
                     {BASIS_LABEL[item.basis]}
                     {item.offline ? " · sem internet" : ""}
                   </span>
+                  {item.flags.map((flag) => (
+                    <Badge key={flag} variant="warning" title={PUNCH_FLAG_DESCRIPTIONS[flag]}>
+                      {PUNCH_FLAG_LABELS[flag]}
+                    </Badge>
+                  ))}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {item.hasPhoto && item.punchId ? (

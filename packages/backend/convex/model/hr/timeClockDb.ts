@@ -226,6 +226,17 @@ export async function getPunchByClientId(
     .first();
 }
 
+/** Marcação de um NSR (a cadeia de hashes liga cada uma à de NSR anterior). */
+export async function getPunchByNsr(
+  ctx: Ctx,
+  nsr: number
+): Promise<Doc<"clockPunches"> | null> {
+  return await ctx.db
+    .query("clockPunches")
+    .withIndex("by_nsr", (q) => q.eq("nsr", nsr))
+    .first();
+}
+
 export async function nextNsr(ctx: MutationCtx): Promise<number> {
   const counter = await ctx.db
     .query("timeClockCounters")

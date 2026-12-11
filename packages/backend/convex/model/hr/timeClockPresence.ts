@@ -228,6 +228,7 @@ export async function getTimeClockDay(
       projectName: projectName(punch.projectId, punch.projectName),
       geofenceStatus: punch.geofenceStatus,
       offline: punch.offline,
+      flags: punch.flags ?? [],
     })),
     worksites,
     summary: {

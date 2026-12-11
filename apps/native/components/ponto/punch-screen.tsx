@@ -25,6 +25,7 @@ import {
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Image,
   Platform,
   Pressable,
@@ -211,25 +212,41 @@ export function PunchScreen() {
     return nearestWorksite(location.position, context.worksites);
   }, [context, location]);
 
-  const photoReady = Boolean(photo) && !photoExpired;
   const locationReady = location.status === "ok";
-  const canRegister =
-    !!context?.allowed &&
-    !sending &&
-    (!rules?.photoRequired || photoReady) &&
-    (!rules?.locationRequired || locationReady);
+  const locating = location.status === "loading" || location.status === "idle";
+  // Foto e localização são pedidas, mas nunca impedem a marcação: o que faltar
+  // vai como alerta para o RH (recusar empurraria o horário para o "horário
+  // informado", a prova mais fraca do ponto).
+  const canRegister = !!context?.allowed && !sending && !(rules?.locationRequired && locating);
 
-  /** Toque no botão: confere foto e local e, se algo não bate, pergunta antes. */
+  /** Toque no botão: confere foto e local e, se algo falta, pergunta antes. */
   function handlePress() {
     if (!context?.allowed || !rules || sending || !userId) return;
-    if (rules.photoRequired && !photoReady) {
-      toast.error(photoExpired ? "Foto expirada, tire uma nova foto." : "Tire uma foto para registrar o ponto.");
-      return;
-    }
-    if (rules.locationRequired && !locationReady && location.status !== "error") {
+    if (rules.locationRequired && locating) {
       toast.error("Aguarde a localização ser obtida.");
       return;
     }
+    const missing = [
+      rules.photoRequired && !photo ? "a foto" : null,
+      rules.photoRequired && photoExpired ? "uma foto nova (a atual expirou)" : null,
+      rules.locationRequired && !locationReady ? "a localização" : null,
+    ].filter((item): item is string => item !== null);
+    if (missing.length > 0) {
+      Alert.alert(
+        "Registrar mesmo assim?",
+        `Falta ${missing.join(" e ")}. A marcação é registrada no horário de agora e o RH recebe um alerta para conferir.`,
+        [
+          { text: "Voltar", style: "cancel" },
+          { text: "Registrar assim", onPress: proceedPress },
+        ]
+      );
+      return;
+    }
+    proceedPress();
+  }
+
+  function proceedPress() {
+    if (!context?.allowed || !rules || sending || !userId) return;
     const at = Date.now();
     const next = planPunch(context, pending, at);
     if (next.prompt) {
@@ -288,16 +305,6 @@ export function PunchScreen() {
 
   async function handleRegister(choice: { declaredRole?: PunchPromptOption["declaredRole"]; missed?: MissedPunch[] }) {
     if (!context?.allowed || !rules || sending || !userId) return;
-    if (rules.photoRequired && !photoReady) {
-      toast.error(photoExpired ? "Foto expirada, tire uma nova foto." : "Tire uma foto para registrar o ponto.");
-      return;
-    }
-    if (rules.locationRequired && !locationReady) {
-      toast.error(
-        location.status === "error" ? location.message : "Aguarde a localização ser obtida."
-      );
-      return;
-    }
     setSending(true);
 
     // A posição enviada é a de agora: uma leitura antiga (tela aberta há
@@ -308,12 +315,8 @@ export function PunchScreen() {
     if ((rules.locationRequired || position) && stale) {
       try {
         position = await obtainLocation();
-      } catch (error) {
-        setSending(false);
-        if (rules.locationRequired) {
-          toast.error(locationErrorMessage(error));
-          return;
-        }
+      } catch {
+        // Sem localização a marcação vai assim mesmo; o servidor marca o alerta.
         position = undefined;
       }
     }

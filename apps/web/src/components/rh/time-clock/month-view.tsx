@@ -30,6 +30,8 @@ import { MONTH_LABELS } from "@rlpapp/shared/rh/payrollLabels";
 import { formatCentsInput, parsePayrollAmountToCents } from "@/lib/rh/money";
 import { downloadCsv, formatDateKeyShort } from "@/lib/rh/time-clock";
 
+import { MonthIntegrityCard } from "./month-integrity-card";
+
 
 type MonthStats = FunctionReturnType<typeof api.timeClock.getMonthStats>;
 
@@ -188,6 +190,8 @@ export function TimeClockMonthView({
         <WorksiteTable stats={stats} />
         <PersonTable stats={stats} />
       </div>
+
+      <MonthIntegrityCard year={year} month={month} />
     </div>
   );
 }

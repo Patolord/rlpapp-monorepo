@@ -498,6 +498,23 @@ One clock-in or clock-out of a user, with photo and/or position, a sequential
 number (NSR, from `timeClockCounters`) and a hash for the receipt. The kind
 comes from its position in the day.
 
+### Punch flag
+UI: "Alerta" of a punch ("Sem localização", "Sem foto", "Foto antiga",
+"Relógio do aparelho divergente", "Enviada com muito atraso", "Toque
+repetido"). Code: `clockPunches.flags`; labels in
+`@rlpapp/shared/rh/punchFlags`.
+What broke a rule when the punch was made. The punch is never refused for
+it: it is registered at the real time and HR sees the alert.
+Avoid: rejected punch, invalid punch.
+
+### Punch chain
+UI: "Selo da cadeia", "Conferir cadeia" (Ponto → Mensal). Code:
+`clockPunches.hashVersion` 2 and `prevHash`; `model/hr/timeClockIntegrity.ts`.
+Each punch's hash covers its own content and the hash of the punch with the
+previous NSR, so changing or deleting one breaks the chain. The seal is the
+NSR and hash of the latest punch, kept outside the system when the month
+closes.
+
 ### Clock day
 UI: not named ("homem-dia" report). Code: `clockDays`.
 The daily summary of one user's punches, the base of the monthly man-day
