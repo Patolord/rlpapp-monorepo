@@ -544,7 +544,22 @@ effect, and all of them are kept.
 ### Clock settings
 UI: "Configurar ponto". Code: `clockSettings`.
 Whether photo and position are required, the duplicate window and the
-man-day cost.
+man-day cost. `repIdentity` holds the employer, INPI number and developer that
+go in the fiscal files.
+
+### Clock person CPF
+UI: "CPF" (Ponto → Configurar → Quem bate ponto). Code: `clockPersonCpfs`.
+The CPF of a user who clocks in, entered by HR. Users have no CPF of their own
+and are not linked to payroll employees; the fiscal files need it.
+
+### Fiscal time files
+UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:
+`@rlpapp/shared/rh/repFiles`, `model/hr/timeClockRepFiles.ts`.
+The files the labor inspection and the courts ask for (Portaria 671): the AFD
+lists every punch with its NSR and a SHA-256 chain, the AEJ lists the punches
+read as entry or exit, the informed times and the contracted hours. They are
+official only with the program registered at the INPI and a `.p7s` signature
+made with the employer's ICP-Brasil certificate outside the app.
 
 ## Assistant
 

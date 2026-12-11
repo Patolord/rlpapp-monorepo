@@ -273,9 +273,35 @@ export const hrTables = {
     // Último dia ("YYYY-MM-DD") em que cada lembrete saiu, para não repetir.
     entryReminderSentOn: v.optional(v.string()),
     exitReminderSentOn: v.optional(v.string()),
+    // Identificação nos arquivos fiscais (AFD e AEJ). CNPJ/CPF só com dígitos.
+    repIdentity: v.optional(
+      v.object({
+        employerDocument: v.string(),
+        employerName: v.string(),
+        // CNO (12 dígitos) ou CAEPF (14 dígitos), quando existir.
+        cnoOrCaepf: v.optional(v.string()),
+        // Registro do programa no INPI (REP-P); sem ele os arquivos não são oficiais.
+        inpiNumber: v.optional(v.string()),
+        // Desenvolvedor do programa; ausente = o próprio empregador.
+        developerDocument: v.optional(v.string()),
+        developerName: v.optional(v.string()),
+        developerEmail: v.optional(v.string()),
+      })
+    ),
     updatedAt: v.number(),
     updatedByUserId: v.optional(v.id("users")),
   }).index("by_key", ["key"]),
+  // CPF de quem bate ponto (vai no AFD e no AEJ). O ponto é do usuário do
+  // app, que não tem CPF no cadastro; o RH informa aqui.
+  clockPersonCpfs: defineTable({
+    userId: v.id("users"),
+    // Só dígitos (11).
+    cpf: v.string(),
+    updatedAt: v.number(),
+    updatedByUserId: v.id("users"),
+  })
+    .index("by_user", ["userId"])
+    .index("by_cpf", ["cpf"]),
   // Contadores monotônicos do ponto (ex.: NSR das marcações).
   timeClockCounters: defineTable({
     key: v.string(),

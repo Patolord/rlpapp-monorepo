@@ -135,6 +135,7 @@ import type * as model_hr_timeClockPresence from "../model/hr/timeClockPresence.
 import type * as model_hr_timeClockPunch from "../model/hr/timeClockPunch.js";
 import type * as model_hr_timeClockRegister from "../model/hr/timeClockRegister.js";
 import type * as model_hr_timeClockReminders from "../model/hr/timeClockReminders.js";
+import type * as model_hr_timeClockRepFiles from "../model/hr/timeClockRepFiles.js";
 import type * as model_hr_timeClockReview from "../model/hr/timeClockReview.js";
 import type * as model_hr_timeClockSettings from "../model/hr/timeClockSettings.js";
 import type * as model_hr_timeClockValidators from "../model/hr/timeClockValidators.js";
@@ -262,6 +263,7 @@ import type * as takeoffs from "../takeoffs.js";
 import type * as technicianActivity from "../technicianActivity.js";
 import type * as technicianPortal from "../technicianPortal.js";
 import type * as timeClock from "../timeClock.js";
+import type * as timeClockFiles from "../timeClockFiles.js";
 import type * as timeClockPunch from "../timeClockPunch.js";
 import type * as timeClockReminders from "../timeClockReminders.js";
 import type * as towers from "../towers.js";
@@ -402,6 +404,7 @@ declare const fullApi: ApiFromModules<{
   "model/hr/timeClockPunch": typeof model_hr_timeClockPunch;
   "model/hr/timeClockRegister": typeof model_hr_timeClockRegister;
   "model/hr/timeClockReminders": typeof model_hr_timeClockReminders;
+  "model/hr/timeClockRepFiles": typeof model_hr_timeClockRepFiles;
   "model/hr/timeClockReview": typeof model_hr_timeClockReview;
   "model/hr/timeClockSettings": typeof model_hr_timeClockSettings;
   "model/hr/timeClockValidators": typeof model_hr_timeClockValidators;
@@ -529,6 +532,7 @@ declare const fullApi: ApiFromModules<{
   technicianActivity: typeof technicianActivity;
   technicianPortal: typeof technicianPortal;
   timeClock: typeof timeClock;
+  timeClockFiles: typeof timeClockFiles;
   timeClockPunch: typeof timeClockPunch;
   timeClockReminders: typeof timeClockReminders;
   towers: typeof towers;

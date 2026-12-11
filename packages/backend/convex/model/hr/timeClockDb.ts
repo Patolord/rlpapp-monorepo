@@ -96,6 +96,32 @@ export async function saveSettings(
   }
 }
 
+export type RepIdentity = NonNullable<Doc<"clockSettings">["repIdentity"]>;
+
+/** Identificação dos arquivos fiscais (AFD e AEJ); `null` = não configurada. */
+export async function getRepIdentity(ctx: Ctx): Promise<RepIdentity | null> {
+  return (await getSettingsDoc(ctx))?.repIdentity ?? null;
+}
+
+export async function saveRepIdentity(
+  ctx: MutationCtx,
+  identity: RepIdentity,
+  userId: Id<"users">
+): Promise<void> {
+  const doc = await getSettingsDoc(ctx);
+  const meta = { updatedAt: Date.now(), updatedByUserId: userId };
+  if (doc) {
+    await ctx.db.patch("clockSettings", doc._id, { repIdentity: identity, ...meta });
+  } else {
+    await ctx.db.insert("clockSettings", {
+      key: "default",
+      ...toDocFields(defaultSettings()),
+      repIdentity: identity,
+      ...meta,
+    });
+  }
+}
+
 export type ReminderKind = "entrada" | "saida";
 
 /** Último dia ("YYYY-MM-DD") em que cada lembrete saiu. */

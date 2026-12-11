@@ -247,6 +247,8 @@ export const listClockPeople = pontoQuery({
       login: v.union(v.string(), v.null()),
       clocksIn: v.boolean(),
       schedule: v.union(timeClockWorkSchedule, v.null()),
+      /** CPF (só dígitos) para os arquivos fiscais. */
+      cpf: v.union(v.string(), v.null()),
     })
   ),
   handler: async (ctx) => {

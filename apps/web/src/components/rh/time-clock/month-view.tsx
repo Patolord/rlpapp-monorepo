@@ -30,6 +30,7 @@ import { MONTH_LABELS } from "@rlpapp/shared/rh/payrollLabels";
 import { formatCentsInput, parsePayrollAmountToCents } from "@/lib/rh/money";
 import { downloadCsv, formatDateKeyShort } from "@/lib/rh/time-clock";
 
+import { FiscalFilesCard } from "./fiscal-files-card";
 import { MonthIntegrityCard } from "./month-integrity-card";
 
 
@@ -192,6 +193,7 @@ export function TimeClockMonthView({
       </div>
 
       <MonthIntegrityCard year={year} month={month} />
+      <FiscalFilesCard year={year} month={month} />
     </div>
   );
 }
