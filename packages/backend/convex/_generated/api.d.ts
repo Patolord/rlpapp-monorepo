@@ -57,8 +57,8 @@ import type * as maintenanceLogs from "../maintenanceLogs.js";
 import type * as materialCaptures from "../materialCaptures.js";
 import type * as materialLookup from "../materialLookup.js";
 import type * as materials from "../materials.js";
-import type * as mcpCatalog from "../mcpCatalog.js";
 import type * as mcp_catalog from "../mcp/catalog.js";
+import type * as mcpCatalog from "../mcpCatalog.js";
 import type * as medicoes from "../medicoes.js";
 import type * as migrations from "../migrations.js";
 import type * as model_ai_applyIntents from "../model/ai/applyIntents.js";
@@ -204,6 +204,7 @@ import type * as model_procurement_takeoffAgentPhaseSettings from "../model/proc
 import type * as model_procurement_takeoffAgentPolicy from "../model/procurement/takeoffAgentPolicy.js";
 import type * as model_procurement_takeoffAgentReading from "../model/procurement/takeoffAgentReading.js";
 import type * as model_procurement_takeoffAgentReadingCalls from "../model/procurement/takeoffAgentReadingCalls.js";
+import type * as model_procurement_takeoffAgentReadingPictures from "../model/procurement/takeoffAgentReadingPictures.js";
 import type * as model_procurement_takeoffAgentReadingPrompt from "../model/procurement/takeoffAgentReadingPrompt.js";
 import type * as model_procurement_takeoffCatalog from "../model/procurement/takeoffCatalog.js";
 import type * as model_procurement_takeoffEstimate from "../model/procurement/takeoffEstimate.js";
@@ -214,6 +215,7 @@ import type * as model_procurement_takeoffPromotion from "../model/procurement/t
 import type * as model_procurement_takeoffProposals from "../model/procurement/takeoffProposals.js";
 import type * as model_procurement_takeoffSettings from "../model/procurement/takeoffSettings.js";
 import type * as model_procurement_takeoffValidators from "../model/procurement/takeoffValidators.js";
+import type * as model_procurement_takeoffWorkspacePdf from "../model/procurement/takeoffWorkspacePdf.js";
 import type * as model_procurement_takeoffWorkspaces from "../model/procurement/takeoffWorkspaces.js";
 import type * as model_procurement_takeoffs from "../model/procurement/takeoffs.js";
 import type * as model_sharepoint_files from "../model/sharepoint/files.js";
@@ -323,8 +325,8 @@ declare const fullApi: ApiFromModules<{
   materialCaptures: typeof materialCaptures;
   materialLookup: typeof materialLookup;
   materials: typeof materials;
-  mcpCatalog: typeof mcpCatalog;
   "mcp/catalog": typeof mcp_catalog;
+  mcpCatalog: typeof mcpCatalog;
   medicoes: typeof medicoes;
   migrations: typeof migrations;
   "model/ai/applyIntents": typeof model_ai_applyIntents;
@@ -470,6 +472,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffAgentPolicy": typeof model_procurement_takeoffAgentPolicy;
   "model/procurement/takeoffAgentReading": typeof model_procurement_takeoffAgentReading;
   "model/procurement/takeoffAgentReadingCalls": typeof model_procurement_takeoffAgentReadingCalls;
+  "model/procurement/takeoffAgentReadingPictures": typeof model_procurement_takeoffAgentReadingPictures;
   "model/procurement/takeoffAgentReadingPrompt": typeof model_procurement_takeoffAgentReadingPrompt;
   "model/procurement/takeoffCatalog": typeof model_procurement_takeoffCatalog;
   "model/procurement/takeoffEstimate": typeof model_procurement_takeoffEstimate;
@@ -480,6 +483,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffProposals": typeof model_procurement_takeoffProposals;
   "model/procurement/takeoffSettings": typeof model_procurement_takeoffSettings;
   "model/procurement/takeoffValidators": typeof model_procurement_takeoffValidators;
+  "model/procurement/takeoffWorkspacePdf": typeof model_procurement_takeoffWorkspacePdf;
   "model/procurement/takeoffWorkspaces": typeof model_procurement_takeoffWorkspaces;
   "model/procurement/takeoffs": typeof model_procurement_takeoffs;
   "model/sharepoint/files": typeof model_sharepoint_files;

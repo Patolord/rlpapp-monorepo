@@ -1,6 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { READ_ONLY_AGENT_TOKEN_MESSAGE } from "../convex/lib/agentTokens";
+import { assertSafePdfSourceUrl } from "../convex/model/procurement/takeoffWorkspacePdf";
 import { setup, withUser } from "./helpers";
 
 async function storeBlob(
@@ -190,5 +192,184 @@ describe("takeoffWorkspaces", () => {
         storageId: pdfA,
       })
     ).rejects.toThrow();
+  });
+
+  test("create preenche externalId, contagens e estimator quando omitidos", async () => {
+    const t = setup();
+    const user = await withUser(t, {
+      clerkId: "user_takeoff_create",
+      name: "Ana Orçamentista",
+      roles: ["takeoff"],
+    });
+
+    const created = await user.mutation(api.takeoffWorkspaces.create, {
+      name: "Obra Nova",
+      client: "Cliente Z",
+    });
+    expect(created.revision).toBe(1);
+
+    const detail = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    expect(detail.name).toBe("Obra Nova");
+    expect(detail.client).toBe("Cliente Z");
+    expect(detail.externalId.length).toBeGreaterThan(8);
+    expect(detail.drawingCount).toBe(0);
+    expect(detail.itemCount).toBe(0);
+    expect(detail.estimator).toBe("Ana Orçamentista");
+  });
+
+  test("update altera só os campos enviados; archive e restore escondem da lista", async () => {
+    const t = setup();
+    const user = await withUser(t, {
+      clerkId: "user_takeoff_update",
+      roles: ["takeoff"],
+    });
+    const created = await user.mutation(api.takeoffWorkspaces.create, {
+      name: "Antes",
+      client: "Alpha",
+      site: "Torre",
+    });
+
+    const updated = await user.mutation(api.takeoffWorkspaces.update, {
+      id: created.id,
+      name: "Depois",
+    });
+    expect(updated.revision).toBe(1);
+    const after = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    expect(after.name).toBe("Depois");
+    expect(after.client).toBe("Alpha");
+    expect(after.site).toBe("Torre");
+
+    await user.mutation(api.takeoffWorkspaces.archive, { id: created.id });
+    expect(await user.query(api.takeoffWorkspaces.list, {})).toHaveLength(0);
+    expect(
+      await user.query(api.takeoffWorkspaces.list, { includeArchived: true })
+    ).toHaveLength(1);
+
+    await user.mutation(api.takeoffWorkspaces.restore, { id: created.id });
+    expect(await user.query(api.takeoffWorkspaces.list, {})).toHaveLength(1);
+  });
+
+  test("attachPdf com contentBase64 registra a planta e cria o JSON do levantamento", async () => {
+    const t = setup();
+    const user = await withUser(t, {
+      clerkId: "user_takeoff_pdf",
+      roles: ["takeoff"],
+    });
+    const created = await user.mutation(api.takeoffWorkspaces.create, {
+      name: "Com planta",
+    });
+
+    const attached = await user.action(api.takeoffWorkspaces.attachPdf, {
+      workspaceId: created.id,
+      fileName: "pavimento.pdf",
+      contentBase64: btoa("%PDF-1.7 fake drawing"),
+    });
+    expect(attached.fileName).toBe("pavimento.pdf");
+    expect(attached.sizeBytes).toBeGreaterThan(0);
+    expect(attached.drawingCount).toBe(1);
+    expect(attached.drawingId).toBeTruthy();
+    expect(attached).not.toHaveProperty("storageId");
+
+    const detail = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    expect(detail.drawingCount).toBe(1);
+    expect(detail.files).toHaveLength(1);
+    expect(detail.files[0]?.fileName).toBe("pavimento.pdf");
+    expect(detail.projectUrl).toBeTruthy();
+  });
+
+  test("attachPdf recusa quem não tem takeoff.use, token somente-leitura e PDF inválido", async () => {
+    const t = setup();
+    const user = await withUser(t, {
+      clerkId: "user_takeoff_guards",
+      name: "Ana",
+      roles: ["takeoff"],
+    });
+    const created = await user.mutation(api.takeoffWorkspaces.create, { name: "Guards" });
+
+    const client = await withUser(t, {
+      clerkId: "user_client_pdf",
+      roles: ["client"],
+    });
+    await expect(
+      client.action(api.takeoffWorkspaces.attachPdf, {
+        workspaceId: created.id,
+        fileName: "x.pdf",
+        contentBase64: btoa("%PDF-1.7 x"),
+      })
+    ).rejects.toThrow();
+
+    await expect(
+      user.action(api.takeoffWorkspaces.attachPdf, {
+        workspaceId: created.id,
+        fileName: "x.pdf",
+        contentBase64: btoa("not a pdf"),
+      })
+    ).rejects.toThrow();
+
+    await expect(
+      user.action(api.takeoffWorkspaces.attachPdf, {
+        workspaceId: created.id,
+        fileName: "x.pdf",
+      })
+    ).rejects.toThrow();
+
+    const readOnly = await user.action(api.agentTokens.create, {
+      name: "Leitura",
+      permission: "read_only",
+    });
+    const asAgent = t.withIdentity({
+      subject: "user_takeoff_guards",
+      "agent_token.id": readOnly.id,
+      "agent_token.permission": "read_only",
+    });
+    await expect(
+      asAgent.action(api.takeoffWorkspaces.attachPdf, {
+        workspaceId: created.id,
+        fileName: "x.pdf",
+        contentBase64: btoa("%PDF-1.7 x"),
+      })
+    ).rejects.toThrow(READ_ONLY_AGENT_TOKEN_MESSAGE);
+  });
+});
+
+describe("sourceUrl de planta PDF", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("recusa http, localhost e IP privado", () => {
+    expect(() => assertSafePdfSourceUrl("http://files.example.com/a.pdf")).toThrow();
+    expect(() => assertSafePdfSourceUrl("https://localhost/a.pdf")).toThrow();
+    expect(() => assertSafePdfSourceUrl("https://192.168.0.10/a.pdf")).toThrow();
+    expect(() => assertSafePdfSourceUrl("https://10.0.0.2/a.pdf")).toThrow();
+    expect(assertSafePdfSourceUrl("https://files.example.com/a.pdf").hostname).toBe(
+      "files.example.com"
+    );
+  });
+
+  test("attachPdf baixa de sourceUrl https e anexa", async () => {
+    const t = setup();
+    const user = await withUser(t, {
+      clerkId: "user_takeoff_url",
+      roles: ["takeoff"],
+    });
+    const created = await user.mutation(api.takeoffWorkspaces.create, { name: "URL" });
+
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response("%PDF-1.7 from url", {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        })
+    );
+
+    const attached = await user.action(api.takeoffWorkspaces.attachPdf, {
+      workspaceId: created.id,
+      fileName: "sharepoint.pdf",
+      sourceUrl: "https://contoso.sharepoint.com/sites/projetos/planta.pdf",
+    });
+    expect(attached.fileName).toBe("sharepoint.pdf");
+    expect(attached.drawingCount).toBe(1);
   });
 });

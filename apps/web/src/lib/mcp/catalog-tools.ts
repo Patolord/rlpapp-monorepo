@@ -95,7 +95,8 @@ async function runCatalogCall(
   toolName: string,
   kind: FunctionKind,
   path: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  mapResult?: (data: unknown) => unknown
 ) {
   const startedAt = Date.now();
   try {
@@ -106,7 +107,7 @@ async function runCatalogCall(
       outcome: "success",
       durationMs: Date.now() - startedAt,
     });
-    return textResult(data);
+    return textResult(mapResult ? mapResult(data) : data);
   } catch (error) {
     const message = describeToolError(error);
     await safeRecord(options, {
@@ -128,9 +129,10 @@ function registerCuratedTool(
 ): void {
   const isQuery = isReadTool(spec, entry.type);
   const serverArgKeys = spec.serverArgs ? Object.keys(spec.serverArgs()) : [];
+  const omit = [...serverArgKeys, ...(spec.omitArgs ?? [])];
   const inputSchema = argsToInputSchema(entry.argsValidator, {
     fieldDescriptions: spec.fieldDescriptions,
-    omit: serverArgKeys,
+    omit,
   });
 
   server.registerTool(
@@ -152,7 +154,14 @@ function registerCuratedTool(
         ...(args as Record<string, unknown>),
         ...spec.serverArgs?.(),
       };
-      return await runCatalogCall(options, spec.name, entry.type, entry.path, merged);
+      return await runCatalogCall(
+        options,
+        spec.name,
+        entry.type,
+        entry.path,
+        merged,
+        spec.mapResult
+      );
     }
   );
 }
@@ -176,6 +185,7 @@ export function buildInstructions(
     "- Projects are called obras; measurements are medições. Hierarchy: project → tower → floor → environment → planned equipment (projectEquipment); physical equipment registered in the field links to a planned item.",
     "- Tools act as the connected user with their access roles; the backend enforces permissions and the app's audit log records writes.",
     "- Tools marked destructive (delete_*, archive_*) cannot be undone from here; confirm with the user before calling them.",
+    "- Takeoff Web workspaces (`list_takeoff_workspaces`, `create_takeoff_workspace`, `attach_takeoff_workspace_pdf`) are PDF drawing projects at /takeoff/app. They are not purchasing quantity lists (`list_takeoffs` / `create_takeoff`).",
   ];
   if (isReadOnlyPrincipal(principal)) {
     lines.push(

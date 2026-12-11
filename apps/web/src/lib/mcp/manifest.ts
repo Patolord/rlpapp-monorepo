@@ -11,9 +11,14 @@
  * - Diga quando usar, o que devolve e as unidades (epoch ms, centavos).
  * - Marque como `destructive` o que apaga/arquiva/revoga.
  * - Use `serverArgs` para argumentos que o agente nunca deveria informar (`now`).
+ * - Use `omitArgs` para argumentos que o agente também não informa e o servidor
+ *   não preenche (ex.: `projectStorageId`).
+ * - Use `mapResult` para tirar da resposta o que o agente não deve ver (ids de
+ *   storage, URLs de upload).
  * - Nunca inclua funções que devolvam tokens de QR code, ids de storage ou
  *   URLs de upload: as 6 ferramentas de engenharia já existentes (tools.ts)
- *   removem esses campos de propósito.
+ *   removem esses campos de propósito. `generateUploadUrl` e `registerPdf`
+ *   ficam de fora; anexar PDF do Takeoff Web é `attachPdf` (base64 ou URL).
  */
 
 import { ARQUIVOS_TOOLS } from "./manifest/arquivos";
@@ -25,6 +30,7 @@ import { ESTOQUE_EXTRA_TOOLS, ESTOQUE_TOOLS } from "./manifest/estoque";
 import { OBRAS_EXTRA_TOOLS, OBRAS_TOOLS } from "./manifest/obras";
 import { PAINEL_TOOLS } from "./manifest/painel";
 import { RH_TOOLS } from "./manifest/rh";
+import { TAKEOFF_WEB_TOOLS } from "./manifest/takeoff-web";
 
 export interface ToolSpec {
   /** Nome MCP: `^[a-zA-Z0-9_-]{1,64}$`. */
@@ -46,6 +52,13 @@ export interface ToolSpec {
   fieldDescriptions?: Record<string, string>;
   /** Argumentos preenchidos pelo servidor; saem do schema de entrada. */
   serverArgs?: () => Record<string, unknown>;
+  /**
+   * Argumentos que o agente não informa e o servidor não preenche; saem do
+   * schema de entrada (ex.: `projectStorageId`).
+   */
+  omitArgs?: readonly string[];
+  /** Transforma a resposta da função antes de devolver ao agente. */
+  mapResult?: (data: unknown) => unknown;
 }
 
 /** A ordem importa: é a ordem em que as ferramentas aparecem no MCP. */
@@ -56,6 +69,7 @@ export const TOOLS: readonly ToolSpec[] = [
   ...PAINEL_TOOLS,
   ...EQUIPE_TOOLS,
   ...COMPRAS_TOOLS,
+  ...TAKEOFF_WEB_TOOLS,
   ...ESTOQUE_TOOLS,
   ...RH_TOOLS,
   ...ESTOQUE_EXTRA_TOOLS,

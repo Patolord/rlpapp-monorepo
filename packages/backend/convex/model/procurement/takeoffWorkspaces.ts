@@ -61,8 +61,36 @@ export const takeoffWorkspaceMetadataInputValidator = v.object({
   itemCount: v.number(),
 });
 
+/** Create via MCP/UI: metadata may be omitted; the model fills defaults. */
+export const takeoffWorkspaceCreateInputValidator = v.object({
+  name: v.optional(v.string()),
+  client: v.optional(v.string()),
+  site: v.optional(v.string()),
+  proposalNumber: v.optional(v.string()),
+  estimator: v.optional(v.string()),
+  system: v.optional(v.string()),
+  externalId: v.optional(v.string()),
+  drawingCount: v.optional(v.number()),
+  itemCount: v.optional(v.number()),
+});
+
+/** Patch metadata of an existing workspace; omitted fields stay as they are. */
+export const takeoffWorkspaceUpdateInputValidator = v.object({
+  name: v.optional(v.string()),
+  client: v.optional(v.string()),
+  site: v.optional(v.string()),
+  proposalNumber: v.optional(v.string()),
+  estimator: v.optional(v.string()),
+  system: v.optional(v.string()),
+  externalId: v.optional(v.string()),
+});
+
 function trimField(value: string, maxLen: number): string {
   return value.trim().slice(0, maxLen);
+}
+
+function newExternalId(): string {
+  return crypto.randomUUID();
 }
 
 function sanitizeMetadata(input: {
@@ -231,19 +259,29 @@ export async function createTakeoffWorkspace(
   ctx: MutationCtx,
   user: Doc<"users">,
   input: {
-    name: string;
-    client: string;
-    site: string;
-    proposalNumber: string;
-    estimator: string;
-    system: string;
-    externalId: string;
-    drawingCount: number;
-    itemCount: number;
+    name?: string;
+    client?: string;
+    site?: string;
+    proposalNumber?: string;
+    estimator?: string;
+    system?: string;
+    externalId?: string;
+    drawingCount?: number;
+    itemCount?: number;
     projectStorageId?: Id<"_storage">;
   }
 ) {
-  const clean = sanitizeMetadata(input);
+  const clean = sanitizeMetadata({
+    name: input.name ?? "",
+    client: input.client ?? "",
+    site: input.site ?? "",
+    proposalNumber: input.proposalNumber ?? "",
+    estimator: input.estimator?.trim() ? input.estimator : (user.name ?? ""),
+    system: input.system ?? "",
+    externalId: input.externalId?.trim() ? input.externalId : newExternalId(),
+    drawingCount: input.drawingCount ?? 0,
+    itemCount: input.itemCount ?? 0,
+  });
   if (input.projectStorageId) {
     await assertStoredBlob(
       ctx,
@@ -331,6 +369,53 @@ export async function saveTakeoffWorkspace(
   return { revision: nextRevision, updatedAt: now };
 }
 
+export async function updateTakeoffWorkspace(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: {
+    id: Id<"takeoffWorkspaces">;
+    name?: string;
+    client?: string;
+    site?: string;
+    proposalNumber?: string;
+    estimator?: string;
+    system?: string;
+    externalId?: string;
+  }
+) {
+  const existing = await ctx.db.get("takeoffWorkspaces", input.id);
+  if (!existing) {
+    throw new ConvexError({
+      code: "WORKSPACE_NOT_FOUND",
+      message: "Levantamento não encontrado.",
+    });
+  }
+  const clean = sanitizeMetadata({
+    name: input.name ?? existing.name,
+    client: input.client ?? existing.client,
+    site: input.site ?? existing.site,
+    proposalNumber: input.proposalNumber ?? existing.proposalNumber,
+    estimator: input.estimator ?? existing.estimator,
+    system: input.system ?? existing.system,
+    externalId: input.externalId ?? existing.externalId,
+    drawingCount: existing.drawingCount,
+    itemCount: existing.itemCount,
+  });
+  const now = Date.now();
+  await ctx.db.patch("takeoffWorkspaces", input.id, {
+    name: clean.name,
+    client: clean.client,
+    site: clean.site,
+    proposalNumber: clean.proposalNumber,
+    estimator: clean.estimator,
+    system: clean.system,
+    externalId: clean.externalId,
+    updatedAt: now,
+    updatedByUserId: user._id,
+  });
+  return { id: input.id, revision: existing.revision, updatedAt: now };
+}
+
 export async function registerTakeoffWorkspacePdf(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -369,8 +454,9 @@ export async function registerTakeoffWorkspacePdf(
     trimField(input.contentType ?? blob.contentType ?? "application/pdf", 120) ||
     "application/pdf";
 
-  if (!existing) {
-    await ctx.db.insert("takeoffWorkspaceFiles", {
+  let fileId = existing?._id;
+  if (!fileId) {
+    fileId = await ctx.db.insert("takeoffWorkspaceFiles", {
       workspaceId: input.workspaceId,
       storageId: input.storageId,
       fileName,
@@ -383,6 +469,7 @@ export async function registerTakeoffWorkspacePdf(
 
   const url = await ctx.storage.getUrl(input.storageId);
   return {
+    id: fileId,
     storageId: input.storageId,
     fileName,
     sizeBytes: blob.size,

@@ -133,6 +133,123 @@ const catalog: CatalogEntry[] = [
     },
   },
   {
+    path: "takeoffWorkspaces:list",
+    module: "takeoffWorkspaces",
+    name: "list",
+    type: "query",
+    access: { kind: "permission", permission: "takeoff.use" },
+    allowed: true,
+    signature: "{ includeArchived?: boolean }",
+    argsValidator: {
+      type: "object",
+      value: {
+        includeArchived: { fieldType: { type: "boolean" }, optional: true },
+      },
+    },
+  },
+  {
+    path: "takeoffWorkspaces:get",
+    module: "takeoffWorkspaces",
+    name: "get",
+    type: "query",
+    access: { kind: "permission", permission: "takeoff.use" },
+    allowed: true,
+    signature: "{ id: Id<takeoffWorkspaces> }",
+    argsValidator: {
+      type: "object",
+      value: {
+        id: { fieldType: { type: "id", tableName: "takeoffWorkspaces" }, optional: false },
+      },
+    },
+  },
+  {
+    path: "takeoffWorkspaces:create",
+    module: "takeoffWorkspaces",
+    name: "create",
+    type: "mutation",
+    access: { kind: "permission", permission: "takeoff.use" },
+    allowed: true,
+    signature: "{ name?: string, projectStorageId?: Id<_storage> }",
+    argsValidator: {
+      type: "object",
+      value: {
+        name: { fieldType: { type: "string" }, optional: true },
+        client: { fieldType: { type: "string" }, optional: true },
+        projectStorageId: {
+          fieldType: { type: "id", tableName: "_storage" },
+          optional: true,
+        },
+      },
+    },
+  },
+  {
+    path: "takeoffWorkspaces:update",
+    module: "takeoffWorkspaces",
+    name: "update",
+    type: "mutation",
+    access: { kind: "permission", permission: "takeoff.use" },
+    allowed: true,
+    signature: "{ id: Id<takeoffWorkspaces>, name?: string }",
+    argsValidator: {
+      type: "object",
+      value: {
+        id: { fieldType: { type: "id", tableName: "takeoffWorkspaces" }, optional: false },
+        name: { fieldType: { type: "string" }, optional: true },
+      },
+    },
+  },
+  {
+    path: "takeoffWorkspaces:archive",
+    module: "takeoffWorkspaces",
+    name: "archive",
+    type: "mutation",
+    access: { kind: "permission", permission: "takeoff.use" },
+    allowed: true,
+    signature: "{ id: Id<takeoffWorkspaces> }",
+    argsValidator: {
+      type: "object",
+      value: {
+        id: { fieldType: { type: "id", tableName: "takeoffWorkspaces" }, optional: false },
+      },
+    },
+  },
+  {
+    path: "takeoffWorkspaces:restore",
+    module: "takeoffWorkspaces",
+    name: "restore",
+    type: "mutation",
+    access: { kind: "permission", permission: "takeoff.use" },
+    allowed: true,
+    signature: "{ id: Id<takeoffWorkspaces> }",
+    argsValidator: {
+      type: "object",
+      value: {
+        id: { fieldType: { type: "id", tableName: "takeoffWorkspaces" }, optional: false },
+      },
+    },
+  },
+  {
+    path: "takeoffWorkspaces:attachPdf",
+    module: "takeoffWorkspaces",
+    name: "attachPdf",
+    type: "action",
+    access: { kind: "permission", permission: "takeoff.use" },
+    allowed: true,
+    signature: "{ workspaceId: Id<takeoffWorkspaces>, fileName: string, contentBase64?: string, sourceUrl?: string }",
+    argsValidator: {
+      type: "object",
+      value: {
+        workspaceId: {
+          fieldType: { type: "id", tableName: "takeoffWorkspaces" },
+          optional: false,
+        },
+        fileName: { fieldType: { type: "string" }, optional: false },
+        contentBase64: { fieldType: { type: "string" }, optional: true },
+        sourceUrl: { fieldType: { type: "string" }, optional: true },
+      },
+    },
+  },
+  {
     path: "sharepoint:saveFile",
     module: "sharepoint",
     name: "saveFile",
@@ -481,6 +598,72 @@ describe("ferramentas derivadas do catálogo", () => {
       auth: "oauth",
       agent_token: null,
     });
+  });
+
+  test("Takeoff Web: full_access vê as ferramentas, omite storage e recusa read_only nas escritas", async () => {
+    const caller: ConvexCaller = {
+      call: async (_kind, path) => {
+        if (path === "takeoffWorkspaces:get") {
+          return {
+            id: "ws1",
+            name: "Obra",
+            projectStorageId: "kg2secret",
+            projectUrl: "https://files.example/project.json",
+            files: [
+              {
+                id: "file1",
+                storageId: "kg2pdf",
+                fileName: "planta.pdf",
+                url: "https://files.example/planta.pdf",
+              },
+            ],
+          };
+        }
+        if (path === "takeoffWorkspaces:create") return { id: "ws1", revision: 1 };
+        return [];
+      },
+    };
+    const full = await connect(buildHandler({ permission: "full_access", caller }));
+    clients.push(full);
+
+    const { tools } = await full.listTools();
+    const names = tools.map((tool) => tool.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "list_takeoff_workspaces",
+        "get_takeoff_workspace",
+        "create_takeoff_workspace",
+        "update_takeoff_workspace",
+        "archive_takeoff_workspace",
+        "restore_takeoff_workspace",
+        "attach_takeoff_workspace_pdf",
+      ])
+    );
+    const create = tools.find((tool) => tool.name === "create_takeoff_workspace");
+    expect(JSON.stringify(create?.inputSchema)).not.toContain("projectStorageId");
+
+    const got = await full.callTool({
+      name: "get_takeoff_workspace",
+      arguments: { id: "ws1" },
+    });
+    const parsed = JSON.parse((got.content as Array<{ text: string }>)[0]!.text) as {
+      appPath: string;
+      projectStorageId?: unknown;
+      files: Array<{ storageId?: unknown; fileName: string }>;
+    };
+    expect(parsed.appPath).toBe("/takeoff/app/ws1");
+    expect(parsed.projectStorageId).toBeUndefined();
+    expect(parsed.files[0]?.fileName).toBe("planta.pdf");
+    expect(parsed.files[0]?.storageId).toBeUndefined();
+
+    const readOnly = await connect(buildHandler({ permission: "read_only", caller }));
+    clients.push(readOnly);
+    const readOnlyNames = (await readOnly.listTools()).tools.map((tool) => tool.name);
+    expect(readOnlyNames).toContain("list_takeoff_workspaces");
+    expect(readOnlyNames).toContain("get_takeoff_workspace");
+    expect(readOnlyNames).not.toContain("create_takeoff_workspace");
+    expect(readOnlyNames).not.toContain("attach_takeoff_workspace_pdf");
+    expect(readOnlyNames).not.toContain("archive_takeoff_workspace");
   });
 
   test("sem catálogo o servidor continua servindo as ferramentas embutidas", async () => {
