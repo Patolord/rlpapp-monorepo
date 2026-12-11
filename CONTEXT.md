@@ -504,16 +504,22 @@ UI: "Alerta" of a punch ("Sem localização", "Sem foto", "Foto antiga",
 repetido"). Code: `clockPunches.flags`; labels in
 `@rlpapp/shared/rh/punchFlags`.
 What broke a rule when the punch was made. The punch is never refused for
-it: it is registered at the real time and HR sees the alert.
+it: it is registered and HR sees the alert. Its time is the server's when
+online; offline it is the device's clock at capture (never in the future),
+which a slow device clock can put earlier than the real moment.
 Avoid: rejected punch, invalid punch.
 
 ### Punch chain
 UI: "Selo da cadeia", "Conferir cadeia" (Ponto → Mensal). Code:
 `clockPunches.hashVersion` 2 and `prevHash`; `model/hr/timeClockIntegrity.ts`.
-Each punch's hash covers its own content and the hash of the punch with the
-previous NSR, so changing or deleting one breaks the chain. The seal is the
-NSR and hash of the latest punch, kept outside the system when the month
-closes.
+A version 2 punch's hash covers what was recorded (NSR, person, punch and
+capture times, position, photo, offline, the role answered in the app, flags)
+and the hash of the punch with the previous NSR, so changing one of those or
+deleting a punch breaks the chain. Fields derived later (worksite name,
+geofence status, time label) are not covered. Punches from before version 2
+are checked by their own hash but have no link to the previous one. The seal
+is the NSR and hash of the latest punch, kept outside the system when the
+month closes.
 
 ### Clock day
 UI: not named ("homem-dia" report). Code: `clockDays`.

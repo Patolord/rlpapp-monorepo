@@ -25,7 +25,14 @@ type MonthIntegrity = FunctionReturnType<typeof api.timeClock.getMonthIntegrity>
 type Signal = MonthIntegrity["signals"][number];
 type ChainIssue = FunctionReturnType<typeof api.timeClock.verifyPunchChain>["issues"][number];
 
-type ChainResult = { checked: number; legacy: number; issues: ChainIssue[] };
+type ChainResult = {
+  checked: number;
+  legacy: number;
+  issues: ChainIssue[];
+  /** Última marcação conferida: o resultado vale para a cadeia até ela. */
+  lastNsr: number | null;
+  lastHash: string | null;
+};
 
 function percent(share: number): string {
   return `${Math.round(share * 100)}%`;
@@ -73,7 +80,7 @@ function useChainCheck() {
     setRunning(true);
     setResult(null);
     try {
-      const total: ChainResult = { checked: 0, legacy: 0, issues: [] };
+      const total: ChainResult = { checked: 0, legacy: 0, issues: [], lastNsr: null, lastHash: null };
       let fromNsr: number | null = 1;
       while (fromNsr !== null) {
         const batch: FunctionReturnType<typeof api.timeClock.verifyPunchChain> = await convex.query(
@@ -83,6 +90,10 @@ function useChainCheck() {
         total.checked += batch.checked;
         total.legacy += batch.legacy;
         total.issues.push(...batch.issues);
+        if (batch.lastNsr !== null) {
+          total.lastNsr = batch.lastNsr;
+          total.lastHash = batch.lastHash;
+        }
         fromNsr = batch.nextNsr;
       }
       setResult(total);
@@ -103,6 +114,13 @@ function useChainCheck() {
 export function MonthIntegrityCard({ year, month }: { year: number; month: number }) {
   const data = useQuery(api.timeClock.getMonthIntegrity, { year, month });
   const chain = useChainCheck();
+  // A cadeia mudou depois da conferência (marcação nova ou apagada): o
+  // resultado vale só para a cadeia de antes.
+  const chainStale =
+    chain.result !== null &&
+    data !== undefined &&
+    (chain.result.lastNsr !== (data.chainHead?.nsr ?? null) ||
+      chain.result.lastHash !== (data.chainHead?.hash ?? null));
 
   async function copySeal() {
     if (!data?.chainHead) return;
@@ -152,7 +170,13 @@ export function MonthIntegrityCard({ year, month }: { year: number; month: numbe
                   <ShieldCheck />
                   {chain.running ? "Conferindo..." : "Conferir cadeia"}
                 </Button>
-                {chain.result ? (
+                {chain.result && chainStale && chain.result.issues.length === 0 ? (
+                  <span className="text-sm text-muted-foreground">
+                    A cadeia mudou depois da última conferência
+                    {chain.result.lastNsr !== null ? ` (até o NSR ${chain.result.lastNsr})` : ""}.
+                    Confira de novo.
+                  </span>
+                ) : chain.result ? (
                   chain.result.issues.length === 0 ? (
                     <span className="text-sm text-emerald-700">
                       {chain.result.checked} marcações conferidas, nenhum problema
@@ -162,7 +186,8 @@ export function MonthIntegrityCard({ year, month }: { year: number; month: numbe
                     </span>
                   ) : (
                     <span className="text-sm text-destructive">
-                      {chain.result.issues.length} problema(s) em {chain.result.checked} marcações.
+                      {chain.result.issues.length} problema(s) em {chain.result.checked} marcações
+                      {chainStale ? " (a cadeia mudou depois: confira de novo)." : "."}
                     </span>
                   )
                 ) : null}

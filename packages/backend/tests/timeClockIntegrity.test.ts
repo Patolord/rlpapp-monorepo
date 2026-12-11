@@ -169,6 +169,21 @@ describe("ponto: cadeia de hashes", () => {
     expect(second).toMatchObject({ checked: 1, nextNsr: null, issues: [] });
   });
 
+  test("NSR repetido no fim de um lote é apontado antes de passar ao próximo", async () => {
+    const { t, worker, hr } = await seed();
+    const [, b] = await punchDay(worker);
+    // Cópia da marcação de NSR 2: com lotes de 2, ela fica de fora do primeiro.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...copy } = (await ctx.db.get("clockPunches", b!.punchId))!;
+      void _id;
+      void _creationTime;
+      await ctx.db.insert("clockPunches", { ...copy, clientPunchId: "copia" });
+    });
+    const first = await hr.query(api.timeClock.verifyPunchChain, { fromNsr: 1, limit: 2 });
+    expect(first.nextNsr).toBe(3);
+    expect(first.issues).toEqual([expect.objectContaining({ kind: "duplicate_nsr", nsr: 2 })]);
+  });
+
   test("só quem vê o ponto confere a cadeia e a integridade do mês", async () => {
     const { worker } = await seed();
     await expect(worker.query(api.timeClock.verifyPunchChain, { fromNsr: 1 })).rejects.toThrow();

@@ -136,6 +136,18 @@ export async function verifyPunchChain(
   }
 
   const last = rows[rows.length - 1];
+  // O próximo lote começa no NSR seguinte: cópias do último NSR que ficaram
+  // além deste lote seriam puladas, então são apontadas aqui.
+  if (hasMore && last) {
+    const seen = new Set(rows.map((punch) => punch._id));
+    const sameNsr = await ctx.db
+      .query("clockPunches")
+      .withIndex("by_nsr", (q) => q.eq("nsr", last.nsr))
+      .take(MAX_CHAIN_BATCH);
+    for (const punch of sameNsr) {
+      if (!seen.has(punch._id)) issues.push(issueFor("duplicate_nsr", punch));
+    }
+  }
   return {
     checked: rows.length,
     legacy,
@@ -255,7 +267,7 @@ export function informedTimeSignals(
 
 /** Limite de leitura de um mês (35 pessoas × 4 marcações × 31 dias ≈ 4.300). */
 const MAX_MONTH_PUNCHES = 12_000;
-const MAX_MONTH_REQUESTS = 4_000;
+const MAX_MONTH_REQUESTS = 12_000;
 
 export async function getTimeClockMonthIntegrity(
   ctx: QueryCtx,
@@ -282,8 +294,11 @@ export async function getTimeClockMonthIntegrity(
         .withIndex("by_status_and_date", (q) =>
           q.eq("status", status).gte("date", range.from).lte("date", range.to)
         )
-        .take(MAX_MONTH_REQUESTS))
+        .take(MAX_MONTH_REQUESTS + 1))
     );
+  }
+  if (requests.length > MAX_MONTH_REQUESTS) {
+    throw ruleViolation("Horários informados demais no mês para conferir de uma vez.");
   }
 
   const punchCounts = new Map<string, number>();

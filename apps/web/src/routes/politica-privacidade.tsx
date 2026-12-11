@@ -111,11 +111,13 @@ function PoliticaPrivacidadePage() {
               </li>
             </ul>
             <p>
-              A localização é lida somente na tela de marcação de ponto, com o
-              app aberto, e enviada junto com a marcação. O app não acompanha
-              sua localização em segundo plano, fora das marcações, nos
-              intervalos ou fora da jornada. O microfone do dispositivo não é
-              utilizado.
+              A localização é lida somente com o app aberto e a seu pedido: na
+              tela de marcação de ponto, enviada junto com a marcação, e, para
+              quem configura o ponto, ao tocar em “Usar minha localização” para
+              cadastrar a cerca de uma obra (aí ela vira a posição da obra, não
+              um registro seu). O app não acompanha sua localização em segundo
+              plano, fora das marcações, nos intervalos ou fora da jornada. O
+              microfone do dispositivo não é utilizado.
             </p>
           </section>
 
@@ -154,9 +156,11 @@ function PoliticaPrivacidadePage() {
             <p>
               Essas permissões são opcionais no sistema operacional, mas
               necessárias para as funções de campo correspondentes. Você pode
-              revogá-las nas configurações do aparelho. Sem foto ou
-              localização, a marcação de ponto continua possível e fica com um
-              alerta para o RH conferir.
+              revogá-las nas configurações do aparelho. Na versão atual do app,
+              sem foto ou localização a marcação de ponto continua possível e
+              fica com um alerta para o RH conferir; versões anteriores do app
+              pedem a foto e a localização antes de liberar a marcação, então
+              atualize o app.
             </p>
           </section>
 
@@ -173,8 +177,9 @@ function PoliticaPrivacidadePage() {
                 marcou (foto).
               </li>
               <li>
-                <strong>Quem vê:</strong> apenas as pessoas do RH com a
-                permissão “Ver ponto”; a foto só é entregue a elas. Você vê suas
+                <strong>Quem vê:</strong> apenas os usuários com a permissão
+                “Ver ponto” (o RH e quem recebeu essa permissão individualmente,
+                como um encarregado); a foto só é entregue a eles. Você vê suas
                 marcações e comprovantes em “Minhas marcações”.
               </li>
               <li>

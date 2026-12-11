@@ -174,7 +174,7 @@ function ExcluirContaPage() {
           <section className="space-y-3">
             <h2 className="text-2xl font-semibold">Política completa</h2>
             <p>
-              Os termos desta página seguem a seção “9. Exclusão de conta” e as
+              Os termos desta página seguem a seção “10. Exclusão de conta” e as
               demais seções da{" "}
               <Link
                 to="/politica-privacidade"

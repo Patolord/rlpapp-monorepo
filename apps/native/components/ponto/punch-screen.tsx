@@ -25,7 +25,6 @@ import {
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   Image,
   Platform,
   Pressable,
@@ -43,6 +42,7 @@ import { TodaySlots } from "@/components/ponto/today-slots";
 import {
   AppButton,
   Banner,
+  ConfirmDialog,
   EmptyState,
   LoadingState,
   Pill,
@@ -153,6 +153,10 @@ export function PunchScreen() {
   const pending = usePendingPunches(userId);
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const locationRequested = useRef(false);
+  // Pergunta "Registrar mesmo assim?" aberta, com o que fazer se a pessoa confirmar.
+  const [confirm, setConfirm] = useState<{ description: string; onConfirm: () => void } | null>(null);
+  // A pessoa já aceitou registrar sem localização neste toque.
+  const locationWaived = useRef(false);
 
   // O dia lido no aparelho (marcações de hoje + fila offline) e o próximo toque.
   const todayRead = useMemo(() => readToday(context, pending, now), [context, pending, now]);
@@ -231,15 +235,16 @@ export function PunchScreen() {
       rules.photoRequired && photoExpired ? "uma foto nova (a atual expirou)" : null,
       rules.locationRequired && !locationReady ? "a localização" : null,
     ].filter((item): item is string => item !== null);
+    locationWaived.current = false;
     if (missing.length > 0) {
-      Alert.alert(
-        "Registrar mesmo assim?",
-        `Falta ${missing.join(" e ")}. A marcação é registrada no horário de agora e o RH recebe um alerta para conferir.`,
-        [
-          { text: "Voltar", style: "cancel" },
-          { text: "Registrar assim", onPress: proceedPress },
-        ]
-      );
+      const withoutLocation = rules.locationRequired && !locationReady;
+      setConfirm({
+        description: `Falta ${missing.join(" e ")}. A marcação é registrada no horário de agora e o RH recebe um alerta para conferir.`,
+        onConfirm: () => {
+          locationWaived.current = withoutLocation;
+          proceedPress();
+        },
+      });
       return;
     }
     proceedPress();
@@ -316,8 +321,21 @@ export function PunchScreen() {
       try {
         position = await obtainLocation();
       } catch {
-        // Sem localização a marcação vai assim mesmo; o servidor marca o alerta.
+        // Sem localização a marcação vai assim mesmo (o servidor marca o
+        // alerta), mas só depois de a pessoa confirmar.
         position = undefined;
+        if (rules.locationRequired && !locationWaived.current) {
+          setSending(false);
+          setConfirm({
+            description:
+              "Não deu para ler a localização agora. A marcação é registrada no horário de agora, sem localização, e o RH recebe um alerta para conferir.",
+            onConfirm: () => {
+              locationWaived.current = true;
+              void handleRegister(choice);
+            },
+          });
+          return;
+        }
       }
     }
 
@@ -586,6 +604,19 @@ export function PunchScreen() {
         nowMinute={prompt?.nowMinute ?? 24 * 60}
         onChoose={handleChoice}
         onClose={() => setPrompt(null)}
+      />
+
+      <ConfirmDialog
+        open={confirm !== null}
+        title="Registrar mesmo assim?"
+        description={confirm?.description}
+        confirmLabel="Registrar assim"
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          const action = confirm?.onConfirm;
+          setConfirm(null);
+          action?.();
+        }}
       />
 
       <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />

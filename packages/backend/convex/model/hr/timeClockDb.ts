@@ -20,6 +20,12 @@ export const DEFAULT_DUPLICATE_WINDOW_MINUTES = 1;
 /** Limite de leitura por dia/período (bem acima do tamanho da equipe). */
 const MAX_PUNCHES_PER_DAY = 4000;
 const MAX_DAYS_PER_RANGE = 20_000;
+/**
+ * Marcações de uma pessoa num dia lidas de uma vez. Toque repetido não é mais
+ * recusado (vira alerta), então o teto fica muito acima de qualquer dia real
+ * para a leitura do dia não perder marcações.
+ */
+const MAX_PUNCHES_PER_PERSON_DAY = 1000;
 
 // ---------------------------------------------------------------------------
 // Configurações
@@ -238,7 +244,7 @@ export async function listUserDayPunches(
   const punches = await ctx.db
     .query("clockPunches")
     .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", date))
-    .take(200);
+    .take(MAX_PUNCHES_PER_PERSON_DAY);
   return punches.sort((a, b) => a.punchedAt - b.punchedAt || a._creationTime - b._creationTime);
 }
 

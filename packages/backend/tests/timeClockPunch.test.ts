@@ -293,6 +293,35 @@ describe("timeClockPunch: registro pelo app", () => {
       ["photo_stale"],
       ["device_clock"],
     ]);
+
+    // Sem internet, a foto sobe junto com a marcação, horas depois: a idade
+    // conta da foto até a marcação, pelo relógio do aparelho.
+    const capturedAt = Date.now() - 3 * 60 * 60 * 1000;
+    const offlineFresh = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "offline-fresh",
+      capturedAt,
+      offline: true,
+      photoStorageId: photoId as Id<"_storage">,
+      photoCapturedAt: capturedAt - 60 * 1000,
+      ...POS,
+    });
+    expect(offlineFresh.flags).toEqual([]);
+    const offlineStale = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "offline-stale",
+      capturedAt: capturedAt + 60 * 1000,
+      offline: true,
+      photoStorageId: photoId as Id<"_storage">,
+      photoCapturedAt: capturedAt - 10 * 60 * 1000,
+      ...POS,
+    });
+    expect(offlineStale.flags).toEqual(["photo_stale"]);
+  });
+
+  test("horário fora da faixa de datas é recusado", async () => {
+    const { worker } = await seed();
+    await expect(
+      worker.mutation(api.timeClockPunch.register, { clientPunchId: "far", capturedAt: 1e20, ...POS })
+    ).rejects.toThrow("Horário da marcação inválido");
   });
 
   test("foto que não é JPEG/PNG/WebP (ex.: SVG) nunca é entregue ao painel", async () => {

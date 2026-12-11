@@ -308,7 +308,8 @@ export async function registerPunch(
 
   // Horário oficial: o do servidor; offline, vale o do aparelho (nunca no
   // futuro). Relógio divergente ou envio muito atrasado viram alerta.
-  if (!Number.isFinite(input.capturedAt) || input.capturedAt <= 0) {
+  // Fora da faixa de `Date` (±8,64e15 ms) o horário nem vira data.
+  if (!Number.isFinite(input.capturedAt) || input.capturedAt <= 0 || input.capturedAt > 8.64e15) {
     throw ruleViolation("Horário da marcação inválido");
   }
   const punchedAt = offline ? Math.min(input.capturedAt, now) : now;
@@ -354,10 +355,21 @@ export async function registerPunch(
     const file = await ctx.db.system.get("_storage", input.photoStorageId);
     if (file && (!file.contentType || isPunchPhotoType(file.contentType))) {
       photoStorageId = input.photoStorageId;
-      // A idade da foto conta do instante mais antigo conhecido: o upload
-      // (autoritativo, do servidor) ou a captura informada pelo aparelho.
-      const photoTakenAt = Math.min(file._creationTime, input.photoCapturedAt ?? Infinity);
-      if (!offline && now - photoTakenAt > PHOTO_MAX_AGE_MS) flags.add("photo_stale");
+      if (offline) {
+        // Sem internet a foto sobe depois: a idade conta da captura da foto
+        // até a da marcação, as duas pelo relógio do aparelho.
+        if (
+          input.photoCapturedAt !== undefined &&
+          input.capturedAt - input.photoCapturedAt > PHOTO_MAX_AGE_MS
+        ) {
+          flags.add("photo_stale");
+        }
+      } else {
+        // A idade da foto conta do instante mais antigo conhecido: o upload
+        // (autoritativo, do servidor) ou a captura informada pelo aparelho.
+        const photoTakenAt = Math.min(file._creationTime, input.photoCapturedAt ?? Infinity);
+        if (now - photoTakenAt > PHOTO_MAX_AGE_MS) flags.add("photo_stale");
+      }
     }
   }
   if (settings.photoRequired && !photoStorageId) flags.add("no_photo");
