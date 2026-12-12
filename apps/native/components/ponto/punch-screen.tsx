@@ -122,6 +122,8 @@ type PromptState =
   | { mode: "punch"; prompt: PunchPrompt; nowMinute: number }
   | { mode: "forgot"; prompt: PunchPrompt; nowMinute: number };
 
+type RegisterChoice = { declaredRole?: PunchPromptOption["declaredRole"]; missed?: MissedPunch[] };
+
 /**
  * Tela de marcação de ponto (no modelo de um REP-P): foto (opcional ou
  * obrigatória), localização e um botão que já diz o que vai registrar
@@ -154,7 +156,13 @@ export function PunchScreen() {
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const locationRequested = useRef(false);
   // Pergunta "Registrar mesmo assim?" aberta, com o que fazer se a pessoa confirmar.
-  const [confirm, setConfirm] = useState<{ description: string; onConfirm: () => void } | null>(null);
+  // A confirmação guarda o que fazer como dado: o registro roda com o estado
+  // da hora do toque (conexão inclusive), não o da hora da pergunta.
+  const [confirm, setConfirm] = useState<
+    | { description: string; then: "press"; withoutLocation: boolean }
+    | { description: string; then: "register"; choice: RegisterChoice }
+    | null
+  >(null);
   // A pessoa já aceitou registrar sem localização neste toque.
   const locationWaived = useRef(false);
 
@@ -240,10 +248,8 @@ export function PunchScreen() {
       const withoutLocation = rules.locationRequired && !locationReady;
       setConfirm({
         description: `Falta ${missing.join(" e ")}. A marcação é registrada no horário de agora e o RH recebe um alerta para conferir.`,
-        onConfirm: () => {
-          locationWaived.current = withoutLocation;
-          proceedPress();
-        },
+        then: "press",
+        withoutLocation,
       });
       return;
     }
@@ -308,7 +314,7 @@ export function PunchScreen() {
     void handleRegister({ declaredRole: option.declaredRole, missed: option.missed });
   }
 
-  async function handleRegister(choice: { declaredRole?: PunchPromptOption["declaredRole"]; missed?: MissedPunch[] }) {
+  async function handleRegister(choice: RegisterChoice) {
     if (!context?.allowed || !rules || sending || !userId) return;
     setSending(true);
 
@@ -332,10 +338,8 @@ export function PunchScreen() {
           setConfirm({
             description:
               "Não deu para ler a localização agora. A marcação é registrada no horário de agora, sem localização, e o RH recebe um alerta para conferir.",
-            onConfirm: () => {
-              locationWaived.current = true;
-              void handleRegister(choice);
-            },
+            then: "register",
+            choice,
           });
           return;
         }
@@ -616,9 +620,16 @@ export function PunchScreen() {
         confirmLabel="Registrar assim"
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
-          const action = confirm?.onConfirm;
+          const current = confirm;
           setConfirm(null);
-          action?.();
+          if (!current) return;
+          if (current.then === "press") {
+            locationWaived.current = current.withoutLocation;
+            proceedPress();
+          } else {
+            locationWaived.current = true;
+            void handleRegister(current.choice);
+          }
         }}
       />
 

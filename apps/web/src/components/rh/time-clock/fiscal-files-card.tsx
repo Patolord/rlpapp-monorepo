@@ -6,7 +6,9 @@ import {
   buildAej,
   buildAfd,
   encodeLatin1,
+  mergeAejChunks,
   resolveRepIdentity,
+  splitPeriod,
 } from "@rlpapp/shared/rh/repFiles";
 import { useConvex, useQuery } from "convex/react";
 import { FileDown } from "lucide-react";
@@ -23,6 +25,8 @@ import { PersonCpfDialog } from "./rep-identity-card";
 
 type MissingCpf = { userId: Id<"users">; personName: string };
 type Kind = "afd" | "aej";
+
+const AEJ_CHUNK_DAYS = 7;
 
 function monthBounds(year: number, month: number): { from: string; to: string } {
   const mm = String(month).padStart(2, "0");
@@ -48,6 +52,7 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
 
   async function generate(kind: Kind) {
     if (!identity?.employer || !identity.developer) return;
+    if (kind === "aej" && identity.aejBlocking.length > 0) return;
     const { employer, developer } = identity;
     setBusy(kind);
     setMissingCpf([]);
@@ -76,7 +81,12 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
         downloadText(text, afdFileName(employer));
         toast.success(`AFD gerado com ${records.length} marcação(ões)`);
       } else {
-        const data = await convex.query(api.timeClockFiles.getAejData, { from, to });
+        // Lido por semana, para o mês caber nos limites de uma leitura.
+        const chunks = [];
+        for (const part of splitPeriod(from, to, AEJ_CHUNK_DAYS)) {
+          chunks.push(await convex.query(api.timeClockFiles.getAejData, part));
+        }
+        const data = mergeAejChunks(chunks);
         if (data.missingCpf.length > 0) {
           setMissingCpf(data.missingCpf);
           return;
@@ -105,6 +115,7 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
   }
 
   const blocked = !identity || identity.blocking.length > 0;
+  const aejBlocked = blocked || identity.aejBlocking.length > 0;
 
   return (
     <Card>
@@ -121,12 +132,12 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
             <FileDown className="size-4" />
             {busy === "afd" ? "Gerando AFD…" : "Baixar AFD"}
           </Button>
-          <Button size="sm" variant="outline" disabled={blocked || busy !== null} onClick={() => void generate("aej")}>
+          <Button size="sm" variant="outline" disabled={aejBlocked || busy !== null} onClick={() => void generate("aej")}>
             <FileDown className="size-4" />
             {busy === "aej" ? "Gerando AEJ…" : "Baixar AEJ"}
           </Button>
         </div>
-        {identity?.blocking.map((message) => (
+        {[...(identity?.blocking ?? []), ...(identity?.aejBlocking ?? [])].map((message) => (
           <p key={message} className="text-sm text-destructive">
             {message}
           </p>

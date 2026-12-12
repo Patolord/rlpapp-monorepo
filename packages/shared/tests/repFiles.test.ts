@@ -14,11 +14,13 @@ import {
   isValidCnpj,
   isValidCpf,
   latin1Text,
+  mergeAejChunks,
   REP_SIGNATURE_LINE,
   repDateTime,
   resolveRepIdentity,
   type RepDeveloper,
   type RepEmployer,
+  splitPeriod,
 } from "../src/rh/repFiles";
 
 const employer: RepEmployer = {
@@ -147,6 +149,63 @@ describe("AEJ", () => {
     ]);
   });
 
+  test("código do horário na primeira entrada mesmo depois de uma saída sem par; motivo vazio no arquivo cai no padrão", () => {
+    const at = (h: number) => Date.parse(`2026-03-10T${String(h).padStart(2, "0")}:00:00-03:00`);
+    const marks = aejDayMarks(
+      [
+        { at: at(6), role: "saida_extra", informed: true, reason: null },
+        { at: at(7), role: "entrada", informed: false, reason: null },
+        { at: at(8), role: "desconsiderada", informed: false, reason: "|" },
+        { at: at(13), role: "entrada_extra", informed: false, reason: null },
+      ],
+      "J1"
+    );
+    expect(marks.map((mark) => [mark.kind, mark.seq, mark.scheduleCode, mark.reason])).toEqual([
+      ["S", 1, null, "Horário informado e aprovado pelo RH"],
+      ["E", 2, "J1", null],
+      ["D", 2, null, "Marcação desconsiderada pelo RH"],
+      ["E", 3, null, null],
+    ]);
+  });
+
+  test("mês em semanas, juntado num arquivo só", () => {
+    expect(splitPeriod("2026-02-01", "2026-02-28", 7)).toEqual([
+      { from: "2026-02-01", to: "2026-02-07" },
+      { from: "2026-02-08", to: "2026-02-14" },
+      { from: "2026-02-15", to: "2026-02-21" },
+      { from: "2026-02-22", to: "2026-02-28" },
+    ]);
+    expect(splitPeriod("2026-03-30", "2026-03-31", 7)).toEqual([{ from: "2026-03-30", to: "2026-03-31" }]);
+
+    const schedule = { ...DEFAULT_WORK_SCHEDULE };
+    const other = { ...DEFAULT_WORK_SCHEDULE, startMinute: DEFAULT_WORK_SCHEDULE.startMinute + 60 };
+    const mark = (at: number, scheduleCode: string | null) => ({
+      at, kind: "E" as const, seq: 1, informed: false, scheduleCode, reason: null,
+    });
+    const merged = mergeAejChunks([
+      {
+        schedules: [{ code: "J1", schedule }],
+        people: [{ userId: "u1", name: "Bruno", cpf: "11144477735", marks: [mark(1, "J1")] }],
+        missingCpf: [],
+      },
+      {
+        // No segundo trecho a mesma jornada veio com outro código.
+        schedules: [{ code: "J1", schedule: other }, { code: "J2", schedule }],
+        people: [
+          { userId: "u1", name: "Bruno", cpf: "11144477735", marks: [mark(2, "J2"), mark(3, null)] },
+          { userId: "u2", name: "Ana", cpf: null, marks: [mark(4, "J1")] },
+        ],
+        missingCpf: [{ userId: "u2", personName: "Ana" }],
+      },
+    ]);
+    expect(merged.schedules).toEqual([{ code: "J1", schedule }, { code: "J2", schedule: other }]);
+    expect(merged.people.map((p) => [p.name, p.marks.map((m) => [m.at, m.scheduleCode])])).toEqual([
+      ["Ana", [[4, "J2"]]],
+      ["Bruno", [[1, "J1"], [2, "J1"], [3, null]]],
+    ]);
+    expect(merged.missingCpf).toEqual([{ userId: "u2", personName: "Ana" }]);
+  });
+
   test("arquivo com cabeçalho, REP, vínculos, horários, marcações, programa e trailer", () => {
     const file = buildAej({
       employer: { ...employer, cnoOrCaepf: "123456789012" },
@@ -209,9 +268,23 @@ describe("identificação", () => {
     expect(resolved.unofficial[0]).toContain("tratamento de ponto assina o AEJ");
   });
 
-  test("sem empregador ou e-mail não gera", () => {
+  test("sem empregador não gera nenhum; sem e-mail do desenvolvedor só o AEJ fica de fora", () => {
     const resolved = resolveRepIdentity(null);
     expect(resolved.employer).toBeNull();
-    expect(resolved.blocking).toHaveLength(2);
+    expect(resolved.blocking).toHaveLength(1);
+    expect(resolved.aejBlocking).toHaveLength(1);
+
+    const noEmail = resolveRepIdentity({
+      employerDocument: "11222333000181",
+      employerName: "RLP Engenharia Ltda",
+      cnoOrCaepf: null,
+      inpiNumber: null,
+      developerDocument: null,
+      developerName: null,
+      developerEmail: null,
+    });
+    expect(noEmail.blocking).toEqual([]);
+    expect(noEmail.aejBlocking).toHaveLength(1);
+    expect(noEmail.developer?.document).toBe("11222333000181");
   });
 });

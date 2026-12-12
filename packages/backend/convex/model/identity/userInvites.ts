@@ -106,5 +106,13 @@ export async function deleteInvitedUser(
   if (user.clerkId || user.invitedAt === undefined) {
     throw ruleViolation("Este usuário já aceitou o convite");
   }
+  // Um horário incluído pelo RH precisa da pessoa (nome e CPF nos arquivos fiscais).
+  const clockRecord = await ctx.db
+    .query("clockPunchRequests")
+    .withIndex("by_user", (q) => q.eq("userId", id))
+    .first();
+  if (clockRecord) {
+    throw ruleViolation("Esta pessoa já tem horários no ponto. Desative o usuário em vez de cancelar o convite.");
+  }
   await ctx.db.delete("users", id);
 }

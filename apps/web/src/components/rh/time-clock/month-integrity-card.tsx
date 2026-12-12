@@ -4,7 +4,7 @@ import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/pu
 import type { FunctionReturnType } from "convex/server";
 import { useConvex, useQuery } from "convex/react";
 import { Copy, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { Component, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -113,6 +113,40 @@ function useChainCheck() {
  * marcações com alerta e sinais de horários informados demais ou repetidos.
  */
 export function MonthIntegrityCard({ year, month }: { year: number; month: number }) {
+  return (
+    <IntegrityErrorBoundary key={year * 100 + month}>
+      <MonthIntegrityContent year={year} month={month} />
+    </IntegrityErrorBoundary>
+  );
+}
+
+/** Uma recusa da conferência (mês grande demais, por exemplo) fica só neste
+ * cartão; o resto da visão mensal continua de pé. */
+class IntegrityErrorBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  state: { error: unknown } = { error: undefined };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error ?? new Error() };
+  }
+
+  render() {
+    if (this.state.error === undefined) return this.props.children;
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Integridade e horários informados</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-destructive">
+            {getErrorMessage(this.state.error, "Não foi possível conferir a integridade do mês.")}
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+}
+
+function MonthIntegrityContent({ year, month }: { year: number; month: number }) {
   const data = useQuery(api.timeClock.getMonthIntegrity, { year, month });
   const chain = useChainCheck();
   // A cadeia mudou depois da conferência (marcação nova ou apagada): o

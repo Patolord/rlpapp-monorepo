@@ -22,10 +22,11 @@ const MAX_PUNCHES_PER_DAY = 4000;
 const MAX_DAYS_PER_RANGE = 20_000;
 /**
  * Marcações de uma pessoa num dia lidas de uma vez. Toque repetido não é mais
- * recusado (vira alerta), então o teto fica muito acima de qualquer dia real
- * para a leitura do dia não perder marcações.
+ * recusado (vira alerta), então o teto fica muito acima de qualquer dia real;
+ * o registro recusa a marcação além dele, para a leitura do dia nunca perder
+ * marcações.
  */
-const MAX_PUNCHES_PER_PERSON_DAY = 1000;
+export const MAX_PUNCHES_PER_PERSON_DAY = 1000;
 
 // ---------------------------------------------------------------------------
 // Configurações

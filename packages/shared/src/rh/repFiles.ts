@@ -182,10 +182,14 @@ export type StoredRepIdentity = {
 export function resolveRepIdentity(stored: StoredRepIdentity | null): {
   employer: RepEmployer | null;
   developer: RepDeveloper | null;
+  /** Impede os dois arquivos. */
   blocking: string[];
+  /** Impede só o AEJ (o e-mail do desenvolvedor sai no registro "08"). */
+  aejBlocking: string[];
   unofficial: string[];
 } {
   const blocking: string[] = [];
+  const aejBlocking: string[] = [];
   const unofficial: string[] = [];
   const employerDocument = onlyDigits(stored?.employerDocument);
   const employerName = stored?.employerName?.trim() ?? "";
@@ -193,14 +197,14 @@ export function resolveRepIdentity(stored: StoredRepIdentity | null): {
     blocking.push("Informe o CNPJ e a razão social do empregador em Configurar.");
   }
   const developerEmail = stored?.developerEmail?.trim() ?? "";
-  if (!developerEmail) blocking.push("Informe o e-mail do desenvolvedor do programa em Configurar.");
+  if (!developerEmail) aejBlocking.push("Para o AEJ, informe o e-mail do desenvolvedor do programa em Configurar.");
   const inpiNumber = onlyDigits(stored?.inpiNumber);
   if (!inpiNumber) unofficial.push("Sem o número de registro do programa no INPI.");
   unofficial.push(
     "O fabricante ou desenvolvedor do REP assina o AFD e o desenvolvedor do programa de tratamento de ponto assina o AEJ. Cada responsável usa seu certificado ICP-Brasil e gera a assinatura em arquivo separado (.p7s)."
   );
   if (!employerDocument || !employerName) {
-    return { employer: null, developer: null, blocking, unofficial };
+    return { employer: null, developer: null, blocking, aejBlocking, unofficial };
   }
   const employer: RepEmployer = {
     document: employerDocument,
@@ -213,7 +217,7 @@ export function resolveRepIdentity(stored: StoredRepIdentity | null): {
     name: stored?.developerName?.trim() || employerName,
     email: developerEmail,
   };
-  return { employer, developer, blocking, unofficial };
+  return { employer, developer, blocking, aejBlocking, unofficial };
 }
 
 // ---------------------------------------------------------------------------
@@ -356,9 +360,12 @@ export function aejDayMarks(items: AejDayItem[], scheduleCode: string): AejMark[
   const sorted = [...items].sort((a, b) => a.at - b.at);
   const marks: AejMark[] = [];
   let seq = 0;
+  // O código do horário vai na primeira entrada, mesmo depois de uma saída sem par.
+  let entrySeen = false;
   for (const item of sorted) {
     let kind: AejMarkKind;
-    let reason = item.reason;
+    // Um motivo que vira texto vazio no arquivo (só "|", por exemplo) cai no padrão.
+    let reason = item.reason && latin1Text(item.reason) ? item.reason : null;
     if (ENTRY_ROLES.has(item.role)) {
       kind = "E";
       seq += 1;
@@ -376,9 +383,10 @@ export function aejDayMarks(items: AejDayItem[], scheduleCode: string): AejMark[
       kind,
       seq: Math.max(seq, 1),
       informed: item.informed,
-      scheduleCode: kind === "E" && seq === 1 ? scheduleCode : null,
+      scheduleCode: kind === "E" && !entrySeen ? scheduleCode : null,
       reason: kind === "D" || item.informed ? reason : null,
     });
+    if (kind === "E") entrySeen = true;
   }
   return marks;
 }
@@ -424,6 +432,67 @@ export type AejPerson = {
   name: string;
   marks: AejMark[];
 };
+
+/** Datas de `from` a `to` em trechos de até `days` dias (o AEJ do mês é lido por semana). */
+export function splitPeriod(from: string, to: string, days: number): Array<{ from: string; to: string }> {
+  const dayMs = 86_400_000;
+  const end = Date.parse(`${to}T00:00:00Z`);
+  const parts: Array<{ from: string; to: string }> = [];
+  for (let start = Date.parse(`${from}T00:00:00Z`); start <= end; start += days * dayMs) {
+    const last = Math.min(start + (days - 1) * dayMs, end);
+    parts.push({
+      from: new Date(start).toISOString().slice(0, 10),
+      to: new Date(last).toISOString().slice(0, 10),
+    });
+  }
+  return parts;
+}
+
+/** Um trecho do AEJ como o backend devolve. */
+export type AejChunk<UserId extends string = string> = {
+  schedules: Array<{ code: string; schedule: WorkSchedule }>;
+  people: Array<{ userId: UserId; name: string; cpf: string | null; marks: AejMark[] }>;
+  missingCpf: Array<{ userId: UserId; personName: string }>;
+};
+
+/**
+ * Junta trechos consecutivos do AEJ num só: cada vínculo (pessoa e CPF) aparece
+ * uma vez, com as marcações na ordem, e cada jornada ganha um código só.
+ */
+export function mergeAejChunks<UserId extends string>(chunks: AejChunk<UserId>[]): AejChunk<UserId> {
+  const schedules = new Map<string, { code: string; schedule: WorkSchedule }>();
+  const people = new Map<string, AejChunk<UserId>["people"][number]>();
+  const missing = new Map<UserId, string>();
+  for (const chunk of chunks) {
+    const codes = new Map<string, string>();
+    for (const { code, schedule } of chunk.schedules) {
+      const key = scheduleKey(schedule);
+      let entry = schedules.get(key);
+      if (!entry) schedules.set(key, (entry = { code: `J${schedules.size + 1}`, schedule }));
+      codes.set(code, entry.code);
+    }
+    for (const person of chunk.people) {
+      const key = `${person.userId}|${person.cpf ?? ""}`;
+      let merged = people.get(key);
+      if (!merged) people.set(key, (merged = { ...person, marks: [] }));
+      for (const mark of person.marks) {
+        merged.marks.push({
+          ...mark,
+          scheduleCode: mark.scheduleCode === null ? null : (codes.get(mark.scheduleCode) ?? mark.scheduleCode),
+        });
+      }
+    }
+    for (const { userId, personName } of chunk.missingCpf) missing.set(userId, personName);
+  }
+  const byName = (a: string, b: string) => a.localeCompare(b, "pt-BR");
+  return {
+    schedules: [...schedules.values()],
+    people: [...people.values()].sort((a, b) => byName(a.name, b.name)),
+    missingCpf: [...missing]
+      .map(([userId, personName]) => ({ userId, personName }))
+      .sort((a, b) => byName(a.personName, b.personName)),
+  };
+}
 
 export function aejFileName(employer: RepEmployer, from: string, to: string): string {
   return `AEJ_${onlyDigits(employer.document)}_${from}_${to}.txt`;

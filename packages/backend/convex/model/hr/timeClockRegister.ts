@@ -24,6 +24,7 @@ import {
   getSettings,
   listGeofencedProjects,
   listUserDayPunches,
+  MAX_PUNCHES_PER_PERSON_DAY,
   nextNsr,
   recomputeDaySummary,
 } from "./timeClockDb";
@@ -375,6 +376,10 @@ export async function registerPunch(
   if (settings.photoRequired && !photoStorageId) flags.add("no_photo");
 
   const dayPunches = await listUserDayPunches(ctx, user._id, date);
+  // Só um aparelho com defeito ou um abuso chega aqui (dia real tem poucas).
+  if (dayPunches.length >= MAX_PUNCHES_PER_PERSON_DAY) {
+    throw ruleViolation("Limite de marcações do dia atingido. Fale com o RH.");
+  }
 
   // Toque repetido: pouco depois da marcação anterior (no tempo, não na
   // ordem de chegada: a fila offline entrega marcações antigas depois).

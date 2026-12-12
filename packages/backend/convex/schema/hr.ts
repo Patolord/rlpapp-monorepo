@@ -303,6 +303,7 @@ export const hrTables = {
     updatedByUserId: v.id("users"),
   })
     .index("by_user_and_through", ["userId", "through"])
+    .index("by_through", ["through"])
     .index("by_cpf", ["cpf"]),
   // Contadores monotônicos do ponto (ex.: NSR das marcações).
   timeClockCounters: defineTable({

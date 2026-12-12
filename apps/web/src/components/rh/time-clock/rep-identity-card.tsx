@@ -3,7 +3,7 @@ import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatTaxId } from "@rlpapp/shared/formatters";
 import { isValidCpf, onlyDigits, type StoredRepIdentity } from "@rlpapp/shared/rh/repFiles";
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -68,11 +68,27 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Recarrega o formulário a cada mudança gravada (inclusive a própria, que
-  // volta formatada).
+  // Valores gravados de onde o formulário partiu, para saber o que a pessoa mudou.
+  const base = useRef<Draft | null>(null);
+  // Depois de salvar, o formulário volta inteiro com o gravado (formatado).
+  const reloadAll = useRef(false);
+
+  // A cada mudança gravada (por outra pessoa também), os campos não editados
+  // acompanham o gravado e os editados ficam como estão.
   const identityKey = identity ? JSON.stringify(identity) : null;
   useEffect(() => {
-    if (identity) setDraft(toDraft(identity));
+    if (!identity) return;
+    const next = toDraft(identity);
+    const from = base.current;
+    const all = reloadAll.current;
+    setDraft((current) => {
+      if (!current || !from || all) return next;
+      const merged = { ...next };
+      for (const { key } of FIELDS) if (current[key] !== from[key]) merged[key] = current[key];
+      return merged;
+    });
+    base.current = next;
+    reloadAll.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando o gravado muda
   }, [identityKey]);
 
@@ -85,6 +101,7 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
     setSaving(true);
     try {
       const value = (key: keyof StoredRepIdentity) => draft[key].trim() || null;
+      reloadAll.current = true;
       await save({
         employerDocument: value("employerDocument"),
         employerName: value("employerName"),
@@ -96,6 +113,7 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
       });
       toast.success("Identificação dos arquivos fiscais salva");
     } catch (error) {
+      reloadAll.current = false;
       toast.error(getErrorMessage(error, "Erro ao salvar"));
     } finally {
       setSaving(false);
