@@ -57,8 +57,8 @@ function decodeBase64(base64: string): Uint8Array<ArrayBuffer> {
 }
 
 function assertPdfMagic(bytes: Uint8Array): void {
-  const head = new TextDecoder("latin1").decode(bytes.slice(0, 5));
-  if (!head.startsWith("%PDF")) {
+  const head = new TextDecoder().decode(bytes.subarray(0, 5));
+  if (!head.startsWith("%PDF-")) {
     throw new ConvexError({
       code: "INVALID_PDF",
       message: "O arquivo não é um PDF válido.",
@@ -99,8 +99,9 @@ export function assertSafePdfSourceUrl(raw: string): URL {
       message: "sourceUrl precisa ser https.",
     });
   }
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
   if (
+    url.username || url.password ||
     BLOCKED_HOSTS.has(host) ||
     host.endsWith(".localhost") ||
     host.endsWith(".internal") ||
@@ -118,10 +119,24 @@ export function assertSafePdfSourceUrl(raw: string): URL {
 
 async function fetchPdfFromUrl(raw: string): Promise<Uint8Array<ArrayBuffer>> {
   const url = assertSafePdfSourceUrl(raw);
-  const response = await fetch(url, {
-    redirect: "follow",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await downloadPdf(url, controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function downloadPdf(url: URL, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  let response = await fetch(url, { redirect: "manual", signal });
+  for (let hop = 0; hop < 5 && [301, 302, 303, 307, 308].includes(response.status); hop++) {
+    const location = response.headers.get("location");
+    if (!location) break;
+    await response.body?.cancel();
+    url = assertSafePdfSourceUrl(new URL(location, url).href);
+    response = await fetch(url, { redirect: "manual", signal });
+  }
   if (!response.ok) {
     throw new ConvexError({
       code: "PDF_FETCH_FAILED",
@@ -253,38 +268,41 @@ export function prepareLinkedProjectJson(
   };
 
   let project: Record<string, unknown>;
-  if (existingJsonText) {
-    try {
-      const parsed: unknown = JSON.parse(existingJsonText);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        project = newProjectEnvelope(workspace, drawing);
-      } else {
-        project = parsed as Record<string, unknown>;
-        const drawings = asDrawingList(project.drawings);
-        const already = drawings.find(
-          (item) =>
-            item !== null &&
-            typeof item === "object" &&
-            (item as { path?: unknown }).path === drawing.path
-        );
-        if (already && typeof already === "object" && "id" in already) {
-          return {
-            json: existingJsonText,
-            drawingId: String((already as { id: unknown }).id),
-            drawingCount: drawings.length,
-            unchanged: true,
-          };
-        }
-        drawings.push(drawing);
-        project.drawings = drawings;
-        if (!project.activeDrawingId) project.activeDrawingId = drawing.id;
-        if (typeof project.version !== "number") project.version = TAKEOFF_PROJECT_VERSION;
-      }
-    } catch {
-      project = newProjectEnvelope(workspace, drawing);
-    }
-  } else {
+  if (existingJsonText === null) {
     project = newProjectEnvelope(workspace, drawing);
+  } else {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(existingJsonText);
+    } catch {
+      parsed = null;
+    }
+    // Never replace an unreadable project or silently discard older single-PDF formats.
+    if (
+      !parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+      !("version" in parsed) || (parsed.version !== 3 && parsed.version !== TAKEOFF_PROJECT_VERSION) ||
+      !("drawings" in parsed) || !Array.isArray(parsed.drawings)
+    ) {
+      throw new ConvexError({
+        code: "INVALID_WORKSPACE",
+        message: "Abra e salve o levantamento no Takeoff Web antes de anexar uma planta.",
+      });
+    }
+    project = parsed as Record<string, unknown>;
+    const drawings: unknown[] = parsed.drawings;
+    const already = drawings.find(
+      (item: unknown) => item && typeof item === "object" && "path" in item && item.path === drawing.path
+    );
+    if (already && typeof already === "object" && "id" in already) {
+      return {
+        json: existingJsonText,
+        drawingId: String(already.id),
+        drawingCount: drawings.length,
+        unchanged: true,
+      };
+    }
+    drawings.push(drawing);
+    if (!project.activeDrawingId) project.activeDrawingId = drawing.id;
   }
 
   const json = JSON.stringify(project);
@@ -311,6 +329,7 @@ export async function commitTakeoffWorkspacePdf(
     fileName: string;
     contentType?: string;
     projectStorageId: Id<"_storage">;
+    expectedRevision: number;
     previousProjectStorageId?: Id<"_storage">;
     drawingId: string;
     drawingCount: number;
@@ -318,13 +337,19 @@ export async function commitTakeoffWorkspacePdf(
 ): Promise<AttachTakeoffWorkspacePdfResult> {
   const workspace = await ctx.db.get("takeoffWorkspaces", input.workspaceId);
   if (!workspace) {
-    await ctx.storage.delete(input.storageId).catch(() => undefined);
-    if (input.projectStorageId !== input.previousProjectStorageId) {
-      await ctx.storage.delete(input.projectStorageId).catch(() => undefined);
-    }
     throw new ConvexError({
       code: "WORKSPACE_NOT_FOUND",
       message: "Levantamento não encontrado.",
+    });
+  }
+  // The action reads and writes blobs outside this transaction. Only publish
+  // the new file if nothing has replaced the source while it was being built.
+  if (workspace.revision !== input.expectedRevision ||
+      workspace.projectStorageId !== input.previousProjectStorageId) {
+    throw new ConvexError({
+      code: "WORKSPACE_CONFLICT",
+      message: "O levantamento mudou durante o envio. Tente anexar a planta novamente.",
+      currentRevision: workspace.revision,
     });
   }
 
@@ -337,6 +362,7 @@ export async function commitTakeoffWorkspacePdf(
 
   await ctx.db.patch("takeoffWorkspaces", input.workspaceId, {
     projectStorageId: input.projectStorageId,
+    revision: workspace.revision + 1,
     drawingCount: input.drawingCount,
     updatedAt: Date.now(),
     updatedByUserId: user._id,

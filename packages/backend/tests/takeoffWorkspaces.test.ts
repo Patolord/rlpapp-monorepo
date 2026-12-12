@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { READ_ONLY_AGENT_TOKEN_MESSAGE } from "../convex/lib/agentTokens";
-import { assertSafePdfSourceUrl } from "../convex/model/procurement/takeoffWorkspacePdf";
+import { assertSafePdfSourceUrl, loadPdfBytes } from "../convex/model/procurement/takeoffWorkspacePdf";
 import { setup, withUser } from "./helpers";
 
 async function storeBlob(
@@ -233,7 +233,10 @@ describe("takeoffWorkspaces", () => {
       id: created.id,
       name: "Depois",
     });
-    expect(updated.revision).toBe(1);
+    expect(updated.revision).toBe(2);
+    expect(await user.mutation(api.takeoffWorkspaces.update, {
+      id: created.id, name: "Depois",
+    })).toEqual(updated);
     const after = await user.query(api.takeoffWorkspaces.get, { id: created.id });
     expect(after.name).toBe("Depois");
     expect(after.client).toBe("Alpha");
@@ -271,10 +274,60 @@ describe("takeoffWorkspaces", () => {
     expect(attached).not.toHaveProperty("storageId");
 
     const detail = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    expect(detail.revision).toBe(2);
     expect(detail.drawingCount).toBe(1);
     expect(detail.files).toHaveLength(1);
     expect(detail.files[0]?.fileName).toBe("pavimento.pdf");
     expect(detail.projectUrl).toBeTruthy();
+  });
+
+  test("a confirmação de um anexo desatualizado preserva a edição concorrente", async () => {
+    const t = setup();
+    const user = await withUser(t, { clerkId: "takeoff_concurrent", roles: ["takeoff"] });
+    const { id, revision } = await user.mutation(api.takeoffWorkspaces.create, { name: "Original" });
+    const storageId = await storeBlob(t, "%PDF-1.7", "application/pdf");
+    const projectStorageId = await storeBlob(t, '{"version":4,"drawings":[]}');
+    await user.mutation(api.takeoffWorkspaces.update, { id, name: "Alterado" });
+    await expect(user.mutation(internal.takeoffWorkspaces.commitAttachedPdf, {
+      workspaceId: id, storageId, projectStorageId, fileName: "antiga.pdf",
+      expectedRevision: revision, drawingId: "d1", drawingCount: 1,
+    })).rejects.toThrow("WORKSPACE_CONFLICT");
+    const current = await user.query(api.takeoffWorkspaces.get, { id });
+    expect(current).toMatchObject({ name: "Alterado", revision: 2, files: [], drawingCount: 0 });
+    expect(current.projectStorageId).toBeUndefined();
+  });
+
+  test.each(["", "{", "null", '{"version":4,"drawings":{}}', '{"version":2,"pdfPath":"old.pdf"}'])(
+    "não sobrescreve um projeto ilegível ou incompatível (%s)",
+    async (json) => {
+      const t = setup();
+      const user = await withUser(t, { clerkId: "takeoff_invalid", roles: ["takeoff"] });
+      const projectStorageId = await storeBlob(t, json);
+      const { id } = await user.mutation(api.takeoffWorkspaces.create, { projectStorageId });
+      await expect(user.action(api.takeoffWorkspaces.attachPdf, {
+        workspaceId: id, fileName: "nova.pdf", contentBase64: btoa("%PDF-1.7"),
+      })).rejects.toThrow("INVALID_WORKSPACE");
+      const current = await user.query(api.takeoffWorkspaces.get, { id });
+      expect(current).toMatchObject({ revision: 1, files: [], projectStorageId });
+      expect(current.projectUrl).toBeTruthy();
+    }
+  );
+
+  test("o segundo anexo preserva a primeira planta e as medições", async () => {
+    const t = setup();
+    const user = await withUser(t, { clerkId: "takeoff_append", roles: ["takeoff"] });
+    const before = { version: 4, drawings: [{ id: "original" }], measurements: [{ id: "m" }] };
+    const projectStorageId = await storeBlob(t, JSON.stringify(before));
+    const { id } = await user.mutation(api.takeoffWorkspaces.create, { projectStorageId });
+    await user.action(api.takeoffWorkspaces.attachPdf, {
+      workspaceId: id, fileName: "nova.pdf", contentBase64: btoa("%PDF-1.7"),
+    });
+    const current = await user.query(api.takeoffWorkspaces.get, { id });
+    const json = await t.run(async (ctx) => (await ctx.storage.get(current.projectStorageId!))!.text());
+    const after = JSON.parse(json);
+    expect(after.drawings).toHaveLength(2);
+    expect(after.drawings[0]).toEqual(before.drawings[0]);
+    expect(after.measurements).toEqual(before.measurements);
   });
 
   test("attachPdf recusa quem não tem takeoff.use, token somente-leitura e PDF inválido", async () => {
@@ -345,6 +398,16 @@ describe("sourceUrl de planta PDF", () => {
     expect(assertSafePdfSourceUrl("https://files.example.com/a.pdf").hostname).toBe(
       "files.example.com"
     );
+  });
+
+  test("valida cada redirecionamento antes de fazer uma nova requisição", async () => {
+    const fetchPdf = vi.fn(async () => new Response(null, {
+      status: 302, headers: { Location: "http://files.example.com/redirect.pdf" },
+    }));
+    vi.stubGlobal("fetch", fetchPdf);
+    await expect(loadPdfBytes({ sourceUrl: "https://files.example.com/a.pdf" })).rejects.toThrow("https");
+    expect(fetchPdf).toHaveBeenCalledTimes(1);
+    expect(fetchPdf).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ redirect: "manual" }));
   });
 
   test("attachPdf baixa de sourceUrl https e anexa", async () => {

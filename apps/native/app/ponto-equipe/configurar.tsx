@@ -102,9 +102,9 @@ export default function ConfigurarPontoScreen() {
       <View style={styles.group}>
         <SectionTitle title="Marcação pelo app" />
         <Surface padded={false}>
-          <Toggle label="Exigir foto" description="A pessoa tira uma foto na hora de marcar." value={settings.photoRequired} onChange={(v) => void toggleRule("photoRequired", v)} style={styles.toggle} />
+          <Toggle label="Exigir foto" description="O app pede a foto na hora de marcar. Sem ela, a marcação entra com alerta." value={settings.photoRequired} onChange={(v) => void toggleRule("photoRequired", v)} style={styles.toggle} />
           <Divider inset={space.lg} />
-          <Toggle label="Exigir localização" description="Sem GPS a marcação não sai." value={settings.locationRequired} onChange={(v) => void toggleRule("locationRequired", v)} style={styles.toggle} />
+          <Toggle label="Exigir localização" description="O app pede o GPS. Sem ele, a marcação entra com alerta." value={settings.locationRequired} onChange={(v) => void toggleRule("locationRequired", v)} style={styles.toggle} />
         </Surface>
       </View>
 
@@ -113,7 +113,7 @@ export default function ConfigurarPontoScreen() {
         <Surface style={{ gap: space.lg }}>
           <Field
             label="Janela de marcação repetida (minutos)"
-            helper="Uma segunda marcação da mesma pessoa dentro desse tempo é recusada."
+            helper="Uma segunda marcação da mesma pessoa dentro desse tempo entra com alerta de toque repetido."
             value={windowText}
             onChangeText={(v) => setWindowText(v.replace(/\D/g, ""))}
             keyboardType="number-pad"

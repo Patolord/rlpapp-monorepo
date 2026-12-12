@@ -30,6 +30,7 @@ import {
   MIN_GEOFENCE_RADIUS_METERS,
 } from "./timeClockPunch";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { listPersonCpfs } from "./timeClockRepFiles";
 
 type ProjectGeofence = NonNullable<Doc<"projects">["geofence"]>;
 
@@ -53,6 +54,8 @@ export type ClockPerson = {
   clocksIn: boolean;
   /** Jornada própria (sem ela, vale a da empresa). */
   schedule: WorkSchedule | null;
+  /** CPF (só dígitos) para os arquivos fiscais. */
+  cpf: string | null;
 };
 
 export type SetClocksInInput = { userId: Id<"users">; enabled: boolean };
@@ -148,6 +151,7 @@ export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]>
     .withIndex("by_active", (q) => q.eq("isActive", true))
     .take(2000);
   const schedules = await getCurrentUserSchedules(ctx);
+  const cpfs = await listPersonCpfs(ctx);
   const people: ClockPerson[] = [];
   for (const user of users) {
     if (resolveRoles(user).includes("client")) continue;
@@ -159,6 +163,7 @@ export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]>
       schedule: schedules
         ? (schedules.get(user._id) ?? null)
         : await getCurrentUserSchedule(ctx, user._id),
+      cpf: cpfs.get(user._id) ?? null,
     });
   }
   return people.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));

@@ -86,6 +86,17 @@ export const timeClockRequestStatus = v.union(
   v.literal("canceled")
 );
 
+// Alertas da marcação (ver @rlpapp/shared/rh/punchFlags): o que fugiu da regra.
+// A marcação é registrada mesmo assim, com o horário real.
+export const timeClockPunchFlag = v.union(
+  v.literal("no_location"),
+  v.literal("no_photo"),
+  v.literal("photo_stale"),
+  v.literal("device_clock"),
+  v.literal("offline_late"),
+  v.literal("repeated")
+);
+
 // Resultado da checagem da posição contra as cercas das obras.
 export const timeClockGeofenceStatus = v.union(
   v.literal("not_controlled"),
@@ -262,9 +273,38 @@ export const hrTables = {
     // Último dia ("YYYY-MM-DD") em que cada lembrete saiu, para não repetir.
     entryReminderSentOn: v.optional(v.string()),
     exitReminderSentOn: v.optional(v.string()),
+    // Identificação nos arquivos fiscais (AFD e AEJ). CNPJ/CPF só com dígitos.
+    repIdentity: v.optional(
+      v.object({
+        employerDocument: v.string(),
+        employerName: v.string(),
+        // CNO (12 dígitos) ou CAEPF (14 dígitos), quando existir.
+        cnoOrCaepf: v.optional(v.string()),
+        // Registro do programa no INPI (REP-P); sem ele os arquivos não são oficiais.
+        inpiNumber: v.optional(v.string()),
+        // Desenvolvedor do programa; ausente = o próprio empregador.
+        developerDocument: v.optional(v.string()),
+        developerName: v.optional(v.string()),
+        developerEmail: v.optional(v.string()),
+      })
+    ),
     updatedAt: v.number(),
     updatedByUserId: v.optional(v.id("users")),
   }).index("by_key", ["key"]),
+  // CPF de quem bate ponto (vai no AFD e no AEJ). O ponto é do usuário do
+  // app, que não tem CPF no cadastro; o RH informa aqui.
+  clockPersonCpfs: defineTable({
+    userId: v.id("users"),
+    // Só dígitos (11).
+    cpf: v.string(),
+    // Até qual _creationTime de marcação ou pedido este CPF vale (ausente = atual).
+    through: v.optional(v.number()),
+    updatedAt: v.number(),
+    updatedByUserId: v.id("users"),
+  })
+    .index("by_user_and_through", ["userId", "through"])
+    .index("by_through", ["through"])
+    .index("by_cpf", ["cpf"]),
   // Contadores monotônicos do ponto (ex.: NSR das marcações).
   timeClockCounters: defineTable({
     key: v.string(),
@@ -310,10 +350,20 @@ export const hrTables = {
     offline: v.boolean(),
     deviceModel: v.optional(v.string()),
     appVersion: v.optional(v.string()),
+    // Alertas da marcação (sem foto, sem localização, relógio divergente...).
+    flags: v.optional(v.array(timeClockPunchFlag)),
     // Comprovante: número sequencial e hash SHA-256 da marcação.
     nsr: v.number(),
     hash: v.string(),
+    // Cadeia: com `hashVersion` 2, o hash cobre o conteúdo da marcação e o
+    // hash da marcação de NSR anterior (`prevHash`), então mudar ou apagar
+    // uma marcação quebra a cadeia. Sem versão: hash antigo, só do NSR,
+    // pessoa e horário.
+    hashVersion: v.optional(v.literal(2)),
+    prevHash: v.optional(v.string()),
   })
+    .index("by_nsr", ["nsr"])
+    .index("by_user", ["userId"])
     .index("by_date", ["date"])
     .index("by_user_and_date", ["userId", "date"])
     .index("by_client_punch_id", ["clientPunchId"]),
@@ -369,7 +419,8 @@ export const hrTables = {
     revision: v.optional(v.number()),
   })
     .index("by_user_and_date", ["userId", "date"])
-    .index("by_status_and_date", ["status", "date"]),
+    .index("by_status_and_date", ["status", "date"])
+    .index("by_user", ["userId"]),
   // Tratamento do RH sobre uma marcação: mudar o papel, desconsiderar ou
   // voltar à leitura automática. A marcação nunca muda; vale o último
   // tratamento de cada marcação, e todos ficam guardados.

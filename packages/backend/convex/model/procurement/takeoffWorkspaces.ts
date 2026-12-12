@@ -401,19 +401,21 @@ export async function updateTakeoffWorkspace(
     drawingCount: existing.drawingCount,
     itemCount: existing.itemCount,
   });
-  const now = Date.now();
+  const changed = (Object.keys(clean) as (keyof typeof clean)[]).some(
+    (key) => clean[key] !== existing[key]
+  );
+  if (!changed) {
+    return { id: input.id, revision: existing.revision, updatedAt: existing.updatedAt };
+  }
+  const updatedAt = Date.now();
+  const revision = existing.revision + 1;
   await ctx.db.patch("takeoffWorkspaces", input.id, {
-    name: clean.name,
-    client: clean.client,
-    site: clean.site,
-    proposalNumber: clean.proposalNumber,
-    estimator: clean.estimator,
-    system: clean.system,
-    externalId: clean.externalId,
-    updatedAt: now,
+    ...clean,
+    revision,
+    updatedAt,
     updatedByUserId: user._id,
   });
-  return { id: input.id, revision: existing.revision, updatedAt: now };
+  return { id: input.id, revision, updatedAt };
 }
 
 export async function registerTakeoffWorkspacePdf(

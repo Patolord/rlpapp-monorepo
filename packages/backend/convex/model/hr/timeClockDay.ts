@@ -310,6 +310,7 @@ export type DayDetail = {
     worksiteName: string | null;
     offline: boolean;
     hasPhoto: boolean;
+    flags: NonNullable<Doc<"clockPunches">["flags"]>;
   }>;
   /** Horários esquecidos deste dia que ficaram de fora ao marcar. */
   missedNotSent: number;
@@ -361,6 +362,7 @@ export function toDayDetail(
         worksiteName: punch?.projectName ?? null,
         offline: punch?.offline ?? false,
         hasPhoto: Boolean(punch?.photoStorageId),
+        flags: punch?.flags ?? [],
       };
     }),
     issues: loaded.day.issues.map((issue) => ({

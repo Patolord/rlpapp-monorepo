@@ -20,9 +20,11 @@ import { hasPermission } from "../../lib/rbac";
 import { assertDateKey, toBrtDateKey, toBrtTimeLabel } from "./timeClock";
 import {
   getPunchByClientId,
+  getPunchByNsr,
   getSettings,
   listGeofencedProjects,
   listUserDayPunches,
+  MAX_PUNCHES_PER_PERSON_DAY,
   nextNsr,
   recomputeDaySummary,
 } from "./timeClockDb";
@@ -33,24 +35,21 @@ import {
   scheduleResolver,
   toDayDetail,
 } from "./timeClockDay";
+import { normalizePunchFlags, type PunchFlag } from "@rlpapp/shared/rh/punchFlags";
 import {
-  buildPunchHash,
+  buildChainedPunchHash,
   classifyGeofence,
+  DEVICE_CLOCK_ALERT_MS,
   isDuplicatePunch,
   isPunchPhotoType,
-  MAX_CLOCK_SKEW_MS,
+  OFFLINE_LATE_ALERT_MS,
   PHOTO_MAX_AGE_MS,
+  PUNCH_EMPLOYER_ID,
 } from "./timeClockPunch";
 import { clearTimeClockReminders } from "./timeClockReminders";
 import { upsertMissedRequest } from "./timeClockReview";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { ruleViolation } from "../../lib/domainErrors";
 
-/** Identificador do empregador que entra no hash do comprovante. */
-const EMPLOYER_ID = "RLP ENGENHARIA";
-/** Marcação offline pode chegar até 7 dias depois; o horário é o do aparelho. */
-const MAX_OFFLINE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-/** Tolerância para relógio do aparelho adiantado. */
-const MAX_FUTURE_MS = 5 * 60 * 1000;
 /** Horários esquecidos que podem ir junto com uma marcação. */
 const MAX_MISSED_PER_PUNCH = 4;
 
@@ -77,6 +76,7 @@ async function toPunchRow(
     offline: punch.offline,
     nsr: punch.nsr,
     hash: punch.hash,
+    flags: punch.flags ?? [],
     missedNotSent: missedNotSentOn([punch], punch.date),
   };
 }
@@ -276,6 +276,13 @@ export type RegisterPunchInput = {
  * Registra uma marcação. Idempotente por `clientPunchId`: reenvios da fila
  * offline devolvem o comprovante já emitido. Nunca reescreve marcações
  * anteriores: o papel de cada uma é a leitura do dia.
+ *
+ * Só recusa o que não é uma marcação válida (identificador, coordenada ou
+ * horário malformados, usuário sem permissão). O que foge da regra (sem
+ * localização, sem foto, foto antiga, relógio do aparelho divergente, toque
+ * repetido, envio muito atrasado) é registrado com o horário real e marcado
+ * em `flags` para o RH: recusar empurraria o horário para o "horário
+ * informado", que é a prova mais fraca do ponto.
  */
 export async function registerPunch(
   ctx: MutationCtx,
@@ -298,21 +305,21 @@ export async function registerPunch(
   const settings = await getSettings(ctx);
   const now = Date.now();
   const offline = input.offline ?? false;
+  const flags = new Set<PunchFlag>();
 
-  // Horário oficial: o do servidor; offline, vale o do aparelho (com limites).
-  if (!Number.isFinite(input.capturedAt)) {
+  // Horário oficial: o do servidor; offline, vale o do aparelho (nunca no
+  // futuro). Relógio divergente ou envio muito atrasado viram alerta.
+  // Fora da faixa de `Date` (±8,64e15 ms) o horário nem vira data.
+  if (!Number.isFinite(input.capturedAt) || input.capturedAt <= 0 || input.capturedAt > 8.64e15) {
     throw ruleViolation("Horário da marcação inválido");
   }
-  if (input.capturedAt > now + MAX_FUTURE_MS) {
-    throw ruleViolation("Relógio do aparelho está adiantado. Ajuste a hora e tente novamente.");
-  }
-  if (offline && now - input.capturedAt > MAX_OFFLINE_AGE_MS) {
-    throw ruleViolation("Marcação offline antiga demais (mais de 7 dias). Fale com o RH.");
-  }
-  if (!offline && Math.abs(now - input.capturedAt) > MAX_CLOCK_SKEW_MS) {
-    throw ruleViolation("Relógio do aparelho fora de sincronia. Ajuste a hora e tente novamente.");
-  }
   const punchedAt = offline ? Math.min(input.capturedAt, now) : now;
+  if (offline) {
+    if (input.capturedAt - now > DEVICE_CLOCK_ALERT_MS) flags.add("device_clock");
+    if (now - input.capturedAt > OFFLINE_LATE_ALERT_MS) flags.add("offline_late");
+  } else if (Math.abs(now - input.capturedAt) > DEVICE_CLOCK_ALERT_MS) {
+    flags.add("device_clock");
+  }
   const date = toBrtDateKey(punchedAt);
 
   // Horários esquecidos: são do dia em que o aparelho os pediu (o da captura,
@@ -339,43 +346,52 @@ export async function registerPunch(
     assertCoordinate(input.latitude!, "Latitude", 90);
     assertCoordinate(input.longitude!, "Longitude", 180);
   }
-  if (settings.locationRequired && !hasPosition) {
-    throw ruleViolation(
-      "Não foi possível obter sua localização. Permita o acesso à localização e tente novamente."
-    );
-  }
+  if (settings.locationRequired && !hasPosition) flags.add("no_location");
 
-  // Foto
-  if (settings.photoRequired && !input.photoStorageId) {
-    throw ruleViolation("Tire uma foto para registrar o ponto.");
-  }
+  // Foto. Arquivo que não existe ou não é JPEG/PNG/WebP (ex.: SVG) fica de
+  // fora, como se não tivesse vindo. Sem tipo, a rota de entrega confere o
+  // arquivo e não o serve.
+  let photoStorageId: Id<"_storage"> | undefined;
   if (input.photoStorageId) {
     const file = await ctx.db.system.get("_storage", input.photoStorageId);
-    if (!file) throw notFound("Foto não encontrada. Tire uma nova foto.");
-    // Tipo informado no upload e diferente de JPEG/PNG/WebP (ex.: SVG) é
-    // recusado. Sem tipo, a rota de entrega confere o arquivo e não o serve.
-    if (file.contentType && !isPunchPhotoType(file.contentType)) {
-      throw ruleViolation("Formato de foto não suportado. Tire uma nova foto.");
-    }
-    // A idade da foto conta do instante mais antigo conhecido: o upload
-    // (autoritativo, do servidor) ou a captura informada pelo aparelho.
-    const photoTakenAt = Math.min(file._creationTime, input.photoCapturedAt ?? Infinity);
-    if (!offline && now - photoTakenAt > PHOTO_MAX_AGE_MS) {
-      throw ruleViolation("Foto expirada, tire uma nova foto para registrar o ponto.");
+    if (file && (!file.contentType || isPunchPhotoType(file.contentType))) {
+      photoStorageId = input.photoStorageId;
+      if (offline) {
+        // Sem internet a foto sobe depois: a idade conta da captura da foto
+        // até a da marcação, as duas pelo relógio do aparelho.
+        if (
+          input.photoCapturedAt !== undefined &&
+          input.capturedAt - input.photoCapturedAt > PHOTO_MAX_AGE_MS
+        ) {
+          flags.add("photo_stale");
+        }
+      } else {
+        // A idade da foto conta do instante mais antigo conhecido: o upload
+        // (autoritativo, do servidor) ou a captura informada pelo aparelho.
+        const photoTakenAt = Math.min(file._creationTime, input.photoCapturedAt ?? Infinity);
+        if (now - photoTakenAt > PHOTO_MAX_AGE_MS) flags.add("photo_stale");
+      }
     }
   }
+  if (settings.photoRequired && !photoStorageId) flags.add("no_photo");
 
   const dayPunches = await listUserDayPunches(ctx, user._id, date);
+  // Só um aparelho com defeito ou um abuso chega aqui (dia real tem poucas).
+  if (dayPunches.length >= MAX_PUNCHES_PER_PERSON_DAY) {
+    throw ruleViolation("Limite de marcações do dia atingido. Fale com o RH.");
+  }
 
-  // Toque repetido
-  const latest = dayPunches.reduce<number | null>(
-    (max, punch) => (max === null || punch.punchedAt > max ? punch.punchedAt : max),
+  // Toque repetido: pouco depois da marcação anterior (no tempo, não na
+  // ordem de chegada: a fila offline entrega marcações antigas depois).
+  const previous = dayPunches.reduce<number | null>(
+    (max, punch) =>
+      punch.punchedAt <= punchedAt && (max === null || punch.punchedAt > max)
+        ? punch.punchedAt
+        : max,
     null
   );
-  if (!offline && isDuplicatePunch(latest, punchedAt, settings.duplicateWindowMinutes)) {
-    throw ruleViolation(
-      `Marcação repetida: aguarde ${settings.duplicateWindowMinutes} minuto(s) para registrar novamente.`
-    );
+  if (isDuplicatePunch(previous, punchedAt, settings.duplicateWindowMinutes)) {
+    flags.add("repeated");
   }
 
   // Cerca
@@ -385,13 +401,30 @@ export async function registerPunch(
     projects
   );
 
-  // Comprovante
+  // Comprovante: NSR e hash encadeado ao da marcação de NSR anterior.
   const nsr = await nextNsr(ctx);
-  const hash = buildPunchHash({
+  const prevHash = (await getPunchByNsr(ctx, nsr - 1))?.hash ?? "";
+  const storedFlags = normalizePunchFlags(flags);
+  const latitude = hasPosition ? input.latitude : undefined;
+  const longitude = hasPosition ? input.longitude : undefined;
+  const accuracyMeters =
+    input.accuracyMeters !== undefined && Number.isFinite(input.accuracyMeters)
+      ? input.accuracyMeters
+      : undefined;
+  const hash = buildChainedPunchHash({
     nsr,
-    employerId: EMPLOYER_ID,
+    employerId: PUNCH_EMPLOYER_ID,
     personId: user._id,
     punchedAt,
+    capturedAt: input.capturedAt,
+    latitude,
+    longitude,
+    accuracyMeters,
+    photoStorageId,
+    offline,
+    declaredRole: input.declaredRole,
+    flags: storedFlags,
+    prevHash,
   });
 
   const punchId = await ctx.db.insert("clockPunches", {
@@ -404,10 +437,10 @@ export async function registerPunch(
     declaredRole: input.declaredRole,
     missedNotSent: missedNotSent > 0 ? missedNotSent : undefined,
     missedFor: missedNotSent > 0 ? missedDate : undefined,
-    latitude: hasPosition ? input.latitude : undefined,
-    longitude: hasPosition ? input.longitude : undefined,
-    accuracyMeters: input.accuracyMeters,
-    photoStorageId: input.photoStorageId,
+    latitude,
+    longitude,
+    accuracyMeters,
+    photoStorageId,
     projectId: match.worksite?._id,
     projectName: match.worksite?.name,
     geofenceStatus: match.status,
@@ -415,8 +448,11 @@ export async function registerPunch(
     offline,
     deviceModel: input.deviceModel?.slice(0, 80),
     appVersion: input.appVersion?.slice(0, 40),
+    flags: storedFlags.length > 0 ? storedFlags : undefined,
     nsr,
     hash,
+    hashVersion: 2,
+    prevHash,
   });
 
   for (const item of missed) {
@@ -463,6 +499,7 @@ async function receiptFor(ctx: QueryCtx, punch: Doc<"clockPunches">, duplicate: 
     worksiteName: punch.projectName ?? null,
     nsr: punch.nsr,
     hash: punch.hash,
+    flags: punch.flags ?? [],
     duplicate,
     missedNotSent: punch.missedNotSent ?? 0,
   };

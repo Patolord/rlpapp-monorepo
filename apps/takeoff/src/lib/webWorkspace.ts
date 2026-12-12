@@ -216,23 +216,24 @@ export async function loadWebWorkspace(
       rememberCloudPdf(file.storageId, file.url, file.fileName);
     }
 
-    let project: Project;
+    let saved: Project = emptyProject();
     if (detail.projectUrl) {
       const res = await fetch(detail.projectUrl);
       if (!res.ok) throw new Error(`Falha ao baixar levantamento (HTTP ${res.status})`);
-      project = migrateProject(await res.json());
-    } else {
-      project = {
-        ...emptyProject(),
-        id: detail.externalId,
-        name: detail.name,
-        client: detail.client,
-        site: detail.site,
-        proposalNumber: detail.proposalNumber,
-        estimator: detail.estimator,
-        system: detail.system,
-      };
+      saved = migrateProject(await res.json());
     }
+
+    // The MCP can edit workspace metadata without rewriting the drawing file.
+    const project: Project = {
+      ...saved,
+      id: detail.externalId,
+      name: detail.name,
+      client: detail.client,
+      site: detail.site,
+      proposalNumber: detail.proposalNumber,
+      estimator: detail.estimator,
+      system: detail.system,
+    };
 
     clearOpenPdfs();
     activeWorkspace = { id: detail.id, revision: detail.revision };

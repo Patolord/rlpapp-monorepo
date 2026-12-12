@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "convex/react";
@@ -112,6 +113,7 @@ export function TimeClockDayView({
               ? `${p.geofenceStatus === "inside" ? "Em" : "Perto de"} ${p.projectName}`
               : "Fora de cerca",
             ...(p.offline ? ["Marcada sem internet"] : []),
+            ...p.flags.map((flag) => `Alerta: ${PUNCH_FLAG_LABELS[flag]}`),
           ],
           photoPunchId: p.hasPhoto ? p._id : null,
         })),

@@ -18,6 +18,7 @@ import {
   getTimeClockLiveStatus,
   getTimeClockMonthStats,
 } from "./model/hr/timeClockPresence";
+import { getTimeClockMonthIntegrity, verifyPunchChain as checkPunchChain } from "./model/hr/timeClockIntegrity";
 import {
   adjustPunch as applyPunchAdjustment,
   getPersonDay as readPersonDay,
@@ -37,6 +38,8 @@ import {
 import {
   pendingRequestValidator,
   personDayValidator,
+  timeClockChainCheckValidator,
+  timeClockMonthIntegrityValidator,
   timeClockDayValidator,
   timeClockLiveStatusValidator,
   timeClockMonthStatsValidator,
@@ -78,6 +81,31 @@ export const getMonthStats = pontoQuery({
   returns: timeClockMonthStatsValidator,
   handler: async (ctx, args) => {
     return await getTimeClockMonthStats(ctx, args);
+  },
+});
+
+/**
+ * Integridade do mês: selo da cadeia de hashes (NSR e hash da última
+ * marcação), marcações com alerta e sinais de horários informados demais ou
+ * repetidos (o "ponto britânico" que a Justiça do Trabalho desconsidera).
+ */
+export const getMonthIntegrity = pontoQuery({
+  args: { year: v.number(), month: v.number() },
+  returns: timeClockMonthIntegrityValidator,
+  handler: async (ctx, args) => {
+    return await getTimeClockMonthIntegrity(ctx, args);
+  },
+});
+
+/**
+ * Confere a cadeia de hashes das marcações a partir de `fromNsr` (um lote por
+ * chamada; continue com `nextNsr` até ele voltar `null`).
+ */
+export const verifyPunchChain = pontoQuery({
+  args: { fromNsr: v.number(), limit: v.optional(v.number()) },
+  returns: timeClockChainCheckValidator,
+  handler: async (ctx, args) => {
+    return await checkPunchChain(ctx, args);
   },
 });
 
@@ -219,6 +247,8 @@ export const listClockPeople = pontoQuery({
       login: v.union(v.string(), v.null()),
       clocksIn: v.boolean(),
       schedule: v.union(timeClockWorkSchedule, v.null()),
+      /** CPF (só dígitos) para os arquivos fiscais. */
+      cpf: v.union(v.string(), v.null()),
     })
   ),
   handler: async (ctx) => {

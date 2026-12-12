@@ -7,6 +7,7 @@ import {
   takeoffAppMutation,
   takeoffAppQuery,
   requireUser,
+  requirePermission,
 } from "./lib/rbac";
 import {
   attachTakeoffWorkspacePdfResultValidator,
@@ -114,6 +115,7 @@ export const getDoc = internalQuery({
   returns: v.union(
     v.null(),
     v.object({
+      revision: v.number(),
       externalId: v.string(),
       name: v.string(),
       client: v.string(),
@@ -128,6 +130,7 @@ export const getDoc = internalQuery({
     const doc = await ctx.db.get("takeoffWorkspaces", id);
     if (!doc) return null;
     return {
+      revision: doc.revision,
       externalId: doc.externalId,
       name: doc.name,
       client: doc.client,
@@ -162,6 +165,7 @@ export const attachPdf = takeoffAppAction({
       stored.push(pdfStorageId);
 
       const workspace: {
+        revision: number;
         externalId: string;
         name: string;
         client: string;
@@ -183,7 +187,13 @@ export const attachPdf = takeoffAppAction({
       let existingJson: string | null = null;
       if (workspace.projectStorageId) {
         const blob = await ctx.storage.get(workspace.projectStorageId);
-        existingJson = blob ? await blob.text() : null;
+        if (!blob) {
+          throw new ConvexError({
+            code: "STORAGE_NOT_FOUND",
+            message: "Não foi possível ler o levantamento atual. Recarregue e tente novamente.",
+          });
+        }
+        existingJson = await blob.text();
       }
 
       const linked = prepareLinkedProjectJson(
@@ -220,6 +230,7 @@ export const attachPdf = takeoffAppAction({
         fileName: args.fileName,
         contentType: args.contentType,
         projectStorageId,
+        expectedRevision: workspace.revision,
         previousProjectStorageId: workspace.projectStorageId,
         drawingId: linked.drawingId,
         drawingCount: linked.drawingCount,
@@ -239,6 +250,7 @@ export const commitAttachedPdf = internalMutation({
     fileName: v.string(),
     contentType: v.optional(v.string()),
     projectStorageId: v.id("_storage"),
+    expectedRevision: v.number(),
     previousProjectStorageId: v.optional(v.id("_storage")),
     drawingId: v.string(),
     drawingCount: v.number(),
@@ -246,6 +258,7 @@ export const commitAttachedPdf = internalMutation({
   returns: attachTakeoffWorkspacePdfResultValidator,
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    requirePermission(user, "takeoff.use");
     return await commitTakeoffWorkspacePdf(ctx, user, args);
   },
 });
