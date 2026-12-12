@@ -4,7 +4,7 @@
  * registros de largura fixa) e o AEJ (Arquivo Eletrônico de Jornada, leiaute
  * "002", campos separados por "|"). Os dois são texto ISO 8859-1 com linhas
  * terminadas em CR LF e saem sem assinatura: a assinatura CAdES (.p7s) com o
- * certificado ICP-Brasil do empregador é feita fora do app.
+ * certificado ICP-Brasil do desenvolvedor é feita fora do app.
  *
  * Só funções puras: o backend monta os registros de marcação (precisa da
  * cadeia inteira de NSR) e o web junta o arquivo e baixa.
@@ -196,7 +196,9 @@ export function resolveRepIdentity(stored: StoredRepIdentity | null): {
   if (!developerEmail) blocking.push("Informe o e-mail do desenvolvedor do programa em Configurar.");
   const inpiNumber = onlyDigits(stored?.inpiNumber);
   if (!inpiNumber) unofficial.push("Sem o número de registro do programa no INPI.");
-  unofficial.push("Assine o arquivo com o certificado ICP-Brasil (e-CNPJ) do empregador (.p7s).");
+  unofficial.push(
+    "O fabricante ou desenvolvedor do REP assina o AFD e o desenvolvedor do programa de tratamento de ponto assina o AEJ. Cada responsável usa seu certificado ICP-Brasil e gera a assinatura em arquivo separado (.p7s)."
+  );
   if (!employerDocument || !employerName) {
     return { employer: null, developer: null, blocking, unofficial };
   }
@@ -243,7 +245,7 @@ export function afdHeader(input: {
       fixed(onlyDigits(employer.document), 14) +
       (cnoOrCaepf ? zeroPad(cnoOrCaepf, 14) : fixed("", 14)) +
       fixed(employer.name, 150) +
-      zeroPad(onlyDigits(employer.inpiNumber), 17) +
+      fixed(onlyDigits(employer.inpiNumber), 17) +
       input.from +
       input.to +
       repDateTime(input.generatedAt) +
@@ -267,6 +269,7 @@ export type AfdPunch = {
 
 /** Campos 1 a 7 do registro "7" (73 caracteres): a parte que entra no hash. */
 export function afdPunchFields(punch: AfdPunch): string {
+  if (!isValidCpf(punch.cpf)) throw new Error("CPF inválido na marcação do AFD");
   return (
     zeroPad(punch.nsr, 9) +
     "7" +

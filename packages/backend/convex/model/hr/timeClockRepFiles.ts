@@ -119,31 +119,77 @@ export async function updateRepIdentity(
 // CPF de quem bate ponto
 // ---------------------------------------------------------------------------
 
-/** CPF (só dígitos) de cada usuário que tem um. */
+const MAX_CPF_ROWS = 5000;
+
+async function readCpfRows(ctx: Ctx) {
+  const rows = await ctx.db.query("clockPersonCpfs").withIndex("by_user_and_through").take(MAX_CPF_ROWS + 1);
+  if (rows.length > MAX_CPF_ROWS) throw ruleViolation("Histórico de CPFs grande demais para exportar");
+  return rows;
+}
+
+/** A configuração mostra só o CPF atual. */
 export async function listPersonCpfs(ctx: Ctx): Promise<Map<Id<"users">, string>> {
-  const rows = await ctx.db.query("clockPersonCpfs").take(5000);
-  return new Map(rows.map((row) => [row.userId, row.cpf]));
+  const rows = await readCpfRows(ctx);
+  return new Map(rows.filter((row) => row.through === undefined).map((row) => [row.userId, row.cpf]));
+}
+
+/** Cada CPF encerrado cobre os registros até seu limite, em ordem crescente.
+ * O atual cobre o restante, inclusive pendências anteriores ao primeiro cadastro. */
+async function fiscalCpfLookup(ctx: Ctx) {
+  const current = new Map<Id<"users">, string>();
+  const history = new Map<Id<"users">, Array<{ through: number; cpf: string }>>();
+  for (const { userId, through, cpf } of await readCpfRows(ctx)) {
+    if (through === undefined) current.set(userId, cpf);
+    else {
+      let entries = history.get(userId);
+      if (!entries) history.set(userId, (entries = []));
+      entries.push({ through, cpf });
+    }
+  }
+  return (record: Doc<"clockPunches"> | Doc<"clockPunchRequests">) =>
+    history.get(record.userId)?.find((entry) => record._creationTime <= entry.through)?.cpf ??
+    current.get(record.userId) ?? null;
+}
+
+/** Preserva o vínculo sem regravar as marcações. O corte é pela gravação no
+ * servidor, pois a fila offline pode trazer dias antigos depois da troca. */
+async function retireCpf(ctx: MutationCtx, existing: Doc<"clockPersonCpfs">) {
+  const { userId } = existing;
+  const [punch, request, previous] = await Promise.all([
+    ctx.db.query("clockPunches").withIndex("by_user", (q) => q.eq("userId", userId)).order("desc").first(),
+    ctx.db.query("clockPunchRequests").withIndex("by_user", (q) => q.eq("userId", userId)).order("desc").first(),
+    ctx.db.query("clockPersonCpfs")
+      .withIndex("by_user_and_through", (q) => q.eq("userId", userId).gt("through", undefined))
+      .order("desc").first(),
+  ]);
+  const through = Math.max(punch?._creationTime ?? 0, request?._creationTime ?? 0);
+  if (through > (previous?.through ?? 0)) {
+    await ctx.db.patch("clockPersonCpfs", existing._id, { through });
+  } else {
+    // Um CPF corrigido antes de ser usado não reserva o número.
+    await ctx.db.delete("clockPersonCpfs", existing._id);
+  }
 }
 
 export async function setPersonCpf(
   ctx: MutationCtx,
   actor: Doc<"users">,
-  input: { userId: Id<"users">; cpf: string | null }
+  input: { userId: Id<"users">; cpf: string | null; expectedCpf?: string | null }
 ): Promise<void> {
   const user = await ctx.db.get("users", input.userId);
   if (!user) throw notFound("Usuário não encontrado");
   const existing = await ctx.db
     .query("clockPersonCpfs")
-    .withIndex("by_user", (q) => q.eq("userId", input.userId))
+    .withIndex("by_user_and_through", (q) => q.eq("userId", input.userId).eq("through", undefined))
     .unique();
   const cpf = onlyDigits(input.cpf);
 
-  if (!cpf) {
-    if (!existing) return;
-    await ctx.db.delete("clockPersonCpfs", existing._id);
-  } else {
+  if ((existing?.cpf ?? "") === cpf) return;
+  if (input.expectedCpf !== undefined && input.expectedCpf !== (existing?.cpf ?? null)) {
+    throw ruleViolation("O CPF mudou. Confira o cadastro antes de salvar de novo.");
+  }
+  if (cpf) {
     if (!isValidCpf(cpf)) throw ruleViolation("CPF inválido");
-    if (existing?.cpf === cpf) return;
     const owner = await ctx.db
       .query("clockPersonCpfs")
       .withIndex("by_cpf", (q) => q.eq("cpf", cpf))
@@ -152,9 +198,12 @@ export async function setPersonCpf(
       const other = await ctx.db.get("users", owner.userId);
       throw ruleViolation(`Este CPF já está com ${other?.name ?? "outro usuário"}`);
     }
-    const fields = { cpf, updatedAt: Date.now(), updatedByUserId: actor._id };
-    if (existing) await ctx.db.patch("clockPersonCpfs", existing._id, fields);
-    else await ctx.db.insert("clockPersonCpfs", { userId: input.userId, ...fields });
+  }
+  if (existing) await retireCpf(ctx, existing);
+  if (cpf) {
+    await ctx.db.insert("clockPersonCpfs", {
+      userId: input.userId, cpf, updatedAt: Date.now(), updatedByUserId: actor._id,
+    });
   }
   await logAudit(ctx, actor, {
     action: "update",
@@ -182,9 +231,29 @@ export type AfdPage = {
   /** Hash do último registro lido (entra no hash do próximo). */
   lastHash: string;
   done: boolean;
-  /** Quem tem marcação no período e não tem CPF. */
+  /** CPFs que faltam para a cadeia até a última marcação do período. */
   missingCpf: MissingCpf[];
 };
+
+/** O NSR cresce na ordem de gravação. A última gravação de cada dia
+ * basta para saber se ainda há marcações do período em lotes seguintes. */
+async function hasLaterPunchInPeriod(ctx: QueryCtx, from: string, to: string, nsr: number) {
+  let before: string | undefined;
+  for (;;) {
+    const last = await ctx.db
+      .query("clockPunches")
+      .withIndex("by_date", (q) => {
+        const range = q.gte("date", from);
+        return before === undefined ? range.lte("date", to) : range.lt("date", before);
+      })
+      .order("desc")
+      .first();
+    if (!last) return false;
+    if (last.nsr > nsr) return true;
+    if (last.date === from) return false;
+    before = last.date;
+  }
+}
 
 /**
  * Lê as marcações depois de `afterNsr` e calcula o hash de cada registro "7"
@@ -202,7 +271,7 @@ export async function readAfdPage(
   if (!/^([0-9a-f]{64})?$/.test(input.previousHash)) throw ruleViolation("Hash anterior inválido");
   const limit = Math.max(1, Math.min(Math.floor(input.limit ?? MAX_AFD_PAGE), MAX_AFD_PAGE));
 
-  const cpfs = await listPersonCpfs(ctx);
+  const cpfOf = await fiscalCpfLookup(ctx);
   const punches = await ctx.db
     .query("clockPunches")
     .withIndex("by_nsr", (q) => q.gt("nsr", input.afterNsr))
@@ -212,8 +281,26 @@ export async function readAfdPage(
   const missing = new Map<Id<"users">, string>();
   let previousHash = input.previousHash;
   let lastNsr = input.afterNsr;
-  for (const punch of punches) {
-    const cpf = cpfs.get(punch.userId) ?? "";
+  const inPeriod = (punch: Doc<"clockPunches">) => punch.date >= input.from && punch.date <= input.to;
+  let lastInPage = punches.reduce((last, punch, i) => inPeriod(punch) ? i : last, -1);
+  let finished = punches.length < limit;
+  for (const [index, punch] of punches.entries()) {
+    const cpf = cpfOf(punch);
+    if (!cpf) {
+      // Um CPF posterior ao último NSR do período não impede a exportação.
+      // Uma marcação offline do período ainda pode chegar em um lote seguinte.
+      if (index > lastInPage) {
+        const endNsr = punches[punches.length - 1]!.nsr;
+        if (finished || !(await hasLaterPunchInPeriod(ctx, input.from, input.to, endNsr))) {
+          finished = true;
+          break;
+        }
+        lastInPage = punches.length - 1;
+      }
+      missing.set(punch.userId, punch.personName);
+    }
+    // Sem o hash anterior não existe continuação válida. Só liste pendências.
+    if (!cpf || missing.size > 0) continue;
     const fields = afdPunchFields({
       nsr: punch.nsr,
       punchedAt: punch.punchedAt,
@@ -222,10 +309,7 @@ export async function readAfdPage(
       offline: punch.offline,
     });
     const hash = sha256Hex(afdPunchHashInput(fields, previousHash));
-    if (punch.date >= input.from && punch.date <= input.to) {
-      records.push(fields + hash);
-      if (!cpf) missing.set(punch.userId, punch.personName);
-    }
+    if (inPeriod(punch)) records.push(fields + hash);
     previousHash = hash;
     lastNsr = punch.nsr;
   }
@@ -233,7 +317,7 @@ export async function readAfdPage(
     records,
     lastNsr,
     lastHash: previousHash,
-    done: punches.length < limit,
+    done: finished || missing.size > 0,
     missingCpf: [...missing].map(([userId, personName]) => ({ userId, personName })),
   };
 }
@@ -316,21 +400,25 @@ export async function readAejData(
   const scheduleRows = await ctx.db.query("clockScheduleChanges").take(MAX_SCHEDULE_CHANGES + 1);
   if (scheduleRows.length > MAX_SCHEDULE_CHANGES) throw ruleViolation("Histórico de jornadas grande demais");
   const scheduleOn = scheduleLookup(scheduleRows);
-  const cpfs = await listPersonCpfs(ctx);
+  const cpfOf = await fiscalCpfLookup(ctx);
   const today = toBrtDateKey(Date.now());
 
-  // Pessoa → dia → o que aconteceu.
+  // Cada CPF de uma pessoa identifica um vínculo no arquivo.
   type Day = { punches: Doc<"clockPunches">[]; requests: Doc<"clockPunchRequests">[] };
-  const byUser = new Map<Id<"users">, Map<string, Day>>();
-  const dayOf = (userId: Id<"users">, date: string): Day => {
-    let days = byUser.get(userId);
-    if (!days) byUser.set(userId, (days = new Map()));
+  const links = new Map<string, { userId: Id<"users">; cpf: string | null; days: Map<string, Day> }>();
+  const dayOf = (record: Doc<"clockPunches"> | Doc<"clockPunchRequests">): Day => {
+    const { userId, date } = record;
+    const cpf = cpfOf(record);
+    const key = userId + "|" + cpf;
+    let link = links.get(key);
+    if (!link) links.set(key, (link = { userId, cpf, days: new Map() }));
+    const { days } = link;
     let day = days.get(date);
     if (!day) days.set(date, (day = { punches: [], requests: [] }));
     return day;
   };
-  for (const punch of punches) dayOf(punch.userId, punch.date).punches.push(punch);
-  for (const request of requests) dayOf(request.userId, request.date).requests.push(request);
+  for (const punch of punches) dayOf(punch).punches.push(punch);
+  for (const request of requests) dayOf(request).requests.push(request);
 
   const scheduleCodes = new Map<string, { code: string; schedule: WorkSchedule }>();
   const codeFor = (schedule: WorkSchedule): string => {
@@ -345,7 +433,7 @@ export async function readAejData(
 
   const people: AejData["people"] = [];
   const missingCpf: MissingCpf[] = [];
-  for (const [userId, days] of byUser) {
+  for (const { userId, cpf, days } of links.values()) {
     // Tratamento do RH no período: vale o último de cada marcação.
     const adjustments = await ctx.db
       .query("clockPunchAdjustments")
@@ -407,7 +495,6 @@ export async function readAejData(
       [...days.values()][0]?.punches[0]?.personName ??
       [...days.values()][0]?.requests[0]?.personName ??
       "Pessoa removida";
-    const cpf = cpfs.get(userId) ?? null;
     if (!cpf) missingCpf.push({ userId, personName: name });
     people.push({ userId, name, cpf, marks });
   }

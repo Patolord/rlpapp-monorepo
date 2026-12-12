@@ -1,3 +1,4 @@
+import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import {
   aejFileName,
@@ -14,9 +15,13 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCan } from "@/hooks/use-can";
 import { getErrorMessage } from "@/lib/errors";
 import { downloadBlob } from "@/lib/project-documents";
 
+import { PersonCpfDialog } from "./rep-identity-card";
+
+type MissingCpf = { userId: Id<"users">; personName: string };
 type Kind = "afd" | "aej";
 
 function monthBounds(year: number, month: number): { from: string; to: string } {
@@ -34,7 +39,9 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
   const convex = useConvex();
   const stored = useQuery(api.timeClockFiles.getRepIdentity, {});
   const [busy, setBusy] = useState<Kind | null>(null);
-  const [missingCpf, setMissingCpf] = useState<string[]>([]);
+  const canWrite = useCan("rh.ponto.write");
+  const [missingCpf, setMissingCpf] = useState<MissingCpf[]>([]);
+  const [editing, setEditing] = useState<MissingCpf | null>(null);
 
   const identity = stored === undefined ? null : resolveRepIdentity(stored);
   const { from, to } = monthBounds(year, month);
@@ -47,7 +54,6 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
     try {
       if (kind === "afd") {
         const records: string[] = [];
-        const missing = new Map<string, string>();
         let afterNsr = 0;
         let previousHash = "";
         for (;;) {
@@ -58,14 +64,13 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
             previousHash,
           });
           records.push(...page.records);
-          for (const person of page.missingCpf) missing.set(person.userId, person.personName);
+          if (page.missingCpf.length > 0) {
+            setMissingCpf(page.missingCpf);
+            return;
+          }
           afterNsr = page.lastNsr;
           previousHash = page.lastHash;
           if (page.done) break;
-        }
-        if (missing.size > 0) {
-          setMissingCpf([...missing.values()].sort((a, b) => a.localeCompare(b, "pt-BR")));
-          return;
         }
         const text = buildAfd({ employer, developer, from, to, generatedAt: Date.now(), punchRecords: records });
         downloadText(text, afdFileName(employer));
@@ -73,7 +78,7 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
       } else {
         const data = await convex.query(api.timeClockFiles.getAejData, { from, to });
         if (data.missingCpf.length > 0) {
-          setMissingCpf(data.missingCpf.map((person) => person.personName));
+          setMissingCpf(data.missingCpf);
           return;
         }
         const text = buildAej({
@@ -127,11 +132,30 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
           </p>
         ))}
         {missingCpf.length > 0 ? (
-          <p className="text-sm text-destructive">
-            Falta o CPF de {missingCpf.join(", ")}. Informe em Configurar → Quem bate ponto e gere de
-            novo.
-          </p>
+          <div className="space-y-1 text-sm">
+            <p className="text-destructive">
+              Faltam CPFs para gerar o arquivo. O AFD também depende de marcações anteriores ao mês.
+              {canWrite ? " Informe os CPFs e gere de novo." : " Peça ao RH para preencher os CPFs."}
+            </p>
+            <ul>
+              {missingCpf.map((person) => (
+                <li key={person.userId} className="flex items-center gap-2">
+                  {person.personName}
+                  {canWrite ? (
+                    <Button variant="outline" size="xs" onClick={() => setEditing(person)}>
+                      Informar CPF
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
+        <PersonCpfDialog
+          person={editing && { userId: editing.userId, name: editing.personName, cpf: null }}
+          onClose={() => setEditing(null)}
+          onSaved={(id) => setMissingCpf((people) => people.filter((person) => person.userId !== id))}
+        />
         {identity && identity.blocking.length === 0 ? (
           <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
             {identity.unofficial.map((message) => (

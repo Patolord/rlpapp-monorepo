@@ -219,3 +219,98 @@ describe("ponto: AEJ", () => {
     ).rejects.toThrow("Gere o AEJ em períodos de até 62 dias");
   });
 });
+
+const afdDay = { from: DAY, to: DAY, afterNsr: 0, previousHash: "" };
+
+describe("ponto: CPF histórico nos arquivos fiscais", () => {
+  test("a troca e a remoção preservam o AFD e o AEJ, inclusive após cadastro tardio", async () => {
+    const { hr, worker, workerId } = await seed();
+    const save = (cpf: string | null) =>
+      hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf });
+    const exportDay = () => hr.query(api.timeClockFiles.getAfdPage, afdDay);
+    await punch(worker, DAY, "07:00");
+    await save(CPF);
+    const original = await exportDay();
+    expect(original.records[0]!.slice(34, 46)).toBe("0" + CPF);
+    await save(OTHER_CPF);
+    await punch(worker, "2026-03-11", "07:00");
+    await save(null);
+    expect((await exportDay()).records).toEqual(original.records);
+    const range = { from: DAY, to: "2026-03-11" };
+    const both = await hr.query(api.timeClockFiles.getAfdPage, { ...afdDay, ...range });
+    expect(both.records.map((row) => row.slice(34, 46))).toEqual(["0" + CPF, "0" + OTHER_CPF]);
+    const aej = await hr.query(api.timeClockFiles.getAejData, range);
+    expect(aej.people.map((person) => [person.cpf, person.marks.length])).toEqual([
+      [CPF, 1], [OTHER_CPF, 1],
+    ]);
+    expect(aej.missingCpf).toEqual([]);
+    expect((await hr.query(api.timeClock.listClockPeople, {})).find((p) => p.userId === workerId)?.cpf).toBeNull();
+
+    await punch(worker, "2026-03-12", "07:00");
+    const next = { ...afdDay, from: "2026-03-12", to: "2026-03-12" };
+    expect((await hr.query(api.timeClockFiles.getAfdPage, next)).missingCpf).toHaveLength(1);
+    await save(CPF);
+    expect((await hr.query(api.timeClockFiles.getAfdPage, next)).missingCpf).toEqual([]);
+    expect((await exportDay()).records).toEqual(original.records);
+  });
+
+  test("o CPF ainda pendente de uma pessoa inativa bloqueia o lote seguinte até o cadastro pelo RH", async () => {
+    const { t, worker, workerId, hr } = await seed();
+    await punch(worker, "2026-02-28", "07:00");
+    await t.run((ctx) => ctx.db.patch("users", workerId, { isActive: false }));
+    const other = await withUser(t, {
+      clerkId: "worker-2", roles: ["qr_operator"], permissionGrants: ["ponto.registrar"],
+    });
+    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: await userIdOf(t, "worker-2"), cpf: OTHER_CPF });
+    await punch(other, DAY, "07:00");
+    const first = await hr.query(api.timeClockFiles.getAfdPage, { ...afdDay, limit: 1 });
+    const pending = { userId: workerId, personName: "Edilson Bispo" };
+    expect(first).toMatchObject({ missingCpf: [pending], records: [], done: true, lastHash: "" });
+    const aejRange = { from: "2026-02-28", to: DAY };
+    expect((await hr.query(api.timeClockFiles.getAejData, aejRange)).missingCpf).toEqual([pending]);
+    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: pending.userId, cpf: CPF, expectedCpf: null });
+    expect((await hr.query(api.timeClockFiles.getAejData, aejRange)).missingCpf).toEqual([]);
+    const march = await hr.query(api.timeClockFiles.getAfdPage, afdDay);
+    expect(march.missingCpf).toEqual([]);
+    expect(march.records).toHaveLength(1);
+    await expect(hr.mutation(api.timeClockFiles.setPersonCpf, {
+      userId: workerId, cpf: null, expectedCpf: null,
+    })).rejects.toThrow("O CPF mudou");
+    // Remover o CPF de fevereiro não muda o hash de outra pessoa em março.
+    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: null, expectedCpf: CPF });
+    expect(await hr.query(api.timeClockFiles.getAfdPage, afdDay)).toEqual(march);
+  });
+
+  test("um CPF posterior só bloqueia se houver outro NSR do período, inclusive offline", async () => {
+    const { t, worker, workerId, hr } = await seed();
+    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    await punch(worker, DAY, "07:00");
+    const original = await hr.query(api.timeClockFiles.getAfdPage, afdDay);
+    const other = await withUser(t, {
+      clerkId: "worker-2", roles: ["qr_operator"], permissionGrants: ["ponto.registrar"],
+    });
+    await punch(other, "2026-04-01", "07:00");
+    expect(await hr.query(api.timeClockFiles.getAfdPage, { ...afdDay, limit: 2 })).toEqual(original);
+    await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "offline", capturedAt: Date.parse("2026-03-09T17:00:00-03:00"), offline: true,
+    });
+    // A marcação que depende do CPF faltante está em um dia anterior ao último dia do período.
+    const blocked = await hr.query(api.timeClockFiles.getAfdPage, {
+      ...afdDay, from: "2026-03-01", limit: 2,
+    });
+    expect(blocked.missingCpf.map((p) => p.userId)).toEqual([await userIdOf(t, "worker-2")]);
+    expect(blocked.lastHash).toBe(original.lastHash);
+    expect(blocked.done).toBe(true);
+  });
+
+  test("o AEJ preserva o CPF de um horário informado mesmo sem marcação no app", async () => {
+    const { hr, workerId } = await seed();
+    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    await hr.mutation(api.timeClock.includeMissed, {
+      userId: workerId, date: DAY, role: "entrada", minute: 420, reason: "Esquecimento",
+    });
+    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: OTHER_CPF });
+    const aej = await hr.query(api.timeClockFiles.getAejData, { from: DAY, to: DAY });
+    expect(aej.people[0]?.cpf).toBe(CPF);
+  });
+});

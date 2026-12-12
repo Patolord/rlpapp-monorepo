@@ -297,10 +297,12 @@ export const hrTables = {
     userId: v.id("users"),
     // Só dígitos (11).
     cpf: v.string(),
+    // Até qual _creationTime de marcação ou pedido este CPF vale (ausente = atual).
+    through: v.optional(v.number()),
     updatedAt: v.number(),
     updatedByUserId: v.id("users"),
   })
-    .index("by_user", ["userId"])
+    .index("by_user_and_through", ["userId", "through"])
     .index("by_cpf", ["cpf"]),
   // Contadores monotônicos do ponto (ex.: NSR das marcações).
   timeClockCounters: defineTable({
@@ -360,6 +362,7 @@ export const hrTables = {
     prevHash: v.optional(v.string()),
   })
     .index("by_nsr", ["nsr"])
+    .index("by_user", ["userId"])
     .index("by_date", ["date"])
     .index("by_user_and_date", ["userId", "date"])
     .index("by_client_punch_id", ["clientPunchId"]),
@@ -415,7 +418,8 @@ export const hrTables = {
     revision: v.optional(v.number()),
   })
     .index("by_user_and_date", ["userId", "date"])
-    .index("by_status_and_date", ["status", "date"]),
+    .index("by_status_and_date", ["status", "date"])
+    .index("by_user", ["userId"]),
   // Tratamento do RH sobre uma marcação: mudar o papel, desconsiderar ou
   // voltar à leitura automática. A marcação nunca muda; vale o último
   // tratamento de cada marcação, e todos ficam guardados.

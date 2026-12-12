@@ -65,7 +65,7 @@ describe("AFD", () => {
     expect(header.slice(11, 25)).toBe("11222333000181");
     expect(header.slice(25, 39)).toBe(" ".repeat(14)); // sem CNO/CAEPF
     expect(header.slice(39, 189).trimEnd()).toBe("RLP Engenharia Ltda");
-    expect(header.slice(189, 206)).toBe("00005120260012345");
+    expect(header.slice(189, 206)).toBe("5120260012345    ");
     expect(header.slice(206, 226)).toBe("2026-03-012026-03-31");
     expect(header.slice(226, 250)).toBe("2026-04-01T09:30:00-0300");
     expect(header.slice(250, 253)).toBe("004");
@@ -196,6 +196,17 @@ describe("identificação", () => {
     expect(resolved.developer).toEqual(developer);
     expect(resolved.employer?.inpiNumber).toBeNull();
     expect(resolved.unofficial).toHaveLength(2);
+  });
+
+  test("a assinatura é de quem desenvolveu cada programa, mesmo quando é terceiro", () => {
+    const resolved = resolveRepIdentity({
+      employerDocument: employer.document, employerName: employer.name, cnoOrCaepf: null,
+      inpiNumber: employer.inpiNumber, developerDocument: "52998224725",
+      developerName: "Desenvolvedor", developerEmail: developer.email,
+    });
+    expect(resolved.unofficial).toHaveLength(1);
+    expect(resolved.unofficial[0]).toContain("desenvolvedor do REP assina o AFD");
+    expect(resolved.unofficial[0]).toContain("tratamento de ponto assina o AEJ");
   });
 
   test("sem empregador ou e-mail não gera", () => {

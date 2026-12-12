@@ -20,7 +20,7 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { ruleViolation } from "../../lib/domainErrors";
-import { monthRange } from "./timeClock";
+import { monthRange, toBrtDateKey, toBrtTimeLabel } from "./timeClock";
 import { getPunchByNsr } from "./timeClockDb";
 import { buildChainedPunchHash, buildPunchHash, PUNCH_EMPLOYER_ID } from "./timeClockPunch";
 import type {
@@ -111,6 +111,11 @@ export async function verifyPunchChain(
   for (const punch of rows) {
     if (punch.nsr > expectedNsr) issues.push(gapIssue(expectedNsr, punch.nsr - 1));
     if (punch.nsr < expectedNsr) issues.push(issueFor("duplicate_nsr", punch));
+    // O índice do mês e a hora exibida são derivados do instante protegido
+    // pelo hash, tanto nas marcações antigas quanto nas encadeadas.
+    if (punch.date !== toBrtDateKey(punch.punchedAt) || punch.timeLabel !== toBrtTimeLabel(punch.punchedAt)) {
+      issues.push(issueFor("time_mismatch", punch));
+    }
     if (expectedPunchHash(punch) !== punch.hash) issues.push(issueFor("hash_mismatch", punch));
     if (punch.hashVersion === 2) {
       // Elo: aponta para o hash da marcação de NSR anterior, se ela existe

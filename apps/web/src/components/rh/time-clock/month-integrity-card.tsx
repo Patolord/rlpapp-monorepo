@@ -54,6 +54,7 @@ function signalText(signal: Signal): string {
 const CHAIN_ISSUE_LABEL: Record<ChainIssue["kind"], string> = {
   gap: "NSR faltando (marcação apagada)",
   hash_mismatch: "Marcação alterada (hash não confere)",
+  time_mismatch: "Data ou hora diferente do instante registrado",
   broken_link: "Elo quebrado com a marcação anterior",
   duplicate_nsr: "NSR repetido",
 };

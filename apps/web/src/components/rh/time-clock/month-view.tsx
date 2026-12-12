@@ -193,7 +193,7 @@ export function TimeClockMonthView({
       </div>
 
       <MonthIntegrityCard year={year} month={month} />
-      <FiscalFilesCard year={year} month={month} />
+      <FiscalFilesCard key={year * 100 + month} year={year} month={month} />
     </div>
   );
 }

@@ -312,12 +312,14 @@ export const timeClockChainCheckValidator = v.object({
     v.object({
       /**
        * gap: NSR faltando (marcação apagada); hash_mismatch: marcação
-       * alterada; broken_link: não aponta para a anterior; duplicate_nsr:
+       * alterada; time_mismatch: data ou hora divergente do instante;
+       * broken_link: não aponta para a anterior; duplicate_nsr:
        * NSR repetido.
        */
       kind: v.union(
         v.literal("gap"),
         v.literal("hash_mismatch"),
+        v.literal("time_mismatch"),
         v.literal("broken_link"),
         v.literal("duplicate_nsr")
       ),

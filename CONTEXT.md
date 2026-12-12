@@ -556,7 +556,10 @@ go in the fiscal files.
 ### Clock person CPF
 UI: "CPF" (Ponto → Configurar → Quem bate ponto). Code: `clockPersonCpfs`.
 The CPF of a user who clocks in, entered by HR. Users have no CPF of their own
-and are not linked to payroll employees; the fiscal files need it.
+and are not linked to payroll employees. The first CPF covers unassigned
+records, including those of inactive users. When HR changes or removes it,
+`through` preserves the old CPF up to the last punch or request recorded
+on the server. Later offline submissions use the CPF in effect on receipt.
 
 ### Fiscal time files
 UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:
@@ -565,7 +568,9 @@ The files the labor inspection and the courts ask for (Portaria 671): the AFD
 lists every punch with its NSR and a SHA-256 chain, the AEJ lists the punches
 read as entry or exit, the informed times and the contracted hours. They are
 official only with the program registered at the INPI and a `.p7s` signature
-made with the employer's ICP-Brasil certificate outside the app.
+made outside the app with an ICP-Brasil certificate. The REP manufacturer
+or developer signs the AFD and the time processing software developer signs
+the AEJ. Missing CPFs block the AFD through the last NSR in the period.
 
 ## Assistant
 

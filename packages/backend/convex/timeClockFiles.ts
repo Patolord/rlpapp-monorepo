@@ -49,7 +49,7 @@ export const saveRepIdentity = pontoMutation({
 
 /** Informa (ou remove, com `cpf: null`) o CPF de quem bate ponto. */
 export const setPersonCpf = pontoMutation({
-  args: { userId: v.id("users"), cpf: nullableString },
+  args: { userId: v.id("users"), cpf: nullableString, expectedCpf: v.optional(nullableString) },
   returns: v.null(),
   handler: async (ctx, args) => {
     await savePersonCpf(ctx, ctx.user, args);
@@ -60,6 +60,7 @@ export const setPersonCpf = pontoMutation({
 /**
  * Um lote dos registros "7" do AFD. Chame com `afterNsr: 0` e
  * `previousHash: ""` e repita com `lastNsr`/`lastHash` até `done`.
+ * Se faltar CPF, descarte os lotes e reinicie após o cadastro.
  */
 export const getAfdPage = pontoQuery({
   args: {

@@ -314,17 +314,20 @@ export function PunchScreen() {
 
     // A posição enviada é a de agora: uma leitura antiga (tela aberta há
     // tempo) é refeita antes de registrar.
-    let position = location.status === "ok" ? location.position : undefined;
+    // A confirmação pode ter vindo de uma tentativa com uma posição antiga.
+    // Nesse caso, descarte também a posição guardada naquela tentativa.
+    const skipLocation = locationWaived.current;
+    let position = !skipLocation && location.status === "ok" ? location.position : undefined;
     const stale =
       location.status !== "ok" || Date.now() - location.obtainedAt > LOCATION_MAX_AGE_MS;
-    if ((rules.locationRequired || position) && stale) {
+    if (!skipLocation && (rules.locationRequired || position) && stale) {
       try {
         position = await obtainLocation();
       } catch {
         // Sem localização a marcação vai assim mesmo (o servidor marca o
         // alerta), mas só depois de a pessoa confirmar.
         position = undefined;
-        if (rules.locationRequired && !locationWaived.current) {
+        if (rules.locationRequired) {
           setSending(false);
           setConfirm({
             description:

@@ -103,6 +103,18 @@ describe("ponto: cadeia de hashes", () => {
     expect(tail.map((issue) => [issue.nsr, issue.toNsr])).toEqual([[2, 3]]);
   });
 
+  test.each([{ date: "2026-04-10" }, { timeLabel: "17:00" }])(
+    "confere a data e a hora exibidas mesmo quando o hash continua válido (%j)",
+    async (change) => {
+      const { t, worker, hr } = await seed();
+      const [a] = await punchDay(worker);
+      await t.run((ctx) => ctx.db.patch("clockPunches", a!.punchId, change));
+      expect((await verifyAll(hr)).issues).toEqual([
+        expect.objectContaining({ kind: "time_mismatch", nsr: 1 }),
+      ]);
+    }
+  );
+
   test("hash recalculado por quem alterou não fecha o elo com a seguinte", async () => {
     const { t, worker, hr } = await seed();
     const [a] = await punchDay(worker);
@@ -158,6 +170,13 @@ describe("ponto: cadeia de hashes", () => {
     expect(stored?.prevHash).toBe(legacyHash);
     const check = await verifyAll(hr);
     expect(check).toMatchObject({ checked: 2, legacy: 1, issues: [] });
+    await t.run(async (ctx) => {
+      const first = await ctx.db.query("clockPunches").withIndex("by_nsr").first();
+      await ctx.db.patch("clockPunches", first!._id, { date: "2026-04-09" });
+    });
+    expect((await verifyAll(hr)).issues).toEqual([
+      expect.objectContaining({ kind: "time_mismatch", nsr: 1 }),
+    ]);
   });
 
   test("a conferência anda em lotes", async () => {

@@ -147,7 +147,9 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
 export function PersonCpfDialog({
   person,
   onClose,
+  onSaved,
 }: {
+  onSaved?: (userId: Id<"users">) => void;
   person: { userId: Id<"users">; name: string; cpf: string | null } | null;
   onClose: () => void;
 }) {
@@ -166,7 +168,8 @@ export function PersonCpfDialog({
     if (!person) return;
     setSaving(true);
     try {
-      await setCpf({ userId: person.userId, cpf });
+      await setCpf({ userId: person.userId, cpf, expectedCpf: person.cpf });
+      onSaved?.(person.userId);
       toast.success(cpf ? `CPF de ${person.name} salvo` : `CPF de ${person.name} removido`);
       onClose();
     } catch (error) {
@@ -182,7 +185,8 @@ export function PersonCpfDialog({
         <DialogHeader>
           <DialogTitle>CPF de {person?.name}</DialogTitle>
           <DialogDescription>
-            Vai no AFD e no AEJ de todas as marcações da pessoa, inclusive as anteriores.
+            O CPF vale para as marcações e os horários informados que ainda estão sem CPF e para
+            os próximos registros. Alterar ou remover o CPF preserva os vínculos anteriores.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5">
