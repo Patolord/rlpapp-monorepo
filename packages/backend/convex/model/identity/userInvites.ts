@@ -94,6 +94,24 @@ export async function markUserInviteResent(
 }
 
 /**
+ * Por que um convite pendente não pode ser apagado (ou null). Um horário
+ * incluído pelo RH precisa da pessoa (nome e CPF nos arquivos fiscais).
+ * Conferido antes de revogar o convite no Clerk e de novo ao apagar.
+ */
+export async function inviteDeletionBlocker(
+  ctx: QueryCtx,
+  id: Id<"users">
+): Promise<string | null> {
+  const clockRecord = await ctx.db
+    .query("clockPunchRequests")
+    .withIndex("by_user", (q) => q.eq("userId", id))
+    .first();
+  return clockRecord
+    ? "Esta pessoa já tem horários no ponto. Desative o usuário em vez de cancelar o convite."
+    : null;
+}
+
+/**
  * Apaga um convite pendente. Só cadastros sem conta (sem clerkId) e sem
  * histórico: um usuário que já entrou é desativado, nunca apagado.
  */
@@ -106,13 +124,7 @@ export async function deleteInvitedUser(
   if (user.clerkId || user.invitedAt === undefined) {
     throw ruleViolation("Este usuário já aceitou o convite");
   }
-  // Um horário incluído pelo RH precisa da pessoa (nome e CPF nos arquivos fiscais).
-  const clockRecord = await ctx.db
-    .query("clockPunchRequests")
-    .withIndex("by_user", (q) => q.eq("userId", id))
-    .first();
-  if (clockRecord) {
-    throw ruleViolation("Esta pessoa já tem horários no ponto. Desative o usuário em vez de cancelar o convite.");
-  }
+  const blocker = await inviteDeletionBlocker(ctx, id);
+  if (blocker) throw ruleViolation(blocker);
   await ctx.db.delete("users", id);
 }

@@ -334,20 +334,29 @@ describe("ponto: CPF histórico nos arquivos fiscais", () => {
     ]);
   });
 
-  test("convite com horário incluído pelo RH não é apagado", async () => {
+  test("convite com horário incluído pelo RH não é apagado nem revogado no Clerk", async () => {
     const { t, hr } = await seed();
-    const invitedId = await t.run((ctx) =>
-      ctx.db.insert("users", {
-        name: "Convidado", email: "convidado@example.com", roles: ["qr_operator"], isActive: true,
-        invitedAt: Date.now(), createdAt: Date.now(),
-      })
-    );
+    const invitedId = await t.mutation(internal.users.upsertInvited, {
+      email: "convidado@example.com", roles: ["qr_operator"], clerkInvitationId: "inv_1",
+    });
     await hr.mutation(api.timeClock.includeMissed, {
       userId: invitedId, date: DAY, role: "entrada", minute: 420, reason: "Esquecimento",
     });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      const director = await withUser(t, { clerkId: "dir-1", role: "director" });
+      await expect(director.action(api.userAdmin.adminRevokeInvite, { id: invitedId })).rejects.toThrow(
+        "Esta pessoa já tem horários no ponto"
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
     await expect(t.mutation(internal.users.deleteInvited, { id: invitedId })).rejects.toThrow(
       "Esta pessoa já tem horários no ponto"
     );
+    expect(await t.run((ctx) => ctx.db.get("users", invitedId))).not.toBeNull();
   });
 
   test("o AEJ preserva o CPF de um horário informado mesmo sem marcação no app", async () => {
