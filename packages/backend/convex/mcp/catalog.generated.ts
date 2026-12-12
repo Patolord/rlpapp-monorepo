@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 57 módulos, 435 funções públicas.
+// 58 módulos, 442 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -57,9 +57,10 @@ import * as m50 from "../takeoffs";
 import * as m51 from "../technicianActivity";
 import * as m52 from "../technicianPortal";
 import * as m53 from "../timeClock";
-import * as m54 from "../timeClockPunch";
-import * as m55 from "../towers";
-import * as m56 from "../users";
+import * as m54 from "../timeClockFiles";
+import * as m55 from "../timeClockPunch";
+import * as m56 from "../towers";
+import * as m57 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -124,9 +125,10 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   technicianActivity: m51,
   technicianPortal: m52,
   timeClock: m53,
-  timeClockPunch: m54,
-  towers: m55,
-  users: m56,
+  timeClockFiles: m54,
+  timeClockPunch: m55,
+  towers: m56,
+  users: m57,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -526,6 +528,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:adjustPunch": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:getDay": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getLiveStatus": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClock:getMonthIntegrity": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getMonthStats": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getPersonDay": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getTimeClockSettings": { kind: "permission", permission: "rh.ponto.read" },
@@ -538,6 +541,12 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:setProjectGeofence": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setUserSchedule": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:updateTimeClockSettings": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClock:verifyPunchChain": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockFiles:getAejData": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockFiles:getAfdPage": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockFiles:getRepIdentity": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockFiles:saveRepIdentity": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockFiles:setPersonCpf": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockPunch:cancelRequest": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:generatePhotoUploadUrl": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:getContext": { kind: "authenticated" },

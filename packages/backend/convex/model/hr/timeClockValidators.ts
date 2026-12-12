@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import {
   timeClockDeclarableRole,
   timeClockGeofenceStatus,
+  timeClockPunchFlag,
   timeClockPunchKind,
   timeClockPunchRole,
   timeClockRequestStatus,
@@ -66,6 +67,8 @@ const dayPunchValidator = v.object({
   projectName: v.union(v.string(), v.null()),
   geofenceStatus: timeClockGeofenceStatus,
   offline: v.boolean(),
+  /** Alertas da marcação (sem foto, sem localização...). */
+  flags: v.array(timeClockPunchFlag),
 });
 
 const dayWorksiteValidator = v.object({
@@ -217,6 +220,8 @@ export const dayDetailValidator = v.object({
       worksiteName: v.union(v.string(), v.null()),
       offline: v.boolean(),
       hasPhoto: v.boolean(),
+      /** Alertas da marcação (vazio nos horários informados). */
+      flags: v.array(timeClockPunchFlag),
     })
   ),
   /** Horários esquecidos deste dia que ficaram de fora ao marcar. */
@@ -288,4 +293,83 @@ export const pendingRequestValidator = v.object({
   note: v.union(v.string(), v.null()),
   revision: v.number(),
   createdAt: v.number(),
+});
+
+// ---------------------------------------------------------------------------
+// Integridade (cadeia de hashes e horários informados)
+// ---------------------------------------------------------------------------
+
+export const timeClockChainCheckValidator = v.object({
+  /** Marcações conferidas neste lote. */
+  checked: v.number(),
+  /** Marcações antigas (hash sem cadeia): o hash confere, o elo não existe. */
+  legacy: v.number(),
+  lastNsr: v.union(v.number(), v.null()),
+  lastHash: v.union(v.string(), v.null()),
+  /** Onde continuar; `null` quando a cadeia acabou. */
+  nextNsr: v.union(v.number(), v.null()),
+  issues: v.array(
+    v.object({
+      /**
+       * gap: NSR faltando (marcação apagada); hash_mismatch: marcação
+       * alterada; time_mismatch: data ou hora divergente do instante;
+       * broken_link: não aponta para a anterior; duplicate_nsr:
+       * NSR repetido.
+       */
+      kind: v.union(
+        v.literal("gap"),
+        v.literal("hash_mismatch"),
+        v.literal("time_mismatch"),
+        v.literal("broken_link"),
+        v.literal("duplicate_nsr")
+      ),
+      nsr: v.number(),
+      /** Fim do intervalo faltando (só em `gap`). */
+      toNsr: v.union(v.number(), v.null()),
+      personName: v.union(v.string(), v.null()),
+      date: v.union(v.string(), v.null()),
+      timeLabel: v.union(v.string(), v.null()),
+    })
+  ),
+});
+
+export const timeClockMonthIntegrityValidator = v.object({
+  from: v.string(),
+  to: v.string(),
+  /** Selo: a última marcação da cadeia agora. */
+  chainHead: v.union(
+    v.object({ nsr: v.number(), hash: v.string(), punchedAt: v.number() }),
+    v.null()
+  ),
+  punchCount: v.number(),
+  informedCount: v.number(),
+  flaggedCount: v.number(),
+  /** Pessoas com horário informado ou marcação com alerta no mês. */
+  people: v.array(
+    v.object({
+      userId: v.id("users"),
+      personName: v.string(),
+      punches: v.number(),
+      informed: v.number(),
+      /** Horários informados sobre tudo o que conta (0 a 1). */
+      informedShare: v.number(),
+      flags: v.array(v.object({ flag: timeClockPunchFlag, count: v.number() })),
+    })
+  ),
+  signals: v.array(
+    v.object({
+      kind: v.union(
+        v.literal("informed_share"),
+        v.literal("same_time_person"),
+        v.literal("same_time_bulk")
+      ),
+      userIds: v.array(v.id("users")),
+      personNames: v.array(v.string()),
+      role: v.union(timeClockDeclarableRole, v.null()),
+      timeLabel: v.union(v.string(), v.null()),
+      dates: v.array(v.string()),
+      count: v.number(),
+      share: v.union(v.number(), v.null()),
+    })
+  ),
 });

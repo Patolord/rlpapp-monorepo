@@ -498,6 +498,29 @@ One clock-in or clock-out of a user, with photo and/or position, a sequential
 number (NSR, from `timeClockCounters`) and a hash for the receipt. The kind
 comes from its position in the day.
 
+### Punch flag
+UI: "Alerta" of a punch ("Sem localização", "Sem foto", "Foto antiga",
+"Relógio do aparelho divergente", "Enviada com muito atraso", "Toque
+repetido"). Code: `clockPunches.flags`; labels in
+`@rlpapp/shared/rh/punchFlags`.
+What broke a rule when the punch was made. The punch is never refused for
+it: it is registered and HR sees the alert. Its time is the server's when
+online; offline it is the device's clock at capture (never in the future),
+which a slow device clock can put earlier than the real moment.
+Avoid: rejected punch, invalid punch.
+
+### Punch chain
+UI: "Selo da cadeia", "Conferir cadeia" (Ponto → Mensal). Code:
+`clockPunches.hashVersion` 2 and `prevHash`; `model/hr/timeClockIntegrity.ts`.
+A version 2 punch's hash covers what was recorded (NSR, person, punch and
+capture times, position, photo, offline, the role answered in the app, flags)
+and the hash of the punch with the previous NSR, so changing one of those or
+deleting a punch breaks the chain. Fields derived later (worksite name,
+geofence status, time label) are not covered. Punches from before version 2
+are checked by their own hash but have no link to the previous one. The seal
+is the NSR and hash of the latest punch, kept outside the system when the
+month closes.
+
 ### Clock day
 UI: not named ("homem-dia" report). Code: `clockDays`.
 The daily summary of one user's punches, the base of the monthly man-day
@@ -527,7 +550,27 @@ effect, and all of them are kept.
 ### Clock settings
 UI: "Configurar ponto". Code: `clockSettings`.
 Whether photo and position are required, the duplicate window and the
-man-day cost.
+man-day cost. `repIdentity` holds the employer, INPI number and developer that
+go in the fiscal files.
+
+### Clock person CPF
+UI: "CPF" (Ponto → Configurar → Quem bate ponto). Code: `clockPersonCpfs`.
+The CPF of a user who clocks in, entered by HR. Users have no CPF of their own
+and are not linked to payroll employees. The first CPF covers unassigned
+records, including those of inactive users. When HR changes or removes it,
+`through` preserves the old CPF up to the last punch or request recorded
+on the server. Later offline submissions use the CPF in effect on receipt.
+
+### Fiscal time files
+UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:
+`@rlpapp/shared/rh/repFiles`, `model/hr/timeClockRepFiles.ts`.
+The files the labor inspection and the courts ask for (Portaria 671): the AFD
+lists every punch with its NSR and a SHA-256 chain, the AEJ lists the punches
+read as entry or exit, the informed times and the contracted hours. They are
+official only with the program registered at the INPI and a `.p7s` signature
+made outside the app with an ICP-Brasil certificate. The REP manufacturer
+or developer signs the AFD and the time processing software developer signs
+the AEJ. Missing CPFs block the AFD through the last NSR in the period.
 
 ## Assistant
 

@@ -19,6 +19,8 @@
     "./rh/staffGroups": "./src/rh/staffGroups.ts",
     "./rh/payrollLabels": "./src/rh/payrollLabels.ts",
     "./rh/pontoDay": "./src/rh/pontoDay.ts",
+    "./rh/punchFlags": "./src/rh/punchFlags.ts",
+    "./rh/repFiles": "./src/rh/repFiles.ts",
     "./rh/timeClockReminders": "./src/rh/timeClockReminders.ts",
     "./takeoff/agentDiagnostics": "./src/takeoff/agentDiagnostics.ts",
     "./takeoff/agentMemory": "./src/takeoff/agentMemory.ts",

@@ -108,7 +108,7 @@ export function classifyGeofence<G extends GeofenceLike>(
   };
 }
 
-/** Marcação dentro da janela de repetição do mesmo usuário é recusada. */
+/** Marcação dentro da janela de repetição do mesmo usuário (vira alerta, não é recusada). */
 export function isDuplicatePunch(
   lastPunchedAt: number | null | undefined,
   now: number,
@@ -121,6 +121,18 @@ export function isDuplicatePunch(
 
 // ---------------------------------------------------------------------------
 // Comprovante: NSR + hash
+// ---------------------------------------------------------------------------
+
+/** Identificador do empregador que entra no hash do comprovante. */
+export const PUNCH_EMPLOYER_ID = "RLP ENGENHARIA";
+
+/** Diferença entre o relógio do aparelho e o do servidor que vira alerta. */
+export const DEVICE_CLOCK_ALERT_MS = 10 * 60 * 1000;
+/** Marcação sem internet enviada depois disto vira alerta. */
+export const OFFLINE_LATE_ALERT_MS = 7 * 24 * 60 * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// Hash da versão 1 (marcações antigas)
 // ---------------------------------------------------------------------------
 
 export type PunchHashInput = {
@@ -145,6 +157,59 @@ export function punchHashPayload(input: PunchHashInput): string {
 
 export function buildPunchHash(input: PunchHashInput): string {
   return sha256Hex(punchHashPayload(input));
+}
+
+// ---------------------------------------------------------------------------
+// Cadeia de hashes (versão 2)
+// ---------------------------------------------------------------------------
+
+/**
+ * O que a marcação registrou e não muda depois (o tratamento do RH fica em
+ * outra tabela). Tudo isto entra no hash da versão 2.
+ */
+export type ChainedPunchHashInput = {
+  nsr: number;
+  employerId: string;
+  personId: string;
+  punchedAt: number;
+  capturedAt: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracyMeters?: number | null;
+  photoStorageId?: string | null;
+  offline: boolean;
+  declaredRole?: string | null;
+  flags?: readonly string[] | null;
+  /** Hash da marcação de NSR anterior ("" na primeira). */
+  prevHash: string;
+};
+
+function optionalNumber(value: number | null | undefined): string {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+/** Texto canônico da versão 2 (uma linha, campos separados por "|"). */
+export function chainedPunchHashPayload(input: ChainedPunchHashInput): string {
+  return [
+    "v2",
+    String(input.nsr),
+    input.employerId,
+    input.personId,
+    new Date(input.punchedAt).toISOString(),
+    new Date(input.capturedAt).toISOString(),
+    optionalNumber(input.latitude),
+    optionalNumber(input.longitude),
+    optionalNumber(input.accuracyMeters),
+    input.photoStorageId ?? "",
+    input.offline ? "1" : "0",
+    input.declaredRole ?? "",
+    (input.flags ?? []).join(","),
+    input.prevHash,
+  ].join("|");
+}
+
+export function buildChainedPunchHash(input: ChainedPunchHashInput): string {
+  return sha256Hex(chainedPunchHashPayload(input));
 }
 
 // SHA-256 puro (determinístico, sem dependências) para rodar em mutations.

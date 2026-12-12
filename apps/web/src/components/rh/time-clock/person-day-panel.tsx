@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
 import {
   describeWorkSchedule,
   PUNCH_ROLE_LABEL,
@@ -274,25 +275,34 @@ export function PersonDayPanel({
         ) : (
           <ol className="space-y-2">
             {data.day.items.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="font-mono tabular-nums">{item.timeLabel}</span>
-                  <Badge variant={PUNCH_KIND_BADGE_VARIANT[item.role]}>{PUNCH_ROLE_LABEL[item.role]}</Badge>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {item.source === "request" ? "" : `${item.worksiteName ?? "sem obra"} · `}
-                    {BASIS_LABEL[item.basis]}
-                    {item.offline ? " · sem internet" : ""}
-                  </span>
+              <li key={item.id} className="rounded-md border border-border px-3 py-2 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="font-mono tabular-nums">{item.timeLabel}</span>
+                    <Badge variant={PUNCH_KIND_BADGE_VARIANT[item.role]}>{PUNCH_ROLE_LABEL[item.role]}</Badge>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {item.source === "request" ? "" : `${item.worksiteName ?? "sem obra"} · `}
+                      {BASIS_LABEL[item.basis]}
+                      {item.offline ? " · sem internet" : ""}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {item.hasPhoto && item.punchId ? (
+                      <PunchPhotoButton punchId={item.punchId} personName={data.personName} />
+                    ) : null}
+                    {action(item)}
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  {item.hasPhoto && item.punchId ? (
-                    <PunchPhotoButton punchId={item.punchId} personName={data.personName} />
-                  ) : null}
-                  {action(item)}
-                </div>
+                {item.flags.length > 0 ? (
+                  <ul className="mt-1.5 space-y-0.5 text-xs text-amber-700 dark:text-amber-400">
+                    {item.flags.map((flag) => (
+                      <li key={flag}>
+                        <span className="font-medium">{PUNCH_FLAG_LABELS[flag]}:</span>{" "}
+                        {PUNCH_FLAG_DESCRIPTIONS[flag]}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </li>
             ))}
           </ol>

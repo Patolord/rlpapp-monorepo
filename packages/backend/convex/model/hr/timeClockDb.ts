@@ -20,6 +20,13 @@ export const DEFAULT_DUPLICATE_WINDOW_MINUTES = 1;
 /** Limite de leitura por dia/período (bem acima do tamanho da equipe). */
 const MAX_PUNCHES_PER_DAY = 4000;
 const MAX_DAYS_PER_RANGE = 20_000;
+/**
+ * Marcações de uma pessoa num dia lidas de uma vez. Toque repetido não é mais
+ * recusado (vira alerta), então o teto fica muito acima de qualquer dia real;
+ * o registro recusa a marcação além dele, para a leitura do dia nunca perder
+ * marcações.
+ */
+export const MAX_PUNCHES_PER_PERSON_DAY = 1000;
 
 // ---------------------------------------------------------------------------
 // Configurações
@@ -93,6 +100,32 @@ export async function saveSettings(
     await ctx.db.patch("clockSettings", doc._id, payload);
   } else {
     await ctx.db.insert("clockSettings", { key: "default", ...payload });
+  }
+}
+
+export type RepIdentity = NonNullable<Doc<"clockSettings">["repIdentity"]>;
+
+/** Identificação dos arquivos fiscais (AFD e AEJ); `null` = não configurada. */
+export async function getRepIdentity(ctx: Ctx): Promise<RepIdentity | null> {
+  return (await getSettingsDoc(ctx))?.repIdentity ?? null;
+}
+
+export async function saveRepIdentity(
+  ctx: MutationCtx,
+  identity: RepIdentity,
+  userId: Id<"users">
+): Promise<void> {
+  const doc = await getSettingsDoc(ctx);
+  const meta = { updatedAt: Date.now(), updatedByUserId: userId };
+  if (doc) {
+    await ctx.db.patch("clockSettings", doc._id, { repIdentity: identity, ...meta });
+  } else {
+    await ctx.db.insert("clockSettings", {
+      key: "default",
+      ...toDocFields(defaultSettings()),
+      repIdentity: identity,
+      ...meta,
+    });
   }
 }
 
@@ -212,7 +245,7 @@ export async function listUserDayPunches(
   const punches = await ctx.db
     .query("clockPunches")
     .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", date))
-    .take(200);
+    .take(MAX_PUNCHES_PER_PERSON_DAY);
   return punches.sort((a, b) => a.punchedAt - b.punchedAt || a._creationTime - b._creationTime);
 }
 
@@ -223,6 +256,17 @@ export async function getPunchByClientId(
   return await ctx.db
     .query("clockPunches")
     .withIndex("by_client_punch_id", (q) => q.eq("clientPunchId", clientPunchId))
+    .first();
+}
+
+/** Marcação de um NSR (a cadeia de hashes liga cada uma à de NSR anterior). */
+export async function getPunchByNsr(
+  ctx: Ctx,
+  nsr: number
+): Promise<Doc<"clockPunches"> | null> {
+  return await ctx.db
+    .query("clockPunches")
+    .withIndex("by_nsr", (q) => q.eq("nsr", nsr))
     .first();
 }
 

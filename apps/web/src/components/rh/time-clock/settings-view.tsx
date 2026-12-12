@@ -21,9 +21,11 @@ import {
 import { useCan } from "@/hooks/use-can";
 import { getErrorMessage } from "@/lib/errors";
 
+import { formatTaxId } from "@rlpapp/shared/formatters";
 import { describeWorkSchedule, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
 
 import { RemindersCard } from "./reminders-card";
+import { PersonCpfDialog, RepIdentityCard } from "./rep-identity-card";
 import { PersonScheduleDialog, WorkScheduleCard } from "./work-schedule";
 import { WorksitesCard } from "./worksites-card";
 
@@ -41,6 +43,7 @@ export function TimeClockSettingsView() {
       <WorksitesCard canWrite={canWrite} />
       <PunchRulesCard canWrite={canWrite} />
       <RemindersCard canWrite={canWrite} />
+      <RepIdentityCard canWrite={canWrite} />
     </div>
   );
 }
@@ -59,6 +62,11 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
     userId: Id<"users">;
     name: string;
     schedule: WorkSchedule | null;
+  } | null>(null);
+  const [cpfOf, setCpfOf] = useState<{
+    userId: Id<"users">;
+    name: string;
+    cpf: string | null;
   } | null>(null);
 
   const filtered = useMemo(() => {
@@ -131,6 +139,7 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                 <TableHead>Usuário</TableHead>
                 <TableHead>Login</TableHead>
                 <TableHead>Jornada</TableHead>
+                <TableHead>CPF</TableHead>
                 <TableHead className="text-right">Bate ponto</TableHead>
               </TableRow>
             </TableHeader>
@@ -150,6 +159,17 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                       {person.schedule ? "Própria" : "Da empresa"}
                     </Button>
                   </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={!canWrite}
+                      className={person.cpf ? "tabular-nums" : "text-muted-foreground"}
+                      onClick={() => setCpfOf(person)}
+                    >
+                      {person.cpf ? formatTaxId(person.cpf) : "Informar"}
+                    </Button>
+                  </TableCell>
                   <TableCell className="text-right">
                     <Checkbox
                       aria-label={`${person.name} bate ponto`}
@@ -166,6 +186,7 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
           </Table>
         )}
         <PersonScheduleDialog person={scheduleOf} onClose={() => setScheduleOf(null)} />
+        <PersonCpfDialog person={cpfOf} onClose={() => setCpfOf(null)} />
       </CardContent>
     </Card>
   );
@@ -263,7 +284,7 @@ function PunchRulesCard({ canWrite }: { canWrite: boolean }) {
               Exigir foto na marcação
             </label>
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Label htmlFor="punch-duplicate-window">Ignorar marcação repetida por</Label>
+              <Label htmlFor="punch-duplicate-window">Alertar marcação repetida em até</Label>
               <Input
                 id="punch-duplicate-window"
                 disabled={!canWrite}
@@ -277,8 +298,13 @@ function PunchRulesCard({ canWrite }: { canWrite: boolean }) {
                   setDraft({ ...draft, duplicateWindowMinutes: event.target.value })
                 }
               />
-              <span className="text-muted-foreground">minuto(s). 0 desliga a regra.</span>
+              <span className="text-muted-foreground">minuto(s). 0 desliga o alerta.</span>
             </div>
+            <p className="text-xs text-muted-foreground">
+              Nenhuma marcação é recusada por estas regras: o app pede foto e localização, e a
+              marcação que vier sem elas (ou repetida) é registrada no horário real com um alerta
+              para o RH conferir.
+            </p>
             {!minutesValid ? (
               <p className="text-xs text-destructive">Informe um valor entre 0 e 60.</p>
             ) : null}

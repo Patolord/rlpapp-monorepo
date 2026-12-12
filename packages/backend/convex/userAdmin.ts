@@ -154,6 +154,10 @@ export const adminRevokeInvite = action({
       throw ruleViolation("Este usuário já aceitou o convite");
     }
 
+    // Confere antes de revogar no Clerk, para uma recusa não deixar o convite
+    // revogado e o cadastro de pé. A exclusão confere de novo.
+    const blocker = await ctx.runQuery(internal.users.inviteDeletionBlockerInternal, { id: args.id });
+    if (blocker) throw ruleViolation(blocker);
     if (user.clerkInvitationId) {
       await revokeClerkInvitation(user.clerkInvitationId);
     }

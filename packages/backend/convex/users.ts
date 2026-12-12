@@ -22,6 +22,7 @@ import {
 } from "./model/identity/userAdministration";
 import {
   deleteInvitedUser,
+  inviteDeletionBlocker,
   getUserViewByNormalizedEmail,
   getUserWithInvitation,
   markUserInviteResent,
@@ -299,6 +300,13 @@ export const markInviteResent = internalMutation({
     await markUserInviteResent(ctx, args);
     return null;
   },
+});
+
+/** Motivo para não apagar um convite pendente (null quando pode). */
+export const inviteDeletionBlockerInternal = internalQuery({
+  args: { id: v.id("users") },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => await inviteDeletionBlocker(ctx, args.id),
 });
 
 /**

@@ -135,6 +135,12 @@ function ExcluirContaPage() {
               </li>
             </ul>
             <p>
+              Os <strong>registros de ponto</strong> (horário, localização e
+              foto de cada marcação) não são apagados com a conta: são
+              guardados pelo prazo exigido pela legislação trabalhista e para
+              a defesa em eventuais processos.
+            </p>
+            <p>
               Após a exclusão, o acesso ao aplicativo e ao sistema web deixa de
               existir para essa conta.
             </p>
@@ -168,7 +174,7 @@ function ExcluirContaPage() {
           <section className="space-y-3">
             <h2 className="text-2xl font-semibold">Política completa</h2>
             <p>
-              Os termos desta página seguem a seção “9. Exclusão de conta” e as
+              Os termos desta página seguem a seção “10. Exclusão de conta” e as
               demais seções da{" "}
               <Link
                 to="/politica-privacidade"

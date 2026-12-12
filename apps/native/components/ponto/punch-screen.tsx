@@ -42,6 +42,7 @@ import { TodaySlots } from "@/components/ponto/today-slots";
 import {
   AppButton,
   Banner,
+  ConfirmDialog,
   EmptyState,
   LoadingState,
   Pill,
@@ -121,6 +122,8 @@ type PromptState =
   | { mode: "punch"; prompt: PunchPrompt; nowMinute: number }
   | { mode: "forgot"; prompt: PunchPrompt; nowMinute: number };
 
+type RegisterChoice = { declaredRole?: PunchPromptOption["declaredRole"]; missed?: MissedPunch[] };
+
 /**
  * Tela de marcação de ponto (no modelo de um REP-P): foto (opcional ou
  * obrigatória), localização e um botão que já diz o que vai registrar
@@ -152,6 +155,16 @@ export function PunchScreen() {
   const pending = usePendingPunches(userId);
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const locationRequested = useRef(false);
+  // Pergunta "Registrar mesmo assim?" aberta, com o que fazer se a pessoa confirmar.
+  // A confirmação guarda o que fazer como dado: o registro roda com o estado
+  // da hora do toque (conexão inclusive), não o da hora da pergunta.
+  const [confirm, setConfirm] = useState<
+    | { description: string; then: "press"; withoutLocation: boolean }
+    | { description: string; then: "register"; choice: RegisterChoice }
+    | null
+  >(null);
+  // A pessoa já aceitou registrar sem localização neste toque.
+  const locationWaived = useRef(false);
 
   // O dia lido no aparelho (marcações de hoje + fila offline) e o próximo toque.
   const todayRead = useMemo(() => readToday(context, pending, now), [context, pending, now]);
@@ -211,25 +224,40 @@ export function PunchScreen() {
     return nearestWorksite(location.position, context.worksites);
   }, [context, location]);
 
-  const photoReady = Boolean(photo) && !photoExpired;
   const locationReady = location.status === "ok";
-  const canRegister =
-    !!context?.allowed &&
-    !sending &&
-    (!rules?.photoRequired || photoReady) &&
-    (!rules?.locationRequired || locationReady);
+  const locating = location.status === "loading" || location.status === "idle";
+  // Foto e localização são pedidas, mas nunca impedem a marcação: o que faltar
+  // vai como alerta para o RH (recusar empurraria o horário para o "horário
+  // informado", a prova mais fraca do ponto).
+  const canRegister = !!context?.allowed && !sending && !(rules?.locationRequired && locating);
 
-  /** Toque no botão: confere foto e local e, se algo não bate, pergunta antes. */
+  /** Toque no botão: confere foto e local e, se algo falta, pergunta antes. */
   function handlePress() {
     if (!context?.allowed || !rules || sending || !userId) return;
-    if (rules.photoRequired && !photoReady) {
-      toast.error(photoExpired ? "Foto expirada, tire uma nova foto." : "Tire uma foto para registrar o ponto.");
-      return;
-    }
-    if (rules.locationRequired && !locationReady && location.status !== "error") {
+    if (rules.locationRequired && locating) {
       toast.error("Aguarde a localização ser obtida.");
       return;
     }
+    const missing = [
+      rules.photoRequired && !photo ? "a foto" : null,
+      rules.photoRequired && photoExpired ? "uma foto nova (a atual expirou)" : null,
+      rules.locationRequired && !locationReady ? "a localização" : null,
+    ].filter((item): item is string => item !== null);
+    locationWaived.current = false;
+    if (missing.length > 0) {
+      const withoutLocation = rules.locationRequired && !locationReady;
+      setConfirm({
+        description: `Falta ${missing.join(" e ")}. A marcação é registrada no horário de agora e o RH recebe um alerta para conferir.`,
+        then: "press",
+        withoutLocation,
+      });
+      return;
+    }
+    proceedPress();
+  }
+
+  function proceedPress() {
+    if (!context?.allowed || !rules || sending || !userId) return;
     const at = Date.now();
     const next = planPunch(context, pending, at);
     if (next.prompt) {
@@ -286,35 +314,35 @@ export function PunchScreen() {
     void handleRegister({ declaredRole: option.declaredRole, missed: option.missed });
   }
 
-  async function handleRegister(choice: { declaredRole?: PunchPromptOption["declaredRole"]; missed?: MissedPunch[] }) {
+  async function handleRegister(choice: RegisterChoice) {
     if (!context?.allowed || !rules || sending || !userId) return;
-    if (rules.photoRequired && !photoReady) {
-      toast.error(photoExpired ? "Foto expirada, tire uma nova foto." : "Tire uma foto para registrar o ponto.");
-      return;
-    }
-    if (rules.locationRequired && !locationReady) {
-      toast.error(
-        location.status === "error" ? location.message : "Aguarde a localização ser obtida."
-      );
-      return;
-    }
     setSending(true);
 
     // A posição enviada é a de agora: uma leitura antiga (tela aberta há
     // tempo) é refeita antes de registrar.
-    let position = location.status === "ok" ? location.position : undefined;
+    // A confirmação pode ter vindo de uma tentativa com uma posição antiga.
+    // Nesse caso, descarte também a posição guardada naquela tentativa.
+    const skipLocation = locationWaived.current;
+    let position = !skipLocation && location.status === "ok" ? location.position : undefined;
     const stale =
       location.status !== "ok" || Date.now() - location.obtainedAt > LOCATION_MAX_AGE_MS;
-    if ((rules.locationRequired || position) && stale) {
+    if (!skipLocation && (rules.locationRequired || position) && stale) {
       try {
         position = await obtainLocation();
-      } catch (error) {
-        setSending(false);
+      } catch {
+        // Sem localização a marcação vai assim mesmo (o servidor marca o
+        // alerta), mas só depois de a pessoa confirmar.
+        position = undefined;
         if (rules.locationRequired) {
-          toast.error(locationErrorMessage(error));
+          setSending(false);
+          setConfirm({
+            description:
+              "Não deu para ler a localização agora. A marcação é registrada no horário de agora, sem localização, e o RH recebe um alerta para conferir.",
+            then: "register",
+            choice,
+          });
           return;
         }
-        position = undefined;
       }
     }
 
@@ -583,6 +611,26 @@ export function PunchScreen() {
         nowMinute={prompt?.nowMinute ?? 24 * 60}
         onChoose={handleChoice}
         onClose={() => setPrompt(null)}
+      />
+
+      <ConfirmDialog
+        open={confirm !== null}
+        title="Registrar mesmo assim?"
+        description={confirm?.description}
+        confirmLabel="Registrar assim"
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          const current = confirm;
+          setConfirm(null);
+          if (!current) return;
+          if (current.then === "press") {
+            locationWaived.current = current.withoutLocation;
+            proceedPress();
+          } else {
+            locationWaived.current = true;
+            void handleRegister(current.choice);
+          }
+        }}
       />
 
       <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />

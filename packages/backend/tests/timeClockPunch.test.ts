@@ -208,42 +208,43 @@ describe("timeClockPunch: registro pelo app", () => {
     expect(again.duplicate).toBe(true);
   });
 
-  test("toque repetido dentro da janela é recusado", async () => {
+  test("toque repetido dentro da janela é registrado com alerta", async () => {
     const { worker } = await seed();
-    await worker.mutation(api.timeClockPunch.register, {
+    const first = await worker.mutation(api.timeClockPunch.register, {
       clientPunchId: "p1",
       capturedAt: Date.now(),
       ...POS,
     });
-    await expect(
-      worker.mutation(api.timeClockPunch.register, {
-        clientPunchId: "p2",
-        capturedAt: Date.now(),
-        ...POS,
-      })
-    ).rejects.toThrow(/Marcação repetida/);
+    expect(first.flags).toEqual([]);
+    const again = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "p2",
+      capturedAt: Date.now(),
+      ...POS,
+    });
+    expect(again.flags).toEqual(["repeated"]);
+    expect(again.kind).toBe("repetida");
+    expect(again.nsr).toBe(first.nsr + 1);
   });
 
-  test("regras: localização obrigatória, foto obrigatória e fora da cerca", async () => {
+  test("regras: sem localização ou sem foto a marcação entra com alerta, nunca é recusada", async () => {
     const { t, worker, hr } = await seed();
-    await expect(
-      worker.mutation(api.timeClockPunch.register, {
-        clientPunchId: "noloc",
-        capturedAt: Date.now(),
-      })
-    ).rejects.toThrow(/localização/);
+    const noLocation = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "noloc",
+      capturedAt: Date.now(),
+    });
+    expect(noLocation.flags).toEqual(["no_location"]);
+    expect(noLocation.geofenceStatus).toBe("not_controlled");
 
     await hr.mutation(api.timeClock.updateTimeClockSettings, {
       photoRequired: true,
       duplicateWindowMinutes: 0,
     });
-    await expect(
-      worker.mutation(api.timeClockPunch.register, {
-        clientPunchId: "nophoto",
-        capturedAt: Date.now(),
-        ...POS,
-      })
-    ).rejects.toThrow(/foto/i);
+    const noPhoto = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "nophoto",
+      capturedAt: Date.now(),
+      ...POS,
+    });
+    expect(noPhoto.flags).toEqual(["no_photo"]);
 
     const photoId = await t.run((ctx) =>
       ctx.storage.store(new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }))
@@ -259,15 +260,68 @@ describe("timeClockPunch: registro pelo app", () => {
     expect(receipt.geofenceStatus).toBe("outside");
     expect(receipt.worksiteName).toBe("Escritório RLP");
 
+    expect(receipt.flags).toEqual([]);
+
+    const oldPhoto = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "oldphoto",
+      capturedAt: Date.now(),
+      photoStorageId: photoId as Id<"_storage">,
+      photoCapturedAt: Date.now() - 10 * 60 * 1000,
+      ...POS,
+    });
+    expect(oldPhoto.flags).toEqual(["photo_stale"]);
+    const stored = await t.run((ctx) => ctx.db.get("clockPunches", oldPhoto.punchId));
+    expect(stored?.photoStorageId).toBe(photoId);
+
+    // Relógio do aparelho muito diferente: vale o do servidor, com alerta.
+    const skewed = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "skewed",
+      capturedAt: Date.now() - 3 * 60 * 60 * 1000,
+      photoStorageId: photoId as Id<"_storage">,
+      photoCapturedAt: Date.now(),
+      ...POS,
+    });
+    expect(skewed.flags).toEqual(["device_clock"]);
+    expect(skewed.punchedAt).toBe(Date.now());
+
+    // Os alertas aparecem no painel do RH.
+    const day = await hr.query(api.timeClock.getDay, { date: DAY });
+    expect(day.punches.map((punch) => punch.flags)).toEqual([
+      ["no_location"],
+      ["no_photo"],
+      [],
+      ["photo_stale"],
+      ["device_clock"],
+    ]);
+
+    // Sem internet, a foto sobe junto com a marcação, horas depois: a idade
+    // conta da foto até a marcação, pelo relógio do aparelho.
+    const capturedAt = Date.now() - 3 * 60 * 60 * 1000;
+    const offlineFresh = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "offline-fresh",
+      capturedAt,
+      offline: true,
+      photoStorageId: photoId as Id<"_storage">,
+      photoCapturedAt: capturedAt - 60 * 1000,
+      ...POS,
+    });
+    expect(offlineFresh.flags).toEqual([]);
+    const offlineStale = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "offline-stale",
+      capturedAt: capturedAt + 60 * 1000,
+      offline: true,
+      photoStorageId: photoId as Id<"_storage">,
+      photoCapturedAt: capturedAt - 10 * 60 * 1000,
+      ...POS,
+    });
+    expect(offlineStale.flags).toEqual(["photo_stale"]);
+  });
+
+  test("horário fora da faixa de datas é recusado", async () => {
+    const { worker } = await seed();
     await expect(
-      worker.mutation(api.timeClockPunch.register, {
-        clientPunchId: "oldphoto",
-        capturedAt: Date.now(),
-        photoStorageId: photoId as Id<"_storage">,
-        photoCapturedAt: Date.now() - 10 * 60 * 1000,
-        ...POS,
-      })
-    ).rejects.toThrow(/expirada/);
+      worker.mutation(api.timeClockPunch.register, { clientPunchId: "far", capturedAt: 1e20, ...POS })
+    ).rejects.toThrow("Horário da marcação inválido");
   });
 
   test("foto que não é JPEG/PNG/WebP (ex.: SVG) nunca é entregue ao painel", async () => {
@@ -334,14 +388,15 @@ describe("timeClockPunch: registro pelo app", () => {
     expect(later?.kind).toBeUndefined();
     const context = await worker.query(api.timeClockPunch.getContext, { date: DAY });
     expect(context.punches.map((punch) => punch.kind)).toEqual(["entrada", "almoco_saida"]);
-    await expect(
-      worker.mutation(api.timeClockPunch.register, {
-        clientPunchId: "ancient",
-        capturedAt: now - 10 * 24 * 60 * 60 * 1000,
-        offline: true,
-        ...POS,
-      })
-    ).rejects.toThrow(/7 dias/);
+    // Mais de 7 dias sem internet: entra no horário do aparelho, com alerta.
+    const ancient = await worker.mutation(api.timeClockPunch.register, {
+      clientPunchId: "ancient",
+      capturedAt: now - 10 * 24 * 60 * 60 * 1000,
+      offline: true,
+      ...POS,
+    });
+    expect(ancient.flags).toEqual(["offline_late"]);
+    expect(ancient.punchedAt).toBe(now - 10 * 24 * 60 * 60 * 1000);
   });
 
   test("clientPunchId de outro usuário não é reaproveitado", async () => {
