@@ -641,6 +641,10 @@ describe("ferramentas derivadas do catálogo", () => {
     );
     const create = tools.find((tool) => tool.name === "create_takeoff_workspace");
     expect(JSON.stringify(create?.inputSchema)).not.toContain("projectStorageId");
+    const update = tools.find((tool) => tool.name === "update_takeoff_workspace");
+    expect(JSON.stringify(update?.inputSchema)).not.toContain("externalId");
+    const attach = tools.find((tool) => tool.name === "attach_takeoff_workspace_pdf");
+    expect(JSON.stringify(attach?.inputSchema)).not.toContain("contentType");
 
     const got = await full.callTool({
       name: "get_takeoff_workspace",

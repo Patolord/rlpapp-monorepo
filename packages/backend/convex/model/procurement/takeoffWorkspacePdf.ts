@@ -1,14 +1,22 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { notFound, ruleViolation } from "../../lib/domainErrors";
 import {
-  MAX_TAKEOFF_PDF_BYTES,
   MAX_TAKEOFF_PROJECT_JSON_BYTES,
+  deleteProjectBlobIfUnreferenced,
   registerTakeoffWorkspacePdf,
 } from "./takeoffWorkspaces";
 
 /** Teto para PDF inline em `contentBase64` (cabe no limite de args do Convex/MCP). */
 export const MAX_MCP_PDF_INLINE_BYTES = 3.5 * 1024 * 1024;
+
+/**
+ * Teto para `sourceUrl` na action MCP. O upload pela UI continua em 100 MiB
+ * (`MAX_TAKEOFF_PDF_BYTES`); aqui o arquivo inteiro entra na memória da action
+ * (limite ~64 MiB), junto com o JSON do levantamento.
+ */
+export const MAX_MCP_PDF_SOURCE_BYTES = 32 * 1024 * 1024;
 
 const FETCH_TIMEOUT_MS = 60_000;
 const CLOUD_PDF_PREFIX = "cloud://";
@@ -150,22 +158,55 @@ async function downloadPdf(url: URL, signal: AbortSignal): Promise<Uint8Array<Ar
       message: "sourceUrl devolveu HTML, não um PDF.",
     });
   }
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_TAKEOFF_PDF_BYTES) {
-    throw new ConvexError({
-      code: "FILE_TOO_LARGE",
-      message: "Planta PDF excede o limite máximo permitido.",
-    });
-  }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_TAKEOFF_PDF_BYTES) {
-    throw new ConvexError({
-      code: "FILE_TOO_LARGE",
-      message: "Planta PDF excede o limite máximo permitido.",
-    });
-  }
-  const bytes = new Uint8Array(buffer);
+  const bytes = await readLimitedResponseBytes(response, MAX_MCP_PDF_SOURCE_BYTES);
   assertPdfMagic(bytes);
+  return bytes;
+}
+
+/** Lê o corpo até `maxBytes`; recusa sem materializar um arquivo maior. */
+export async function readLimitedResponseBytes(
+  response: Response,
+  maxBytes: number
+): Promise<Uint8Array<ArrayBuffer>> {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel();
+    throw ruleViolation("Planta PDF excede o limite máximo permitido.");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength > maxBytes) {
+      throw ruleViolation("Planta PDF excede o limite máximo permitido.");
+    }
+    return new Uint8Array(buffer);
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw ruleViolation("Planta PDF excede o limite máximo permitido.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Already cancelled or released.
+    }
+  }
+  const bytes = new Uint8Array(new ArrayBuffer(total));
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   return bytes;
 }
 
@@ -176,20 +217,16 @@ export async function loadPdfBytes(args: {
   const hasB64 = Boolean(args.contentBase64?.trim());
   const hasUrl = Boolean(args.sourceUrl?.trim());
   if (hasB64 === hasUrl) {
-    throw new ConvexError({
-      code: "INVALID_PDF_SOURCE",
-      message:
-        "Informe o PDF em `contentBase64` (até 3,5 MiB) ou em `sourceUrl` (https, até 100 MiB) — um dos dois.",
-    });
+    throw ruleViolation(
+      "Informe o PDF em `contentBase64` (até 3,5 MiB) ou em `sourceUrl` (https, até 32 MiB) — um dos dois."
+    );
   }
   if (hasB64) {
     const bytes = decodeBase64(args.contentBase64!);
     if (bytes.byteLength > MAX_MCP_PDF_INLINE_BYTES) {
-      throw new ConvexError({
-        code: "FILE_TOO_LARGE",
-        message:
-          "PDF em contentBase64 excede 3,5 MiB; use sourceUrl (até 100 MiB), por exemplo o downloadUrl de read_sharepoint_file.",
-      });
+      throw ruleViolation(
+        "PDF em contentBase64 excede 3,5 MiB; use sourceUrl (até 32 MiB), por exemplo o downloadUrl de read_sharepoint_file."
+      );
     }
     assertPdfMagic(bytes);
     return bytes;
@@ -327,7 +364,6 @@ export async function commitTakeoffWorkspacePdf(
     workspaceId: Id<"takeoffWorkspaces">;
     storageId: Id<"_storage">;
     fileName: string;
-    contentType?: string;
     projectStorageId: Id<"_storage">;
     expectedRevision: number;
     previousProjectStorageId?: Id<"_storage">;
@@ -337,10 +373,7 @@ export async function commitTakeoffWorkspacePdf(
 ): Promise<AttachTakeoffWorkspacePdfResult> {
   const workspace = await ctx.db.get("takeoffWorkspaces", input.workspaceId);
   if (!workspace) {
-    throw new ConvexError({
-      code: "WORKSPACE_NOT_FOUND",
-      message: "Levantamento não encontrado.",
-    });
+    throw notFound("Levantamento não encontrado.");
   }
   // The action reads and writes blobs outside this transaction. Only publish
   // the new file if nothing has replaced the source while it was being built.
@@ -357,7 +390,7 @@ export async function commitTakeoffWorkspacePdf(
     workspaceId: input.workspaceId,
     storageId: input.storageId,
     fileName: input.fileName,
-    contentType: input.contentType ?? "application/pdf",
+    contentType: "application/pdf",
   });
 
   await ctx.db.patch("takeoffWorkspaces", input.workspaceId, {
@@ -372,7 +405,7 @@ export async function commitTakeoffWorkspacePdf(
     input.previousProjectStorageId &&
     input.previousProjectStorageId !== input.projectStorageId
   ) {
-    await ctx.storage.delete(input.previousProjectStorageId).catch(() => undefined);
+    await deleteProjectBlobIfUnreferenced(ctx, input.previousProjectStorageId);
   }
 
   return {

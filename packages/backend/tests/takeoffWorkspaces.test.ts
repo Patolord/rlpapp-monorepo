@@ -2,7 +2,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { READ_ONLY_AGENT_TOKEN_MESSAGE } from "../convex/lib/agentTokens";
-import { assertSafePdfSourceUrl, loadPdfBytes } from "../convex/model/procurement/takeoffWorkspacePdf";
+import {
+  assertSafePdfSourceUrl,
+  loadPdfBytes,
+  readLimitedResponseBytes,
+} from "../convex/model/procurement/takeoffWorkspacePdf";
 import { setup, withUser } from "./helpers";
 
 async function storeBlob(
@@ -250,6 +254,41 @@ describe("takeoffWorkspaces", () => {
 
     await user.mutation(api.takeoffWorkspaces.restore, { id: created.id });
     expect(await user.query(api.takeoffWorkspaces.list, {})).toHaveLength(1);
+
+    const beforeRetry = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    await user.mutation(api.takeoffWorkspaces.archive, { id: created.id });
+    const archived = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    await user.mutation(api.takeoffWorkspaces.archive, { id: created.id });
+    const archivedAgain = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    expect(archivedAgain.archivedAt).toBe(archived.archivedAt);
+    expect(archivedAgain.updatedAt).toBe(archived.updatedAt);
+    expect(archived.updatedAt).toBeGreaterThan(beforeRetry.updatedAt);
+
+    await user.mutation(api.takeoffWorkspaces.restore, { id: created.id });
+    const restored = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    await user.mutation(api.takeoffWorkspaces.restore, { id: created.id });
+    const restoredAgain = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    expect(restoredAgain.updatedAt).toBe(restored.updatedAt);
+    expect(restoredAgain.archivedAt).toBeUndefined();
+  });
+
+  test("update não altera externalId", async () => {
+    const t = setup();
+    const user = await withUser(t, {
+      clerkId: "user_takeoff_extid",
+      roles: ["takeoff"],
+    });
+    const created = await user.mutation(api.takeoffWorkspaces.create, {
+      name: "Fixo",
+      externalId: "budget-id-1",
+    });
+    await user.mutation(api.takeoffWorkspaces.update, {
+      id: created.id,
+      name: "Novo nome",
+    });
+    const after = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    expect(after.externalId).toBe("budget-id-1");
+    expect(after.name).toBe("Novo nome");
   });
 
   test("attachPdf com contentBase64 registra a planta e cria o JSON do levantamento", async () => {
@@ -278,7 +317,64 @@ describe("takeoffWorkspaces", () => {
     expect(detail.drawingCount).toBe(1);
     expect(detail.files).toHaveLength(1);
     expect(detail.files[0]?.fileName).toBe("pavimento.pdf");
+    expect(detail.files[0]?.contentType).toBe("application/pdf");
     expect(detail.projectUrl).toBeTruthy();
+  });
+
+  test("registro duplicado devolve o nome já gravado", async () => {
+    const t = setup();
+    const user = await withUser(t, {
+      clerkId: "user_takeoff_dup",
+      roles: ["takeoff"],
+    });
+    const created = await user.mutation(api.takeoffWorkspaces.create, { name: "Dup" });
+    const storageId = await storeBlob(t, "%PDF-1.7", "application/pdf");
+    const first = await user.mutation(api.takeoffWorkspaces.registerPdf, {
+      workspaceId: created.id,
+      storageId,
+      fileName: "a.pdf",
+    });
+    const second = await user.mutation(api.takeoffWorkspaces.registerPdf, {
+      workspaceId: created.id,
+      storageId,
+      fileName: "b.pdf",
+    });
+    expect(second.id).toBe(first.id);
+    expect(second.fileName).toBe("a.pdf");
+    const detail = await user.query(api.takeoffWorkspaces.get, { id: created.id });
+    expect(detail.files).toHaveLength(1);
+    expect(detail.files[0]?.fileName).toBe("a.pdf");
+  });
+
+  test("anexar PDF não apaga o JSON ainda referenciado por outro workspace", async () => {
+    const t = setup();
+    const user = await withUser(t, {
+      clerkId: "user_takeoff_shared",
+      roles: ["takeoff"],
+    });
+    const projectStorageId = await storeBlob(
+      t,
+      JSON.stringify({ version: 4, drawings: [] })
+    );
+    const a = await user.mutation(api.takeoffWorkspaces.create, {
+      name: "A",
+      projectStorageId,
+    });
+    const b = await user.mutation(api.takeoffWorkspaces.create, {
+      name: "B",
+      projectStorageId,
+    });
+    await user.action(api.takeoffWorkspaces.attachPdf, {
+      workspaceId: a.id,
+      fileName: "nova.pdf",
+      contentBase64: btoa("%PDF-1.7"),
+    });
+    const other = await user.query(api.takeoffWorkspaces.get, { id: b.id });
+    expect(other.projectStorageId).toBe(projectStorageId);
+    const json = await t.run(async (ctx) =>
+      (await ctx.storage.get(projectStorageId))!.text()
+    );
+    expect(JSON.parse(json)).toEqual({ version: 4, drawings: [] });
   });
 
   test("a confirmação de um anexo desatualizado preserva a edição concorrente", async () => {
@@ -388,6 +484,18 @@ describe("takeoffWorkspaces", () => {
 describe("sourceUrl de planta PDF", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  test("corta o download sem Content-Length quando passa do teto", async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(20).fill(1));
+        controller.close();
+      },
+    });
+    await expect(
+      readLimitedResponseBytes(new Response(stream, { status: 200 }), 10)
+    ).rejects.toThrow();
   });
 
   test("recusa http, localhost e IP privado", () => {

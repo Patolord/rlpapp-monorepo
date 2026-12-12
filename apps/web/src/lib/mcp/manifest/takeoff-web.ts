@@ -65,7 +65,7 @@ export const TAKEOFF_WEB_TOOLS: readonly ToolSpec[] = [
     function: "takeoffWorkspaces:update",
     title: "Update Takeoff Web workspace",
     description:
-      "Change Takeoff Web workspace metadata (name, client, site, proposalNumber, estimator, system, externalId). Only provided fields change. Requires takeoff.use and a full_access agent token.",
+      "Change Takeoff Web workspace metadata (name, client, site, proposalNumber, estimator, system). Only provided fields change. externalId is set at creation and cannot be changed (it is the published budget identity). Requires takeoff.use and a full_access agent token.",
     idempotent: true,
   },
   {
@@ -90,14 +90,13 @@ export const TAKEOFF_WEB_TOOLS: readonly ToolSpec[] = [
     function: "takeoffWorkspaces:attachPdf",
     title: "Attach PDF drawing to Takeoff Web workspace",
     description:
-      "Attach a PDF drawing to a Takeoff Web workspace without upload URLs or storage ids. Pass exactly one of: contentBase64 (PDF bytes, max 3.5 MiB) or sourceUrl (https URL of the PDF, max 100 MiB — typically the downloadUrl from read_sharepoint_file). Registers the file and adds it as a drawing so it opens in /takeoff/app. Returns fileId, fileName, sizeBytes, a short-lived url, drawingId and drawingCount. Requires takeoff.use and a full_access agent token.",
+      "Attach a PDF drawing to a Takeoff Web workspace without upload URLs or storage ids. Pass exactly one of: contentBase64 (PDF bytes, max 3.5 MiB) or sourceUrl (https URL of the PDF, max 32 MiB — typically the downloadUrl from read_sharepoint_file). Registers the file and adds it as a drawing so it opens in /takeoff/app. Returns fileId, fileName, sizeBytes, a URL that stays valid until the file is deleted, drawingId and drawingCount. Requires takeoff.use and a full_access agent token.",
     fieldDescriptions: {
       workspaceId: "Takeoff Web workspace id from create_takeoff_workspace or list_takeoff_workspaces.",
       fileName: "PDF file name, e.g. \"1o-pavimento.pdf\".",
       contentBase64: "Raw PDF as base64, up to 3.5 MiB. Use sourceUrl for larger drawings.",
       sourceUrl:
-        "https URL of the PDF (SharePoint downloadUrl, or another short-lived download link). Do not pass localhost or private IPs. Max 100 MiB.",
-      contentType: 'MIME type; defaults to "application/pdf".',
+        "https URL of the PDF (SharePoint downloadUrl, or another HTTPS download link). Do not pass localhost or private IPs. Max 32 MiB (action memory limit; the UI upload path still accepts 100 MiB).",
     },
   },
 ];

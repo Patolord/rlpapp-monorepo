@@ -1042,7 +1042,8 @@ export const procurementTables = {
   })
     .index("by_updated_at", ["updatedAt"])
     .index("by_external_id", ["externalId"])
-    .index("by_archived_updated", ["archivedAt", "updatedAt"]),
+    .index("by_archived_updated", ["archivedAt", "updatedAt"])
+    .index("by_project_storage", ["projectStorageId"]),
   // Plantas PDF anexadas a um workspace do RLP Takeoff na web (`cloud://<storageId>`).
   takeoffWorkspaceFiles: defineTable({
     workspaceId: v.id("takeoffWorkspaces"),

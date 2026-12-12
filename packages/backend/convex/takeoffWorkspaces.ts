@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { notFound } from "./lib/domainErrors";
 import {
   takeoffAppAction,
   takeoffAppMutation,
@@ -108,7 +109,7 @@ export const registerPdf = takeoffAppMutation({
 /**
  * Anexa uma planta PDF a um workspace sem expor URL de upload nem storageId:
  * o agente manda o arquivo em base64 (até 3,5 MiB) ou uma URL https (até
- * 100 MiB, p.ex. o `downloadUrl` de `read_sharepoint_file`).
+ * 32 MiB, p.ex. o `downloadUrl` de `read_sharepoint_file`).
  */
 export const getDoc = internalQuery({
   args: { id: v.id("takeoffWorkspaces") },
@@ -149,7 +150,6 @@ export const attachPdf = takeoffAppAction({
     fileName: v.string(),
     contentBase64: v.optional(v.string()),
     sourceUrl: v.optional(v.string()),
-    contentType: v.optional(v.string()),
   },
   returns: attachTakeoffWorkspacePdfResultValidator,
   handler: async (ctx, args) => {
@@ -178,10 +178,7 @@ export const attachPdf = takeoffAppAction({
         id: args.workspaceId,
       });
       if (!workspace) {
-        throw new ConvexError({
-          code: "WORKSPACE_NOT_FOUND",
-          message: "Levantamento não encontrado.",
-        });
+        throw notFound("Levantamento não encontrado.");
       }
 
       let existingJson: string | null = null;
@@ -228,7 +225,6 @@ export const attachPdf = takeoffAppAction({
         workspaceId: args.workspaceId,
         storageId: pdfStorageId,
         fileName: args.fileName,
-        contentType: args.contentType,
         projectStorageId,
         expectedRevision: workspace.revision,
         previousProjectStorageId: workspace.projectStorageId,
@@ -248,7 +244,6 @@ export const commitAttachedPdf = internalMutation({
     workspaceId: v.id("takeoffWorkspaces"),
     storageId: v.id("_storage"),
     fileName: v.string(),
-    contentType: v.optional(v.string()),
     projectStorageId: v.id("_storage"),
     expectedRevision: v.number(),
     previousProjectStorageId: v.optional(v.id("_storage")),
