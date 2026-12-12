@@ -212,6 +212,7 @@ import type * as model_procurement_takeoffCatalog from "../model/procurement/tak
 import type * as model_procurement_takeoffEstimate from "../model/procurement/takeoffEstimate.js";
 import type * as model_procurement_takeoffItems from "../model/procurement/takeoffItems.js";
 import type * as model_procurement_takeoffKits from "../model/procurement/takeoffKits.js";
+import type * as model_procurement_takeoffPdfSource from "../model/procurement/takeoffPdfSource.js";
 import type * as model_procurement_takeoffPriceHistory from "../model/procurement/takeoffPriceHistory.js";
 import type * as model_procurement_takeoffPromotion from "../model/procurement/takeoffPromotion.js";
 import type * as model_procurement_takeoffProposals from "../model/procurement/takeoffProposals.js";
@@ -260,6 +261,7 @@ import type * as takeoffEstimates from "../takeoffEstimates.js";
 import type * as takeoffKits from "../takeoffKits.js";
 import type * as takeoffMaterials from "../takeoffMaterials.js";
 import type * as takeoffSettings from "../takeoffSettings.js";
+import type * as takeoffWorkspaceUploads from "../takeoffWorkspaceUploads.js";
 import type * as takeoffWorkspaces from "../takeoffWorkspaces.js";
 import type * as takeoffs from "../takeoffs.js";
 import type * as technicianActivity from "../technicianActivity.js";
@@ -483,6 +485,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffEstimate": typeof model_procurement_takeoffEstimate;
   "model/procurement/takeoffItems": typeof model_procurement_takeoffItems;
   "model/procurement/takeoffKits": typeof model_procurement_takeoffKits;
+  "model/procurement/takeoffPdfSource": typeof model_procurement_takeoffPdfSource;
   "model/procurement/takeoffPriceHistory": typeof model_procurement_takeoffPriceHistory;
   "model/procurement/takeoffPromotion": typeof model_procurement_takeoffPromotion;
   "model/procurement/takeoffProposals": typeof model_procurement_takeoffProposals;
@@ -531,6 +534,7 @@ declare const fullApi: ApiFromModules<{
   takeoffKits: typeof takeoffKits;
   takeoffMaterials: typeof takeoffMaterials;
   takeoffSettings: typeof takeoffSettings;
+  takeoffWorkspaceUploads: typeof takeoffWorkspaceUploads;
   takeoffWorkspaces: typeof takeoffWorkspaces;
   takeoffs: typeof takeoffs;
   technicianActivity: typeof technicianActivity;

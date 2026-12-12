@@ -1,8 +1,6 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { notFound } from "./lib/domainErrors";
 import {
   takeoffAppAction,
   takeoffAppMutation,
@@ -13,8 +11,8 @@ import {
 import {
   attachTakeoffWorkspacePdfResultValidator,
   commitTakeoffWorkspacePdf,
-  loadPdfBytes,
-  prepareLinkedProjectJson,
+  type AttachTakeoffWorkspacePdfResult,
+  attachTakeoffWorkspacePdfArgs,
 } from "./model/procurement/takeoffWorkspacePdf";
 import {
   createTakeoffWorkspace,
@@ -144,99 +142,13 @@ export const getDoc = internalQuery({
   },
 });
 
+// Keep the public validators visible to the MCP catalog. Large files are
+// downloaded and stored entirely in the Node action, never passed as args.
 export const attachPdf = takeoffAppAction({
-  args: {
-    workspaceId: v.id("takeoffWorkspaces"),
-    fileName: v.string(),
-    contentBase64: v.optional(v.string()),
-    sourceUrl: v.optional(v.string()),
-  },
+  args: attachTakeoffWorkspacePdfArgs,
   returns: attachTakeoffWorkspacePdfResultValidator,
-  handler: async (ctx, args) => {
-    const bytes = await loadPdfBytes({
-      contentBase64: args.contentBase64,
-      sourceUrl: args.sourceUrl,
-    });
-    const stored: Id<"_storage">[] = [];
-    try {
-      const pdfStorageId = await ctx.storage.store(
-        new Blob([bytes], { type: "application/pdf" })
-      );
-      stored.push(pdfStorageId);
-
-      const workspace: {
-        revision: number;
-        externalId: string;
-        name: string;
-        client: string;
-        site: string;
-        proposalNumber: string;
-        estimator: string;
-        system: string;
-        projectStorageId?: Id<"_storage">;
-      } | null = await ctx.runQuery(internal.takeoffWorkspaces.getDoc, {
-        id: args.workspaceId,
-      });
-      if (!workspace) {
-        throw notFound("Levantamento não encontrado.");
-      }
-
-      let existingJson: string | null = null;
-      if (workspace.projectStorageId) {
-        const blob = await ctx.storage.get(workspace.projectStorageId);
-        if (!blob) {
-          throw new ConvexError({
-            code: "STORAGE_NOT_FOUND",
-            message: "Não foi possível ler o levantamento atual. Recarregue e tente novamente.",
-          });
-        }
-        existingJson = await blob.text();
-      }
-
-      const linked = prepareLinkedProjectJson(
-        workspace,
-        existingJson,
-        pdfStorageId,
-        args.fileName
-      );
-      let projectStorageId = workspace.projectStorageId;
-      if (!linked.unchanged) {
-        projectStorageId = await ctx.storage.store(
-          new Blob([linked.json], { type: "application/json" })
-        );
-        stored.push(projectStorageId);
-      }
-      if (!projectStorageId) {
-        throw new ConvexError({
-          code: "INVALID_WORKSPACE",
-          message: "Falha ao gravar o arquivo do levantamento.",
-        });
-      }
-
-      const result: {
-        fileId: Id<"takeoffWorkspaceFiles">;
-        fileName: string;
-        sizeBytes: number;
-        contentType: string;
-        url: string | null;
-        drawingId: string | null;
-        drawingCount: number;
-      } = await ctx.runMutation(internal.takeoffWorkspaces.commitAttachedPdf, {
-        workspaceId: args.workspaceId,
-        storageId: pdfStorageId,
-        fileName: args.fileName,
-        projectStorageId,
-        expectedRevision: workspace.revision,
-        previousProjectStorageId: workspace.projectStorageId,
-        drawingId: linked.drawingId,
-        drawingCount: linked.drawingCount,
-      });
-      return result;
-    } catch (error) {
-      await Promise.all(stored.map((id) => ctx.storage.delete(id).catch(() => undefined)));
-      throw error;
-    }
-  },
+  handler: async (ctx, args): Promise<AttachTakeoffWorkspacePdfResult> =>
+    await ctx.runAction(internal.takeoffWorkspaceUploads.attachPdf, args),
 });
 
 export const commitAttachedPdf = internalMutation({

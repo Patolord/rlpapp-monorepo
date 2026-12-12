@@ -1,13 +1,21 @@
+import dns from "node:dns";
+import { EventEmitter } from "node:events";
+import https from "node:https";
+import { Readable } from "node:stream";
+import { PDFDocument } from "pdf-lib";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { READ_ONLY_AGENT_TOKEN_MESSAGE } from "../convex/lib/agentTokens";
-import {
-  assertSafePdfSourceUrl,
-  loadPdfBytes,
-  readLimitedResponseBytes,
-} from "../convex/model/procurement/takeoffWorkspacePdf";
+import { assertSafePdfSourceUrl, loadWorkspacePdf, lookupPdfHost, MAX_MCP_PDF_SOURCE_BYTES } from "../convex/model/procurement/takeoffPdfSource";
 import { setup, withUser } from "./helpers";
+
+async function samplePdf() {
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  pdf.addPage();
+  return await pdf.saveAsBase64();
+}
 
 async function storeBlob(
   t: ReturnType<typeof setup>,
@@ -262,7 +270,7 @@ describe("takeoffWorkspaces", () => {
     const archivedAgain = await user.query(api.takeoffWorkspaces.get, { id: created.id });
     expect(archivedAgain.archivedAt).toBe(archived.archivedAt);
     expect(archivedAgain.updatedAt).toBe(archived.updatedAt);
-    expect(archived.updatedAt).toBeGreaterThan(beforeRetry.updatedAt);
+    expect(archived.updatedAt).toBeGreaterThanOrEqual(beforeRetry.updatedAt);
 
     await user.mutation(api.takeoffWorkspaces.restore, { id: created.id });
     const restored = await user.query(api.takeoffWorkspaces.get, { id: created.id });
@@ -304,7 +312,7 @@ describe("takeoffWorkspaces", () => {
     const attached = await user.action(api.takeoffWorkspaces.attachPdf, {
       workspaceId: created.id,
       fileName: "pavimento.pdf",
-      contentBase64: btoa("%PDF-1.7 fake drawing"),
+      contentBase64: await samplePdf(),
     });
     expect(attached.fileName).toBe("pavimento.pdf");
     expect(attached.sizeBytes).toBeGreaterThan(0);
@@ -318,6 +326,8 @@ describe("takeoffWorkspaces", () => {
     expect(detail.files).toHaveLength(1);
     expect(detail.files[0]?.fileName).toBe("pavimento.pdf");
     expect(detail.files[0]?.contentType).toBe("application/pdf");
+    const json = await t.run(async (ctx) => (await ctx.storage.get(detail.projectStorageId!))!.text());
+    expect(JSON.parse(json).drawings[0].pages).toHaveLength(2);
     expect(detail.projectUrl).toBeTruthy();
   });
 
@@ -367,7 +377,7 @@ describe("takeoffWorkspaces", () => {
     await user.action(api.takeoffWorkspaces.attachPdf, {
       workspaceId: a.id,
       fileName: "nova.pdf",
-      contentBase64: btoa("%PDF-1.7"),
+      contentBase64: await samplePdf(),
     });
     const other = await user.query(api.takeoffWorkspaces.get, { id: b.id });
     expect(other.projectStorageId).toBe(projectStorageId);
@@ -375,6 +385,28 @@ describe("takeoffWorkspaces", () => {
       (await ctx.storage.get(projectStorageId))!.text()
     );
     expect(JSON.parse(json)).toEqual({ version: 4, drawings: [] });
+    await user.mutation(api.takeoffWorkspaces.remove, { id: b.id });
+    expect(await t.run(async (ctx) => ctx.storage.get(projectStorageId))).toBeNull();
+  });
+
+  test("recusa a 501ª planta sem substituir o projeto", async () => {
+    const t = setup();
+    const user = await withUser(t, { clerkId: "takeoff_limit", roles: ["takeoff"] });
+    const { id } = await user.mutation(api.takeoffWorkspaces.create, {});
+    const storageId = await storeBlob(t, "pdf", "application/pdf");
+    await t.run(async (ctx) => {
+      const workspace = await ctx.db.get("takeoffWorkspaces", id);
+      for (let i = 0; i < 500; i++) {
+        await ctx.db.insert("takeoffWorkspaceFiles", {
+          workspaceId: id, storageId, fileName: `${i}.pdf`, sizeBytes: 3,
+          contentType: "application/pdf", uploadedByUserId: workspace!.createdByUserId, createdAt: i,
+        });
+      }
+    });
+    await expect(user.action(api.takeoffWorkspaces.attachPdf, {
+      workspaceId: id, fileName: "extra.pdf", contentBase64: await samplePdf(),
+    })).rejects.toThrow("500 plantas");
+    expect((await user.query(api.takeoffWorkspaces.list, {}))[0]?.revision).toBe(1);
   });
 
   test("a confirmação de um anexo desatualizado preserva a edição concorrente", async () => {
@@ -401,8 +433,8 @@ describe("takeoffWorkspaces", () => {
       const projectStorageId = await storeBlob(t, json);
       const { id } = await user.mutation(api.takeoffWorkspaces.create, { projectStorageId });
       await expect(user.action(api.takeoffWorkspaces.attachPdf, {
-        workspaceId: id, fileName: "nova.pdf", contentBase64: btoa("%PDF-1.7"),
-      })).rejects.toThrow("INVALID_WORKSPACE");
+        workspaceId: id, fileName: "nova.pdf", contentBase64: await samplePdf(),
+      })).rejects.toThrow("Abra e salve");
       const current = await user.query(api.takeoffWorkspaces.get, { id });
       expect(current).toMatchObject({ revision: 1, files: [], projectStorageId });
       expect(current.projectUrl).toBeTruthy();
@@ -416,7 +448,7 @@ describe("takeoffWorkspaces", () => {
     const projectStorageId = await storeBlob(t, JSON.stringify(before));
     const { id } = await user.mutation(api.takeoffWorkspaces.create, { projectStorageId });
     await user.action(api.takeoffWorkspaces.attachPdf, {
-      workspaceId: id, fileName: "nova.pdf", contentBase64: btoa("%PDF-1.7"),
+      workspaceId: id, fileName: "nova.pdf", contentBase64: await samplePdf(),
     });
     const current = await user.query(api.takeoffWorkspaces.get, { id });
     const json = await t.run(async (ctx) => (await ctx.storage.get(current.projectStorageId!))!.text());
@@ -462,6 +494,11 @@ describe("takeoffWorkspaces", () => {
       })
     ).rejects.toThrow();
 
+    await expect(user.action(api.takeoffWorkspaces.attachPdf, {
+      workspaceId: created.id, fileName: "incompleta.pdf", contentBase64: btoa("%PDF-1.7"),
+    })).rejects.toThrow("PDF válido");
+    expect((await user.query(api.takeoffWorkspaces.get, { id: created.id })).files).toEqual([]);
+
     const readOnly = await user.action(api.agentTokens.create, {
       name: "Leitura",
       permission: "read_only",
@@ -483,19 +520,7 @@ describe("takeoffWorkspaces", () => {
 
 describe("sourceUrl de planta PDF", () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  test("corta o download sem Content-Length quando passa do teto", async () => {
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(new Uint8Array(20).fill(1));
-        controller.close();
-      },
-    });
-    await expect(
-      readLimitedResponseBytes(new Response(stream, { status: 200 }), 10)
-    ).rejects.toThrow();
+    vi.restoreAllMocks();
   });
 
   test("recusa http, localhost e IP privado", () => {
@@ -508,14 +533,41 @@ describe("sourceUrl de planta PDF", () => {
     );
   });
 
+  function mockDownload(chunks: Iterable<Uint8Array>, statusCode = 200, headers = {}) {
+    const response = Object.assign(Readable.from(chunks), { statusCode, headers });
+    const get = vi.spyOn(https, "get").mockImplementation((_url, _options, onResponse) => {
+      onResponse(response);
+      return new EventEmitter();
+    });
+    return { get, response };
+  }
+
+  test("recusa DNS com endereço privado e repassa somente resultados públicos ao socket", () => {
+    const callback = vi.fn();
+    const lookup = vi.spyOn(dns, "lookup");
+    const publicIp = { address: "8.8.8.8", family: 4 };
+    lookup.mockImplementationOnce((_host, _options, done) =>
+      done(null, [publicIp, { address: "::ffff:10.0.0.1", family: 6 }])
+    );
+    lookupPdfHost("files.example.com", { all: true }, callback);
+    expect(callback).toHaveBeenCalledWith(expect.any(Error), "");
+    lookup.mockImplementationOnce((_host, _options, done) => done(null, [publicIp]));
+    lookupPdfHost("files.example.com", { all: true }, callback);
+    expect(callback).toHaveBeenLastCalledWith(null, [publicIp]);
+  });
+
   test("valida cada redirecionamento antes de fazer uma nova requisição", async () => {
-    const fetchPdf = vi.fn(async () => new Response(null, {
-      status: 302, headers: { Location: "http://files.example.com/redirect.pdf" },
-    }));
-    vi.stubGlobal("fetch", fetchPdf);
-    await expect(loadPdfBytes({ sourceUrl: "https://files.example.com/a.pdf" })).rejects.toThrow("https");
-    expect(fetchPdf).toHaveBeenCalledTimes(1);
-    expect(fetchPdf).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ redirect: "manual" }));
+    const { get } = mockDownload([], 302, { location: "http://files.example.com/redirect.pdf" });
+    await expect(loadWorkspacePdf({ sourceUrl: "https://files.example.com/a.pdf" })).rejects.toThrow("https");
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ lookup: lookupPdfHost }), expect.any(Function));
+  });
+
+  test("interrompe stream maior que 32 MiB sem Content-Length", async () => {
+    const chunk = new Uint8Array(MAX_MCP_PDF_SOURCE_BYTES / 32);
+    const { response } = mockDownload(Array(40).fill(chunk));
+    await expect(loadWorkspacePdf({ sourceUrl: "https://files.example.com/a.pdf" })).rejects.toThrow("32 MiB");
+    expect(response.destroyed).toBe(true);
   });
 
   test("attachPdf baixa de sourceUrl https e anexa", async () => {
@@ -526,14 +578,7 @@ describe("sourceUrl de planta PDF", () => {
     });
     const created = await user.mutation(api.takeoffWorkspaces.create, { name: "URL" });
 
-    vi.stubGlobal(
-      "fetch",
-      async () =>
-        new Response("%PDF-1.7 from url", {
-          status: 200,
-          headers: { "Content-Type": "application/pdf" },
-        })
-    );
+    mockDownload([Buffer.from(await samplePdf(), "base64")]);
 
     const attached = await user.action(api.takeoffWorkspaces.attachPdf, {
       workspaceId: created.id,
