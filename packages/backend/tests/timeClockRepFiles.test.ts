@@ -359,6 +359,32 @@ describe("ponto: CPF histórico nos arquivos fiscais", () => {
     expect(await t.run((ctx) => ctx.db.get("users", invitedId))).not.toBeNull();
   });
 
+  test("horário informado de um convite apagado antes da trava ainda recebe CPF e sai no AEJ", async () => {
+    const { t, hr } = await seed();
+    const invitedId = await t.mutation(internal.users.upsertInvited, {
+      email: "antigo@example.com", roles: ["qr_operator"], clerkInvitationId: "inv_2",
+    });
+    await hr.mutation(api.timeClock.includeMissed, {
+      userId: invitedId, date: DAY, role: "entrada", minute: 420, reason: "Esquecimento",
+    });
+    // Como acontecia antes da trava: o cadastro sumiu e o horário ficou.
+    await t.run((ctx) => ctx.db.delete("users", invitedId));
+    const range = { from: DAY, to: DAY };
+    expect((await hr.query(api.timeClockFiles.getAejData, range)).missingCpf.map((p) => p.userId)).toEqual([
+      invitedId,
+    ]);
+    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: invitedId, cpf: CPF });
+    const aej = await hr.query(api.timeClockFiles.getAejData, range);
+    expect(aej.missingCpf).toEqual([]);
+    expect(aej.people.map((p) => p.cpf)).toEqual([CPF]);
+
+    const workerId = await userIdOf(t, "worker-1");
+    await t.run((ctx) => ctx.db.delete("users", workerId));
+    await expect(
+      hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: OTHER_CPF })
+    ).rejects.toThrow("Usuário não encontrado");
+  });
+
   test("o AEJ preserva o CPF de um horário informado mesmo sem marcação no app", async () => {
     const { hr, workerId } = await seed();
     await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });

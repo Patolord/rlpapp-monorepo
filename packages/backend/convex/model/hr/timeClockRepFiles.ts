@@ -196,7 +196,16 @@ export async function setPersonCpf(
   input: { userId: Id<"users">; cpf: string | null; expectedCpf?: string | null }
 ): Promise<void> {
   const user = await ctx.db.get("users", input.userId);
-  if (!user) throw notFound("Usuário não encontrado");
+  // Reparo: um convite cancelado antes da trava deixou horários informados sem
+  // usuário. O CPF ainda pode ser informado para esses registros saírem no AEJ.
+  const orphan = user
+    ? null
+    : await ctx.db
+        .query("clockPunchRequests")
+        .withIndex("by_user", (q) => q.eq("userId", input.userId))
+        .first();
+  if (!user && !orphan) throw notFound("Usuário não encontrado");
+  const personName = user?.name ?? orphan!.personName;
   const existing = await ctx.db
     .query("clockPersonCpfs")
     .withIndex("by_user_and_through", (q) => q.eq("userId", input.userId).eq("through", undefined))
@@ -229,7 +238,7 @@ export async function setPersonCpf(
     action: "update",
     tableName: "clockPersonCpfs",
     recordId: input.userId,
-    entityLabel: user.name,
+    entityLabel: personName,
     details: cpf ? "CPF do ponto informado" : "CPF do ponto removido",
     snapshotBefore: { cpf: maskCpf(existing?.cpf) },
     snapshotAfter: { cpf: maskCpf(cpf || undefined) },
