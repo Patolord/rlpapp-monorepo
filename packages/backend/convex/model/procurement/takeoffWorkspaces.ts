@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { notFound, ruleViolation } from "../../lib/domainErrors";
 
 /** Limite de tamanho aceito para uma planta PDF enviada ao workspace (100 MiB). */
 export const MAX_TAKEOFF_PDF_BYTES = 100 * 1024 * 1024;
@@ -61,8 +62,35 @@ export const takeoffWorkspaceMetadataInputValidator = v.object({
   itemCount: v.number(),
 });
 
+/** Create via MCP/UI: metadata may be omitted; the model fills defaults. */
+export const takeoffWorkspaceCreateInputValidator = v.object({
+  name: v.optional(v.string()),
+  client: v.optional(v.string()),
+  site: v.optional(v.string()),
+  proposalNumber: v.optional(v.string()),
+  estimator: v.optional(v.string()),
+  system: v.optional(v.string()),
+  externalId: v.optional(v.string()),
+  drawingCount: v.optional(v.number()),
+  itemCount: v.optional(v.number()),
+});
+
+/** Patch metadata of an existing workspace; omitted fields stay as they are. `externalId` is fixed at creation. */
+export const takeoffWorkspaceUpdateInputValidator = v.object({
+  name: v.optional(v.string()),
+  client: v.optional(v.string()),
+  site: v.optional(v.string()),
+  proposalNumber: v.optional(v.string()),
+  estimator: v.optional(v.string()),
+  system: v.optional(v.string()),
+});
+
 function trimField(value: string, maxLen: number): string {
   return value.trim().slice(0, maxLen);
+}
+
+function newExternalId(): string {
+  return crypto.randomUUID();
 }
 
 function sanitizeMetadata(input: {
@@ -79,10 +107,7 @@ function sanitizeMetadata(input: {
   const name = trimField(input.name, 200) || "Sem título";
   const externalId = trimField(input.externalId, 120);
   if (!externalId) {
-    throw new ConvexError({
-      code: "INVALID_WORKSPACE",
-      message: "O identificador do levantamento é obrigatório.",
-    });
+    throw ruleViolation("O identificador do levantamento é obrigatório.");
   }
   return {
     name,
@@ -147,17 +172,10 @@ async function assertStoredBlob(
 ): Promise<{ size: number; contentType: string | undefined }> {
   const meta = await ctx.db.system.get("_storage", storageId);
   if (!meta) {
-    throw new ConvexError({
-      code: "STORAGE_NOT_FOUND",
-      message: `${label} não encontrado no armazenamento.`,
-    });
+    throw notFound(`${label} não encontrado no armazenamento.`);
   }
   if (meta.size > maxBytes) {
-    await ctx.storage.delete(storageId).catch(() => undefined);
-    throw new ConvexError({
-      code: "FILE_TOO_LARGE",
-      message: `${label} excede o limite máximo permitido.`,
-    });
+    throw ruleViolation(`${label} excede o limite máximo permitido.`);
   }
   return { size: meta.size, contentType: meta.contentType };
 }
@@ -192,10 +210,7 @@ export async function getTakeoffWorkspace(
 ) {
   const doc = await ctx.db.get("takeoffWorkspaces", id);
   if (!doc) {
-    throw new ConvexError({
-      code: "WORKSPACE_NOT_FOUND",
-      message: "Levantamento não encontrado.",
-    });
+    throw notFound("Levantamento não encontrado.");
   }
 
   const [names, projectUrl, fileRows] = await Promise.all([
@@ -231,19 +246,29 @@ export async function createTakeoffWorkspace(
   ctx: MutationCtx,
   user: Doc<"users">,
   input: {
-    name: string;
-    client: string;
-    site: string;
-    proposalNumber: string;
-    estimator: string;
-    system: string;
-    externalId: string;
-    drawingCount: number;
-    itemCount: number;
+    name?: string;
+    client?: string;
+    site?: string;
+    proposalNumber?: string;
+    estimator?: string;
+    system?: string;
+    externalId?: string;
+    drawingCount?: number;
+    itemCount?: number;
     projectStorageId?: Id<"_storage">;
   }
 ) {
-  const clean = sanitizeMetadata(input);
+  const clean = sanitizeMetadata({
+    name: input.name ?? "",
+    client: input.client ?? "",
+    site: input.site ?? "",
+    proposalNumber: input.proposalNumber ?? "",
+    estimator: input.estimator?.trim() ? input.estimator : (user.name ?? ""),
+    system: input.system ?? "",
+    externalId: input.externalId?.trim() ? input.externalId : newExternalId(),
+    drawingCount: input.drawingCount ?? 0,
+    itemCount: input.itemCount ?? 0,
+  });
   if (input.projectStorageId) {
     await assertStoredBlob(
       ctx,
@@ -285,17 +310,12 @@ export async function saveTakeoffWorkspace(
 ) {
   const existing = await ctx.db.get("takeoffWorkspaces", input.id);
   if (!existing) {
-    await ctx.storage.delete(input.projectStorageId).catch(() => undefined);
-    throw new ConvexError({
-      code: "WORKSPACE_NOT_FOUND",
-      message: "Levantamento não encontrado.",
-    });
+    throw notFound("Levantamento não encontrado.");
   }
   if (
     input.expectedRevision !== undefined &&
     existing.revision !== input.expectedRevision
   ) {
-    await ctx.storage.delete(input.projectStorageId).catch(() => undefined);
     throw new ConvexError({
       code: "WORKSPACE_CONFLICT",
       message:
@@ -325,10 +345,55 @@ export async function saveTakeoffWorkspace(
   });
 
   if (previousStorageId && previousStorageId !== input.projectStorageId) {
-    await ctx.storage.delete(previousStorageId).catch(() => undefined);
+    await deleteUnreferencedWorkspaceBlob(ctx, previousStorageId);
   }
 
   return { revision: nextRevision, updatedAt: now };
+}
+
+export async function updateTakeoffWorkspace(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: {
+    id: Id<"takeoffWorkspaces">;
+    name?: string;
+    client?: string;
+    site?: string;
+    proposalNumber?: string;
+    estimator?: string;
+    system?: string;
+  }
+) {
+  const existing = await ctx.db.get("takeoffWorkspaces", input.id);
+  if (!existing) {
+    throw notFound("Levantamento não encontrado.");
+  }
+  const clean = sanitizeMetadata({
+    name: input.name ?? existing.name,
+    client: input.client ?? existing.client,
+    site: input.site ?? existing.site,
+    proposalNumber: input.proposalNumber ?? existing.proposalNumber,
+    estimator: input.estimator ?? existing.estimator,
+    system: input.system ?? existing.system,
+    externalId: existing.externalId,
+    drawingCount: existing.drawingCount,
+    itemCount: existing.itemCount,
+  });
+  const changed = (Object.keys(clean) as (keyof typeof clean)[]).some(
+    (key) => clean[key] !== existing[key]
+  );
+  if (!changed) {
+    return { id: input.id, revision: existing.revision, updatedAt: existing.updatedAt };
+  }
+  const updatedAt = Date.now();
+  const revision = existing.revision + 1;
+  await ctx.db.patch("takeoffWorkspaces", input.id, {
+    ...clean,
+    revision,
+    updatedAt,
+    updatedByUserId: user._id,
+  });
+  return { id: input.id, revision, updatedAt };
 }
 
 export async function registerTakeoffWorkspacePdf(
@@ -343,11 +408,7 @@ export async function registerTakeoffWorkspacePdf(
 ) {
   const workspace = await ctx.db.get("takeoffWorkspaces", input.workspaceId);
   if (!workspace) {
-    await ctx.storage.delete(input.storageId).catch(() => undefined);
-    throw new ConvexError({
-      code: "WORKSPACE_NOT_FOUND",
-      message: "Levantamento não encontrado.",
-    });
+    throw notFound("Levantamento não encontrado.");
   }
 
   const blob = await assertStoredBlob(
@@ -364,25 +425,41 @@ export async function registerTakeoffWorkspacePdf(
     )
     .unique();
 
+  const url = await ctx.storage.getUrl(input.storageId);
+  if (existing) {
+    return {
+      id: existing._id,
+      storageId: existing.storageId,
+      fileName: existing.fileName,
+      sizeBytes: existing.sizeBytes,
+      url,
+    };
+  }
+
+  const counted = await ctx.db
+    .query("takeoffWorkspaceFiles")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", input.workspaceId))
+    .take(MAX_WORKSPACE_FILES);
+  if (counted.length >= MAX_WORKSPACE_FILES) {
+    throw ruleViolation("Este levantamento já tem o máximo de 500 plantas anexadas.");
+  }
+
   const fileName = trimField(input.fileName, 260) || "planta.pdf";
   const contentType =
     trimField(input.contentType ?? blob.contentType ?? "application/pdf", 120) ||
     "application/pdf";
+  const fileId = await ctx.db.insert("takeoffWorkspaceFiles", {
+    workspaceId: input.workspaceId,
+    storageId: input.storageId,
+    fileName,
+    sizeBytes: blob.size,
+    contentType,
+    uploadedByUserId: user._id,
+    createdAt: Date.now(),
+  });
 
-  if (!existing) {
-    await ctx.db.insert("takeoffWorkspaceFiles", {
-      workspaceId: input.workspaceId,
-      storageId: input.storageId,
-      fileName,
-      sizeBytes: blob.size,
-      contentType,
-      uploadedByUserId: user._id,
-      createdAt: Date.now(),
-    });
-  }
-
-  const url = await ctx.storage.getUrl(input.storageId);
   return {
+    id: fileId,
     storageId: input.storageId,
     fileName,
     sizeBytes: blob.size,
@@ -402,10 +479,7 @@ export async function getTakeoffWorkspaceFileUrl(
     )
     .unique();
   if (!file) {
-    throw new ConvexError({
-      code: "FILE_NOT_FOUND",
-      message: "Planta não encontrada neste levantamento.",
-    });
+    throw notFound("Planta não encontrada neste levantamento.");
   }
   return await ctx.storage.getUrl(storageId);
 }
@@ -418,16 +492,31 @@ export async function setTakeoffWorkspaceArchived(
 ) {
   const existing = await ctx.db.get("takeoffWorkspaces", id);
   if (!existing) {
-    throw new ConvexError({
-      code: "WORKSPACE_NOT_FOUND",
-      message: "Levantamento não encontrado.",
-    });
+    throw notFound("Levantamento não encontrado.");
   }
+  const isArchived = existing.archivedAt !== undefined;
+  if (archived === isArchived) return;
   await ctx.db.patch("takeoffWorkspaces", id, {
     archivedAt: archived ? Date.now() : undefined,
     updatedAt: Date.now(),
     updatedByUserId: user._id,
   });
+}
+
+export async function deleteUnreferencedWorkspaceBlob(
+  ctx: MutationCtx,
+  storageId: Id<"_storage">
+) {
+  const stillUsed = await ctx.db
+    .query("takeoffWorkspaces")
+    .withIndex("by_project_storage", (q) => q.eq("projectStorageId", storageId))
+    .first();
+  if (stillUsed) return;
+  const file = await ctx.db
+    .query("takeoffWorkspaceFiles")
+    .withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
+    .first();
+  if (!file) await ctx.storage.delete(storageId).catch(() => undefined);
 }
 
 export async function deleteTakeoffWorkspace(
@@ -437,25 +526,21 @@ export async function deleteTakeoffWorkspace(
   const existing = await ctx.db.get("takeoffWorkspaces", id);
   if (!existing) return;
 
-  const files = await ctx.db
-    .query("takeoffWorkspaceFiles")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", id))
-    .take(MAX_WORKSPACE_FILES);
-
-  for (const file of files) {
-    await ctx.db.delete("takeoffWorkspaceFiles", file._id);
-    // Só apaga o blob do storage se nenhum outro workspace referenciar o mesmo storageId.
-    const otherRef = await ctx.db
+  for (;;) {
+    const files = await ctx.db
       .query("takeoffWorkspaceFiles")
-      .withIndex("by_storage_id", (q) => q.eq("storageId", file.storageId))
-      .first();
-    if (!otherRef) {
-      await ctx.storage.delete(file.storageId).catch(() => undefined);
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", id))
+      .take(MAX_WORKSPACE_FILES);
+    if (files.length === 0) break;
+    for (const file of files) {
+      await ctx.db.delete("takeoffWorkspaceFiles", file._id);
+      await deleteUnreferencedWorkspaceBlob(ctx, file.storageId);
     }
   }
 
-  if (existing.projectStorageId) {
-    await ctx.storage.delete(existing.projectStorageId).catch(() => undefined);
-  }
+  const projectStorageId = existing.projectStorageId;
   await ctx.db.delete("takeoffWorkspaces", id);
+  if (projectStorageId) {
+    await deleteUnreferencedWorkspaceBlob(ctx, projectStorageId);
+  }
 }

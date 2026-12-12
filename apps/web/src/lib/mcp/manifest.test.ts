@@ -44,7 +44,35 @@ describe("manifesto de ferramentas", () => {
 
   test("nenhuma ferramenta expõe tokens de QR code ou uploads", () => {
     const forbidden =
-      /^qrCodes:(getByToken|getFullContext|getBatchTokens|list|listWithEquipment|listByBatch|search|listByProject|listRegisteredForProject|listAvailableBatches)$|generateUploadUrl/;
+      /^qrCodes:(getByToken|getFullContext|getBatchTokens|list|listWithEquipment|listByBatch|search|listByProject|listRegisteredForProject|listAvailableBatches)$|generateUploadUrl|registerPdf|getFileUrl/;
     expect(TOOLS.filter((tool) => forbidden.test(tool.function))).toEqual([]);
+  });
+
+  test("Takeoff Web tem ferramentas próprias, distintas de takeoffs de compras", () => {
+    const names = TOOLS.map((tool) => tool.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "list_takeoff_workspaces",
+        "get_takeoff_workspace",
+        "create_takeoff_workspace",
+        "update_takeoff_workspace",
+        "archive_takeoff_workspace",
+        "restore_takeoff_workspace",
+        "attach_takeoff_workspace_pdf",
+        "list_takeoffs",
+        "create_takeoff",
+      ])
+    );
+    const web = TOOLS.filter((tool) => tool.function.startsWith("takeoffWorkspaces:"));
+    expect(web.map((tool) => tool.function).sort()).toEqual([
+      "takeoffWorkspaces:archive",
+      "takeoffWorkspaces:attachPdf",
+      "takeoffWorkspaces:create",
+      "takeoffWorkspaces:get",
+      "takeoffWorkspaces:list",
+      "takeoffWorkspaces:restore",
+      "takeoffWorkspaces:update",
+    ]);
+    expect(web.some((tool) => tool.function.includes("generateUploadUrl"))).toBe(false);
   });
 });

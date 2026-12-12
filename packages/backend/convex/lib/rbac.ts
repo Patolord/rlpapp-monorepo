@@ -342,6 +342,8 @@ export const takeoffConfigMutation = permissionMutation("takeoff.config");
  */
 export const takeoffAppQuery = permissionQuery("takeoff.use");
 export const takeoffAppMutation = permissionMutation("takeoff.use");
+/** Actions do Takeoff Web que gravam (anexar PDF no storage, sem URL de upload). */
+export const takeoffAppAction = permissionAction("takeoff.use", { writes: true });
 /** Uso do agente de IA integrado no app desktop RLP Takeoff. */
 export const takeoffAgentQuery = permissionQuery("takeoff.agente");
 export const takeoffAgentMutation = permissionMutation("takeoff.agente");

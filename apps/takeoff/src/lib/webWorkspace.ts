@@ -61,6 +61,64 @@ function workspaceMeta(project: Project) {
   };
 }
 
+/** Same caps as `sanitizeMetadata` in the Convex takeoffWorkspaces model. */
+export const WORKSPACE_TEXT_LIMITS = {
+  name: 200,
+  client: 200,
+  site: 200,
+  proposalNumber: 80,
+  estimator: 120,
+  system: 160,
+} as const;
+
+/**
+ * Keep the saved JSON value when the workspace row is only its truncated form.
+ * A real MCP/metadata edit (workspace text that is not that prefix) wins.
+ */
+export function overlayWorkspaceText(saved: string, fromWorkspace: string, maxLen: number): string {
+  if (saved.trim().slice(0, maxLen) === fromWorkspace) return saved;
+  return fromWorkspace;
+}
+
+export function overlayWorkspaceIdentity(
+  saved: {
+    id?: string;
+    name: string;
+    client: string;
+    site: string;
+    proposalNumber: string;
+    estimator: string;
+    system: string;
+  },
+  workspace: {
+    externalId: string;
+    name: string;
+    client: string;
+    site: string;
+    proposalNumber: string;
+    estimator: string;
+    system: string;
+  },
+) {
+  return {
+    id: saved.id || workspace.externalId,
+    name: overlayWorkspaceText(saved.name, workspace.name, WORKSPACE_TEXT_LIMITS.name),
+    client: overlayWorkspaceText(saved.client, workspace.client, WORKSPACE_TEXT_LIMITS.client),
+    site: overlayWorkspaceText(saved.site, workspace.site, WORKSPACE_TEXT_LIMITS.site),
+    proposalNumber: overlayWorkspaceText(
+      saved.proposalNumber,
+      workspace.proposalNumber,
+      WORKSPACE_TEXT_LIMITS.proposalNumber,
+    ),
+    estimator: overlayWorkspaceText(
+      saved.estimator,
+      workspace.estimator,
+      WORKSPACE_TEXT_LIMITS.estimator,
+    ),
+    system: overlayWorkspaceText(saved.system, workspace.system, WORKSPACE_TEXT_LIMITS.system),
+  };
+}
+
 /** Upload a Blob to Convex Storage and return its `storageId`. */
 export async function uploadBlobToConvex(blob: Blob): Promise<string> {
   const uploadUrl = await generateWorkspaceUploadUrlAsUser();
@@ -216,23 +274,18 @@ export async function loadWebWorkspace(
       rememberCloudPdf(file.storageId, file.url, file.fileName);
     }
 
-    let project: Project;
+    let saved: Project = emptyProject();
     if (detail.projectUrl) {
       const res = await fetch(detail.projectUrl);
       if (!res.ok) throw new Error(`Falha ao baixar levantamento (HTTP ${res.status})`);
-      project = migrateProject(await res.json());
-    } else {
-      project = {
-        ...emptyProject(),
-        id: detail.externalId,
-        name: detail.name,
-        client: detail.client,
-        site: detail.site,
-        proposalNumber: detail.proposalNumber,
-        estimator: detail.estimator,
-        system: detail.system,
-      };
+      saved = migrateProject(await res.json());
     }
+
+    // The MCP can edit workspace metadata without rewriting the drawing file.
+    const project: Project = {
+      ...saved,
+      ...overlayWorkspaceIdentity(saved, detail),
+    };
 
     clearOpenPdfs();
     activeWorkspace = { id: detail.id, revision: detail.revision };
