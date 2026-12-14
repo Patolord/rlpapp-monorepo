@@ -16,6 +16,7 @@ import {
 } from "@/components/leaflet/osm-map";
 import type { CrewMember, LocatedCrewMember } from "@/lib/mapa/crew";
 import { obraStatusColor, type PlacedObra } from "@/lib/mapa/obra-pins";
+import { describePosition } from "@/lib/rh/live-location";
 import { LIVE_STATUS_COLOR } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,8 @@ export type MapaMapProps = {
   obras: PlacedObra[];
   /** Pessoas em serviço a desenhar. */
   crew: LocatedCrewMember[];
+  /** O "agora" que envelhece as posições em tempo real. */
+  now: number;
   /** Quem está em serviço em cada obra; `null` para quem não vê o ponto. */
   crewByObra: Map<string, CrewMember[]> | null;
   /** Os dados já chegaram: o mapa enquadra tudo uma vez. */
@@ -163,11 +166,13 @@ function ObraMarker({
 
 /**
  * Mapa da tela "Mapa": pins das obras e, para quem vê o ponto, um ponto por
- * pessoa em serviço. Só renderiza no cliente (Leaflet depende de `window`).
+ * pessoa em serviço (com anel quando a posição é em tempo real). Só renderiza
+ * no cliente (Leaflet depende de `window`).
  */
 export default function MapaMap({
   obras,
   crew,
+  now,
   crewByObra,
   ready,
   fitKey,
@@ -196,9 +201,12 @@ export default function MapaMap({
 
         {crew.map((person) => {
           const key = markerKey("person", person.userId);
+          const position = describePosition(person, now);
           return (
             <DotMarker
-              key={person.userId}
+              // Chave por tipo de posição: ao ganhar ou perder o anel, o ponto
+              // é redesenhado por cima dele.
+              key={`${person.userId}:${person.live ? "live" : "punch"}`}
               ref={(instance) => {
                 if (instance) markers.current.set(key, instance);
                 else markers.current.delete(key);
@@ -206,9 +214,10 @@ export default function MapaMap({
               latitude={person.latitude}
               longitude={person.longitude}
               color={LIVE_STATUS_COLOR[person.status]}
+              live={position?.source === "live" ? position.age : undefined}
             >
               <Popup {...POPUP_PAN}>
-                <PersonPopup person={person} />
+                <PersonPopup person={person} now={now} />
               </Popup>
             </DotMarker>
           );

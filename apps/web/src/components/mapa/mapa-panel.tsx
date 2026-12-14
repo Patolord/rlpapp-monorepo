@@ -74,6 +74,8 @@ export function MapaPanel({
   totalPlaced,
   locatableCount,
   crew,
+  now,
+  showsLive,
   crewCountByObra,
   canEdit,
   placingId,
@@ -101,6 +103,10 @@ export function MapaPanel({
   locatableCount: number;
   /** Em serviço agora; `null` para quem não vê o ponto, `undefined` carregando. */
   crew: CrewMember[] | null | undefined;
+  /** O "agora" que envelhece as posições em tempo real. */
+  now: number;
+  /** Quem olha vê a localização em serviço da equipe. */
+  showsLive: boolean;
   crewCountByObra: Map<string, number> | null;
   canEdit: boolean;
   placingId: string | null;
@@ -223,7 +229,7 @@ export function MapaPanel({
             {unplacedSection}
           </>
         )}
-        {crew !== null ? <CrewSection crew={crew} onFocus={onFocusPerson} /> : null}
+        {crew !== null ? <CrewSection crew={crew} now={now} showsLive={showsLive} onFocus={onFocusPerson} /> : null}
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { withLivePositions } from "@/lib/rh/live-location";
+
 import { countByStatus, crewByObra, crewInService, isLocated, type CrewMember } from "./crew";
 
 function person(overrides: Partial<CrewMember> & { name: string }): CrewMember {
@@ -12,6 +14,7 @@ function person(overrides: Partial<CrewMember> & { name: string }): CrewMember {
     locationExact: false,
     latitude: -23.56,
     longitude: -46.65,
+    live: null,
     ...overrides,
   };
 }
@@ -58,6 +61,28 @@ describe("isLocated", () => {
   it("só entra no mapa quem tem a posição da última marcação", () => {
     const located = crewInService(ROSTER).filter(isLocated);
     expect(located.map((p) => p.name)).toEqual(["Ana", "Zeca", "Bruna", "Caio"]);
+  });
+
+  it("entra no mapa quem bateu o ponto sem GPS mas tem posição em tempo real", () => {
+    const merged = withLivePositions(crewInService(ROSTER), [
+      {
+        userId: "Álvaro" as CrewMember["userId"],
+        latitude: -23.5,
+        longitude: -46.6,
+        accuracyMeters: null,
+        capturedAt: 1_700_000_600_000,
+        startedAt: 1_700_000_000_000,
+      },
+    ]);
+    expect(merged.filter(isLocated).map((p) => p.name)).toEqual([
+      "Álvaro",
+      "Ana",
+      "Zeca",
+      "Bruna",
+      "Caio",
+    ]);
+    // A obra continua sendo a da última marcação, não a da posição nova.
+    expect(crewByObra(merged).get(OBRA_A)?.map((p) => p.name)).toEqual(["Zeca", "Bruna"]);
   });
 
   it("não aceita só uma das coordenadas, mas aceita zero", () => {

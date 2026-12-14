@@ -1,28 +1,39 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { errorMessage } from "@rlpapp/shared/errors";
 import { useMutation, useQuery } from "convex/react";
+import { useMemo } from "react";
 import { toast } from "sonner";
 
 import type { MapPosition } from "@/components/leaflet/osm-map";
 import { useCan } from "@/hooks/use-can";
-import { useNow } from "@/hooks/use-now";
+import { useNowEvery } from "@/hooks/use-now-every";
 import type { ObraPin } from "@/lib/mapa/obra-pins";
+import { LIVE_LOCATION_CLOCK_MS, withLivePositions } from "@/lib/rh/live-location";
 import { todayDateKey } from "@/lib/rh/time-clock";
 
 import { MapaWorkspace } from "./mapa-workspace";
 
 /**
  * Mapa das obras ativas e, para quem vê o ponto, de quem está em serviço
- * agora. A posição de cada pessoa é a da última marcação de ponto de hoje: o
- * sistema não rastreia ninguém continuamente.
+ * agora. A posição de cada pessoa é a da última marcação de ponto de hoje;
+ * quem pode ver a localização em serviço enxerga, no lugar dela, a última
+ * posição que o app de quem compartilha enviou.
  */
 export function MapaPage() {
   const canEdit = useCan("obras.write");
   const canSeeCrew = useCan("rh.ponto.read");
-  const today = todayDateKey(new Date(useNow()));
+  const canSeeLive = useCan("rh.ponto.localizacao") && canSeeCrew;
+  const now = useNowEvery(LIVE_LOCATION_CLOCK_MS);
+  const today = todayDateKey(new Date(now));
 
   const pins = useQuery(api.projects.listMapPins);
   const live = useQuery(api.timeClock.getLiveStatus, canSeeCrew ? { date: today } : "skip");
+  const liveLocations = useQuery(api.timeClockLocation.listLive, canSeeLive ? {} : "skip");
+  // Até as posições em tempo real chegarem, todos ficam na última marcação.
+  const people = useMemo(
+    () => (live ? withLivePositions(live.people, liveLocations ?? []) : undefined),
+    [live, liveLocations]
+  );
   const setLocation = useMutation(api.projects.setLocation);
   const locateByAddress = useMutation(api.projects.locateByAddress);
 
@@ -59,7 +70,9 @@ export function MapaPage() {
   return (
     <MapaWorkspace
       pins={pins}
-      people={canSeeCrew ? live?.people : null}
+      people={canSeeCrew ? people : null}
+      now={now}
+      showsLive={canSeeLive}
       canEdit={canEdit}
       onSetLocation={handleSetLocation}
       onLocateByAddress={handleLocateByAddress}

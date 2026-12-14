@@ -1,13 +1,17 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 
+import type { LiveFix } from "@/lib/rh/live-location";
 import type { LiveStatus } from "@/lib/rh/time-clock";
 
 type LivePerson = FunctionReturnType<typeof api.timeClock.getLiveStatus>["people"][number];
 
 /**
- * O que o mapa usa de cada pessoa do ponto. A posição é a da última marcação
- * de hoje: não existe rastreamento contínuo.
+ * O que o mapa usa de cada pessoa do ponto, já com a posição a desenhar
+ * (`withLivePositions`): a posição em tempo real de quem compartilha a
+ * localização em serviço (`live` preenchido) ou, para os demais, a da última
+ * marcação de hoje. Obra e cerca (`projectName`, `locationExact`) são sempre
+ * as da última marcação.
  */
 export type CrewMember = Pick<
   LivePerson,
@@ -20,9 +24,9 @@ export type CrewMember = Pick<
   | "locationExact"
   | "latitude"
   | "longitude"
->;
+> & { live: LiveFix | null };
 
-/** Pessoa em serviço com a posição da última marcação: entra no mapa. */
+/** Pessoa em serviço com posição (em tempo real ou da última marcação): entra no mapa. */
 export type LocatedCrewMember = CrewMember & { latitude: number; longitude: number };
 
 export type InServiceStatus = Extract<LiveStatus, "on_site" | "lunch" | "away">;

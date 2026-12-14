@@ -1,6 +1,6 @@
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { LatLngBoundsExpression } from "leaflet";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Circle, Popup, Tooltip, useMap } from "react-leaflet";
 
 import {
@@ -25,6 +25,8 @@ export type MapMarker = {
   lines: string[];
   /** Marcação com foto (aberta sob demanda). */
   photoPunchId?: Id<"clockPunches"> | null;
+  /** Posição em tempo real (localização em serviço): ganha um anel; `stale` é a antiga. */
+  live?: "fresh" | "stale";
 };
 
 /** Cerca do ponto de uma obra. */
@@ -51,6 +53,12 @@ export type TimeClockMapProps = {
   onPick?: (position: { latitude: number; longitude: number }) => void;
   /** Com `onPick`: mudar este valor recentraliza o mapa (centro digitado ou vindo do GPS). */
   recenterKey?: number;
+  /**
+   * Com isto, o mapa só enquadra tudo de novo quando o valor muda, e não a
+   * cada mudança dos marcadores: posições em tempo real se mexem e envelhecem
+   * sem tirar o mapa de onde o usuário está olhando.
+   */
+  frameKey?: string;
   className?: string;
 };
 
@@ -98,9 +106,18 @@ export default function TimeClockMap({
   focusWorksiteId,
   onPick,
   recenterKey,
+  frameKey,
   className,
 }: TimeClockMapProps) {
-  const bounds = useMemo(() => boundsOfPoints([...worksites, ...markers]), [markers, worksites]);
+  const currentBounds = useMemo(
+    () => boundsOfPoints([...worksites, ...markers]),
+    [markers, worksites]
+  );
+  // Com `frameKey`, o enquadramento fica congelado no que havia quando a
+  // chave mudou pela última vez.
+  const [framed, setFramed] = useState({ key: frameKey, bounds: currentBounds });
+  if (framed.key !== frameKey) setFramed({ key: frameKey, bounds: currentBounds });
+  const bounds = frameKey === undefined ? currentBounds : framed.bounds;
 
   const focus = useMemo(() => {
     if (focusWorksiteId === null || focusWorksiteId === undefined) return null;
@@ -138,10 +155,13 @@ export default function TimeClockMap({
 
       {markers.map((marker) => (
         <DotMarker
-          key={marker.id}
+          // Chave por tipo de posição: ao ganhar ou perder o anel, o ponto é
+          // redesenhado por cima dele.
+          key={`${marker.id}:${marker.live ? "live" : "punch"}`}
           latitude={marker.latitude}
           longitude={marker.longitude}
           color={marker.color}
+          live={marker.live}
           dimmed={
             highlightGroupId !== null &&
             highlightGroupId !== undefined &&

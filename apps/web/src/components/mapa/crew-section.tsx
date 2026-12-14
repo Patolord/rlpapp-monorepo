@@ -1,3 +1,4 @@
+import { PositionSwatch } from "@/components/leaflet/position-swatch";
 import {
   countByStatus,
   IN_SERVICE_STATUSES,
@@ -5,33 +6,53 @@ import {
   type CrewMember,
   type LocatedCrewMember,
 } from "@/lib/mapa/crew";
-import { formatTime, LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
+import { describePosition } from "@/lib/rh/live-location";
+import { LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
+import { cn } from "@/lib/utils";
 
 import { PanelSection } from "./panel-section";
 
-function CrewRow({ person }: { person: CrewMember }) {
+function CrewRow({ person, now }: { person: CrewMember; now: number }) {
+  const position = describePosition(person, now);
+  const color = LIVE_STATUS_COLOR[person.status];
   return (
     <>
-      <span
-        className="mt-1.5 size-2.5 shrink-0 rounded-full"
-        style={{ backgroundColor: LIVE_STATUS_COLOR[person.status] }}
-      />
+      {position ? (
+        // O mesmo desenho do mapa: com anel, posição em tempo real.
+        <PositionSwatch
+          className="mt-1"
+          kind={position.source === "punch" ? "punch" : position.age === "stale" ? "stale" : "live"}
+          color={color}
+        />
+      ) : (
+        <span className="mx-0.5 mt-1.5 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{person.name}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {LIVE_STATUS_LABEL[person.status]} · {person.projectName ?? "sem obra identificada"}
         </span>
-        {!person.locationExact || !isLocated(person) ? (
+        {position === null ? (
           <span className="block text-xs text-amber-700">
-            {isLocated(person) ? "fora da cerca" : "marcação sem posição: não aparece no mapa"}
+            marcação sem posição: não aparece no mapa
           </span>
-        ) : null}
-      </span>
-      <span
-        className="mt-0.5 shrink-0 text-xs tabular-nums text-muted-foreground"
-        title="Horário da última marcação"
-      >
-        desde {formatTime(person.since)}
+        ) : (
+          <span
+            className={cn(
+              "block text-xs tabular-nums",
+              position.source === "punch"
+                ? "text-muted-foreground"
+                : position.age === "stale"
+                  ? "text-amber-700"
+                  : "font-medium text-foreground"
+            )}
+          >
+            {position.label}
+            {position.source === "punch" && !person.locationExact ? (
+              <span className="text-amber-700"> · fora da cerca</span>
+            ) : null}
+          </span>
+        )}
       </span>
     </>
   );
@@ -40,10 +61,15 @@ function CrewRow({ person }: { person: CrewMember }) {
 /** Quem está em serviço agora, pelo status do ponto; clicar leva o mapa até a pessoa. */
 export function CrewSection({
   crew,
+  now,
+  showsLive,
   onFocus,
 }: {
   /** Em serviço agora; `undefined` enquanto carrega. */
   crew: CrewMember[] | undefined;
+  now: number;
+  /** Quem olha vê a localização em serviço: a legenda explica os dois tipos de posição. */
+  showsLive: boolean;
   onFocus: (person: LocatedCrewMember) => void;
 }) {
   const counts = countByStatus(crew ?? []);
@@ -63,7 +89,9 @@ export function CrewSection({
           ))}
         </div>
         <p className="text-xs text-muted-foreground">
-          A posição de cada pessoa é a da última marcação de ponto de hoje.
+          {showsLive
+            ? "Com anel, a posição em tempo real de quem compartilha a localização em serviço. Sem anel, a posição da última marcação de ponto de hoje."
+            : "A posição de cada pessoa é a da última marcação de ponto de hoje."}
         </p>
       </div>
       {crew === undefined ? (
@@ -80,11 +108,11 @@ export function CrewSection({
                   onClick={() => onFocus(person)}
                   className="flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
                 >
-                  <CrewRow person={person} />
+                  <CrewRow person={person} now={now} />
                 </button>
               ) : (
                 <div className="flex items-start gap-2.5 px-3 py-2">
-                  <CrewRow person={person} />
+                  <CrewRow person={person} now={now} />
                 </div>
               )}
             </li>

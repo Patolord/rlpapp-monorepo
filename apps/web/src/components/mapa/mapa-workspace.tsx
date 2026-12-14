@@ -3,6 +3,7 @@ import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 
 import { LazyMapFrame } from "@/components/leaflet/lazy-map-frame";
 import type { MapPosition } from "@/components/leaflet/osm-map";
+import { PositionSwatch } from "@/components/leaflet/position-swatch";
 import { Button } from "@/components/ui/button";
 import {
   crewByObra,
@@ -24,6 +25,8 @@ import {
 import { LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
+import { LIVE_LOCATION_STALE_MS } from "@rlpapp/shared/rh/liveLocation";
+
 import type { MapFocus } from "./mapa-map";
 import { MapaPanel, type MapLayers } from "./mapa-panel";
 import { obraStatusLabel } from "./obra-status";
@@ -32,6 +35,8 @@ const MapaMap = lazy(() => import("./mapa-map"));
 
 /** Largura (px) a partir da qual o painel fica ao lado do mapa, e não por cima. */
 const SIDE_BY_SIDE_MIN_WIDTH = 760;
+
+const STALE_MINUTES = LIVE_LOCATION_STALE_MS / 60_000;
 
 const NO_CREW: LocatedCrewMember[] = [];
 const NO_OBRAS: PlacedObra[] = [];
@@ -43,6 +48,8 @@ const NO_OBRAS: PlacedObra[] = [];
 export function MapaWorkspace({
   pins,
   people,
+  now,
+  showsLive,
   canEdit,
   onSetLocation,
   onLocateByAddress,
@@ -51,6 +58,10 @@ export function MapaWorkspace({
   pins: ObraPin[] | undefined;
   /** Pessoas do ponto de hoje; `null` para quem não vê o ponto, `undefined` carregando. */
   people: CrewMember[] | null | undefined;
+  /** O "agora" da tela: envelhece o "há 3 min" das posições em tempo real. */
+  now: number;
+  /** Quem olha vê a localização em serviço (as posições em tempo real já vêm em `people`). */
+  showsLive: boolean;
   canEdit: boolean;
   /** Grava a posição marcada à mão; `null` volta à posição do endereço. */
   onSetLocation: (obra: ObraPin, position: MapPosition | null) => Promise<void>;
@@ -158,7 +169,9 @@ export function MapaWorkspace({
           <p className="text-sm text-muted-foreground">
             {people === null
               ? "Onde fica cada obra ativa."
-              : "Onde fica cada obra ativa e quem está em serviço agora, pela última marcação de ponto."}
+              : showsLive
+                ? "Onde fica cada obra ativa e quem está em serviço agora: em tempo real para quem compartilha a localização em serviço, pela última marcação de ponto para os demais."
+                : "Onde fica cada obra ativa e quem está em serviço agora, pela última marcação de ponto."}
           </p>
         </div>
         <Button
@@ -200,6 +213,8 @@ export function MapaWorkspace({
             totalPlaced={split.placed.length}
             locatableCount={locatableCount}
             crew={crew}
+            now={now}
+            showsLive={showsLive}
             crewCountByObra={crewCountByObra}
             canEdit={canEdit}
             placingId={placingId}
@@ -217,6 +232,7 @@ export function MapaWorkspace({
             <MapaMap
               obras={drawnObras}
               crew={drawnCrew}
+              now={now}
               crewByObra={crewAtObra}
               ready={!loading && people !== undefined}
               fitKey={fitKey}
@@ -276,11 +292,12 @@ export function MapaWorkspace({
           {legendStatuses.length > 0 || drawnCrew.length > 0 ? (
             <div
               className={cn(
-                "absolute left-3 z-[1000] flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-xs shadow-sm",
+                "absolute left-3 z-[1000] space-y-1 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-xs shadow-sm",
                 // Ao lado da atribuição do mapa quando cabe; senão, acima dela.
                 sideBySide ? "bottom-3 max-w-[calc(100%-11rem)]" : "bottom-7 max-w-[calc(100%-1.5rem)]"
               )}
             >
+              <div className="flex flex-wrap gap-x-3 gap-y-1">
               {legendStatuses.map((option) => (
                 <span key={option} className="inline-flex items-center gap-1.5">
                   <span
@@ -301,6 +318,23 @@ export function MapaWorkspace({
                     </span>
                   ))
                 : null}
+              </div>
+              {showsLive && drawnCrew.length > 0 ? (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <PositionSwatch kind="live" color={LIVE_STATUS_COLOR.on_site} />
+                    Posição em tempo real
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <PositionSwatch kind="stale" color={LIVE_STATUS_COLOR.on_site} />
+                    Sem atualizar há mais de {STALE_MINUTES} min
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <PositionSwatch kind="punch" color={LIVE_STATUS_COLOR.on_site} />
+                    Última marcação de ponto
+                  </span>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

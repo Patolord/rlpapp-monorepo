@@ -79,34 +79,60 @@ export function MapClickHandler({ onPick }: { onPick: (position: MapPosition) =>
 /**
  * Ponto redondo colorido com contorno branco (uma pessoa ou uma marcação),
  * desenhado em vetor: não usa as imagens do ícone padrão do Leaflet.
+ *
+ * `live` marca uma posição em tempo real (localização em serviço) com um anel
+ * em volta do ponto; `stale` é a que não se atualiza há um tempo: anel
+ * tracejado e ponto esmaecido. Sem `live`, o ponto é uma posição pontual (a de
+ * uma marcação). O desenho da legenda é o `PositionSwatch`.
  */
 export function DotMarker({
   latitude,
   longitude,
   color,
   dimmed = false,
+  live,
   ref,
   children,
 }: MapPosition & {
   color: string;
   /** Menor e esmaecido (ex.: quando outro grupo está em destaque). */
   dimmed?: boolean;
+  live?: "fresh" | "stale";
   ref?: Ref<LeafletCircleMarker>;
   children?: ReactNode;
 }) {
+  const stale = live === "stale";
   return (
-    <CircleMarker
-      ref={ref}
-      center={[latitude, longitude]}
-      radius={dimmed ? 4 : 7}
-      pathOptions={{
-        color: "#ffffff",
-        weight: 1.5,
-        fillColor: color,
-        fillOpacity: dimmed ? 0.25 : 0.95,
-      }}
-    >
-      {children}
-    </CircleMarker>
+    <>
+      {live && !dimmed ? (
+        // O anel não recebe clique: quem abre o popup é o ponto.
+        <CircleMarker
+          center={[latitude, longitude]}
+          radius={12}
+          interactive={false}
+          pathOptions={{
+            color,
+            weight: stale ? 1.5 : 2,
+            opacity: stale ? 0.6 : 1,
+            dashArray: stale ? "3 4" : undefined,
+            fillColor: color,
+            fillOpacity: stale ? 0.06 : 0.25,
+          }}
+        />
+      ) : null}
+      <CircleMarker
+        ref={ref}
+        center={[latitude, longitude]}
+        radius={dimmed ? 4 : 7}
+        pathOptions={{
+          color: "#ffffff",
+          weight: 1.5,
+          fillColor: color,
+          fillOpacity: dimmed ? 0.25 : stale ? 0.45 : 0.95,
+        }}
+      >
+        {children}
+      </CircleMarker>
+    </>
   );
 }

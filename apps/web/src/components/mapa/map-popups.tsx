@@ -5,6 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { OBRA_DETAIL_PATH, obraDetailParams } from "@/lib/engenharia/obra-paths";
 import type { CrewMember } from "@/lib/mapa/crew";
 import { obraStatusColor, POSITION_SOURCE_LABEL, type PlacedObra } from "@/lib/mapa/obra-pins";
+import { describePosition } from "@/lib/rh/live-location";
 import { formatTime, LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
@@ -104,7 +105,8 @@ export function ObraPopup({
 }
 
 /** Conteúdo do popup de uma pessoa em serviço (sem foto, de propósito). */
-export function PersonPopup({ person }: { person: CrewMember }) {
+export function PersonPopup({ person, now }: { person: CrewMember; now: number }) {
+  const position = describePosition(person, now);
   return (
     <div className="w-48 space-y-1.5 font-sans text-[13px] leading-snug text-foreground">
       <div className="text-[15px] font-semibold leading-tight">{person.name}</div>
@@ -117,11 +119,31 @@ export function PersonPopup({ person }: { person: CrewMember }) {
       </div>
       <div className="text-muted-foreground">
         {person.projectName ?? "Sem obra identificada"}
-        {person.locationExact ? null : " · fora da cerca"}
+        {person.locationExact ? null : " · marcação fora da cerca"}
       </div>
-      <div className="border-t border-border pt-1.5 text-xs text-muted-foreground">
-        Posição da última marcação de ponto.
-      </div>
+      {position?.source === "live" ? (
+        <div className="space-y-0.5 border-t border-border pt-1.5 text-xs">
+          <div
+            className={cn(
+              "font-semibold",
+              position.age === "stale" ? "text-amber-700" : "text-foreground"
+            )}
+          >
+            {position.label}
+          </div>
+          <div className="text-muted-foreground">
+            {position.age === "stale"
+              ? "O app não atualiza a posição desde então."
+              : "Localização em serviço, enviada pelo app."}
+            {position.accuracy ? ` Com ${position.accuracy}.` : null}
+          </div>
+        </div>
+      ) : position ? (
+        <div className="space-y-0.5 border-t border-border pt-1.5 text-xs">
+          <div className="font-semibold text-foreground">{position.label}</div>
+          <div className="text-muted-foreground">A posição é a do momento da marcação.</div>
+        </div>
+      ) : null}
     </div>
   );
 }
