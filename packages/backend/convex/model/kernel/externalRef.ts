@@ -10,7 +10,8 @@ import { ruleViolation } from "../../lib/domainErrors";
  *
  * - `externalSource`: tipo da origem, em maiúsculas ("CO", "NF", "PRC").
  * - `externalId`: identificador naquela origem, como está no documento
- *   ("26.37787", "15974"). Diferencia maiúsculas de minúsculas.
+ *   ("26.37787", "15974"). Diferencia maiúsculas de minúsculas e só perde
+ *   os espaços das pontas: os de dentro fazem parte do identificador.
  */
 
 export type ExternalRef = { externalSource: string; externalId: string };
@@ -62,7 +63,7 @@ export function externalRefLabel(ref: ExternalRef): string {
  */
 export function readExternalRef(input: ExternalRefInput): ExternalRef | undefined {
   const source = input.externalSource?.trim().toUpperCase() ?? "";
-  const id = input.externalId?.trim().replace(/\s+/g, " ") ?? "";
+  const id = input.externalId?.trim() ?? "";
   if (!source && !id) return undefined;
   if (!source || !id) {
     throw ruleViolation(

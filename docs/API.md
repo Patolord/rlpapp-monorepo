@@ -42,11 +42,20 @@ nunca é exposto.
 
 O caminho da função aceita `modulo:funcao` (canônico), `modulo/funcao` e `modulo.funcao`.
 
-Resposta de sucesso:
+As chamadas que executam uma função (`query`, `mutation`, `action` e `run`) respondem com o
+resultado dentro de `data`:
 
 ```json
 { "data": <o que a função devolve> }
 ```
+
+Os outros endpoints devolvem o objeto direto na raiz, sem `data`:
+
+| Endpoint | Resposta de sucesso |
+| --- | --- |
+| `GET /api/v1/me` | `{ user: { id, name, email, username, roles }, agent_token: { id, name, token_prefix, permission, expires_at } }` |
+| `GET /api/v1/functions` | `{ count, total, modules, filters, agent_token, user, functions: [...] }` |
+| `POST /api/v1/auth/token` | `{ token, token_type, expires_in, expires_at, issuer, deployment_url, user, agent_token }` |
 
 ### Descobrir funções
 
@@ -86,9 +95,12 @@ Um caminho errado devolve `404` com os caminhos mais parecidos ou com o que o m�
 
 ## Convenções de dados
 
-- **Datas** são números: milissegundos desde 1970 (UTC). Para uma data sem hora, use o
-  meio-dia UTC do dia (`Date.UTC(2026, 5, 10, 12)`), que cai no mesmo dia em qualquer fuso do
-  Brasil.
+- **Datas**, na maioria dos campos, são números: milissegundos desde 1970 (UTC). Para uma data
+  sem hora, use o meio-dia UTC do dia (`Date.UTC(2026, 5, 10, 12)`), que cai no mesmo dia em
+  qualquer fuso do Brasil. Algumas funções pedem a **data civil** como texto, o dia no horário
+  de Brasília (`"2026-06-10"`): é o caso de `date` em `timeClock:getDay`. Siga o validador de
+  cada função em `GET /functions` (`number` ou `string`): o tipo trocado volta
+  `VALIDATION_ERROR`.
 - **Dinheiro** é em centavos inteiros (`amountCents: 1234567` = R$ 12.345,67).
 - **Ids** são os `_id` do Convex, como string. Um id de outra tabela é recusado com
   `VALIDATION_ERROR`.
@@ -112,7 +124,7 @@ recursos:
 | --- | --- |
 | `create` | Recusa com `ALREADY_EXISTS` |
 | `update` | Marca um registro existente com a referência (não dá para apagá-la) |
-| `upsert` | Atualiza o registro dessa referência; se não existe, cria |
+| `upsert` | Atualiza o registro dessa referência (documento de obra: devolve o existente, sem alterar); se não existe, cria |
 
 Todo `upsert` exige a referência e devolve o id e `created` (`true` se criou, `false` se já
 existia):
@@ -123,7 +135,7 @@ existia):
 | `medicoes:upsertMedicao` | `{ medicaoId, created }` | Rascunho: atualiza tudo. Fora do rascunho: só o faturamento; valor diferente é recusado |
 | `quoteProposals:upsert` | `{ proposalId, priceEventIds, created }` | Atualiza o cabeçalho; as linhas não são regravadas |
 | `suppliers:upsert` | `{ supplierId, created }` | Atualiza o cadastro |
-| `projectDocuments:upsert` | `{ documentId, created }` | Descarta o PDF recém-enviado e devolve o documento existente |
+| `projectDocuments:upsert` | `{ documentId, created }` | Não atualiza: descarta o PDF recém-enviado e devolve o documento existente como está. Nome, descrição e acesso mudam com `projectDocuments:update`; trocar o PDF é remover e cadastrar outro |
 
 Registros criados antes desta referência existir podem ser marcados depois, com o `update` do
 recurso (ou `medicoes:setBilling`), passando `externalSource` e `externalId`.
@@ -190,7 +202,7 @@ call mutation '{
 }'
 ```
 
-O status (rascunho → enviada → aprovada → paga) anda um passo por vez com
+O status (`rascunho` → `aprovada` → `paga`) anda um passo por vez com
 `medicoes:setMedicaoStatus`, que exige a permissão de aprovar medições. A data do status "paga"
 é a da chamada; a data real do recebimento é `receivedAt`.
 
@@ -219,7 +231,9 @@ call mutation '{
 
 ### Documento de obra (PDF)
 
-O arquivo não passa pela API: ele vai direto para o armazenamento, em três passos.
+O jeito simples é `projectDocuments:attachPdf` (ver MCP, no fim): uma chamada com o PDF em
+base64 ou uma URL https. Para arquivos maiores que 32 MiB, ou quando o cliente já tem o arquivo
+em disco, o envio vai direto para o armazenamento, em três passos.
 
 ```bash
 # 1. URL de envio (vale por uma hora)
@@ -277,7 +291,16 @@ expirar.
 
 ## MCP
 
-O app web expõe as mesmas funções como ferramentas MCP em `/mcp`, com o mesmo token. As
-ferramentas desta página têm nomes próprios lá: `upsert_contract`, `upsert_measurement`,
-`set_measurement_billing`, `upsert_quote_proposal`, `upsert_supplier` e `set_equipment_startup`.
-Envio de arquivos não existe no MCP; use a API. Ver [`README.md`](../README.md) (MCP).
+Para um agente de IA, o caminho recomendado é o servidor MCP do app web (`/mcp`), com o mesmo
+token `rlp_…`: as ferramentas são curadas, descritas e validadas, e ids de storage e URLs de
+upload nunca aparecem. As funções desta página têm ferramentas próprias lá: `upsert_contract`,
+`upsert_measurement`, `set_measurement_billing`, `upsert_quote_proposal`, `upsert_supplier`,
+`set_equipment_startup` e `attach_project_document_pdf`.
+
+`attach_project_document_pdf` (`projectDocuments:attachPdf`) cadastra o documento de obra numa
+chamada só: recebe o PDF em `contentBase64` (até 3,5 MiB) ou por `sourceUrl` https (até 32 MiB,
+em geral o `downloadUrl` de `read_sharepoint_file`). Com `externalSource` e `externalId`, repetir
+a chamada devolve o documento existente (`created: false`) sem baixar o arquivo de novo. A mesma
+função serve à API (`POST /api/v1/action`), no lugar dos três passos da receita acima.
+
+Configuração e lista de ferramentas: [`README.md`](../README.md) (MCP).

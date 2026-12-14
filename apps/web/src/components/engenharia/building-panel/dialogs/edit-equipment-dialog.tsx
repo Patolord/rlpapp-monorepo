@@ -3,6 +3,7 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation } from "convex/react";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +31,17 @@ function toTimestamp(value: string): number | undefined {
   if (!value) return undefined;
   const ts = new Date(`${value}T00:00:00`).getTime();
   return Number.isFinite(ts) ? ts : undefined;
+}
+
+/**
+ * Data do startup como meio-dia UTC do dia escolhido (a convenção de datas sem
+ * hora, ver docs/API.md): `toDateInputValue` lê em UTC, então o dia volta igual
+ * em qualquer fuso. Vazio limpa; uma data que o backend recusaria é "invalid".
+ */
+function parseStartupDate(value: string): number | null | "invalid" {
+  if (!value) return null;
+  const ts = new Date(`${value}T12:00:00Z`).getTime();
+  return Number.isFinite(ts) && ts > 0 ? ts : "invalid";
 }
 
 /** Valor sentinela do Select para equipamento sem sistema. */
@@ -141,6 +153,13 @@ export function EditEquipmentDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!item || !environmentId) return;
+    // Antes da primeira mutation: se o startup fosse recusado só depois, os
+    // outros campos já teriam sido gravados.
+    const startup = parseStartupDate(startupDate);
+    if (startup === "invalid") {
+      toast.error("Data do startup inválida");
+      return;
+    }
     setSaving(true);
     const ok = await runWithToast(
       async () => {
@@ -156,7 +175,7 @@ export function EditEquipmentDialog({
         });
         await setStartup({
           itemId: item._id,
-          startupDate: toTimestamp(startupDate) ?? null,
+          startupDate: startup,
           startupTicketNumber: startupTicketNumber.trim() || null,
         });
       },

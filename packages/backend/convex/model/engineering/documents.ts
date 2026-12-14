@@ -404,7 +404,39 @@ export async function upsertProjectDocument(
   return { documentId: existing._id, created: false };
 }
 
-export type UpdateProjectDocumentInput = {
+/**
+ * O documento desta referência externa na obra, se já cadastrado. Deixa o
+ * anexo por conteúdo ou URL devolver o existente sem baixar o PDF de novo.
+ */
+export async function findProjectDocumentByExternalRef(
+  ctx: QueryCtx,
+  input: ExternalRefInput & { projectId: Id<"projects"> }
+): Promise<Id<"projectDocuments"> | null> {
+  const ref = readExternalRef(input);
+  if (!ref) return null;
+  const existing = await findDocumentByExternalRef(ctx, ref);
+  return existing?.projectId === input.projectId ? existing._id : null;
+}
+
+/**
+ * Cadastra o PDF que a action de anexo acabou de guardar: pela referência
+ * externa quando há uma (não duplica), senão como documento novo.
+ */
+export async function commitAttachedProjectDocument(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: CreateProjectDocumentInput
+): Promise<{ documentId: Id<"projectDocuments">; created: boolean }> {
+  if (readExternalRef(input)) {
+    return await upsertProjectDocument(ctx, user, input);
+  }
+  return {
+    documentId: await createProjectDocument(ctx, user, input),
+    created: true,
+  };
+}
+
+export type UpdateProjectDocumentInput = ExternalRefInput & {
   documentId: Id<"projectDocuments">;
   name?: string;
   description?: string | null;
@@ -433,7 +465,20 @@ export async function updateProjectDocument(
       ? document.description
       : input.description?.trim() || undefined;
 
+  // Marca um documento já cadastrado com a referência externa, para o
+  // upsert passar a reconhecê-lo; `update` nunca a apaga.
+  const externalRef = readExternalRef(input);
+  if (externalRef) {
+    const sameRef = await findDocumentByExternalRef(ctx, externalRef);
+    if (sameRef && sameRef._id !== document._id) {
+      throw alreadyExists(
+        `Já existe um documento com a origem ${externalRefLabel(externalRef)}: "${sameRef.name}" (${sameRef._id})`
+      );
+    }
+  }
+
   await ctx.db.patch("projectDocuments", input.documentId, {
+    ...externalRef,
     name,
     description,
     technicianAccess,
@@ -446,6 +491,7 @@ export async function updateProjectDocument(
     tableName: "projectDocuments",
     recordId: input.documentId,
     entityLabel: name,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
     changes: [
       ...(name !== document.name
         ? [{ field: "name", previousValue: document.name, newValue: name }]

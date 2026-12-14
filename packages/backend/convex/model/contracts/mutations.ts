@@ -231,16 +231,21 @@ export async function updateContract(
     contractorId,
   });
 
+  // As medições guardam a obra do contrato: tirá-lo dela (ou da venda ao
+  // cliente) as deixaria fora das telas das duas obras.
   const remainsMeasurementEligible =
     direction === "client_sale" && projectId !== undefined;
-  if (!remainsMeasurementEligible) {
+  const changesProject = projectId !== contract.projectId;
+  if (!remainsMeasurementEligible || changesProject) {
     const measurement = await ctx.db
       .query("medicoes")
       .withIndex("by_contract", (q) => q.eq("contractId", args.contractId))
       .first();
     if (measurement) {
       throw ruleViolation(
-        "Contrato possui medições — mantenha-o como venda ao cliente vinculado à obra"
+        remainsMeasurementEligible
+          ? "Contrato possui medições nesta obra — exclua as medições antes de movê-lo para outra obra"
+          : "Contrato possui medições — mantenha-o como venda ao cliente vinculado à obra"
       );
     }
   }

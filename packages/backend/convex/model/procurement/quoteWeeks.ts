@@ -125,9 +125,6 @@ export async function getQuoteProposal(
   return { ...toSummary(proposal, names), lines };
 }
 
-/** Quantas propostas de uma obra a listagem lê para filtrar por fornecedor. */
-const PROJECT_PROPOSALS_SCAN = 1000;
-
 /**
  * Propostas recentes, mais novas primeiro, de todas as obras ou filtradas por
  * obra, por fornecedor ou pelos dois.
@@ -142,16 +139,20 @@ export async function listQuoteProposals(
 ): Promise<QuoteProposalSummary[]> {
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
   let proposals: Doc<"quoteProposals">[];
-  if (input.projectId) {
-    const ofProject = ctx.db
+  if (input.projectId && input.supplierId) {
+    proposals = await ctx.db
+      .query("quoteProposals")
+      .withIndex("by_projectId_and_supplierId", (q) =>
+        q.eq("projectId", input.projectId).eq("supplierId", input.supplierId)
+      )
+      .order("desc")
+      .take(limit);
+  } else if (input.projectId) {
+    proposals = await ctx.db
       .query("quoteProposals")
       .withIndex("by_project", (q) => q.eq("projectId", input.projectId))
-      .order("desc");
-    proposals = input.supplierId
-      ? (await ofProject.take(PROJECT_PROPOSALS_SCAN))
-          .filter((proposal) => proposal.supplierId === input.supplierId)
-          .slice(0, limit)
-      : await ofProject.take(limit);
+      .order("desc")
+      .take(limit);
   } else if (input.supplierId) {
     proposals = await ctx.db
       .query("quoteProposals")

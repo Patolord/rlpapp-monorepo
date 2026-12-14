@@ -303,6 +303,8 @@ export const medicoesMutation = permissionMutation("medicoes.write");
 export const medicoesAprovarMutation = permissionMutation("medicoes.aprovar");
 export const documentosQuery = permissionQuery("documentos.read");
 export const documentosMutation = permissionMutation("documentos.write");
+/** Anexar um PDF por conteúdo ou URL (MCP): o download roda numa action. */
+export const documentosAction = permissionAction("documentos.write", { writes: true });
 /** Serviços de campo: disciplinas da obra e etapas registradas pela equipe. */
 export const servicosQuery = permissionQuery("servicos.read");
 /** Definir as disciplinas da obra e conferir as etapas. */

@@ -13,7 +13,7 @@ export const MAX_MCP_PDF_SOURCE_BYTES = 32 * 1024 * 1024;
 const MAX_INLINE_BYTES = 3.5 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 60_000;
 const PRIVATE_ADDRESS = "sourceUrl não pode apontar para um endereço local ou privado.";
-const TOO_LARGE = "Planta PDF excede o limite de 32 MiB.";
+const TOO_LARGE = "O PDF excede o limite de 32 MiB.";
 
 function isPublicAddress(address: string) {
   return ipaddr.process(address).range() === "unicast";
@@ -80,7 +80,7 @@ async function downloadPdf(raw: string, signal: AbortSignal): Promise<Uint8Array
       response.destroy();
     }
   }
-  throw ruleViolation("O download da planta excedeu o limite de redirecionamentos.");
+  throw ruleViolation("O download do PDF excedeu o limite de redirecionamentos.");
 }
 
 async function loadPdfBytes(args: { contentBase64?: string; sourceUrl?: string }) {
@@ -104,7 +104,7 @@ async function loadPdfBytes(args: { contentBase64?: string; sourceUrl?: string }
     return await downloadPdf(url!, controller.signal);
   } catch (error) {
     if (error instanceof ConvexError) throw error;
-    throw ruleViolation("Não foi possível baixar a planta. Verifique a URL e tente novamente.");
+    throw ruleViolation("Não foi possível baixar o PDF. Verifique a URL e tente novamente.");
   } finally {
     clearTimeout(timer);
   }

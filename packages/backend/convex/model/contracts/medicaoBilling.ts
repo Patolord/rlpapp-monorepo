@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Doc } from "../../_generated/dataModel";
 import { ruleViolation } from "../../lib/domainErrors";
+import { isValidTimestamp } from "../kernel/timestamp";
 
 /**
  * Faturamento e recebimento de uma medição (`medicaoBillingFields` no schema):
@@ -101,7 +102,7 @@ export function medicaoBillingPatch(input: MedicaoBillingInput): Partial<Billing
   for (const field of Object.keys(DATE_LABELS) as (keyof typeof DATE_LABELS)[]) {
     const value = input[field];
     if (value === undefined) continue;
-    if (value !== null && (!Number.isFinite(value) || value <= 0)) {
+    if (value !== null && !isValidTimestamp(value)) {
       throw ruleViolation(`${DATE_LABELS[field]} não é uma data válida`);
     }
     patch[field] = value ?? undefined;

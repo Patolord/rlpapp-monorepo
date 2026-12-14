@@ -85,13 +85,15 @@ function assertValidity(receivedAt: number, validUntil: number | undefined) {
 async function assertNotDuplicate(
   ctx: QueryCtx,
   supplierId: Id<"suppliers"> | undefined,
-  reference: string | undefined
+  reference: string | undefined,
+  excludeId?: Id<"quoteProposals">
 ) {
   if (!supplierId || !reference) return;
   const wanted = normalizeText(reference);
   for await (const proposal of ctx.db
     .query("quoteProposals")
     .withIndex("by_supplier", (q) => q.eq("supplierId", supplierId))) {
+    if (proposal._id === excludeId) continue;
     if (proposal.reference && normalizeText(proposal.reference) === wanted) {
       throw ruleViolation(
         `Proposta ${reference} deste fornecedor já registrada (${proposal._id})`
@@ -153,9 +155,11 @@ export async function createQuoteProposal(
   const supplierNameRaw = input.supplierId
     ? undefined
     : trimmed(input.supplierNameRaw);
-  await assertNotDuplicate(ctx, input.supplierId, trimmed(input.reference));
+  // A referência externa vem primeiro: repetir a mesma carga responde
+  // ALREADY_EXISTS, e não a recusa por número de proposta repetido.
   const externalRef = readExternalRef(input);
   if (externalRef) await assertExternalRefFree(ctx, externalRef);
+  await assertNotDuplicate(ctx, input.supplierId, trimmed(input.reference));
   const proposalId = await ctx.db.insert("quoteProposals", {
     supplierId: input.supplierId,
     supplierNameRaw,
@@ -298,6 +302,17 @@ export async function updateQuoteProposal(
   // a reconhecê-la; ela nunca é apagada por `update`.
   const externalRef = readExternalRef(input);
   if (externalRef) await assertExternalRefFree(ctx, externalRef, proposal._id);
+  // Só quando o par muda: reenviar os mesmos dados não esbarra na regra.
+  const reference =
+    input.reference === undefined
+      ? proposal.reference
+      : trimmed(input.reference);
+  if (
+    supplierId !== proposal.supplierId ||
+    normalizeText(reference ?? "") !== normalizeText(proposal.reference ?? "")
+  ) {
+    await assertNotDuplicate(ctx, supplierId, reference, proposal._id);
+  }
 
   await ctx.db.patch("quoteProposals", proposal._id, {
     ...externalRef,
@@ -314,10 +329,7 @@ export async function updateQuoteProposal(
       input.freight === undefined
         ? proposal.freight
         : (input.freight ?? undefined),
-    reference:
-      input.reference === undefined
-        ? proposal.reference
-        : trimmed(input.reference),
+    reference,
     projectId:
       input.projectId === undefined
         ? proposal.projectId

@@ -2,14 +2,20 @@ import { v } from "convex/values";
 import { projectDocumentTechnicianAccess } from "./schema/engineering";
 import {
   authedQuery,
+  documentosAction,
   documentosMutation,
   documentosQuery,
+  requirePermission,
   requireUser,
 } from "./lib/rbac";
-import { internalQuery } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery } from "./_generated/server";
 import {
+  commitAttachedProjectDocument,
   createProjectDocument,
   discardDocumentUpload,
+  findProjectDocumentByExternalRef,
   listOfficeDocuments,
   listTechnicianDocuments,
   loadDocumentForUser,
@@ -130,6 +136,67 @@ export const upsert = documentosMutation({
   },
 });
 
+// ---------------------------------------------------------------------------
+// Anexo por conteúdo ou URL (MCP): sem URL de upload nem id de storage
+// ---------------------------------------------------------------------------
+
+const attachedDocumentResult = v.object({
+  documentId: v.id("projectDocuments"),
+  created: v.boolean(),
+});
+
+type AttachedDocumentResult = {
+  documentId: Id<"projectDocuments">;
+  created: boolean;
+};
+
+const attachedDocumentFieldArgs = {
+  projectId: v.id("projects"),
+  name: v.string(),
+  description: v.optional(v.string()),
+  /** Quem do campo vê o documento; padrão "none" (só o escritório). */
+  technicianAccess: v.optional(projectDocumentTechnicianAccess),
+  allowedTechnicianIds: v.optional(v.array(v.id("users"))),
+  ...externalRefArgs,
+};
+
+/**
+ * Cadastra um documento a partir do PDF em base64 (até 3,5 MiB) ou de uma URL
+ * https (até 32 MiB). Com referência externa, um documento já cadastrado na
+ * obra volta com `created: false`, sem baixar o arquivo de novo.
+ */
+export const attachPdf = documentosAction({
+  args: {
+    ...attachedDocumentFieldArgs,
+    contentBase64: v.optional(v.string()),
+    sourceUrl: v.optional(v.string()),
+  },
+  returns: attachedDocumentResult,
+  handler: async (ctx, args): Promise<AttachedDocumentResult> =>
+    await ctx.runAction(internal.projectDocumentUploads.attachPdf, args),
+});
+
+export const findAttached = internalQuery({
+  args: { projectId: v.id("projects"), ...externalRefArgs },
+  returns: v.union(v.id("projectDocuments"), v.null()),
+  handler: async (ctx, args) => {
+    return await findProjectDocumentByExternalRef(ctx, args);
+  },
+});
+
+export const commitAttachedPdf = internalMutation({
+  args: { ...attachedDocumentFieldArgs, storageId: v.id("_storage") },
+  returns: attachedDocumentResult,
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    requirePermission(user, "documentos.write");
+    return await commitAttachedProjectDocument(ctx, user, {
+      ...args,
+      technicianAccess: args.technicianAccess ?? "none",
+    });
+  },
+});
+
 export const update = documentosMutation({
   args: {
     documentId: v.id("projectDocuments"),
@@ -137,6 +204,7 @@ export const update = documentosMutation({
     description: v.optional(v.union(v.string(), v.null())),
     technicianAccess: v.optional(projectDocumentTechnicianAccess),
     allowedTechnicianIds: v.optional(v.array(v.id("users"))),
+    ...externalRefArgs,
   },
   returns: v.null(),
   handler: async (ctx, args) => {

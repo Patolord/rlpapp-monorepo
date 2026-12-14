@@ -79,6 +79,10 @@ describe("readExternalRef", () => {
       externalSource: "CO",
       externalId: "26.37787",
     });
+    // Do externalId só saem os espaços das pontas: os de dentro são dele.
+    expect(readExternalRef({ externalSource: "CO", externalId: " A  B " })?.externalId).toBe(
+      "A  B"
+    );
     expect(() => readExternalRef({ externalSource: "CO" })).toThrow("juntos");
     expect(() => readExternalRef({ externalId: "26.37787" })).toThrow("juntos");
     expect(() => readExternalRef({ externalSource: "C O", externalId: "1" })).toThrow(

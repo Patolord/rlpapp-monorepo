@@ -51,6 +51,18 @@ function fromDateInput(value: string): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
+/**
+ * Retenção digitada: "10", "10,5" ou "10.5", de 0 a 100. Vazio limpa; texto
+ * que não é um número por inteiro ("1.000,5", "10,5,0") é erro do usuário.
+ */
+function parseRetentionPercent(value: string): number | null | "invalid" {
+  const text = value.trim();
+  if (!text) return null;
+  if (!/^\d+([.,]\d+)?$/.test(text)) return "invalid";
+  const percent = Number(text.replace(",", "."));
+  return percent <= 100 ? percent : "invalid";
+}
+
 export function ContractFormDialog({
   contractId,
   lockedProjectId,
@@ -226,10 +238,8 @@ export function ContractFormDialog({
       return;
     }
 
-    const retention = retentionPercent.trim()
-      ? Number.parseFloat(retentionPercent.replace(",", "."))
-      : null;
-    if (retention !== null && !(retention >= 0 && retention <= 100)) {
+    const retention = parseRetentionPercent(retentionPercent);
+    if (retention === "invalid") {
       toast.error("A retenção deve ser um percentual entre 0 e 100");
       return;
     }

@@ -5,6 +5,7 @@ import { logEquipmentHistory } from "../../lib/audit";
 import { generateQrForItem, syncQrProjectId } from "./qrProjectLinks";
 import { equipKindValidator, equipmentStatusValidator } from "../../schema/engineering";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { isValidTimestamp } from "../kernel/timestamp";
 
 // Planejamento de equipamentos da obra (projectEquipment) na hierarquia de
 // ambientes: criação, edição, pool de não atribuídos, status e remoção.
@@ -484,10 +485,7 @@ export async function setPlannedEquipmentStartup(
     patch.startupTicketNumber = args.startupTicketNumber?.trim() || undefined;
   }
   if (args.startupDate !== undefined) {
-    if (
-      args.startupDate !== null &&
-      (!Number.isFinite(args.startupDate) || args.startupDate <= 0)
-    ) {
+    if (args.startupDate !== null && !isValidTimestamp(args.startupDate)) {
       throw ruleViolation("A data do startup não é uma data válida");
     }
     patch.startupDate = args.startupDate ?? undefined;

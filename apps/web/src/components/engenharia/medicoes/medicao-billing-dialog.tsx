@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
@@ -38,15 +38,40 @@ export interface MedicaoBilling {
   directBillingCents: number | null;
 }
 
-/** Campo vazio limpa o valor; texto que não é dinheiro é erro do usuário. */
+/** Os sete campos como o formulário os mostra (datas yyyy-mm-dd, dinheiro pt-BR). */
+interface BillingForm {
+  invoiceNumber: string;
+  invoiceIssuedAt: string;
+  dueDate: string;
+  retention: string;
+  directBilling: string;
+  receivedAt: string;
+  received: string;
+}
+
+function billingFormOf(medicao: MedicaoBilling): BillingForm {
+  return {
+    invoiceNumber: medicao.invoiceNumber ?? "",
+    invoiceIssuedAt: toDateInput(medicao.invoiceIssuedAt),
+    dueDate: toDateInput(medicao.dueDate),
+    retention: toCurrencyInput(medicao.retentionCents),
+    directBilling: toCurrencyInput(medicao.directBillingCents),
+    receivedAt: toDateInput(medicao.receivedAt),
+    received: toCurrencyInput(medicao.receivedCents),
+  };
+}
+
+/** Dinheiro pt-BR do começo ao fim: "1234", "1.234,56", "R$ 12,80". */
+const BRL_AMOUNT = /^(R\$\s*)?(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/;
+
+/**
+ * Campo vazio limpa o valor; texto que não é dinheiro por inteiro ("12-34",
+ * "1.5") é erro do usuário, e não o número que der para ler no começo dele.
+ */
 function parseOptionalCents(value: string): number | null | "invalid" {
-  if (!value.trim()) return null;
-  try {
-    const cents = parseCurrencyToCents(value);
-    return cents < 0 ? "invalid" : cents;
-  } catch {
-    return "invalid";
-  }
+  const text = value.trim();
+  if (!text) return null;
+  return BRL_AMOUNT.test(text) ? parseCurrencyToCents(text) : "invalid";
 }
 
 /**
@@ -71,15 +96,19 @@ export function MedicaoBillingDialog({
   const [receivedAt, setReceivedAt] = useState("");
   const [received, setReceived] = useState("");
   const [saving, setSaving] = useState(false);
+  // O que o formulário mostrava ao abrir: só o que a pessoa mudou é enviado.
+  const opened = useRef(billingFormOf(medicao));
 
   function reset() {
-    setInvoiceNumber(medicao.invoiceNumber ?? "");
-    setInvoiceIssuedAt(toDateInput(medicao.invoiceIssuedAt));
-    setDueDate(toDateInput(medicao.dueDate));
-    setRetention(toCurrencyInput(medicao.retentionCents));
-    setDirectBilling(toCurrencyInput(medicao.directBillingCents));
-    setReceivedAt(toDateInput(medicao.receivedAt));
-    setReceived(toCurrencyInput(medicao.receivedCents));
+    const form = billingFormOf(medicao);
+    opened.current = form;
+    setInvoiceNumber(form.invoiceNumber);
+    setInvoiceIssuedAt(form.invoiceIssuedAt);
+    setDueDate(form.dueDate);
+    setRetention(form.retention);
+    setDirectBilling(form.directBilling);
+    setReceivedAt(form.receivedAt);
+    setReceived(form.received);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -100,18 +129,41 @@ export function MedicaoBillingDialog({
       return;
     }
 
+    // Campo intocado fica de fora (o backend mantém o valor atual, inclusive
+    // o que outra pessoa ou um agente gravou com o diálogo aberto); campo
+    // esvaziado vai como `null`, que limpa.
+    const before = opened.current;
+    const ifChanged = <T,>(current: string, initial: string, value: T) =>
+      current.trim() === initial.trim() ? undefined : value;
+
     setSaving(true);
     const ok = await runWithToast(
       () =>
         setBilling({
           medicaoId: medicao._id,
-          invoiceNumber: invoiceNumber.trim() || null,
-          invoiceIssuedAt: fromDateInput(invoiceIssuedAt),
-          dueDate: fromDateInput(dueDate),
-          retentionCents,
-          directBillingCents,
-          receivedAt: fromDateInput(receivedAt),
-          receivedCents,
+          invoiceNumber: ifChanged(
+            invoiceNumber,
+            before.invoiceNumber,
+            invoiceNumber.trim() || null
+          ),
+          invoiceIssuedAt: ifChanged(
+            invoiceIssuedAt,
+            before.invoiceIssuedAt,
+            fromDateInput(invoiceIssuedAt)
+          ),
+          dueDate: ifChanged(dueDate, before.dueDate, fromDateInput(dueDate)),
+          retentionCents: ifChanged(retention, before.retention, retentionCents),
+          directBillingCents: ifChanged(
+            directBilling,
+            before.directBilling,
+            directBillingCents
+          ),
+          receivedAt: ifChanged(
+            receivedAt,
+            before.receivedAt,
+            fromDateInput(receivedAt)
+          ),
+          receivedCents: ifChanged(received, before.received, receivedCents),
         }),
       "Faturamento salvo",
       "Não foi possível salvar o faturamento"
