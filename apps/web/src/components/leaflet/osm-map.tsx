@@ -31,10 +31,26 @@ export function boundsOfPoints(points: MapPosition[]): LatLngBoundsExpression | 
   return points.map((point) => [point.latitude, point.longitude] as [number, number]);
 }
 
-/** Enquadra a área no mapa; sem área, volta ao centro padrão. */
-export function showBounds(map: LeafletMap, bounds: LatLngBoundsExpression | null): void {
+/** Faixas do mapa (px) cobertas por controles que flutuam sobre ele. */
+export type MapInset = { top: number; right: number; bottom: number; left: number };
+
+const FIT_PADDING = 32;
+
+/**
+ * Enquadra a área no mapa; sem área, volta ao centro padrão. `inset` deixa de
+ * fora do enquadramento as faixas cobertas por controles sobre o mapa.
+ */
+export function showBounds(
+  map: LeafletMap,
+  bounds: LatLngBoundsExpression | null,
+  inset?: MapInset
+): void {
   if (bounds) {
-    map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
+    map.fitBounds(bounds, {
+      paddingTopLeft: [FIT_PADDING + (inset?.left ?? 0), FIT_PADDING + (inset?.top ?? 0)],
+      paddingBottomRight: [FIT_PADDING + (inset?.right ?? 0), FIT_PADDING + (inset?.bottom ?? 0)],
+      maxZoom: 16,
+    });
   } else {
     map.setView(FALLBACK_CENTER, FALLBACK_ZOOM);
   }
@@ -44,10 +60,13 @@ export function showBounds(map: LeafletMap, bounds: LatLngBoundsExpression | nul
 export function OsmMap({
   className,
   scrollWheelZoom = false,
+  zoomControl = true,
   children,
 }: {
   className: string;
   scrollWheelZoom?: boolean;
+  /** `false` tira os botões de zoom do Leaflet (a tela desenha os dela). */
+  zoomControl?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -55,6 +74,7 @@ export function OsmMap({
       center={FALLBACK_CENTER}
       zoom={FALLBACK_ZOOM}
       scrollWheelZoom={scrollWheelZoom}
+      zoomControl={zoomControl}
       className={className}
     >
       <TileLayer

@@ -1,5 +1,5 @@
-import { Eye, EyeOff, Search, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,10 +15,16 @@ import type { ObraPin, ObraStatusFilter, PlacedObra } from "@/lib/mapa/obra-pins
 import { cn } from "@/lib/utils";
 
 import { CrewSection } from "./crew-section";
-import { PlacedObrasSection, UnplacedObrasSection } from "./obra-sections";
+import {
+  PlacedObrasSection,
+  UNPLACED_SECTION_ID,
+  UnplacedObrasSection,
+} from "./obra-sections";
 import { obraStatusLabel } from "./obra-status";
 
 export type MapLayers = { obras: boolean; crew: boolean };
+
+const LIST_ID = "mapa-lista";
 
 function LayerToggle({
   label,
@@ -41,27 +47,30 @@ function LayerToggle({
       title={pressed ? `Ocultar ${label.toLowerCase()} no mapa` : `Mostrar ${label.toLowerCase()} no mapa`}
       onClick={onToggle}
       className={cn(
-        "flex h-9 flex-1 items-center gap-2 rounded-md border px-2.5 text-sm font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring/45",
+        "flex h-8 items-center gap-1.5 rounded-md border px-2 text-[13px] font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring/45",
         pressed
           ? "border-control-border bg-card text-foreground shadow-xs"
           : "border-transparent bg-muted text-muted-foreground"
       )}
     >
       <span className={cn("inline-flex", !pressed && "opacity-40")}>{swatch}</span>
-      <span className="flex-1 text-left">{label}</span>
+      <span>{label}</span>
       {count === null ? null : <span className="text-xs tabular-nums text-muted-foreground">{count}</span>}
-      <Icon className="size-4 text-muted-foreground" />
+      <Icon className="size-3.5 text-muted-foreground" />
     </button>
   );
 }
 
 /**
- * Painel ao lado do mapa: camadas, busca e filtro das obras, a lista das obras
- * no mapa, as que ainda não têm posição e, para quem vê o ponto, a equipe em
- * serviço.
+ * Cartão que flutua sobre o mapa: a busca e o filtro de status das obras, as
+ * camadas (obras e equipe) e, recolhível, a lista: obras no mapa, obras sem
+ * posição e, para quem vê o ponto, a equipe em serviço.
  */
 export function MapaPanel({
+  toolbarRef,
   loading,
+  open,
+  onOpenChange,
   layers,
   onToggleLayer,
   search,
@@ -72,21 +81,27 @@ export function MapaPanel({
   placed,
   unplaced,
   totalPlaced,
-  locatableCount,
+  unplacedOpen,
+  onUnplacedOpenChange,
+  revealUnplaced,
   crew,
   now,
   showsLive,
   crewCountByObra,
   canEdit,
   placingId,
-  locating,
   onFocusObra,
   onFocusPerson,
+  onEditAddress,
   onStartPlacing,
-  onLocateByAddress,
 }: {
+  /** A barra de busca e camadas, a parte do cartão que fica sempre à mostra. */
+  toolbarRef?: Ref<HTMLDivElement>;
   /** As obras ainda não chegaram. */
   loading: boolean;
+  /** A lista está aberta (a busca, o filtro e as camadas ficam sempre à mostra). */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   layers: MapLayers;
   onToggleLayer: (layer: keyof MapLayers) => void;
   search: string;
@@ -99,8 +114,10 @@ export function MapaPanel({
   unplaced: ObraPin[];
   /** Obras no mapa sem contar busca e filtro. */
   totalPlaced: number;
-  /** Obras sem posição que têm endereço (o que "Localizar pelo endereço" busca). */
-  locatableCount: number;
+  unplacedOpen: boolean;
+  onUnplacedOpenChange: (open: boolean) => void;
+  /** Mudar este valor rola a lista até as obras sem posição. */
+  revealUnplaced: number;
   /** Em serviço agora; `null` para quem não vê o ponto, `undefined` carregando. */
   crew: CrewMember[] | null | undefined;
   /** O "agora" que envelhece as posições em tempo real. */
@@ -110,67 +127,37 @@ export function MapaPanel({
   crewCountByObra: Map<string, number> | null;
   canEdit: boolean;
   placingId: string | null;
-  locating: boolean;
   onFocusObra: (obra: PlacedObra) => void;
   onFocusPerson: (person: LocatedCrewMember) => void;
+  onEditAddress: (obra: ObraPin) => void;
   onStartPlacing: (obra: ObraPin) => void;
-  onLocateByAddress: () => void;
 }) {
   const filtered = search.trim() !== "" || status !== "all";
-  const nothingPlaced = !loading && totalPlaced === 0;
 
-  const placedSection = (
-    <PlacedObrasSection
-      obras={placed}
-      filtered={filtered}
-      crewCountByObra={crewCountByObra}
-      onFocus={onFocusObra}
-    />
-  );
-  const unplacedSection =
-    unplaced.length > 0 ? (
-      <UnplacedObrasSection
-        obras={unplaced}
-        prominent={nothingPlaced && !filtered}
-        locatableCount={locatableCount}
-        canEdit={canEdit}
-        placingId={placingId}
-        locating={locating}
-        onStartPlacing={onStartPlacing}
-        onLocateByAddress={onLocateByAddress}
-      />
-    ) : null;
+  const listRef = useRef<HTMLDivElement>(null);
+  const revealed = useRef(revealUnplaced);
+  useEffect(() => {
+    if (revealed.current === revealUnplaced) return;
+    revealed.current = revealUnplaced;
+    const list = listRef.current;
+    const section = document.getElementById(UNPLACED_SECTION_ID);
+    // Rola só a lista (ela é o `offsetParent` da seção), nunca o mapa em volta.
+    if (list && section) list.scrollTo({ top: section.offsetTop });
+  }, [revealUnplaced]);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
-      <div className="space-y-2.5 border-b border-border p-3">
+    <div className="pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+      <div ref={toolbarRef} className="space-y-2 p-2.5">
         <div className="flex gap-2">
-          <LayerToggle
-            label="Obras"
-            count={loading ? null : totalPlaced}
-            pressed={layers.obras}
-            swatch={<span className="size-3 rounded-[3px] bg-[#1d4ed8]" />}
-            onToggle={() => onToggleLayer("obras")}
-          />
-          {crew !== null ? (
-            <LayerToggle
-              label="Equipe"
-              count={crew?.length ?? null}
-              pressed={layers.crew}
-              swatch={<span className="size-3 rounded-full bg-[#16a34a]" />}
-              onToggle={() => onToggleLayer("crew")}
-            />
-          ) : null}
-        </div>
-        <div className="space-y-2">
-          <div className="relative">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
               onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Buscar obra, cliente ou endereço"
-              aria-label="Buscar obra"
-              className="pr-8 pl-8"
+              placeholder="Buscar obra"
+              aria-label="Buscar obra, cliente ou endereço"
+              title="Busca por nome, número, cliente ou endereço da obra"
+              className="h-9 pr-8 pl-8"
             />
             {search ? (
               <button
@@ -184,8 +171,16 @@ export function MapaPanel({
             ) : null}
           </div>
           <Select value={status} onValueChange={(value) => onStatusChange(value as ObraStatusFilter)}>
-            <SelectTrigger className="w-full text-left" aria-label="Status da obra">
-              <SelectValue />
+            <SelectTrigger
+              aria-label="Status da obra"
+              className={cn(
+                "h-9 w-auto max-w-[9.5rem] shrink-0 px-2.5",
+                status !== "all" && "border-primary/40 bg-primary/5"
+              )}
+            >
+              <SelectValue>
+                {(value: ObraStatusFilter) => (value === "all" ? "Status" : obraStatusLabel(value))}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os status</SelectItem>
@@ -197,9 +192,49 @@ export function MapaPanel({
             </SelectContent>
           </Select>
         </div>
+        <div className="flex items-center gap-2">
+          <LayerToggle
+            label="Obras"
+            count={loading ? null : totalPlaced}
+            pressed={layers.obras}
+            swatch={<span className="size-2.5 rounded-[3px] bg-[#1d4ed8]" />}
+            onToggle={() => onToggleLayer("obras")}
+          />
+          {crew !== null ? (
+            <LayerToggle
+              label="Equipe"
+              count={crew?.length ?? null}
+              pressed={layers.crew}
+              swatch={<span className="size-2.5 rounded-full bg-[#16a34a]" />}
+              onToggle={() => onToggleLayer("crew")}
+            />
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto px-2"
+            aria-expanded={open}
+            aria-controls={LIST_ID}
+            title={open ? "Ocultar a lista" : "Mostrar a lista"}
+            onClick={() => onOpenChange(!open)}
+          >
+            Lista
+            <ChevronDown
+              className={cn(
+                "transition-transform duration-200 motion-reduce:transition-none",
+                open && "rotate-180"
+              )}
+            />
+          </Button>
+        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        id={LIST_ID}
+        ref={listRef}
+        hidden={!open}
+        className="relative min-h-0 flex-1 overflow-y-auto border-t border-border"
+      >
         {loading ? (
           <p className="p-3 text-sm text-muted-foreground">Carregando as obras…</p>
         ) : placed.length + unplaced.length === 0 ? (
@@ -220,13 +255,26 @@ export function MapaPanel({
               </Button>
             ) : null}
           </div>
-        ) : nothingPlaced ? (
-          // Sem nenhum pin, o que há para fazer é localizar as obras.
-          <>{unplacedSection}</>
         ) : (
           <>
-            {placedSection}
-            {unplacedSection}
+            <PlacedObrasSection
+              obras={placed}
+              filtered={filtered}
+              crewCountByObra={crewCountByObra}
+              onFocus={onFocusObra}
+            />
+            {unplaced.length > 0 ? (
+              <UnplacedObrasSection
+                obras={unplaced}
+                // A busca que só acha obra sem posição mostra o resultado direto.
+                open={unplacedOpen || (filtered && placed.length === 0)}
+                onOpenChange={onUnplacedOpenChange}
+                canEdit={canEdit}
+                placingId={placingId}
+                onEditAddress={onEditAddress}
+                onStartPlacing={onStartPlacing}
+              />
+            ) : null}
           </>
         )}
         {crew !== null ? <CrewSection crew={crew} now={now} showsLive={showsLive} onFocus={onFocusPerson} /> : null}

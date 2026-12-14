@@ -1,11 +1,18 @@
-import { Loader2, MapPinPlus, Search } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { missingPositionReason, type ObraPin, type PlacedObra } from "@/lib/mapa/obra-pins";
+import {
+  addressActionLabel,
+  isLookingUp,
+  missingPositionReason,
+  type ObraPin,
+  type PlacedObra,
+} from "@/lib/mapa/obra-pins";
 import { cn } from "@/lib/utils";
 
 import { ObraPlate, obraStatusLabel } from "./obra-status";
 import { PanelSection } from "./panel-section";
+import { QuietAction } from "./quiet-action";
 
 /** Obras que estão no mapa: clicar leva o mapa até o pin. */
 export function PlacedObrasSection({
@@ -46,6 +53,9 @@ export function PlacedObrasSection({
                     <span className="block truncate text-xs text-muted-foreground">
                       {[obraStatusLabel(obra.status), obra.customerName].filter(Boolean).join(" · ")}
                     </span>
+                    {obra.positionApproximate ? (
+                      <span className="block text-xs text-amber-700">Posição aproximada</span>
+                    ) : null}
                   </span>
                   {crewCount > 0 ? (
                     <span
@@ -66,60 +76,44 @@ export function PlacedObrasSection({
   );
 }
 
-/** Obras ativas que ainda não têm posição, com o motivo e como resolver. */
+/** Id da seção, para a tela rolar a lista até ela. */
+export const UNPLACED_SECTION_ID = "mapa-sem-posicao";
+
+/**
+ * Obras ativas que ainda não têm posição, cada uma com o motivo. A posição vem
+ * sozinha do endereço; quem edita obras corrige o endereço digitando e, só se
+ * precisar, marca o ponto no mapa.
+ */
 export function UnplacedObrasSection({
   obras,
-  prominent,
-  locatableCount,
+  open,
+  onOpenChange,
   canEdit,
   placingId,
-  locating,
+  onEditAddress,
   onStartPlacing,
-  onLocateByAddress,
 }: {
   obras: ObraPin[];
-  /** Nenhuma obra está no mapa ainda: a seção vira o assunto principal. */
-  prominent: boolean;
-  /** Obras sem posição que têm endereço, sem contar busca e filtro. */
-  locatableCount: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   canEdit: boolean;
   /** Obra que está sendo marcada no mapa agora. */
   placingId: string | null;
-  locating: boolean;
+  onEditAddress: (obra: ObraPin) => void;
   onStartPlacing: (obra: ObraPin) => void;
-  onLocateByAddress: () => void;
 }) {
   return (
-    <PanelSection title="Sem posição no mapa" count={obras.length} highlighted={prominent}>
-      <div className="space-y-2 px-3 pb-2">
-        {prominent ? (
-          <p className="text-sm">
-            {canEdit
-              ? "Nenhuma obra está no mapa ainda. Busque todas pelo endereço de uma vez ou marque cada uma à mão."
-              : "Nenhuma obra está no mapa ainda. Quem edita obras pode localizá-las pelo endereço ou marcá-las à mão."}
-          </p>
-        ) : null}
-        {canEdit && locatableCount > 0 ? (
-          <div className="space-y-1">
-            <Button
-              variant={prominent ? "default" : "outline"}
-              size="sm"
-              className="w-full"
-              onClick={onLocateByAddress}
-              disabled={locating}
-            >
-              {locating ? <Loader2 className="animate-spin" /> : <Search />}
-              Localizar pelo endereço
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Busca {locatableCount === 1 ? "a obra que tem" : `as ${locatableCount} obras que têm`} endereço.
-              As posições aparecem aos poucos, uma a cada poucos segundos.
-            </p>
-          </div>
-        ) : null}
-      </div>
+    <PanelSection
+      id={UNPLACED_SECTION_ID}
+      title="Sem posição"
+      count={obras.length}
+      quiet
+      open={open}
+      onOpenChange={onOpenChange}
+    >
       <ul className="pb-1">
         {obras.map((obra) => {
+          const lookingUp = isLookingUp(obra.lookupStatus);
           const placing = placingId === obra.projectId;
           return (
             <li
@@ -131,28 +125,32 @@ export function UnplacedObrasSection({
               </span>
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="truncate text-sm font-medium">{obra.name}</div>
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  {obra.lookupStatus === "pending" ? (
-                    <Loader2 className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
-                  ) : null}
-                  {missingPositionReason(obra.lookupStatus)}
-                </div>
                 {obra.address ? (
                   <div className="truncate text-xs text-muted-foreground" title={obra.address}>
                     {obra.address}
                   </div>
                 ) : null}
-                {canEdit ? (
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    className="mt-1"
-                    onClick={() => onStartPlacing(obra)}
-                    disabled={placing}
-                  >
-                    <MapPinPlus />
-                    {placing ? "Clique no mapa…" : "Marcar no mapa"}
-                  </Button>
+                <div
+                  className={cn(
+                    "flex items-start gap-1.5 text-xs",
+                    obra.lookupStatus === "not_found" ? "text-amber-800" : "text-muted-foreground"
+                  )}
+                >
+                  {lookingUp ? (
+                    <Loader2 className="mt-px size-3 shrink-0 animate-spin motion-reduce:animate-none" />
+                  ) : null}
+                  <span>{missingPositionReason(obra.lookupStatus)}</span>
+                </div>
+                {/* Com a busca rodando não há o que corrigir: é só esperar. */}
+                {canEdit && !lookingUp ? (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+                    <Button variant="outline" size="xs" onClick={() => onEditAddress(obra)}>
+                      {addressActionLabel(obra)}
+                    </Button>
+                    <QuietAction disabled={placing} onClick={() => onStartPlacing(obra)}>
+                      {placing ? "Clique no mapa…" : "Marcar no mapa"}
+                    </QuietAction>
+                  </div>
                 ) : null}
               </div>
             </li>

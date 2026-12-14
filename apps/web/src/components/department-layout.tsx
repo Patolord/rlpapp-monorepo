@@ -15,14 +15,18 @@ import { cn } from "@/lib/utils";
  * Layout padrão das áreas internas (engenharia, compras, estoque, rh, backoffice, configuracoes):
  * gate de acesso por departamento + sidebar + header.
  * `printable` esconde o chrome na impressão (usado pela engenharia).
+ * `fullBleed` entrega à página a área de conteúdo inteira, sem a margem e sem
+ * rolagem própria: a página ocupa toda a altura que sobra (usado pelo mapa).
  * Sem `area`, só bloqueia qr_operator (páginas pessoais como /conta).
  */
 export function DepartmentLayout({
   area,
   printable = false,
+  fullBleed = false,
 }: {
   area?: DepartmentArea;
   printable?: boolean;
+  fullBleed?: boolean;
 }) {
   return (
     <RoleAreaGate area={area}>
@@ -40,14 +44,24 @@ export function DepartmentLayout({
               <Separator orientation="vertical" className="mr-2 h-4" />
             </div>
           </header>
-          <div
-            className={cn(
-              "flex-1 overflow-auto bg-[#f7f8fc] p-4",
-              printable && "print:overflow-visible print:p-0"
-            )}
-          >
-            <Outlet />
-          </div>
+          {fullBleed ? (
+            // A caixa absoluta dá à página uma altura definida (o que sobra
+            // abaixo do header), qualquer que seja a altura do header.
+            <div className="relative min-h-0 flex-1 bg-[#f7f8fc]">
+              <div className="absolute inset-0 overflow-auto">
+                <Outlet />
+              </div>
+            </div>
+          ) : (
+            <div
+              className={cn(
+                "flex-1 overflow-auto bg-[#f7f8fc] p-4",
+                printable && "print:overflow-visible print:p-0"
+              )}
+            >
+              <Outlet />
+            </div>
+          )}
         </SidebarInset>
       </SidebarProvider>
     </RoleAreaGate>
