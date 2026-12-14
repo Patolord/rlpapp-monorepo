@@ -146,14 +146,14 @@ export function MapaWorkspace({
   // filtro: depois vale o que a pessoa escolher (abrir ou recolher).
   const filterKey = `${status}|${search.trim()}`;
   const [openedForFilter, setOpenedForFilter] = useState<string | null>(null);
-  if (
-    filterKey !== "all|" &&
-    openedForFilter !== filterKey &&
-    filtered.placed.length === 0 &&
-    filtered.unplaced.length > 0
-  ) {
+  const onlyUnplacedMatch =
+    filterKey !== "all|" && filtered.placed.length === 0 && filtered.unplaced.length > 0;
+  if (onlyUnplacedMatch && openedForFilter !== filterKey) {
     setOpenedForFilter(filterKey);
     setUnplacedOpen(true);
+  } else if (!onlyUnplacedMatch && openedForFilter !== null && openedForFilter !== filterKey) {
+    // O filtro mudou: se o mesmo voltar depois, a seção abre de novo.
+    setOpenedForFilter(null);
   }
   const statusOptions = useMemo(() => statusesInUse(pins ?? []), [pins]);
   const lookingUpCount = useMemo(
