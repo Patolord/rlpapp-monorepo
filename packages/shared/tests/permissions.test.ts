@@ -92,6 +92,7 @@ const HR: Permission[] = [
   "rh.folha.write",
   "rh.ponto.read",
   "rh.ponto.write",
+  "rh.ponto.localizacao",
 ];
 const TAKEOFF: Permission[] = [
   "takeoff.use",
@@ -126,6 +127,8 @@ describe("acessos → permissões", () => {
   test("bater ponto não vem de nenhum acesso, só de ajuste individual", () => {
     for (const role of ROLES) {
       expect(getPermissions({ roles: [role] })).not.toContain("ponto.registrar");
+      // Compartilhar a localização em serviço também é dever pessoal.
+      expect(getPermissions({ roles: [role] })).not.toContain("ponto.localizacao");
     }
     expect(
       hasPermission({ roles: ["qr_operator"], permissionGrants: ["ponto.registrar"] }, "ponto.registrar")

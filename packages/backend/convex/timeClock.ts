@@ -33,6 +33,7 @@ import {
   listTimeClockWorksites,
   setProjectTimeClockGeofence,
   setUserClocksIn,
+  setUserSharesLocation,
   setUserWorkSchedule,
 } from "./model/hr/timeClockSettings";
 import {
@@ -249,6 +250,10 @@ export const listClockPeople = pontoQuery({
       schedule: v.union(timeClockWorkSchedule, v.null()),
       /** CPF (só dígitos) para os arquivos fiscais. */
       cpf: v.union(v.string(), v.null()),
+      /** Compartilha a localização em serviço. */
+      sharesLocation: v.boolean(),
+      /** Quando deu ciência do aviso atual de localização em serviço. */
+      locationNoticeAt: v.union(v.number(), v.null()),
     })
   ),
   handler: async (ctx) => {
@@ -266,6 +271,20 @@ export const setClocksIn = pontoMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await setUserClocksIn(ctx, ctx.user, args);
+    return null;
+  },
+});
+
+/**
+ * Liga ou desliga a localização em serviço de quem bate ponto. Ligada, o app
+ * compartilha a última posição da pessoa da entrada à saída (fora o almoço),
+ * depois que ela dá ciência do aviso. Desligar apaga a posição guardada.
+ */
+export const setSharesLocation = pontoMutation({
+  args: { userId: v.id("users"), enabled: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await setUserSharesLocation(ctx, ctx.user, args);
     return null;
   },
 });

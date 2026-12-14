@@ -609,6 +609,31 @@ made outside the app with an ICP-Brasil certificate. The REP manufacturer
 or developer signs the AFD and the time processing software developer signs
 the AEJ. Missing CPFs block the AFD through the last NSR in the period.
 
+### Live location
+UI: "Localização em serviço" (app: card na tela de ponto; painel: Ponto →
+Configurar e os mapas). Code: `clockLiveLocations`,
+`model/hr/timeClockLocation.ts`, `@rlpapp/shared/rh/liveLocation`.
+The last position of a person while they are working, sent by the app for the
+team map. It exists only for people with the personal permission
+`ponto.localizacao` (switched on by HR per person) and only while the day
+reads as in service (`on_site`): lunch, a mid-day absence, the exit punch, HR
+switching it off and a deadline of six hours after the last punch (never past
+midnight) all delete the row. One row per person, overwritten at each update:
+there is no route history. Seeing it takes `rh.ponto.localizacao`. It is not a
+punch and never enters the AFD or the AEJ; a person without it still punches
+normally.
+
+### Location notice
+UI: "Aviso de localização em serviço", "Ciente em ..." (app: aviso antes de
+compartilhar; painel: Ponto → Configurar). Code: `clockLocationNotices`,
+`LIVE_LOCATION_NOTICE` and `LIVE_LOCATION_NOTICE_VERSION` in
+`@rlpapp/shared/rh/liveLocation`.
+The text a person reads in the app before any position is shared, and the
+record that they acknowledged it (one row per person and notice version, never
+deleted). It is evidence that the person was informed, not consent: the legal
+basis of the live location is the employer's legitimate interest. A change in
+the meaning of the text bumps the version and asks everyone again.
+
 ## Assistant
 
 ### Assistant conversation

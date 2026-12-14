@@ -112,11 +112,33 @@ integração externa nem variável de ambiente para configurar.
   da semana (padrão: segunda a sexta; feriados não contam). O cron `ponto: lembretes` roda a cada
   5 min e dispara cada um uma vez por dia (`convex/model/hr/timeClockReminders.ts`); ao marcar o
   ponto, o lembrete não lido sai do sino. Cada pessoa desliga em Mais › Notificações › Ponto.
+- **Localização em serviço** (opcional, por pessoa): em Configurações o RH liga o recurso para quem
+  trabalha em campo (permissão pessoal `ponto.localizacao`). Depois que a pessoa lê o aviso no app e
+  dá ciência (`clockLocationNotices`), o app compartilha a **última posição** dela enquanto está em
+  serviço, e quem tem `rh.ponto.localizacao` ("Ver localização da equipe em serviço") a vê nos mapas.
+  As regras, aplicadas no servidor (`convex/model/hr/timeClockLocation.ts`):
+  - só em serviço: abre depois de uma entrada ou volta do almoço, e a posição é apagada na saída, no
+    almoço, numa ausência no meio do dia ou quando o RH desliga;
+  - prazo: sem nova marcação, some sozinha 6 horas depois da última, e nunca passa da meia-noite;
+  - uma linha por pessoa (`clockLiveLocations`), sobrescrita a cada envio (5 min ou 150 m): não há
+    histórico de trajeto, e a posição não entra no AFD nem no AEJ;
+  - o ponto não depende dela: sem permissão do aparelho ou sem sinal, a marcação segue igual.
+
+  O app não pede a permissão "sempre" do sistema: usa um serviço em primeiro plano iniciado pela
+  marcação, com aviso fixo no Android e o indicador de localização no iPhone. Os envios em segundo
+  plano chegam em `POST /time-clock/location` com um token do próprio compartilhamento (o servidor
+  guarda o hash). Precisa de build novo do app (EAS).
 
 Privacidade: as fotos das marcações ficam no storage do Convex e nunca são expostas por URL. O painel
 abre cada foto sob demanda pelo endpoint autenticado `/time-clock/photo/<punchId>` (exige
 `rh.ponto.read` a cada pedido, resposta `no-store`), e o service worker do PWA trata `/rh/ponto`, `/mapa`
 e as fotos como somente rede (nada fica em cache offline).
+
+Antes de ligar a localização em serviço, a empresa precisa fazer a parte dela (o sistema não faz):
+avisar a equipe por escrito (política interna ou termo de ciência), registrar o teste de legítimo
+interesse (LGPD, arts. 7º, IX, e 10) e, de preferência, um relatório de impacto, combinar o uso do
+celular pessoal com quem não tem aparelho da empresa, e dar a permissão de ver o mapa só a quem
+acompanha a equipe. A política de privacidade do app (`/politica-privacidade`) descreve o recurso.
 
 ### 4.2 Mapa
 
@@ -129,8 +151,9 @@ como o serviço pede). Não há chave nem variável de ambiente; o endereço da 
 serviço.
 
 Quem tem `rh.ponto.read` vê também a equipe em serviço (na obra, em almoço ou em saída temporária),
-cada pessoa no lugar da última marcação do dia. Não há rastreamento contínuo: a localização só é
-lida na hora da marcação, como diz a política de privacidade.
+cada pessoa no lugar da última marcação do dia. Quem tem `rh.ponto.localizacao` vê, no lugar da
+marcação, a última posição de quem compartilha a localização em serviço (ver 4.1), com a idade da
+posição.
 
 ### 5. Rodar em desenvolvimento
 

@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 58 módulos, 457 funções públicas.
+// 59 módulos, 463 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -58,9 +58,10 @@ import * as m51 from "../technicianActivity";
 import * as m52 from "../technicianPortal";
 import * as m53 from "../timeClock";
 import * as m54 from "../timeClockFiles";
-import * as m55 from "../timeClockPunch";
-import * as m56 from "../towers";
-import * as m57 from "../users";
+import * as m55 from "../timeClockLocation";
+import * as m56 from "../timeClockPunch";
+import * as m57 from "../towers";
+import * as m58 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -126,9 +127,10 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   technicianPortal: m52,
   timeClock: m53,
   timeClockFiles: m54,
-  timeClockPunch: m55,
-  towers: m56,
-  users: m57,
+  timeClockLocation: m55,
+  timeClockPunch: m56,
+  towers: m57,
+  users: m58,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -554,6 +556,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:reviewMissed": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setClocksIn": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setProjectGeofence": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClock:setSharesLocation": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setUserSchedule": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:updateTimeClockSettings": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:verifyPunchChain": { kind: "permission", permission: "rh.ponto.read" },
@@ -562,6 +565,11 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockFiles:getRepIdentity": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockFiles:saveRepIdentity": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockFiles:setPersonCpf": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockLocation:acknowledgeNotice": { kind: "permission", permission: "ponto.registrar" },
+  "timeClockLocation:getMine": { kind: "authenticated" },
+  "timeClockLocation:listLive": { kind: "permission", permission: "rh.ponto.localizacao" },
+  "timeClockLocation:start": { kind: "unknown" },
+  "timeClockLocation:stop": { kind: "authenticated" },
   "timeClockPunch:cancelRequest": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:generatePhotoUploadUrl": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:getContext": { kind: "authenticated" },

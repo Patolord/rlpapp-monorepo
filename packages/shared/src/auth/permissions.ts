@@ -152,8 +152,10 @@ export const PERMISSIONS = [
   "rh.folha.write",
   "rh.ponto.read",
   "rh.ponto.write",
+  "rh.ponto.localizacao",
   // Ponto eletrônico (dever pessoal, não acesso a uma área)
   "ponto.registrar",
+  "ponto.localizacao",
   // App de campo
   "campo.todas_obras",
   "campo.equipe",
@@ -206,7 +208,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "rh.folha.write": "Editar folha de pagamento",
   "rh.ponto.read": "Ver ponto",
   "rh.ponto.write": "Configurar ponto",
+  "rh.ponto.localizacao": "Ver localização da equipe em serviço",
   "ponto.registrar": "Bater ponto pelo app",
+  "ponto.localizacao": "Compartilhar localização em serviço",
   "campo.todas_obras": "Todas as obras no campo",
   "campo.equipe": "Registros de campo da equipe",
   "admin.manage": "Administração do sistema",
@@ -270,8 +274,12 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "rh.ponto.read": "Controle de ponto: agora, dia e mês.",
   "rh.ponto.write":
     "Regras da marcação, cercas das obras e quem bate ponto pelo app.",
+  "rh.ponto.localizacao":
+    "Mapa com a última posição de quem está em serviço e compartilha a localização. Dê só a quem acompanha a equipe.",
   "ponto.registrar":
     "Registra o próprio ponto no app (foto e localização) e aparece no controle de ponto do RH.",
+  "ponto.localizacao":
+    "Enquanto está em serviço (da entrada à saída, fora o almoço), o app compartilha a última posição da pessoa, depois que ela dá ciência do aviso.",
   "campo.todas_obras":
     "No app de campo, enxerga e opera todas as obras, não só as atribuídas.",
   "campo.equipe": "Ver o histórico de campo de outros técnicos.",
@@ -309,7 +317,7 @@ export const PERMISSION_GROUPS: readonly {
   {
     key: "ponto",
     label: "Ponto eletrônico",
-    permissions: ["ponto.registrar"],
+    permissions: ["ponto.registrar", "ponto.localizacao"],
   },
   {
     key: "campo",
@@ -366,6 +374,7 @@ export const PERMISSION_GROUPS: readonly {
       "rh.folha.write",
       "rh.ponto.read",
       "rh.ponto.write",
+      "rh.ponto.localizacao",
     ],
   },
   {
@@ -418,6 +427,8 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "rh.folha.write": ["rh.folha.read"],
   "rh.ponto.read": ["rh.funcionarios.read"],
   "rh.ponto.write": ["rh.ponto.read"],
+  "rh.ponto.localizacao": ["rh.ponto.read"],
+  "ponto.localizacao": ["ponto.registrar"],
 };
 
 const ENGINEERING: readonly Permission[] = [
@@ -453,7 +464,10 @@ const ENGINEERING: readonly Permission[] = [
  * presença do RH). Nenhum acesso as concede, nem diretoria e administração;
  * entram só como ajuste individual.
  */
-export const PERSONAL_PERMISSIONS: readonly Permission[] = ["ponto.registrar"];
+export const PERSONAL_PERMISSIONS: readonly Permission[] = [
+  "ponto.registrar",
+  "ponto.localizacao",
+];
 
 /** Tudo o que diretoria e administração recebem: o catálogo menos os deveres pessoais. */
 const ALL_ACCESS: readonly Permission[] = PERMISSIONS.filter(
@@ -492,6 +506,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "rh.folha.write",
     "rh.ponto.read",
     "rh.ponto.write",
+    "rh.ponto.localizacao",
   ],
   takeoff: [
     "takeoff.use",
@@ -547,8 +562,10 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "rh.folha.write": "Seu usuário não pode editar a folha de pagamento",
   "rh.ponto.read": "Seu usuário não tem acesso ao ponto",
   "rh.ponto.write": "Seu usuário não pode configurar o ponto",
+  "rh.ponto.localizacao": "Seu usuário não pode ver a localização da equipe",
   "ponto.registrar":
     "Seu usuário não bate ponto pelo app. Peça ao RH para liberar a marcação.",
+  "ponto.localizacao": "Seu usuário não compartilha a localização em serviço",
   "campo.todas_obras": "Acesso negado a esta obra",
   "campo.equipe": "Sem permissão para ver o histórico de outros usuários",
   "admin.manage": "Insufficient permissions",
