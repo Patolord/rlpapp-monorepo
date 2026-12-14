@@ -560,7 +560,11 @@ describe("sourceUrl de planta PDF", () => {
     const { get } = mockDownload([], 302, { location: "http://files.example.com/redirect.pdf" });
     await expect(loadWorkspacePdf({ sourceUrl: "https://files.example.com/a.pdf" })).rejects.toThrow("https");
     expect(get).toHaveBeenCalledTimes(1);
-    expect(get).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ lookup: lookupPdfHost }), expect.any(Function));
+    expect(get).toHaveBeenCalledWith(
+      "https://files.example.com/a.pdf",
+      expect.objectContaining({ lookup: lookupPdfHost }),
+      expect.any(Function)
+    );
   });
 
   test("interrompe stream maior que 32 MiB sem Content-Length", async () => {

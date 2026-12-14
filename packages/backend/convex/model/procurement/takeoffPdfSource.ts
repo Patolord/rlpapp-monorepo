@@ -56,7 +56,11 @@ async function downloadPdf(raw: string, signal: AbortSignal): Promise<Uint8Array
   let url = assertSafePdfSourceUrl(raw);
   for (let hop = 0; hop <= 5; hop++) {
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
-      https.get(url, { signal, agent: false, lookup: lookupPdfHost }, resolve).on("error", reject);
+      // Como texto: o app mobile também compila este arquivo (pela API gerada), e
+      // lá o `URL` global é o do React Native, que o `https.get` do Node não aceita.
+      https
+        .get(url.href, { signal, agent: false, lookup: lookupPdfHost }, resolve)
+        .on("error", reject);
     });
     try {
       const { statusCode = 0, headers } = response;
