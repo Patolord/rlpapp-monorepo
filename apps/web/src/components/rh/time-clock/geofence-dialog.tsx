@@ -2,9 +2,10 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation } from "convex/react";
 import { MapPin } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { LazyMapFrame } from "@/components/leaflet/lazy-map-frame";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -213,8 +214,6 @@ function GeofenceMap({
   recenterKey: number;
   onPick: (position: { latitude: number; longitude: number }) => void;
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const worksites = useMemo(
     () =>
       latitude !== null && longitude !== null
@@ -232,15 +231,8 @@ function GeofenceMap({
         : [],
     [latitude, longitude, radius, name]
   );
-  if (!mounted) return <div className="h-[320px] rounded-md bg-muted" />;
   return (
-    <Suspense
-      fallback={
-        <div className="flex h-[320px] items-center justify-center rounded-md bg-muted text-sm text-muted-foreground">
-          Carregando mapa…
-        </div>
-      }
-    >
+    <LazyMapFrame className="h-[320px]">
       <TimeClockMap
         markers={NO_MARKERS}
         worksites={worksites}
@@ -248,6 +240,6 @@ function GeofenceMap({
         recenterKey={recenterKey}
         className="h-[320px] w-full cursor-crosshair rounded-md"
       />
-    </Suspense>
+    </LazyMapFrame>
   );
 }

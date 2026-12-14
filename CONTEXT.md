@@ -102,7 +102,23 @@ The token the takeoff desktop app receives when a user signs in through
 
 ### Audit log
 UI: "Atividade recente". Code: `auditLogs`, `logAudit` (`convex/lib/audit.ts`).
-Who changed which record, when, and the field-level before/after.
+Who changed which record, when, and the field-level before/after. A write made
+through an agent token carries `agentTokenId` (the user is still the token's
+owner), and `source` holds the external reference the record came from.
+
+### External reference
+UI: not shown. Code: `externalSource` + `externalId` (`schema/externalRef.ts`,
+`model/kernel/externalRef.ts`) on `contracts`, `medicoes`, `quoteProposals`,
+`suppliers` and `projectDocuments`; written as "CO:26.37787".
+The document a record came from: the kind of source ("CO" purchase order, "NF"
+invoice, "PRC" proposal) and its identifier there. The pair is unique per
+table, and each of those resources has an `upsert` keyed by it, so an
+automation can repeat a load without duplicating: it creates the record or, if
+the pair exists, updates it. `projectDocuments:upsert` is the exception: it
+creates or returns the existing document unchanged (the new PDF is discarded);
+its metadata changes go through `projectDocuments:update`. Records entered by
+hand have none.
+Avoid: external key, import id.
 
 ## Notifications
 
@@ -128,13 +144,29 @@ Which categories a person does not want as push, and whether the quiet hours
 UI: "Obra". Code: `projects` (`projectId`; URL segment `obraSlug`).
 A construction project delivered for a customer. Statuses: `planning`
 ("Planejamento"), `in_progress` ("Em andamento"), `completed` ("Concluída"),
-`paused` ("Pausada"), `archived` ("Arquivada").
+`paused` ("Pausada"), `archived` ("Arquivada"). `notes` ("Observações") is
+free text about the project.
 Avoid: job, site, building (for the record).
 
 ### Geofence
 UI: "Cerca". Code: `projects.geofence`.
 Center and radius of a project's site. A time clock punch inside it counts for
 that project.
+
+### Project location
+UI: "Mapa", "Posição no mapa". Code: `projects.location` (`source`: `geocoded`,
+`manual`), `projects.addressLookup`; `projectPosition`
+(`model/engineering/projectLocation.ts`).
+Where a project sits on the map ("Mapa", `/mapa`). It comes, in this order,
+from a pin placed by hand, from the center of the geofence, or from the
+address found by the geocoder (OpenStreetMap's Nominatim; the last search is
+kept in `addressLookup`). Searches wait in one queue: a project whose
+`addressLookup.status` is `queued` is waiting, and a single worker
+(`addressLookupQueue` holds its lease) takes one project at a time, spaced as
+the service asks. On the map each person appears where their last time clock
+punch of the day was, while in service, or at their live location when they
+share it (see Live location).
+Avoid: coordinates, GPS (for the project's position).
 
 ### Project document
 UI: "Documentos". Code: `projectDocuments`.
@@ -165,7 +197,9 @@ UI: "Equipamento" (the project's planned panel). Code: `projectEquipment`;
 `kind`: `condensadora` / `evaporadora`.
 A line of the project's equipment plan (the old "Tabela Global de
 Equipamentos"): model, capacity, place and system. It becomes installed when
-linked to an installed equipment.
+linked to an installed equipment. Its startup ("Startup": the commissioning by
+the manufacturer) is recorded on it: `serialNumber`, `startupDate`,
+`startupTicketNumber` ("Chamado") and `responsibleId`.
 Avoid: calling it just "equipment" in code; say planned equipment.
 
 ### Installed equipment
@@ -236,7 +270,9 @@ UI: "Contrato". Code: `contracts`; `direction`: `client_sale` ("Venda ao
 cliente") or `contractor_hire` ("Contratação de empreiteiro"); `kind`: `base`
 ("Contrato base") or `addendum` ("Aditivo", `parentContractId`).
 An agreement either to sell services to a customer or to hire a contractor.
-Its value is the sum of its service items.
+Its value is the sum of its service items. `contractNumber` ("Número do
+contrato") is the number on the signed document; `retentionPercent`
+("Retenção") the share of each medição the customer withholds.
 
 ### Service item
 UI: "Itens de serviço". Code: `contractServiceItems`.
@@ -248,7 +284,12 @@ UI: "Medição". Code: `medicoes` (loanword, see above); `basis`: `percentual`
 ("Progresso de equipamentos"); `status`: `rascunho` → `aprovada` → `paga`.
 A record of billable progress against a customer-sale contract with a
 project, numbered within the contract. Not a takeoff marking.
-Avoid: measurement (in code), invoice.
+Its billing ("Faturamento", `medicaoBillingFields`) is editable in any status:
+the invoice (`invoiceNumber` "NF", `invoiceIssuedAt`, `dueDate` "Vencimento"),
+what was deducted (`retentionCents` "Retenção", `directBillingCents`
+"Faturamento direto": material the supplier bills straight to the customer)
+and what came in (`receivedAt`, `receivedCents`).
+Avoid: measurement (in code); invoice for the medição itself.
 
 ## Procurement
 
@@ -571,6 +612,31 @@ official only with the program registered at the INPI and a `.p7s` signature
 made outside the app with an ICP-Brasil certificate. The REP manufacturer
 or developer signs the AFD and the time processing software developer signs
 the AEJ. Missing CPFs block the AFD through the last NSR in the period.
+
+### Live location
+UI: "Localização em serviço" (app: card na tela de ponto; painel: Ponto →
+Configurar e os mapas). Code: `clockLiveLocations`,
+`model/hr/timeClockLocation.ts`, `@rlpapp/shared/rh/liveLocation`.
+The last position of a person while they are working, sent by the app for the
+team map. It exists only for people with the personal permission
+`ponto.localizacao` (switched on by HR per person) and only while the day
+reads as in service (`on_site`): lunch, a mid-day absence, the exit punch, HR
+switching it off and a deadline of six hours after the last punch (never past
+midnight) all delete the row. One row per person, overwritten at each update:
+there is no route history. Seeing it takes `rh.ponto.localizacao`. It is not a
+punch and never enters the AFD or the AEJ; a person without it still punches
+normally.
+
+### Location notice
+UI: "Aviso de localização em serviço", "Ciente em ..." (app: aviso antes de
+compartilhar; painel: Ponto → Configurar). Code: `clockLocationNotices`,
+`LIVE_LOCATION_NOTICE` and `LIVE_LOCATION_NOTICE_VERSION` in
+`@rlpapp/shared/rh/liveLocation`.
+The text a person reads in the app before any position is shared, and the
+record that they acknowledged it (one row per person and notice version, never
+deleted). It is evidence that the person was informed, not consent: the legal
+basis of the live location is the employer's legitimate interest. A change in
+the meaning of the text bumps the version and asks everyone again.
 
 ## Assistant
 

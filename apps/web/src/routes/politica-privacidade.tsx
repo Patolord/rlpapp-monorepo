@@ -1,3 +1,4 @@
+import { LIVE_LOCATION_MAX_STRETCH_MS } from "@rlpapp/shared/rh/liveLocation";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
 
@@ -5,6 +6,9 @@ import { WhatsAppContactButton } from "@/components/whatsapp-contact-button";
 
 const EMAIL_USER = "rlpeng";
 const EMAIL_DOMAIN = "rlpeng.com.br";
+
+// O prazo da parada automática da localização em serviço é o do sistema.
+const MAX_STRETCH_HOURS = LIVE_LOCATION_MAX_STRETCH_MS / (60 * 60 * 1000);
 
 export const Route = createFileRoute("/politica-privacidade")({
   head: () => ({
@@ -58,7 +62,7 @@ function PoliticaPrivacidadePage() {
           Política de Privacidade
         </h1>
         <p className="mt-2 text-base text-muted-foreground">
-          Última atualização: 11 de dezembro de 2026
+          Última atualização: 14 de dezembro de 2026
         </p>
 
         <div className="mt-10 space-y-10 text-base leading-relaxed text-foreground">
@@ -105,20 +109,39 @@ function PoliticaPrivacidadePage() {
                 você informar no app (por exemplo, um horário esquecido).
               </li>
               <li>
+                <strong>
+                  Localização em serviço (só de quem a empresa habilitou e já
+                  deu ciência no app):
+                </strong>{" "}
+                a sua última posição (GPS), a precisão e o horário da leitura,
+                enquanto você está em serviço, e o registro da sua ciência do
+                aviso (data, modelo do aparelho e versão do app). Os detalhes
+                estão na seção 5.
+              </li>
+              <li>
                 <strong>Dados de uso:</strong> ações no app e no sistema
                 necessárias à operação (por exemplo, movimentações de estoque e
                 histórico de equipamentos).
               </li>
             </ul>
             <p>
-              A localização é lida somente com o app aberto e a seu pedido: na
-              tela de marcação de ponto, enviada junto com a marcação, e, para
-              quem configura o ponto, ao tocar em “Usar minha localização” para
-              cadastrar a cerca de uma obra (aí ela vira a posição da obra, não
-              um registro seu). O app não acompanha sua localização em segundo
-              plano, fora das marcações, nos intervalos ou fora da jornada. O
-              microfone do dispositivo não é utilizado.
+              Sem a “Localização em serviço”, que é o caso de todos até a
+              empresa ligá-la para a pessoa, a localização é lida somente com o
+              app aberto e a seu pedido: na tela de marcação de ponto, enviada
+              junto com a marcação, e, para quem configura o ponto, ao tocar em
+              “Usar minha localização” para cadastrar a cerca de uma obra (aí
+              ela vira a posição da obra, não um registro seu). Nesse caso o
+              app não acompanha sua localização em segundo plano, fora das
+              marcações, nos intervalos ou fora da jornada.
             </p>
+            <p>
+              Com a “Localização em serviço” ligada pela empresa e depois da
+              sua ciência no app, a localização também é lida com o app
+              fechado ou em segundo plano, mas só enquanto você está em
+              serviço: nunca no almoço, nas folgas ou fora do expediente
+              (seção 5).
+            </p>
+            <p>O microfone do dispositivo não é utilizado.</p>
           </section>
 
           <section className="space-y-3">
@@ -129,6 +152,11 @@ function PoliticaPrivacidadePage() {
               <li>
                 Registrar a jornada de trabalho e em qual obra cada marcação de
                 ponto foi feita
+              </li>
+              <li>
+                Saber onde a equipe de campo está durante o expediente, para
+                organizar os atendimentos, dar suporte e cuidar da segurança
+                de quem trabalha em obra (só com a “Localização em serviço”)
               </li>
               <li>Identificar equipamentos por QR code</li>
               <li>Operar estoque, compras e painéis de obra</li>
@@ -144,9 +172,17 @@ function PoliticaPrivacidadePage() {
                 ou manutenções e tirar a foto da marcação de ponto.
               </li>
               <li>
-                <strong>Localização (apenas durante o uso do app):</strong>{" "}
-                identificar em qual obra a marcação de ponto foi feita. Nunca
-                é lida em segundo plano.
+                <strong>Localização (durante o uso do app):</strong>{" "}
+                identificar em qual obra a marcação de ponto foi feita. Para
+                quem não tem a “Localização em serviço”, nunca é lida em
+                segundo plano.
+              </li>
+              <li>
+                <strong>Localização com o app fechado ou em segundo plano:</strong>{" "}
+                usada só por quem tem a “Localização em serviço” ligada pela
+                empresa, depois da ciência do aviso, e só enquanto a pessoa
+                está em serviço. Enquanto isso acontece, o Android mostra uma
+                notificação fixa e o iPhone, o indicador de localização.
               </li>
               <li>
                 <strong>Galeria / fotos:</strong> anexar imagens já existentes
@@ -156,7 +192,9 @@ function PoliticaPrivacidadePage() {
             <p>
               Essas permissões são opcionais no sistema operacional, mas
               necessárias para as funções de campo correspondentes. Você pode
-              revogá-las nas configurações do aparelho. Na versão atual do app,
+              revogá-las nas configurações do aparelho. Sem a permissão de
+              localização, a “Localização em serviço” não compartilha nada. Na
+              versão atual do app,
               sem foto ou localização a marcação de ponto continua possível e
               fica com um alerta para o RH conferir; versões anteriores do app
               pedem a foto e a localização antes de liberar a marcação, então
@@ -168,8 +206,11 @@ function PoliticaPrivacidadePage() {
             <h2 className="text-2xl font-semibold">5. Controle de ponto pelo app</h2>
             <ul className="list-disc space-y-2 pl-6">
               <li>
-                <strong>Quando coletamos:</strong> só no momento em que você
-                registra o ponto. Não há rastreamento contínuo.
+                <strong>Quando coletamos:</strong> os dados da marcação
+                (horário, localização e foto), só no momento em que você
+                registra o ponto. A marcação não acompanha você depois disso;
+                a posição durante o serviço só é lida para quem tem a
+                “Localização em serviço”, descrita logo abaixo.
               </li>
               <li>
                 <strong>Para quê:</strong> registrar a jornada, saber em qual
@@ -201,6 +242,63 @@ function PoliticaPrivacidadePage() {
                 da conta.
               </li>
             </ul>
+
+            <h3 className="pt-3 text-xl font-semibold">
+              Localização em serviço
+            </h3>
+            <p>
+              É um recurso à parte do registro de ponto: mostra à empresa onde
+              a equipe de campo está durante o expediente, para organizar os
+              atendimentos, dar suporte e cuidar da segurança. Marcar o ponto
+              nunca depende dele.
+            </p>
+            <ul className="list-disc space-y-2 pl-6">
+              <li>
+                <strong>Para quem:</strong> só para os colaboradores que a
+                empresa habilitou, e só depois que a pessoa lê o aviso no app
+                e dá ciência. Antes disso, nada é enviado.
+              </li>
+              <li>
+                <strong>Quando:</strong> só enquanto você está em serviço.
+                Começa quando você marca a entrada (ou a volta do almoço) e
+                termina quando você marca a saída para o almoço ou o fim do
+                expediente. Nunca no almoço, nas folgas ou fora do expediente.
+              </li>
+              <li>
+                <strong>Parada automática:</strong> se você esquecer de marcar
+                a saída, o compartilhamento para sozinho {MAX_STRETCH_HOURS}{" "}
+                horas depois da
+                última marcação e nunca passa da meia-noite.
+              </li>
+              <li>
+                <strong>O que fica guardado:</strong> apenas a sua última
+                posição. Cada atualização substitui a anterior, e a posição é
+                apagada quando o serviço termina. Não guardamos o trajeto nem
+                um histórico de posições.
+              </li>
+              <li>
+                <strong>Como você percebe:</strong> enquanto compartilha, o
+                celular mostra uma notificação fixa (Android) ou o indicador
+                de localização (iPhone), e a tela de ponto do app informa, a
+                qualquer momento, se a localização está sendo compartilhada.
+              </li>
+              <li>
+                <strong>Quem vê:</strong> só as pessoas da empresa autorizadas
+                a acompanhar a equipe, com a permissão “Ver localização da
+                equipe em serviço” (o RH, a diretoria, a administração do sistema
+                e quem a recebeu individualmente).
+              </li>
+              <li>
+                <strong>Base legal:</strong> legítimo interesse do empregador
+                (LGPD, art. 7º, IX), e não a obrigação legal e o contrato que
+                sustentam os registros de ponto (seção 6).
+              </li>
+              <li>
+                <strong>Seus direitos:</strong> você pode pedir acesso a esses
+                dados ou se opor ao compartilhamento falando com o RH ou pelo
+                contato da seção 11.
+              </li>
+            </ul>
           </section>
 
           <section className="space-y-3">
@@ -220,6 +318,14 @@ function PoliticaPrivacidadePage() {
               <li>
                 <strong>Legítimo interesse</strong> na operação segura das obras
                 e em saber em qual obra cada equipe está
+              </li>
+              <li>
+                <strong>Legítimo interesse do empregador</strong> (LGPD, art.
+                7º, IX) na “Localização em serviço”: organizar os atendimentos,
+                dar suporte e cuidar da segurança da equipe de campo durante o
+                expediente. É uma base diferente da dos registros de ponto
+                (obrigação legal e contrato de trabalho), e você pode se opor a
+                esse tratamento (seção 9)
               </li>
               <li>
                 <strong>Obrigação legal</strong> quando a lei exigir retenção
@@ -253,7 +359,10 @@ function PoliticaPrivacidadePage() {
               sessão no dispositivo de forma segura. Os dados ficam retidos
               enquanto a conta estiver ativa e pelo prazo necessário às
               finalidades ou às obrigações legais (os registros de ponto
-              seguem o prazo descrito na seção 5).
+              seguem o prazo descrito na seção 5). A posição da “Localização em
+              serviço” não entra nessa retenção: só a última fica guardada, e
+              ela é apagada quando o serviço termina. O registro de que você
+              deu ciência do aviso é mantido.
             </p>
           </section>
 
@@ -266,6 +375,10 @@ function PoliticaPrivacidadePage() {
               <li>Corrigir dados incompletos ou desatualizados</li>
               <li>Solicitar anonimização, bloqueio ou eliminação</li>
               <li>Solicitar portabilidade, quando aplicável</li>
+              <li>
+                Opor-se à “Localização em serviço” e pedir acesso aos dados
+                dela, falando com o RH ou pelo contato da seção 11
+              </li>
               <li>Revogar o consentimento das permissões do aparelho</li>
               <li>Pedir a exclusão da conta</li>
             </ul>

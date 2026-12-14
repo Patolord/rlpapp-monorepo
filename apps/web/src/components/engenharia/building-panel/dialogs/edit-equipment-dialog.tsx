@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation } from "convex/react";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +31,17 @@ function toTimestamp(value: string): number | undefined {
   if (!value) return undefined;
   const ts = new Date(`${value}T00:00:00`).getTime();
   return Number.isFinite(ts) ? ts : undefined;
+}
+
+/**
+ * Data do startup como meio-dia UTC do dia escolhido (a convenção de datas sem
+ * hora, ver docs/API.md): `toDateInputValue` lê em UTC, então o dia volta igual
+ * em qualquer fuso. Vazio limpa; uma data que o backend recusaria é "invalid".
+ */
+function parseStartupDate(value: string): number | null | "invalid" {
+  if (!value) return null;
+  const ts = new Date(`${value}T12:00:00Z`).getTime();
+  return Number.isFinite(ts) && ts > 0 ? ts : "invalid";
 }
 
 /** Valor sentinela do Select para equipamento sem sistema. */
@@ -112,6 +124,7 @@ export function EditEquipmentDialog({
   onClose: () => void;
 }) {
   const upsert = useMutation(api.projectEquipment.upsertInEnvironment);
+  const setStartup = useMutation(api.projectEquipment.setStartup);
   const [systemId, setSystemId] = useState<Id<"systems"> | null>(null);
   const [kind, setKind] = useState<"condensadora" | "evaporadora">(
     "evaporadora"
@@ -120,26 +133,44 @@ export function EditEquipmentDialog({
   const [capacidade, setCapacidade] = useState("");
   const [serialNumber, setSerialNumber] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [startupDate, setStartupDate] = useState("");
+  const [startupTicketNumber, setStartupTicketNumber] = useState("");
   const [saving, setSaving] = useState(false);
+  // O startup como o diálogo o mostrava ao abrir: só o que a pessoa mudou é
+  // enviado, para não apagar o que um agente gravou com o diálogo aberto.
+  const openedStartup = useRef({ date: "", ticket: "" });
 
   useEffect(() => {
     if (item) {
+      openedStartup.current = {
+        date: toDateInputValue(item.startupDate),
+        ticket: item.startupTicketNumber ?? "",
+      };
       setSystemId(item.systemId);
       setKind(item.kind);
       setModelo(item.modelo ?? "");
       setCapacidade(item.capacidade ?? "");
       setSerialNumber(item.serialNumber ?? "");
       setDeadline(toDateInputValue(item.deadline));
+      setStartupDate(toDateInputValue(item.startupDate));
+      setStartupTicketNumber(item.startupTicketNumber ?? "");
     }
   }, [item]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!item || !environmentId) return;
+    // Antes da primeira mutation: se o startup fosse recusado só depois, os
+    // outros campos já teriam sido gravados.
+    const startup = parseStartupDate(startupDate);
+    if (startup === "invalid") {
+      toast.error("Data do startup inválida");
+      return;
+    }
     setSaving(true);
     const ok = await runWithToast(
-      () =>
-        upsert({
+      async () => {
+        await upsert({
           itemId: item._id,
           environmentId,
           systemId: systemId ?? undefined,
@@ -148,7 +179,22 @@ export function EditEquipmentDialog({
           capacidade: capacidade.trim() || undefined,
           serialNumber: serialNumber.trim() || undefined,
           deadline: toTimestamp(deadline) ?? null,
-        }),
+        });
+        // Campo intocado fica de fora (o backend mantém o valor atual);
+        // campo esvaziado vai como `null`, que limpa.
+        const opened = openedStartup.current;
+        const dateChanged = startupDate !== opened.date;
+        const ticketChanged = startupTicketNumber.trim() !== opened.ticket.trim();
+        if (dateChanged || ticketChanged) {
+          await setStartup({
+            itemId: item._id,
+            startupDate: dateChanged ? startup : undefined,
+            startupTicketNumber: ticketChanged
+              ? startupTicketNumber.trim() || null
+              : undefined,
+          });
+        }
+      },
       "Equipamento atualizado",
       "Não foi possível atualizar o equipamento"
     );
@@ -232,6 +278,30 @@ export function EditEquipmentDialog({
                 type="date"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="edit-equip-startup-date">
+                Data do startup (opcional)
+              </Label>
+              <Input
+                id="edit-equip-startup-date"
+                type="date"
+                value={startupDate}
+                onChange={(e) => setStartupDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-equip-startup-ticket">
+                Chamado do startup (opcional)
+              </Label>
+              <Input
+                id="edit-equip-startup-ticket"
+                placeholder="Nº do chamado"
+                value={startupTicketNumber}
+                onChange={(e) => setStartupTicketNumber(e.target.value)}
               />
             </div>
           </div>

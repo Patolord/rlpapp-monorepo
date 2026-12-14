@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 58 módulos, 446 funções públicas.
+// 59 módulos, 463 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -58,9 +58,10 @@ import * as m51 from "../technicianActivity";
 import * as m52 from "../technicianPortal";
 import * as m53 from "../timeClock";
 import * as m54 from "../timeClockFiles";
-import * as m55 from "../timeClockPunch";
-import * as m56 from "../towers";
-import * as m57 from "../users";
+import * as m55 from "../timeClockLocation";
+import * as m56 from "../timeClockPunch";
+import * as m57 from "../towers";
+import * as m58 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -126,9 +127,10 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   technicianPortal: m52,
   timeClock: m53,
   timeClockFiles: m54,
-  timeClockPunch: m55,
-  towers: m56,
-  users: m57,
+  timeClockLocation: m55,
+  timeClockPunch: m56,
+  towers: m57,
+  users: m58,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -198,6 +200,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "contracts:listUnassignedOptions": { kind: "permission", permission: "contratos.read" },
   "contracts:remove": { kind: "permission", permission: "contratos.write" },
   "contracts:update": { kind: "permission", permission: "contratos.write" },
+  "contracts:upsert": { kind: "permission", permission: "contratos.write" },
   "customers:addContact": { kind: "permission", permission: "cadastros.write" },
   "customers:archive": { kind: "permission", permission: "cadastros.write" },
   "customers:bulkCreate": { kind: "permission", permission: "cadastros.write" },
@@ -321,8 +324,10 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "medicoes:listContracts": { kind: "permission", permission: "medicoes.read" },
   "medicoes:listMedicoes": { kind: "permission", permission: "medicoes.read" },
   "medicoes:removeMedicao": { kind: "permission", permission: "medicoes.write" },
+  "medicoes:setBilling": { kind: "permission", permission: "medicoes.write" },
   "medicoes:setMedicaoStatus": { kind: "permission", permission: "medicoes.aprovar" },
   "medicoes:updateMedicao": { kind: "permission", permission: "medicoes.write" },
+  "medicoes:upsertMedicao": { kind: "permission", permission: "medicoes.write" },
   "notifications:getPreferences": { kind: "authenticated" },
   "notifications:listMine": { kind: "authenticated" },
   "notifications:markAllRead": { kind: "authenticated" },
@@ -359,6 +364,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "priceEvents:setFamilyDefaultVariant": { kind: "permission", permission: "precos.write" },
   "priceEvents:suggestEstimate": { kind: "permission", permission: "suprimentos.read" },
   "priceEvents:updateReview": { kind: "permission", permission: "precos.write" },
+  "projectDocuments:attachPdf": { kind: "permission", permission: "documentos.write" },
   "projectDocuments:create": { kind: "permission", permission: "documentos.write" },
   "projectDocuments:discardUpload": { kind: "permission", permission: "documentos.write" },
   "projectDocuments:generateUploadUrl": { kind: "permission", permission: "documentos.write" },
@@ -367,6 +373,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projectDocuments:listForTechnician": { kind: "authenticated" },
   "projectDocuments:remove": { kind: "permission", permission: "documentos.write" },
   "projectDocuments:update": { kind: "permission", permission: "documentos.write" },
+  "projectDocuments:upsert": { kind: "permission", permission: "documentos.write" },
   "projectEquipment:addMedia": { kind: "authenticated" },
   "projectEquipment:assignToEnvironment": { kind: "permission", permission: "obras.write" },
   "projectEquipment:bulkAddToEnvironments": { kind: "permission", permission: "obras.write" },
@@ -379,6 +386,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projectEquipment:listPendingSlots": { kind: "authenticated" },
   "projectEquipment:listUnassigned": { kind: "permission", permission: "obras.read" },
   "projectEquipment:remove": { kind: "permission", permission: "obras.write" },
+  "projectEquipment:setStartup": { kind: "permission", permission: "obras.write" },
   "projectEquipment:setStatus": { kind: "permission", permission: "obras.write" },
   "projectEquipment:unlinkEquipment": { kind: "permission", permission: "obras.write" },
   "projectEquipment:upsert": { kind: "permission", permission: "obras.write" },
@@ -391,10 +399,13 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projects:getHierarchy": { kind: "permission", permission: "obras.read" },
   "projects:getOverview": { kind: "permission", permission: "obras.read" },
   "projects:list": { kind: "permission", permission: "obras.read" },
+  "projects:listMapPins": { kind: "permission", permission: "obras.read" },
+  "projects:locateByAddress": { kind: "permission", permission: "obras.write" },
   "projects:remove": { kind: "permission", permission: "obras.gestao" },
   "projects:resolve": { kind: "permission", permission: "obras.read" },
   "projects:restore": { kind: "permission", permission: "obras.gestao" },
   "projects:setClients": { kind: "permission", permission: "obras.gestao" },
+  "projects:setLocation": { kind: "permission", permission: "obras.write" },
   "projects:setPortalUsers": { kind: "permission", permission: "obras.gestao" },
   "projects:setTechnicians": { kind: "permission", permission: "obras.gestao" },
   "projects:update": { kind: "permission", permission: "obras.write" },
@@ -427,6 +438,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "quoteProposals:list": { kind: "permission", permission: "suprimentos.read" },
   "quoteProposals:listWeeks": { kind: "permission", permission: "suprimentos.read" },
   "quoteProposals:update": { kind: "permission", permission: "precos.write" },
+  "quoteProposals:upsert": { kind: "permission", permission: "precos.write" },
   "quoteProposals:week": { kind: "permission", permission: "suprimentos.read" },
   "reports:getProjectReport": { kind: "permission", permission: "obras.read" },
   "sharepoint:createFolderAt": { kind: "permission", permission: "arquivos.write" },
@@ -443,6 +455,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "suppliers:removeContact": { kind: "permission", permission: "fornecedores.write" },
   "suppliers:removeMaterialOffering": { kind: "permission", permission: "fornecedores.write" },
   "suppliers:update": { kind: "permission", permission: "fornecedores.write" },
+  "suppliers:upsert": { kind: "permission", permission: "fornecedores.write" },
   "suppliers:upsertMaterialOffering": { kind: "permission", permission: "fornecedores.write" },
   "systems:bulkCreateSystems": { kind: "permission", permission: "obras.write" },
   "systems:createSystemInProject": { kind: "permission", permission: "obras.write" },
@@ -543,6 +556,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:reviewMissed": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setClocksIn": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setProjectGeofence": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClock:setSharesLocation": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setUserSchedule": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:updateTimeClockSettings": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:verifyPunchChain": { kind: "permission", permission: "rh.ponto.read" },
@@ -551,6 +565,11 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockFiles:getRepIdentity": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockFiles:saveRepIdentity": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockFiles:setPersonCpf": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockLocation:acknowledgeNotice": { kind: "permission", permission: "ponto.registrar" },
+  "timeClockLocation:getMine": { kind: "authenticated" },
+  "timeClockLocation:listLive": { kind: "permission", permission: "rh.ponto.localizacao" },
+  "timeClockLocation:start": { kind: "unknown" },
+  "timeClockLocation:stop": { kind: "authenticated" },
   "timeClockPunch:cancelRequest": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:generatePhotoUploadUrl": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:getContext": { kind: "authenticated" },

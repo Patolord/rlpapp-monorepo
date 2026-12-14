@@ -7,6 +7,7 @@ import { normalizeUnit } from "./catalog";
 import { isComparableUnit, supplierKeyOf } from "./priceHistory";
 import { isSupplierQuote } from "./priceSelection";
 import { normalizeText } from "../kernel/text";
+import { externalRefOf } from "../kernel/externalRef";
 import { MAX_PROPOSAL_LINES, proposalSupplierKey } from "./quoteProposalRules";
 
 /**
@@ -65,6 +66,8 @@ export type QuoteProposalSummary = {
   projectId: Id<"projects"> | null;
   takeoffId: Id<"takeoffs"> | null;
   notes: string | null;
+  externalSource: string | null;
+  externalId: string | null;
 };
 
 function toSummary(
@@ -84,6 +87,7 @@ function toSummary(
     projectId: proposal.projectId ?? null,
     takeoffId: proposal.takeoffId ?? null,
     notes: proposal.notes ?? null,
+    ...externalRefOf(proposal),
   };
 }
 
@@ -121,30 +125,57 @@ export async function getQuoteProposal(
   return { ...toSummary(proposal, names), lines };
 }
 
-/** Propostas recentes, mais novas primeiro. */
+/**
+ * Propostas recentes, mais novas primeiro, de todas as obras ou filtradas por
+ * obra, por fornecedor ou pelos dois.
+ */
 export async function listQuoteProposals(
   ctx: QueryCtx,
-  input: { supplierId?: Id<"suppliers">; limit?: number }
+  input: {
+    supplierId?: Id<"suppliers">;
+    projectId?: Id<"projects">;
+    limit?: number;
+  }
 ): Promise<QuoteProposalSummary[]> {
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
-  const proposals = input.supplierId
-    ? await ctx.db
-        .query("quoteProposals")
-        .withIndex("by_supplier", (q) => q.eq("supplierId", input.supplierId))
-        .order("desc")
-        .take(limit)
-    : await ctx.db
-        .query("quoteProposals")
-        .withIndex("by_week_start")
-        .order("desc")
-        .take(limit);
+  let proposals: Doc<"quoteProposals">[];
+  if (input.projectId && input.supplierId) {
+    proposals = await ctx.db
+      .query("quoteProposals")
+      .withIndex("by_projectId_and_supplierId_and_receivedAt", (q) =>
+        q.eq("projectId", input.projectId).eq("supplierId", input.supplierId)
+      )
+      .order("desc")
+      .take(limit);
+  } else if (input.projectId) {
+    proposals = await ctx.db
+      .query("quoteProposals")
+      .withIndex("by_projectId_and_receivedAt", (q) =>
+        q.eq("projectId", input.projectId)
+      )
+      .order("desc")
+      .take(limit);
+  } else if (input.supplierId) {
+    proposals = await ctx.db
+      .query("quoteProposals")
+      .withIndex("by_supplierId_and_receivedAt", (q) =>
+        q.eq("supplierId", input.supplierId)
+      )
+      .order("desc")
+      .take(limit);
+  } else {
+    proposals = await ctx.db
+      .query("quoteProposals")
+      .withIndex("by_receivedAt")
+      .order("desc")
+      .take(limit);
+  }
   const names = await supplierNames(
     ctx,
     proposals.flatMap((p) => (p.supplierId ? [p.supplierId] : []))
   );
-  return proposals
-    .map((proposal) => toSummary(proposal, names))
-    .sort((a, b) => b.receivedAt - a.receivedAt);
+  // Os índices já devolvem pela data de recebimento, da mais nova para a mais antiga.
+  return proposals.map((proposal) => toSummary(proposal, names));
 }
 
 /**

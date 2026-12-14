@@ -24,6 +24,8 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatTaxId } from "@rlpapp/shared/formatters";
 import { describeWorkSchedule, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
 
+import { LiveLocationCard } from "./live-location-card";
+import { LocationSharingCell } from "./location-sharing-cell";
 import { RemindersCard } from "./reminders-card";
 import { PersonCpfDialog, RepIdentityCard } from "./rep-identity-card";
 import { PersonScheduleDialog, WorkScheduleCard } from "./work-schedule";
@@ -40,6 +42,7 @@ export function TimeClockSettingsView() {
       ) : null}
       <WorkScheduleCard canWrite={canWrite} />
       <ClockPeopleCard canWrite={canWrite} />
+      <LiveLocationCard />
       <WorksitesCard canWrite={canWrite} />
       <PunchRulesCard canWrite={canWrite} />
       <RemindersCard canWrite={canWrite} />
@@ -106,7 +109,8 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
         <p className="text-sm text-muted-foreground">
           O ponto é do próprio usuário do app: quem está marcado aqui registra a marcação pelo
           celular e aparece no painel (inclusive como ausente). O cadastro de funcionários continua
-          servindo só para a folha.
+          servindo só para a folha. Para quem trabalha em campo, dá para ligar também a
+          localização em serviço (as regras estão no quadro abaixo).
         </p>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative max-w-sm flex-1">
@@ -140,7 +144,8 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                 <TableHead>Login</TableHead>
                 <TableHead>Jornada</TableHead>
                 <TableHead>CPF</TableHead>
-                <TableHead className="text-right">Bate ponto</TableHead>
+                <TableHead>Bate ponto</TableHead>
+                <TableHead>Localização em serviço</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -170,7 +175,7 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                       {person.cpf ? formatTaxId(person.cpf) : "Informar"}
                     </Button>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell>
                     <Checkbox
                       aria-label={`${person.name} bate ponto`}
                       checked={person.clocksIn}
@@ -179,6 +184,9 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                         void toggle(person.userId, person.name, checked === true)
                       }
                     />
+                  </TableCell>
+                  <TableCell>
+                    <LocationSharingCell person={person} canWrite={canWrite} />
                   </TableCell>
                 </TableRow>
               ))}

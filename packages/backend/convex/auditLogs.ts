@@ -7,6 +7,7 @@ export const auditLogValidator = v.object({
   _id: v.id("auditLogs"),
   userId: v.id("users"),
   userName: v.union(v.string(), v.null()),
+  agentTokenName: v.union(v.string(), v.null()),
   action: v.string(),
   tableName: v.string(),
   recordId: v.string(),

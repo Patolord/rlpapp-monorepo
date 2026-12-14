@@ -3,10 +3,13 @@ import { MetricCard, MetricStrip } from "@rlpapp/ui/web";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { Coffee, DoorOpen, HardHat, LogOut, MapPinOff, Search, UserX, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useCan } from "@/hooks/use-can";
+import { useNowEvery } from "@/hooks/use-now-every";
+import { LIVE_LOCATION_CLOCK_MS } from "@/lib/rh/live-location";
 import { formatDateKeyLong, todayDateKey, type LiveStatus } from "@/lib/rh/time-clock";
 
 import { GroupBoard, WorksiteBoard } from "./live-boards";
@@ -14,15 +17,6 @@ import { LiveMapCard } from "./live-map-card";
 import { PersonAnswer, PersonDetail, type ProjectId, type UserId } from "./live-person";
 
 const STATUS_ORDER: Record<LiveStatus, number> = { on_site: 0, lunch: 1, away: 2, left: 3, absent: 4 };
-
-function useNow(intervalMs = 60_000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(id);
-  }, [intervalMs]);
-  return now;
-}
 
 function normalize(value: string): string {
   return value
@@ -32,9 +26,13 @@ function normalize(value: string): string {
 }
 
 export function TimeClockLiveView() {
-  const now = useNow();
+  const now = useNowEvery(LIVE_LOCATION_CLOCK_MS);
   const today = todayDateKey(new Date(now));
   const live = useQuery(api.timeClock.getLiveStatus, { date: today });
+  // Só quem acompanha a equipe vê a localização em serviço; os demais ficam
+  // com a posição da última marcação.
+  const canSeeLive = useCan("rh.ponto.localizacao");
+  const liveLocations = useQuery(api.timeClockLocation.listLive, canSeeLive ? {} : "skip");
 
   const [search, setSearch] = useState("");
   const [selectedPerson, setSelectedPerson] = useState<UserId | null>(null);
@@ -286,6 +284,8 @@ export function TimeClockLiveView() {
         <div className="min-w-0 space-y-4">
           <LiveMapCard
             live={live}
+            liveLocations={canSeeLive ? liveLocations : null}
+            now={now}
             focusedWorksite={focusedWorksite}
             selectedPerson={selectedPerson}
             selectedWorksite={selectedWorksite}

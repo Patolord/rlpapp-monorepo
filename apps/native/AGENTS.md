@@ -37,6 +37,37 @@ especificação tela a tela ficam no projeto "RLP" do claude.ai
   ainda precisa do `google-services.json` (FCM) em `app.json` → `android.googleServicesFile`
   e da chave de serviço FCM V1 no EAS; sem isso o aviso fica só no sino no Android.
 
+## Localização em serviço
+
+O app compartilha a **última posição** de quem bate ponto só enquanto a pessoa está em serviço
+(da entrada à saída, fora o almoço), para o mapa da equipe. As regras (LGPD e CLT) e o texto do
+aviso moram em `@rlpapp/shared/rh/liveLocation`; o servidor (`timeClockLocation`) tem a palavra
+final e apaga a posição no almoço, na saída e no prazo.
+
+- `lib/location-sharing.ts`: a tarefa em segundo plano (`TaskManager.defineTask`, no escopo do
+  módulo, importado pelo `app/_layout.tsx` via `components/location-sharing-sync.tsx`), o token
+  e o prazo no `expo-secure-store` e o estado que a tela lê. A tarefa envia só a posição mais
+  nova de cada leva para `POST /time-clock/location`, descarta o que não sobe (sem fila, sem
+  trajeto) e encerra sozinha no prazo ou no 410.
+- `lib/use-location-sharing.ts`: liga só com o recurso ligado pelo RH, a ciência do aviso e o
+  dia lido no aparelho em serviço (`sharesLocationWhen`, com a fila offline); desliga na hora, sem
+  rede, no almoço, na saída, no prazo, no Sair, com o recurso desligado ou a permissão retirada.
+- Tela: `components/ponto/location-sharing-card.tsx` (estado e "Ver aviso") e
+  `location-notice-sheet.tsx` ("Li e estou ciente"). O RH liga por pessoa em Ponto da equipe ›
+  Pessoas.
+- **A permissão "sempre" (segundo plano) não é pedida, de propósito.** A leitura começa com o app
+  na tela e segue com a permissão "durante o uso": no Android num serviço em primeiro plano com
+  aviso fixo, no iPhone com o indicador de localização. No `app.json`,
+  `isAndroidBackgroundLocationEnabled` fica `false` e `ACCESS_BACKGROUND_LOCATION` está em
+  `blockedPermissions`. Não chame `requestBackgroundPermissionsAsync`. No Android, sem a
+  permissão de notificações o app não compartilha (o aviso fixo é o que a pessoa vê).
+- A marcação de ponto não depende de nada disso: a tela de ponto só ganha o cartão, cercado por
+  `LocationSharingBoundary`. Não ponha chamada de localização em serviço no caminho da marcação.
+- Precisa de build nativo novo (EAS): entrou o `expo-task-manager`, o serviço em primeiro plano
+  do Android e o modo `location` do iOS. Por isso a versão subiu para 1.2.0 (`runtimeVersion` é
+  `appVersion`): atualização OTA não chega aos binários 1.1.0, e o dev client precisa ser gerado
+  de novo.
+
 ## Sem sinal
 
 - Fila de registros de campo: `lib/offline-queue.ts`; fila de ponto: `lib/punch-queue.ts`;

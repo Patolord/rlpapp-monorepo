@@ -436,4 +436,39 @@ export const hrTables = {
   })
     .index("by_punch", ["punchId"])
     .index("by_user_and_date", ["userId", "date"]),
+  // Localização em serviço: a última posição de quem está trabalhando e tem a
+  // permissão `ponto.localizacao`. Uma linha por pessoa, só enquanto ela está
+  // em serviço: nasce quando o app abre o compartilhamento depois de uma
+  // entrada, é sobrescrita a cada envio e some na saída, no almoço ou no
+  // prazo (`expiresAt`). Não há histórico de posições.
+  clockLiveLocations: defineTable({
+    userId: v.id("users"),
+    // Dia civil em Brasília ("YYYY-MM-DD") do compartilhamento.
+    date: v.string(),
+    // SHA-256 do token que o app usa nos envios em segundo plano.
+    tokenHash: v.string(),
+    startedAt: v.number(),
+    // Prazo: 6 h depois da marcação que abriu, sem passar da meia-noite.
+    expiresAt: v.number(),
+    // Última posição recebida (ausentes até o primeiro envio).
+    latitude: v.optional(v.number()),
+    longitude: v.optional(v.number()),
+    accuracyMeters: v.optional(v.number()),
+    // Relógio do aparelho na leitura e o do servidor na chegada.
+    capturedAt: v.optional(v.number()),
+    receivedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_token_hash", ["tokenHash"]),
+  // Ciência do aviso de localização em serviço: uma linha por pessoa e versão
+  // do aviso (`LIVE_LOCATION_NOTICE_VERSION`). Nunca é apagada: é a prova de
+  // que a pessoa foi informada antes de o compartilhamento começar.
+  clockLocationNotices: defineTable({
+    userId: v.id("users"),
+    personName: v.string(),
+    version: v.number(),
+    acknowledgedAt: v.number(),
+    deviceModel: v.optional(v.string()),
+    appVersion: v.optional(v.string()),
+  }).index("by_user_and_version", ["userId", "version"]),
 };

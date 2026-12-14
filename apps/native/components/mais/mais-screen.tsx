@@ -22,6 +22,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, ConfirmDialog, ScreenHeader, Surface, screenStyles } from "@/components/ui";
 import { LINKS, openUrl } from "@/lib/links";
+import { endLocationSharingOnSignOut } from "@/lib/location-sharing";
 import { hasBell } from "@/lib/notifications";
 import { unregisterStoredToken } from "@/lib/push";
 import { listPendingPunches } from "@/lib/punch-queue";
@@ -70,6 +71,7 @@ export function MaisScreen({ user, profile }: { user: Doc<"users">; profile: Pro
   const router = useRouter();
   const { signOut } = useClerk();
   const unregisterPush = useMutation(api.notifications.unregisterPushToken);
+  const stopLocationSharing = useMutation(api.timeClockLocation.stop);
   const pendingRecords = usePendingCount();
   const [confirm, setConfirm] = useState<null | { pending: number }>(null);
   const [leaving, setLeaving] = useState(false);
@@ -106,6 +108,8 @@ export function MaisScreen({ user, profile }: { user: Doc<"users">; profile: Pro
   async function doSignOut() {
     setLeaving(true);
     try {
+      // Localização em serviço: para a leitura e apaga o token antes de sair.
+      await endLocationSharingOnSignOut(stopLocationSharing);
       await unregisterStoredToken(unregisterPush);
       await signOut();
       router.replace("/");

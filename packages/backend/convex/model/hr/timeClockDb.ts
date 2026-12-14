@@ -4,6 +4,7 @@
  * `convex/timeClock.ts`) e por `convex/timeClockPunch.ts` (marcação pelo app).
  */
 
+import { sharesLocationWhen } from "@rlpapp/shared/rh/liveLocation";
 import { DEFAULT_REMINDER_WEEKDAYS } from "@rlpapp/shared/rh/timeClockReminders";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -285,6 +286,19 @@ export async function nextNsr(ctx: MutationCtx): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
+// Localização em serviço
+// ---------------------------------------------------------------------------
+
+/** Encerra o compartilhamento de localização da pessoa: apaga a última posição. */
+export async function clearLiveLocation(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
+  const rows = await ctx.db
+    .query("clockLiveLocations")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(10);
+  for (const row of rows) await ctx.db.delete("clockLiveLocations", row._id);
+}
+
+// ---------------------------------------------------------------------------
 // Resumo diário
 // ---------------------------------------------------------------------------
 
@@ -308,6 +322,11 @@ export async function recomputeDaySummary(
     open: isOpenDate(date, toBrtDateKey(Date.now())),
     punches,
   });
+  // Saída, almoço ou ausência hoje encerram a localização em serviço, venha a
+  // marcação do app ou de um tratamento do RH.
+  if (date === toBrtDateKey(Date.now()) && !sharesLocationWhen(day.status)) {
+    await clearLiveLocation(ctx, userId);
+  }
   const summary = summarizeDay(punches, day);
   if (!summary) {
     if (existing) await ctx.db.delete("clockDays", existing._id);

@@ -5,6 +5,7 @@ import { logEquipmentHistory } from "../../lib/audit";
 import { generateQrForItem, syncQrProjectId } from "./qrProjectLinks";
 import { equipKindValidator, equipmentStatusValidator } from "../../schema/engineering";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { isValidTimestamp } from "../kernel/timestamp";
 
 // Planejamento de equipamentos da obra (projectEquipment) na hierarquia de
 // ambientes: criação, edição, pool de não atribuídos, status e remoção.
@@ -22,6 +23,9 @@ export const unassignedPlannedEquipmentValidator = v.object({
   serialNumber: v.union(v.string(), v.null()),
   status: equipmentStatusValidator,
   deadline: v.union(v.number(), v.null()),
+  startupDate: v.union(v.number(), v.null()),
+  startupTicketNumber: v.union(v.string(), v.null()),
+  responsibleId: v.union(v.id("users"), v.null()),
 });
 
 export const bulkAddToEnvironmentsResultValidator = v.object({
@@ -76,6 +80,15 @@ export type AssignPlannedEquipmentToEnvironmentInput = {
   itemId: Id<"projectEquipment">;
   environmentId: Id<"environments">;
   systemId?: Id<"systems">;
+};
+
+/** `null` limpa o campo; omitir mantém o valor atual. */
+export type SetPlannedEquipmentStartupInput = {
+  itemId: Id<"projectEquipment">;
+  serialNumber?: string | null;
+  startupDate?: number | null;
+  startupTicketNumber?: string | null;
+  responsibleId?: Id<"users"> | null;
 };
 
 export type SetPlannedEquipmentStatusInput = {
@@ -280,6 +293,9 @@ export async function listUnassignedPlannedEquipment(
       serialNumber: item.serialNumber ?? null,
       status: item.status,
       deadline: item.deadline ?? null,
+      startupDate: item.startupDate ?? null,
+      startupTicketNumber: item.startupTicketNumber ?? null,
+      responsibleId: item.responsibleId ?? null,
     }));
 }
 
@@ -446,4 +462,58 @@ export async function listPlannedEquipmentHistory(
     });
   }
   return result;
+}
+
+/**
+ * Dados do startup (partida) de um equipamento planejado: número de série,
+ * data, número do chamado e responsável. Não muda o status do item: o startup
+ * é registrado por quem o acompanhou, e "operacional" continua vindo do campo.
+ */
+export async function setPlannedEquipmentStartup(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  args: SetPlannedEquipmentStartupInput
+): Promise<void> {
+  const item = await ctx.db.get("projectEquipment", args.itemId);
+  if (!item) throw notFound("Equipamento não encontrado");
+
+  const patch: Partial<Doc<"projectEquipment">> = {};
+  if (args.serialNumber !== undefined) {
+    patch.serialNumber = args.serialNumber?.trim() || undefined;
+  }
+  if (args.startupTicketNumber !== undefined) {
+    patch.startupTicketNumber = args.startupTicketNumber?.trim() || undefined;
+  }
+  if (args.startupDate !== undefined) {
+    if (args.startupDate !== null && !isValidTimestamp(args.startupDate)) {
+      throw ruleViolation("A data do startup não é uma data válida");
+    }
+    patch.startupDate = args.startupDate ?? undefined;
+  }
+  if (args.responsibleId !== undefined) {
+    if (args.responsibleId !== null) {
+      const responsible = await ctx.db.get("users", args.responsibleId);
+      if (!responsible) throw notFound("Responsável não encontrado");
+    }
+    patch.responsibleId = args.responsibleId ?? undefined;
+  }
+
+  const fields = Object.keys(patch) as (keyof typeof patch)[];
+  const changed = fields.filter((field) => patch[field] !== item[field]);
+  if (changed.length === 0) return;
+
+  await ctx.db.patch("projectEquipment", args.itemId, patch);
+  const describe = (doc: Partial<Doc<"projectEquipment">>) =>
+    JSON.stringify({
+      serialNumber: doc.serialNumber,
+      startupDate: doc.startupDate,
+      startupTicketNumber: doc.startupTicketNumber,
+      responsibleId: doc.responsibleId,
+    });
+  await logEquipmentHistory(ctx, user, {
+    equipmentId: args.itemId,
+    action: "startup",
+    previousValue: describe(item),
+    newValue: describe({ ...item, ...patch }),
+  });
 }

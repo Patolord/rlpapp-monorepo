@@ -6,6 +6,14 @@ import { hasPermission, isStaff } from "../../lib/rbac";
 import { assertTechnicianProjectAccess, isProjectArchived } from "./projects";
 import { forbidden } from "../../lib/accessErrors";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
+import {
+  externalRefLabel,
+  externalRefOf,
+  readExternalRef,
+  requireExternalRef,
+  type ExternalRef,
+  type ExternalRefInput,
+} from "../kernel/externalRef";
 
 /** Limite por arquivo (PDF). Convex aceita arquivos maiores, mas em campo
  * o download acontece em rede móvel — manter razoável. */
@@ -142,6 +150,18 @@ export function toFieldDocument(document: Doc<"projectDocuments">) {
   };
 }
 
+async function findDocumentByExternalRef(
+  ctx: QueryCtx,
+  ref: ExternalRef
+): Promise<Doc<"projectDocuments"> | null> {
+  return await ctx.db
+    .query("projectDocuments")
+    .withIndex("by_externalSource_and_externalId", (q) =>
+      q.eq("externalSource", ref.externalSource).eq("externalId", ref.externalId)
+    )
+    .unique();
+}
+
 function toOfficeDocument(
   document: Doc<"projectDocuments">,
   userNames: Map<Id<"users">, string>
@@ -158,6 +178,7 @@ function toOfficeDocument(
     uploadedBy: uploaderName
       ? { _id: document.uploadedByUserId, name: uploaderName }
       : null,
+    ...externalRefOf(document),
   };
 }
 
@@ -279,7 +300,7 @@ async function notifyNewDocument(
   );
 }
 
-export type CreateProjectDocumentInput = {
+export type CreateProjectDocumentInput = ExternalRefInput & {
   projectId: Id<"projects">;
   storageId: Id<"_storage">;
   name: string;
@@ -300,6 +321,15 @@ export async function createProjectDocument(
     .withIndex("by_storage", (q) => q.eq("storageId", input.storageId))
     .first();
   if (existing) throw alreadyExists("Este arquivo já foi cadastrado");
+  const externalRef = readExternalRef(input);
+  if (externalRef) {
+    const sameRef = await findDocumentByExternalRef(ctx, externalRef);
+    if (sameRef) {
+      throw alreadyExists(
+        `Já existe um documento com a origem ${externalRefLabel(externalRef)}: "${sameRef.name}" (${sameRef._id})`
+      );
+    }
+  }
 
   const file = await assertValidPdfUpload(ctx, input.storageId);
   const name = normalizeDocumentName(input.name);
@@ -320,6 +350,7 @@ export async function createProjectDocument(
     technicianAccess: input.technicianAccess,
     allowedTechnicianIds,
     uploadedByUserId: user._id,
+    ...externalRef,
     createdAt: Date.now(),
   });
 
@@ -329,6 +360,7 @@ export async function createProjectDocument(
     recordId: documentId,
     entityLabel: name,
     details: `Obra ${project.name} · acesso técnicos: ${input.technicianAccess}`,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
   });
 
   await notifyNewDocument(
@@ -342,7 +374,69 @@ export async function createProjectDocument(
   return documentId;
 }
 
-export type UpdateProjectDocumentInput = {
+/**
+ * Cadastra o documento desta referência externa. Se ele já existe na obra, o
+ * PDF recém-enviado é descartado e o documento existente é devolvido: enviar
+ * o mesmo anexo de novo não cria um segundo documento. Trocar o PDF de um
+ * documento é remover e cadastrar outro.
+ */
+export async function upsertProjectDocument(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: CreateProjectDocumentInput
+): Promise<{ documentId: Id<"projectDocuments">; created: boolean }> {
+  const ref = requireExternalRef(input);
+  const existing = await findDocumentByExternalRef(ctx, ref);
+  if (!existing) {
+    return {
+      documentId: await createProjectDocument(ctx, user, input),
+      created: true,
+    };
+  }
+  if (existing.projectId !== input.projectId) {
+    throw ruleViolation(
+      `O documento ${externalRefLabel(ref)} já está cadastrado em outra obra (${existing.projectId})`
+    );
+  }
+  if (existing.storageId !== input.storageId) {
+    await discardDocumentUpload(ctx, input.storageId);
+  }
+  return { documentId: existing._id, created: false };
+}
+
+/**
+ * O documento desta referência externa na obra, se já cadastrado. Deixa o
+ * anexo por conteúdo ou URL devolver o existente sem baixar o PDF de novo.
+ */
+export async function findProjectDocumentByExternalRef(
+  ctx: QueryCtx,
+  input: ExternalRefInput & { projectId: Id<"projects"> }
+): Promise<Id<"projectDocuments"> | null> {
+  const ref = readExternalRef(input);
+  if (!ref) return null;
+  const existing = await findDocumentByExternalRef(ctx, ref);
+  return existing?.projectId === input.projectId ? existing._id : null;
+}
+
+/**
+ * Cadastra o PDF que a action de anexo acabou de guardar: pela referência
+ * externa quando há uma (não duplica), senão como documento novo.
+ */
+export async function commitAttachedProjectDocument(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: CreateProjectDocumentInput
+): Promise<{ documentId: Id<"projectDocuments">; created: boolean }> {
+  if (readExternalRef(input)) {
+    return await upsertProjectDocument(ctx, user, input);
+  }
+  return {
+    documentId: await createProjectDocument(ctx, user, input),
+    created: true,
+  };
+}
+
+export type UpdateProjectDocumentInput = ExternalRefInput & {
   documentId: Id<"projectDocuments">;
   name?: string;
   description?: string | null;
@@ -371,7 +465,20 @@ export async function updateProjectDocument(
       ? document.description
       : input.description?.trim() || undefined;
 
+  // Marca um documento já cadastrado com a referência externa, para o
+  // upsert passar a reconhecê-lo; `update` nunca a apaga.
+  const externalRef = readExternalRef(input);
+  if (externalRef) {
+    const sameRef = await findDocumentByExternalRef(ctx, externalRef);
+    if (sameRef && sameRef._id !== document._id) {
+      throw alreadyExists(
+        `Já existe um documento com a origem ${externalRefLabel(externalRef)}: "${sameRef.name}" (${sameRef._id})`
+      );
+    }
+  }
+
   await ctx.db.patch("projectDocuments", input.documentId, {
+    ...externalRef,
     name,
     description,
     technicianAccess,
@@ -384,6 +491,7 @@ export async function updateProjectDocument(
     tableName: "projectDocuments",
     recordId: input.documentId,
     entityLabel: name,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
     changes: [
       ...(name !== document.name
         ? [{ field: "name", previousValue: document.name, newValue: name }]

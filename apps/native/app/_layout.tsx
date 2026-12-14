@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
+import { LocationSharingSync } from "@/components/location-sharing-sync";
 import { OfflineSync } from "@/components/offline-sync";
 import { PushRegistration } from "@/components/push-registration";
 import { ToastProvider } from "@/components/ui";
@@ -118,6 +119,8 @@ function InnerLayout() {
       <EnsureUser />
       <PushRegistration />
       <OfflineSync />
+      {/* Também define a tarefa de localização em segundo plano na abertura do app. */}
+      <LocationSharingSync />
       <StackLayout />
     </View>
   );

@@ -9,7 +9,12 @@ import {
   createContract,
   deleteContractById,
   updateContract,
+  upsertContract,
 } from "./model/contracts/mutations";
+import {
+  externalRefArgs,
+  requiredExternalRefArgs,
+} from "./model/kernel/externalRef";
 import {
   getContractBillingOverview,
   getContractById,
@@ -76,22 +81,41 @@ export const listForMedicoes = medicoesQuery({
   },
 });
 
+const contractFieldArgs = {
+  title: v.string(),
+  direction: contractDirection,
+  kind: contractKind,
+  projectId: v.optional(v.union(v.id("projects"), v.null())),
+  parentContractId: v.optional(v.union(v.id("contracts"), v.null())),
+  customerId: v.optional(v.union(v.id("customers"), v.null())),
+  contractorId: v.optional(v.union(v.id("contractors"), v.null())),
+  /** Número do contrato no documento assinado (ex.: "397/26"). */
+  contractNumber: v.optional(v.string()),
+  /** Retenção contratual em % de cada medição (0 a 100). */
+  retentionPercent: v.optional(v.number()),
+  notes: v.optional(v.string()),
+  signedAt: v.optional(v.number()),
+  serviceItems: v.array(contractServiceItemInputValidator),
+};
+
 export const create = contratosMutation({
-  args: {
-    title: v.string(),
-    direction: contractDirection,
-    kind: contractKind,
-    projectId: v.optional(v.union(v.id("projects"), v.null())),
-    parentContractId: v.optional(v.union(v.id("contracts"), v.null())),
-    customerId: v.optional(v.union(v.id("customers"), v.null())),
-    contractorId: v.optional(v.union(v.id("contractors"), v.null())),
-    notes: v.optional(v.string()),
-    signedAt: v.optional(v.number()),
-    serviceItems: v.array(contractServiceItemInputValidator),
-  },
+  args: { ...contractFieldArgs, ...externalRefArgs },
   returns: v.id("contracts"),
   handler: async (ctx, args) => {
     return await createContract(ctx, ctx.user, args);
+  },
+});
+
+/**
+ * Cria ou atualiza o contrato desta referência externa (`externalSource` +
+ * `externalId`, ex.: "PRC" + "26.37475APRC"). Para automações: repetir a
+ * chamada não duplica o contrato.
+ */
+export const upsert = contratosMutation({
+  args: { ...contractFieldArgs, ...requiredExternalRefArgs },
+  returns: v.object({ contractId: v.id("contracts"), created: v.boolean() }),
+  handler: async (ctx, args) => {
+    return await upsertContract(ctx, ctx.user, args);
   },
 });
 
@@ -105,9 +129,12 @@ export const update = contratosMutation({
     parentContractId: v.optional(v.union(v.id("contracts"), v.null())),
     customerId: v.optional(v.union(v.id("customers"), v.null())),
     contractorId: v.optional(v.union(v.id("contractors"), v.null())),
+    contractNumber: v.optional(v.union(v.string(), v.null())),
+    retentionPercent: v.optional(v.union(v.number(), v.null())),
     notes: v.optional(v.string()),
     signedAt: v.optional(v.union(v.number(), v.null())),
     serviceItems: v.optional(v.array(contractServiceItemInputValidator)),
+    ...externalRefArgs,
   },
   returns: v.null(),
   handler: async (ctx, args) => {

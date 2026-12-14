@@ -17,7 +17,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { hasPermission } from "../../lib/rbac";
-import { getSettings, loginOf, saveSettings } from "./timeClockDb";
+import { clearLiveLocation, getSettings, loginOf, saveSettings } from "./timeClockDb";
 import { toBrtDateKey } from "./timeClock";
 import {
   getCurrentCompanySchedule,
@@ -31,6 +31,7 @@ import {
 } from "./timeClockPunch";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { listPersonCpfs } from "./timeClockRepFiles";
+import { listNoticeTimes } from "./timeClockLocation";
 
 type ProjectGeofence = NonNullable<Doc<"projects">["geofence"]>;
 
@@ -56,9 +57,14 @@ export type ClockPerson = {
   schedule: WorkSchedule | null;
   /** CPF (só dígitos) para os arquivos fiscais. */
   cpf: string | null;
+  /** Compartilha a localização em serviço (`ponto.localizacao`). */
+  sharesLocation: boolean;
+  /** Quando deu ciência do aviso atual de localização em serviço. */
+  locationNoticeAt: number | null;
 };
 
 export type SetClocksInInput = { userId: Id<"users">; enabled: boolean };
+export type SetSharesLocationInput = { userId: Id<"users">; enabled: boolean };
 
 export type UpdateTimeClockSettingsInput = {
   manDayCostCents?: number;
@@ -152,6 +158,11 @@ export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]>
     .take(2000);
   const schedules = await getCurrentUserSchedules(ctx);
   const cpfs = await listPersonCpfs(ctx);
+  const sharing = users.filter((user) => hasPermission(user, "ponto.localizacao"));
+  const noticeTimes = await listNoticeTimes(
+    ctx,
+    sharing.map((user) => user._id)
+  );
   const people: ClockPerson[] = [];
   for (const user of users) {
     if (resolveRoles(user).includes("client")) continue;
@@ -164,6 +175,9 @@ export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]>
         ? (schedules.get(user._id) ?? null)
         : await getCurrentUserSchedule(ctx, user._id),
       cpf: cpfs.get(user._id) ?? null,
+      sharesLocation:
+        hasPermission(user, "ponto.registrar") && hasPermission(user, "ponto.localizacao"),
+      locationNoticeAt: noticeTimes.get(user._id) ?? null,
     });
   }
   return people.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
@@ -185,10 +199,13 @@ export async function setUserClocksIn(
   const before = hasPermission(user, "ponto.registrar");
   if (before === input.enabled) return;
 
-  const grants = (user.permissionGrants ?? []).filter((item) => item !== "ponto.registrar");
-  const denials = (user.permissionDenials ?? []).filter((item) => item !== "ponto.registrar");
+  // Sem ponto não há serviço a acompanhar: a localização sai junto.
+  const dropped = input.enabled ? ["ponto.registrar"] : ["ponto.registrar", "ponto.localizacao"];
+  const grants = (user.permissionGrants ?? []).filter((item) => !dropped.includes(item));
+  const denials = (user.permissionDenials ?? []).filter((item) => !dropped.includes(item));
   if (input.enabled) grants.push("ponto.registrar");
   else denials.push("ponto.registrar");
+  if (!input.enabled) await clearLiveLocation(ctx, user._id);
   await ctx.db.patch(
     "users",
     user._id,
@@ -205,6 +222,51 @@ export async function setUserClocksIn(
       permissionDenials: user.permissionDenials,
     },
     snapshotAfter: { clocksIn: input.enabled },
+  });
+}
+
+/**
+ * Liga ou desliga a localização em serviço de uma pessoa (permissão
+ * `ponto.localizacao` nos ajustes individuais). Só para quem bate ponto. Ao
+ * desligar, a última posição guardada é apagada na hora. Ligar não começa a
+ * compartilhar: a pessoa ainda lê o aviso e dá ciência no app.
+ */
+export async function setUserSharesLocation(
+  ctx: MutationCtx,
+  actor: Doc<"users">,
+  input: SetSharesLocationInput
+): Promise<void> {
+  const user = await ctx.db.get("users", input.userId);
+  if (!user) throw notFound("Usuário não encontrado");
+  if (input.enabled && !user.isActive) throw ruleViolation("Usuário inativo");
+  if (input.enabled && !hasPermission(user, "ponto.registrar")) {
+    throw ruleViolation("Libere antes a marcação de ponto: a localização só vale em serviço");
+  }
+  const before = hasPermission(user, "ponto.localizacao");
+  if (before === input.enabled) return;
+
+  const grants = (user.permissionGrants ?? []).filter((item) => item !== "ponto.localizacao");
+  const denials = (user.permissionDenials ?? []).filter((item) => item !== "ponto.localizacao");
+  if (input.enabled) grants.push("ponto.localizacao");
+  else await clearLiveLocation(ctx, user._id);
+  await ctx.db.patch(
+    "users",
+    user._id,
+    normalizePermissionOverrides(resolveRoles(user), grants, denials)
+  );
+  await logAudit(ctx, actor, {
+    action: "update",
+    tableName: "users",
+    recordId: user._id,
+    entityLabel: user.name,
+    details: input.enabled
+      ? "Localização em serviço ligada"
+      : "Localização em serviço desligada",
+    snapshotBefore: {
+      permissionGrants: user.permissionGrants,
+      permissionDenials: user.permissionDenials,
+    },
+    snapshotAfter: { sharesLocation: input.enabled },
   });
 }
 

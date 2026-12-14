@@ -22,6 +22,8 @@ export type HierarchyItem = {
   installedAt: number | null;
   installationDate: number | null;
   testDate: number | null;
+  startupDate: number | null;
+  startupTicketNumber: string | null;
 };
 
 /**

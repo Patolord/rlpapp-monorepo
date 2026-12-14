@@ -1,18 +1,15 @@
-import "leaflet/dist/leaflet.css";
-
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { LatLngBoundsExpression } from "leaflet";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Circle, Popup, Tooltip, useMap } from "react-leaflet";
+
 import {
-  Circle,
-  CircleMarker,
-  MapContainer,
-  Popup,
-  TileLayer,
-  Tooltip,
-  useMap,
-  useMapEvents,
-} from "react-leaflet";
+  boundsOfPoints,
+  DotMarker,
+  MapClickHandler,
+  OsmMap,
+  showBounds,
+} from "@/components/leaflet/osm-map";
 
 import { PunchPhotoButton } from "./punch-photo";
 
@@ -28,6 +25,8 @@ export type MapMarker = {
   lines: string[];
   /** Marcação com foto (aberta sob demanda). */
   photoPunchId?: Id<"clockPunches"> | null;
+  /** Posição em tempo real (localização em serviço): ganha um anel; `stale` é a antiga. */
+  live?: "fresh" | "stale";
 };
 
 /** Cerca do ponto de uma obra. */
@@ -54,11 +53,14 @@ export type TimeClockMapProps = {
   onPick?: (position: { latitude: number; longitude: number }) => void;
   /** Com `onPick`: mudar este valor recentraliza o mapa (centro digitado ou vindo do GPS). */
   recenterKey?: number;
+  /**
+   * Com isto, o mapa só enquadra tudo de novo quando o valor muda, e não a
+   * cada mudança dos marcadores: posições em tempo real se mexem e envelhecem
+   * sem tirar o mapa de onde o usuário está olhando.
+   */
+  frameKey?: string;
   className?: string;
 };
-
-// Centro de São Paulo como fallback quando não há nada para mostrar.
-const FALLBACK_CENTER: [number, number] = [-23.55052, -46.633308];
 
 function FitBounds({
   bounds,
@@ -88,25 +90,8 @@ function FitBounds({
       map.flyTo([focus.latitude, focus.longitude], zoom, { duration: 0.6 });
       return;
     }
-    if (bounds) {
-      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
-    } else {
-      map.setView(FALLBACK_CENTER, 11);
-    }
+    showBounds(map, bounds);
   }, [map, bounds, focus, once, recenterKey]);
-  return null;
-}
-
-function PickHandler({
-  onPick,
-}: {
-  onPick: (position: { latitude: number; longitude: number }) => void;
-}) {
-  useMapEvents({
-    click(event) {
-      onPick({ latitude: event.latlng.lat, longitude: event.latlng.lng });
-    },
-  });
   return null;
 }
 
@@ -121,23 +106,18 @@ export default function TimeClockMap({
   focusWorksiteId,
   onPick,
   recenterKey,
+  frameKey,
   className,
 }: TimeClockMapProps) {
-  const bounds = useMemo<LatLngBoundsExpression | null>(() => {
-    const points: Array<[number, number]> = [
-      ...worksites.map((w) => [w.latitude, w.longitude] as [number, number]),
-      ...markers.map((m) => [m.latitude, m.longitude] as [number, number]),
-    ];
-    if (points.length === 0) return null;
-    if (points.length === 1) {
-      const [lat, lng] = points[0]!;
-      return [
-        [lat - 0.005, lng - 0.005],
-        [lat + 0.005, lng + 0.005],
-      ];
-    }
-    return points;
-  }, [markers, worksites]);
+  const currentBounds = useMemo(
+    () => boundsOfPoints([...worksites, ...markers]),
+    [markers, worksites]
+  );
+  // Com `frameKey`, o enquadramento fica congelado no que havia quando a
+  // chave mudou pela última vez.
+  const [framed, setFramed] = useState({ key: frameKey, bounds: currentBounds });
+  if (framed.key !== frameKey) setFramed({ key: frameKey, bounds: currentBounds });
+  const bounds = frameKey === undefined ? currentBounds : framed.bounds;
 
   const focus = useMemo(() => {
     if (focusWorksiteId === null || focusWorksiteId === undefined) return null;
@@ -148,18 +128,9 @@ export default function TimeClockMap({
   }, [focusWorksiteId, worksites]);
 
   return (
-    <MapContainer
-      center={FALLBACK_CENTER}
-      zoom={11}
-      scrollWheelZoom={false}
-      className={className ?? "h-[360px] w-full rounded-md"}
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+    <OsmMap className={className ?? "h-[360px] w-full rounded-md"}>
       <FitBounds bounds={bounds} focus={focus} once={Boolean(onPick)} recenterKey={recenterKey} />
-      {onPick ? <PickHandler onPick={onPick} /> : null}
+      {onPick ? <MapClickHandler onPick={onPick} /> : null}
 
       {worksites.map((worksite) => (
         <Circle
@@ -182,37 +153,34 @@ export default function TimeClockMap({
         </Circle>
       ))}
 
-      {markers.map((marker) => {
-        const dimmed =
-          highlightGroupId !== null &&
-          highlightGroupId !== undefined &&
-          marker.groupId !== highlightGroupId;
-        return (
-          <CircleMarker
-            key={marker.id}
-            center={[marker.latitude, marker.longitude]}
-            radius={dimmed ? 4 : 7}
-            pathOptions={{
-              color: "#ffffff",
-              weight: 1.5,
-              fillColor: marker.color,
-              fillOpacity: dimmed ? 0.25 : 0.95,
-            }}
-          >
-            <Popup>
-              <div className="space-y-1 text-sm">
-                <div className="font-semibold">{marker.title}</div>
-                {marker.lines.map((line, index) => (
-                  <div key={index}>{line}</div>
-                ))}
-                {marker.photoPunchId ? (
-                  <PunchPhotoButton punchId={marker.photoPunchId} personName={marker.title} />
-                ) : null}
-              </div>
-            </Popup>
-          </CircleMarker>
-        );
-      })}
-    </MapContainer>
+      {markers.map((marker) => (
+        <DotMarker
+          // Chave por tipo de posição: ao ganhar ou perder o anel, o ponto é
+          // redesenhado por cima dele.
+          key={`${marker.id}:${marker.live ? "live" : "punch"}`}
+          latitude={marker.latitude}
+          longitude={marker.longitude}
+          color={marker.color}
+          live={marker.live}
+          dimmed={
+            highlightGroupId !== null &&
+            highlightGroupId !== undefined &&
+            marker.groupId !== highlightGroupId
+          }
+        >
+          <Popup>
+            <div className="space-y-1 text-sm">
+              <div className="font-semibold">{marker.title}</div>
+              {marker.lines.map((line, index) => (
+                <div key={index}>{line}</div>
+              ))}
+              {marker.photoPunchId ? (
+                <PunchPhotoButton punchId={marker.photoPunchId} personName={marker.title} />
+              ) : null}
+            </div>
+          </Popup>
+        </DotMarker>
+      ))}
+    </OsmMap>
   );
 }

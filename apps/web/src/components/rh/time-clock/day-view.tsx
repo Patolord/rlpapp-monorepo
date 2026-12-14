@@ -15,8 +15,9 @@ import {
   UserCheck,
   UserX,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, useMemo, useState } from "react";
 
+import { LazyMapFrame } from "@/components/leaflet/lazy-map-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -75,9 +76,6 @@ export function TimeClockDayView({
   const [filter, setFilter] = useState<PresenceFilter>("all");
   const [search, setSearch] = useState("");
   const [selectedPerson, setSelectedPerson] = useState<Id<"users"> | null>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
   const isToday = date === today;
 
   const people = useMemo(() => {
@@ -281,30 +279,20 @@ export function TimeClockDayView({
               <CardTitle className="text-base">Mapa do dia</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {mounted ? (
-                <Suspense
-                  fallback={
-                    <div className="flex h-[360px] items-center justify-center rounded-md bg-muted text-sm text-muted-foreground">
-                      Carregando mapa…
-                    </div>
-                  }
-                >
-                  <TimeClockMap
-                    markers={mapPunches}
-                    worksites={(day?.worksites ?? []).map((w) => ({
-                      projectId: w.projectId,
-                      name: w.name,
-                      latitude: w.latitude,
-                      longitude: w.longitude,
-                      radiusMeters: w.radiusMeters,
-                      caption: `${w.peopleCount} ${w.peopleCount === 1 ? "pessoa" : "pessoas"} no dia`,
-                    }))}
-                    highlightGroupId={selectedPerson}
-                  />
-                </Suspense>
-              ) : (
-                <div className="h-[360px] rounded-md bg-muted" />
-              )}
+              <LazyMapFrame className="h-[360px]">
+                <TimeClockMap
+                  markers={mapPunches}
+                  worksites={(day?.worksites ?? []).map((w) => ({
+                    projectId: w.projectId,
+                    name: w.name,
+                    latitude: w.latitude,
+                    longitude: w.longitude,
+                    radiusMeters: w.radiusMeters,
+                    caption: `${w.peopleCount} ${w.peopleCount === 1 ? "pessoa" : "pessoas"} no dia`,
+                  }))}
+                  highlightGroupId={selectedPerson}
+                />
+              </LazyMapFrame>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 {PUNCH_KIND_ORDER.map((kind) => (
                   <span key={kind} className="inline-flex items-center gap-1.5">

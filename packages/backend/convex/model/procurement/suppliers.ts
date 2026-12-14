@@ -5,6 +5,14 @@ import { diffFields, logAudit } from "../../lib/audit";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 import { normalizeTaxId, optionalTaxIdDigits, validateTaxIdForPersonType } from "../kernel/taxId";
 import { normalizeText } from "../kernel/text";
+import {
+  externalRefLabel,
+  externalRefOf,
+  readExternalRef,
+  requireExternalRef,
+  type ExternalRef,
+  type ExternalRefInput,
+} from "../kernel/externalRef";
 
 /** Cadastro de fornecedores e seus contatos. */
 
@@ -28,6 +36,7 @@ function toSupplierRow(s: Doc<"suppliers">) {
     categories: s.categories ?? null,
     notes: s.notes ?? null,
     active: s.active,
+    ...externalRefOf(s),
     createdAt: s.createdAt,
     updatedAt: s.updatedAt ?? null,
   };
@@ -136,6 +145,32 @@ async function assertUniqueSupplierTaxId(
   }
 }
 
+async function findSupplierByExternalRef(
+  ctx: QueryCtx,
+  ref: ExternalRef
+): Promise<Doc<"suppliers"> | null> {
+  return await ctx.db
+    .query("suppliers")
+    .withIndex("by_externalSource_and_externalId", (q) =>
+      q.eq("externalSource", ref.externalSource).eq("externalId", ref.externalId)
+    )
+    .unique();
+}
+
+/** Um fornecedor por referência externa: é o que deixa uma carga rodar de novo. */
+async function assertExternalRefFree(
+  ctx: QueryCtx,
+  ref: ExternalRef,
+  excludeId?: Id<"suppliers">
+): Promise<void> {
+  const existing = await findSupplierByExternalRef(ctx, ref);
+  if (existing && existing._id !== excludeId) {
+    throw alreadyExists(
+      `Já existe um fornecedor com a origem ${externalRefLabel(ref)}: ${existing.name} (${existing._id})`
+    );
+  }
+}
+
 export type SupplierFieldsInput = {
   personType?: PersonType;
   legalName?: string;
@@ -226,16 +261,19 @@ export async function getSupplierWithContacts(
 export async function createSupplier(
   ctx: MutationCtx,
   user: Doc<"users">,
-  input: SupplierFieldsInput & { name: string }
+  input: SupplierFieldsInput & ExternalRefInput & { name: string }
 ): Promise<Id<"suppliers">> {
   const name = input.name.trim();
   if (!name) throw ruleViolation("Informe o nome do fornecedor");
   const fields = prepareSupplierFields(input);
   await assertUniqueSupplierTaxId(ctx, fields.taxId);
+  const externalRef = readExternalRef(input);
+  if (externalRef) await assertExternalRefFree(ctx, externalRef);
   const now = Date.now();
   const supplierId = await ctx.db.insert("suppliers", {
     name,
     ...fields,
+    ...externalRef,
     active: true,
     createdAt: now,
     updatedAt: now,
@@ -246,6 +284,7 @@ export async function createSupplier(
     recordId: supplierId,
     entityLabel: name,
     details: name,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
     snapshotAfter: {
       name,
       personType: fields.personType,
@@ -255,7 +294,24 @@ export async function createSupplier(
   return supplierId;
 }
 
-export type UpdateSupplierInput = {
+/**
+ * Cria o fornecedor desta referência externa ou, se ele já existe, aplica os
+ * campos informados como edição. Chamar duas vezes deixa um fornecedor só.
+ */
+export async function upsertSupplier(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: SupplierFieldsInput & ExternalRefInput & { name: string }
+): Promise<{ supplierId: Id<"suppliers">; created: boolean }> {
+  const existing = await findSupplierByExternalRef(ctx, requireExternalRef(input));
+  if (!existing) {
+    return { supplierId: await createSupplier(ctx, user, input), created: true };
+  }
+  await updateSupplier(ctx, user, { ...input, supplierId: existing._id });
+  return { supplierId: existing._id, created: false };
+}
+
+export type UpdateSupplierInput = ExternalRefInput & {
   supplierId: Id<"suppliers">;
   name?: string;
   /** `null` limpa o campo; omitir mantém o valor atual. */
@@ -323,6 +379,13 @@ export async function updateSupplier(
   }
   if (input.notes !== undefined) updates.notes = cleanOptional(input.notes);
   if (input.active !== undefined) updates.active = input.active;
+  // Informar a referência num fornecedor já cadastrado é como uma automação
+  // passa a reconhecê-lo; ela nunca é apagada por `update`.
+  const externalRef = readExternalRef(input);
+  if (externalRef) {
+    await assertExternalRefFree(ctx, externalRef, input.supplierId);
+    Object.assign(updates, externalRef);
+  }
 
   const nextTaxId = input.taxId === undefined ? supplier.taxId : updates.taxId;
   const nextPersonType =
@@ -341,6 +404,7 @@ export async function updateSupplier(
     tableName: "suppliers",
     recordId: input.supplierId,
     entityLabel: after.name,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
     changes: diffFields(before, after, [...SUPPLIER_AUDIT_FIELDS]),
     snapshotBefore: before,
     snapshotAfter: after,

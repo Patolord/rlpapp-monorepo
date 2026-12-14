@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { externalRefFields } from "./externalRef";
 
 // Obras, hierarquia (torre, andar, ambiente), equipamentos e QR codes.
 
@@ -27,6 +28,33 @@ export const projectGeofence = v.object({
   latitude: v.number(),
   longitude: v.number(),
   radiusMeters: v.number(),
+});
+
+// Posição da obra no mapa: achada pelo endereço ou marcada à mão no mapa.
+export const projectLocationSource = v.union(
+  v.literal("geocoded"),
+  v.literal("manual")
+);
+export const projectLocation = v.object({
+  latitude: v.number(),
+  longitude: v.number(),
+  source: projectLocationSource,
+  updatedAt: v.number(),
+});
+
+// Última busca do endereço da obra no geocodificador. `address` é o texto
+// buscado: se o endereço da obra mudou depois, o resultado não vale mais.
+// `queued`: a busca está agendada e ainda não respondeu.
+export const projectAddressLookupStatus = v.union(
+  v.literal("queued"),
+  v.literal("found"),
+  v.literal("not_found"),
+  v.literal("failed")
+);
+export const projectAddressLookup = v.object({
+  address: v.string(),
+  status: projectAddressLookupStatus,
+  checkedAt: v.number(),
 });
 
 // Status de um equipamento instalado (igual a EquipmentStatus de @rlpapp/shared).
@@ -101,6 +129,8 @@ export const engineeringTables = {
     responsibleId: v.optional(v.id("users")),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
+    // Observações livres da obra (contexto que não cabe nos outros campos).
+    notes: v.optional(v.string()),
     // Legado: usuários role "client" com acesso ao portal. Preferir `portalUserIds`.
     clientIds: v.optional(v.array(v.id("users"))),
     portalUserIds: v.optional(v.array(v.id("users"))),
@@ -110,6 +140,9 @@ export const engineeringTables = {
     technicianIds: v.optional(v.array(v.id("users"))),
     // Cerca do ponto: marcações dentro dela contam para esta obra.
     geofence: v.optional(projectGeofence),
+    // Pin da obra no mapa (ver model/engineering/projectLocation.ts).
+    location: v.optional(projectLocation),
+    addressLookup: v.optional(projectAddressLookup),
     floors: v.array(
       v.object({
         // 0 = térreo, 1 = 1º andar, etc.
@@ -126,7 +159,17 @@ export const engineeringTables = {
     .index("by_status", ["status"])
     .index("by_responsible", ["responsibleId"])
     .index("by_customer", ["customerId"])
-    .index("by_legacy_number", ["legacyNumber"]),
+    .index("by_legacy_number", ["legacyNumber"])
+    // A fila de busca de endereços: as obras "queued", da que espera há mais tempo.
+    .index("by_addressLookup_status_and_checkedAt", [
+      "addressLookup.status",
+      "addressLookup.checkedAt",
+    ]),
+  // Trabalhador da fila de busca de endereços (uma linha só): até quando ele é
+  // dado como vivo. Ver model/engineering/projectLocation.ts.
+  addressLookupQueue: defineTable({
+    leaseUntil: v.number(),
+  }),
   // Documentos (PDF) anexados à obra pela engenharia, com acesso opcional
   // para os técnicos de campo visualizarem/baixarem.
   projectDocuments: defineTable({
@@ -141,11 +184,13 @@ export const engineeringTables = {
     // Só usado quando technicianAccess === "selected".
     allowedTechnicianIds: v.optional(v.array(v.id("users"))),
     uploadedByUserId: v.id("users"),
+    ...externalRefFields,
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
   })
     .index("by_project", ["projectId"])
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
 
   // --- Hierarquia nova: Torre → Andar → Ambiente ---
   // Torre / Bloco de uma obra.
@@ -265,6 +310,10 @@ export const engineeringTables = {
     scheduledDate: v.optional(v.number()),
     installationDate: v.optional(v.number()),
     testDate: v.optional(v.number()),
+    // Startup (partida) feito pelo fabricante ou pela assistência: data e
+    // número do chamado. Série e responsável são os campos acima.
+    startupDate: v.optional(v.number()),
+    startupTicketNumber: v.optional(v.string()),
     checklistTemplateId: v.optional(v.id("checklistTemplates")),
   })
     .index("by_project", ["projectId"])

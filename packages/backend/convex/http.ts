@@ -1,5 +1,6 @@
 import { httpRouter } from "convex/server";
 import { registerClerkWebhookRoutes } from "./gateway/clerkWebhook";
+import { registerLiveLocationRoutes } from "./gateway/liveLocation";
 import { registerProtectedFileRoutes } from "./gateway/protectedFiles";
 import { registerServiceTokenRoutes } from "./gateway/serviceTokens";
 import { registerTakeoffAgentRoutes } from "./gateway/takeoffAgentProxy";
@@ -15,6 +16,7 @@ registerTakeoffAuthRoutes(http);
 registerTakeoffAgentRoutes(http);
 registerServiceTokenRoutes(http);
 registerProtectedFileRoutes(http);
+registerLiveLocationRoutes(http);
 registerClerkWebhookRoutes(http);
 
 export default http;
