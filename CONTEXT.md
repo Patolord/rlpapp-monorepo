@@ -160,8 +160,12 @@ UI: "Mapa", "Posição no mapa". Code: `projects.location` (`source`: `geocoded`
 Where a project sits on the map ("Mapa", `/mapa`). It comes, in this order,
 from a pin placed by hand, from the center of the geofence, or from the
 address found by the geocoder (OpenStreetMap's Nominatim; the last search is
-kept in `addressLookup`). People are never tracked: on the map each one
-appears where their last time clock punch of the day was, while in service.
+kept in `addressLookup`). Searches wait in one queue: a project whose
+`addressLookup.status` is `queued` is waiting, and a single worker
+(`addressLookupQueue` holds its lease) takes one project at a time, spaced as
+the service asks. On the map each person appears where their last time clock
+punch of the day was, while in service, or at their live location when they
+share it (see Live location).
 Avoid: coordinates, GPS (for the project's position).
 
 ### Project document

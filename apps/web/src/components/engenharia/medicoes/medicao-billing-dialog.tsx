@@ -6,11 +6,7 @@ import { formatCurrency, parseCurrencyToCents } from "@rlpapp/shared";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import {
-  fromDateInput,
-  toCurrencyInput,
-  toDateInput,
-} from "@/components/engenharia/medicoes/medicao-form-dialog";
+import { toCurrencyInput } from "@/components/engenharia/medicoes/medicao-form-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { runWithToast } from "@/lib/errors";
+import { civilDateFromInput, civilDateToInput } from "@/lib/civil-date";
 
 export interface MedicaoBilling {
   _id: Id<"medicoes">;
@@ -52,11 +49,11 @@ interface BillingForm {
 function billingFormOf(medicao: MedicaoBilling): BillingForm {
   return {
     invoiceNumber: medicao.invoiceNumber ?? "",
-    invoiceIssuedAt: toDateInput(medicao.invoiceIssuedAt),
-    dueDate: toDateInput(medicao.dueDate),
+    invoiceIssuedAt: civilDateToInput(medicao.invoiceIssuedAt),
+    dueDate: civilDateToInput(medicao.dueDate),
     retention: toCurrencyInput(medicao.retentionCents),
     directBilling: toCurrencyInput(medicao.directBillingCents),
-    receivedAt: toDateInput(medicao.receivedAt),
+    receivedAt: civilDateToInput(medicao.receivedAt),
     received: toCurrencyInput(medicao.receivedCents),
   };
 }
@@ -149,9 +146,9 @@ export function MedicaoBillingDialog({
           invoiceIssuedAt: ifChanged(
             invoiceIssuedAt,
             before.invoiceIssuedAt,
-            fromDateInput(invoiceIssuedAt)
+            civilDateFromInput(invoiceIssuedAt)
           ),
-          dueDate: ifChanged(dueDate, before.dueDate, fromDateInput(dueDate)),
+          dueDate: ifChanged(dueDate, before.dueDate, civilDateFromInput(dueDate)),
           retentionCents: ifChanged(retention, before.retention, retentionCents),
           directBillingCents: ifChanged(
             directBilling,
@@ -161,7 +158,7 @@ export function MedicaoBillingDialog({
           receivedAt: ifChanged(
             receivedAt,
             before.receivedAt,
-            fromDateInput(receivedAt)
+            civilDateFromInput(receivedAt)
           ),
           receivedCents: ifChanged(received, before.received, receivedCents),
         }),

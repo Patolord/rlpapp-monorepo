@@ -296,6 +296,7 @@ export async function updateContract(
     action: "update",
     tableName: "contracts",
     recordId: args.contractId,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
   });
 }
 

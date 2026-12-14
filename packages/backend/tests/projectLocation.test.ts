@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
-import { addressSearchQueries } from "../convex/model/engineering/addressGeocoder";
+import {
+  GEOCODER_SPACING_MS,
+  addressSearchQueries,
+} from "../convex/model/engineering/addressGeocoder";
 import { setup, withUser } from "./helpers";
 
 // Obras no mapa: a posição vem do pin marcado à mão, do centro da cerca do
@@ -119,6 +122,77 @@ describe("obras no mapa", () => {
     expect((await pinOf(legacyId)).positionSource).toBe("geocoded");
     // Nada mais a localizar: a obra sem endereço não entra na fila.
     expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });
+  });
+
+  test("pedir a busca de quem já está na fila não busca duas vezes", async () => {
+    const queries = fakeGeocoder(() => [{ lat: "-23.5649", lon: "-46.6520" }]);
+    const { admin, settle, createProject, pinOf } = await seed();
+    const projectId = await createProject("Obra 1823", 1823, "Av. Paulista, 1000, São Paulo");
+    // A busca automática ainda não rodou: a obra já espera na fila.
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });
+    await settle();
+    expect(queries).toEqual(["Av. Paulista, 1000, São Paulo"]);
+    expect((await pinOf(projectId)).positionSource).toBe("geocoded");
+  });
+
+  test("as buscas de pedidos diferentes saem uma de cada vez, com o intervalo do serviço", async () => {
+    const at: number[] = [];
+    const queries = fakeGeocoder(() => {
+      at.push(Date.now());
+      return [];
+    });
+    const { admin, settle, createProject } = await seed();
+    await createProject("Obra 1", 1, "Rua Um, 1, Santos - SP, 11010-000");
+    await createProject("Obra 2", 2, "Rua Dois, 2, Santos");
+    const third = await createProject("Obra 3", 3, "Rua Três, 3, Santos");
+    // Trocar o endereço na espera: só o novo é buscado.
+    await admin.mutation(api.projects.update, { projectId: third, address: "Rua Quatro, 4, Santos" });
+    await settle();
+
+    expect(queries).toEqual([
+      "Rua Um, 1, Santos - SP, 11010-000",
+      "Rua Um, 1, Santos - SP",
+      "Rua Dois, 2, Santos",
+      "Rua Quatro, 4, Santos",
+    ]);
+    for (let index = 1; index < at.length; index++) {
+      expect(at[index] - at[index - 1]).toBeGreaterThanOrEqual(GEOCODER_SPACING_MS);
+    }
+  });
+
+  test("localizar pelo endereço atende primeiro quem nunca foi buscado", async () => {
+    fakeGeocoder(() => []);
+    const { t, admin, pinOf } = await seed();
+    // Uma rodada do trabalhador por obra: mais iterações que o padrão.
+    const settle = () => t.finishAllScheduledFunctions(() => vi.runAllTimers(), 500);
+    // 101 obras antigas com endereço que o serviço não acha.
+    const ids = await t.run(async (ctx) => {
+      const inserted = [];
+      for (let index = 0; index < 101; index++) {
+        inserted.push(
+          await ctx.db.insert("projects", {
+            name: `Obra antiga ${index}`,
+            slug: `obra-antiga-${index}`,
+            address: `Rua Antiga, ${index}, Santos`,
+            floors: [],
+            createdAt: T0,
+          })
+        );
+      }
+      return inserted;
+    });
+    const oldest = ids[0];
+
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 100 });
+    await settle();
+    expect((await pinOf(oldest)).lookupStatus).toBe("not_requested");
+
+    // A segunda rodada começa por quem ficou de fora, não pelas mesmas 100.
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 100 });
+    await settle();
+    expect((await pinOf(oldest)).lookupStatus).toBe("not_found");
+    const pins = await admin.query(api.projects.listMapPins, {});
+    expect(pins.filter((pin) => pin.lookupStatus === "not_found")).toHaveLength(101);
   });
 
   test("mudar o endereço descarta a posição antiga e busca a nova", async () => {

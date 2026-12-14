@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation } from "convex/react";
@@ -136,9 +136,16 @@ export function EditEquipmentDialog({
   const [startupDate, setStartupDate] = useState("");
   const [startupTicketNumber, setStartupTicketNumber] = useState("");
   const [saving, setSaving] = useState(false);
+  // O startup como o diálogo o mostrava ao abrir: só o que a pessoa mudou é
+  // enviado, para não apagar o que um agente gravou com o diálogo aberto.
+  const openedStartup = useRef({ date: "", ticket: "" });
 
   useEffect(() => {
     if (item) {
+      openedStartup.current = {
+        date: toDateInputValue(item.startupDate),
+        ticket: item.startupTicketNumber ?? "",
+      };
       setSystemId(item.systemId);
       setKind(item.kind);
       setModelo(item.modelo ?? "");
@@ -173,11 +180,20 @@ export function EditEquipmentDialog({
           serialNumber: serialNumber.trim() || undefined,
           deadline: toTimestamp(deadline) ?? null,
         });
-        await setStartup({
-          itemId: item._id,
-          startupDate: startup,
-          startupTicketNumber: startupTicketNumber.trim() || null,
-        });
+        // Campo intocado fica de fora (o backend mantém o valor atual);
+        // campo esvaziado vai como `null`, que limpa.
+        const opened = openedStartup.current;
+        const dateChanged = startupDate !== opened.date;
+        const ticketChanged = startupTicketNumber.trim() !== opened.ticket.trim();
+        if (dateChanged || ticketChanged) {
+          await setStartup({
+            itemId: item._id,
+            startupDate: dateChanged ? startup : undefined,
+            startupTicketNumber: ticketChanged
+              ? startupTicketNumber.trim() || null
+              : undefined,
+          });
+        }
       },
       "Equipamento atualizado",
       "Não foi possível atualizar o equipamento"

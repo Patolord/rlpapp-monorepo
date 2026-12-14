@@ -993,9 +993,16 @@ export const procurementTables = {
     updatedAt: v.optional(v.number()),
   })
     .index("by_week_start", ["weekStart"])
-    .index("by_supplier", ["supplierId"])
-    .index("by_project", ["projectId"])
-    .index("by_projectId_and_supplierId", ["projectId", "supplierId"])
+    // Os filtros da lista terminam em `receivedAt`: "as mais recentes" é pela
+    // data da proposta, não pela ordem em que foram lançadas.
+    .index("by_receivedAt", ["receivedAt"])
+    .index("by_supplierId_and_receivedAt", ["supplierId", "receivedAt"])
+    .index("by_projectId_and_receivedAt", ["projectId", "receivedAt"])
+    .index("by_projectId_and_supplierId_and_receivedAt", [
+      "projectId",
+      "supplierId",
+      "receivedAt",
+    ])
     .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
   // Proposals sent by the RLP Takeoff desktop app (`takeoffMaterials.proposeAsUser`).
   // One row per clientId so the app can retry the call safely.

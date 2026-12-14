@@ -270,6 +270,29 @@ describe("medições por referência externa e faturamento", () => {
     ).rejects.toThrow("não pode ser negativo");
   });
 
+  test("vencimento no mesmo dia da emissão vale, qualquer que seja a hora gravada", async () => {
+    const { admin, projectId, contractId } = await seedContract();
+    const medicaoId = await admin.mutation(api.medicoes.createMedicao, {
+      contractId,
+      basis: "percentual",
+      percent: 10,
+      referenceDate: T0,
+    });
+    // Emissão importada pela API ao meio-dia UTC; vencimento lançado à
+    // meia-noite de Brasília (03:00Z) do mesmo dia.
+    const issuedAt = Date.UTC(2026, 5, 10, 12);
+    const sameDayLocalMidnight = Date.UTC(2026, 5, 10, 3);
+    await admin.mutation(api.medicoes.setBilling, { medicaoId, invoiceIssuedAt: issuedAt });
+    await admin.mutation(api.medicoes.setBilling, { medicaoId, dueDate: sameDayLocalMidnight });
+    const [medicao] = await admin.query(api.medicoes.listMedicoes, { projectId });
+    expect(medicao).toMatchObject({ invoiceIssuedAt: issuedAt, dueDate: sameDayLocalMidnight });
+
+    // A véspera continua recusada.
+    await expect(
+      admin.mutation(api.medicoes.setBilling, { medicaoId, dueDate: Date.UTC(2026, 5, 9, 12) })
+    ).rejects.toThrow("anterior à emissão");
+  });
+
   test("a mesma referência não entra em duas medições", async () => {
     const { admin, contractId } = await seedContract();
     await admin.mutation(api.medicoes.upsertMedicao, medicaoArgs(contractId));
@@ -358,6 +381,71 @@ describe("propostas por referência externa", () => {
 
     const all = await admin.query(api.quoteProposals.list, {});
     expect(all).toHaveLength(3);
+  });
+
+  test("trocar a obra pelo upsert leva junto os preços da proposta", async () => {
+    const { t, admin, projectId, otherProjectId, supplierId } = await seedSupplier();
+    const args = {
+      supplierId,
+      receivedAt: T0,
+      projectId,
+      source: "purchase" as const,
+      lines: [
+        { rawDescription: "Tubo de cobre 3/8", unitPriceCents: 4_500, quantity: 20 },
+        { rawDescription: "Tubo de cobre 5/8", unitPriceCents: 7_900, quantity: 20 },
+      ],
+      externalSource: "CO",
+      externalId: "26.37787",
+    };
+    const { priceEventIds } = await admin.mutation(api.quoteProposals.upsert, args);
+    // Um preço que alguém já tinha ligado a outra obra à mão fica onde está.
+    const independentProjectId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("projects", {
+        name: "Obra 1801",
+        slug: "obra-1801",
+        floors: [],
+        createdAt: T0,
+      });
+      await ctx.db.patch("priceEvents", priceEventIds[1], { projectId: id });
+      return id;
+    });
+
+    await admin.mutation(api.quoteProposals.upsert, { ...args, projectId: otherProjectId });
+
+    const idsOf = async (project: typeof projectId) =>
+      (await admin.query(api.priceEvents.list, { projectId: project, now: T0 })).map(
+        (event) => event._id
+      );
+    expect(await idsOf(projectId)).toEqual([]);
+    expect(await idsOf(otherProjectId)).toEqual([priceEventIds[0]]);
+    expect(await idsOf(independentProjectId)).toEqual([priceEventIds[1]]);
+    const ofOther = await admin.query(api.quoteProposals.list, { projectId: otherProjectId });
+    expect(ofOther.map((proposal) => proposal.externalId)).toEqual(["26.37787"]);
+  });
+
+  test("o limite da lista vale pela data de recebimento, não pela ordem de lançamento", async () => {
+    const { admin, projectId, supplierId } = await seedSupplier();
+    const create = (receivedAt: number, externalId: string) =>
+      admin.mutation(api.quoteProposals.upsert, {
+        supplierId,
+        receivedAt,
+        projectId,
+        lines: [{ rawDescription: "Isolamento 3/8", unitPriceCents: 900 }],
+        externalSource: "CO",
+        externalId,
+      });
+    // A proposta mais nova entra antes; a mais antiga é importada depois.
+    await create(T0 + DAY, "02-11");
+    await create(T0, "01-11");
+
+    const newest = async (filter: { projectId?: typeof projectId; supplierId?: typeof supplierId }) =>
+      (await admin.query(api.quoteProposals.list, { ...filter, limit: 1 })).map(
+        (proposal) => proposal.externalId
+      );
+    expect(await newest({ projectId })).toEqual(["02-11"]);
+    expect(await newest({ projectId, supplierId })).toEqual(["02-11"]);
+    expect(await newest({ supplierId })).toEqual(["02-11"]);
+    expect(await newest({})).toEqual(["02-11"]);
   });
 });
 
@@ -551,5 +639,78 @@ describe("auditoria: quem lançou", () => {
       source: "PRC:26.37475APRC",
     });
     expect(byAction.update).toMatchObject({ agentTokenName: null });
+  });
+
+  test("a atualização por referência externa também registra a origem", async () => {
+    const seeded = await seed();
+    const { admin } = seeded;
+    const sourcesOf = async (tableName: string, recordId: string) => {
+      const logs = await admin.query(api.auditLogs.listByRecord, {
+        tableName,
+        recordId,
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+      return Object.fromEntries(logs.page.map((log) => [log.action, log.source]));
+    };
+
+    const { contractId } = await admin.mutation(api.contracts.upsert, contractArgs(seeded));
+    await admin.mutation(api.contracts.upsert, {
+      ...contractArgs(seeded),
+      title: "Contrato climatização (rev. 1)",
+    });
+    expect(await sourcesOf("contracts", contractId)).toEqual({
+      create: "PRC:26.37475APRC",
+      update: "PRC:26.37475APRC",
+    });
+
+    const supplier = { name: "Dufrio", externalSource: "OMIE", externalId: "77" };
+    const { supplierId } = await admin.mutation(api.suppliers.upsert, supplier);
+    await admin.mutation(api.suppliers.upsert, { ...supplier, phone: "11 4000-1000" });
+    expect(await sourcesOf("suppliers", supplierId)).toEqual({
+      create: "OMIE:77",
+      update: "OMIE:77",
+    });
+
+    const proposal = {
+      supplierId,
+      receivedAt: T0,
+      lines: [{ rawDescription: "Isolamento 3/8", unitPriceCents: 900 }],
+      externalSource: "CO",
+      externalId: "26.37787",
+    };
+    const { proposalId } = await admin.mutation(api.quoteProposals.upsert, proposal);
+    await admin.mutation(api.quoteProposals.upsert, { ...proposal, paymentTerms: "28 DDL" });
+    expect(await sourcesOf("quoteProposals", proposalId)).toEqual({
+      create: "CO:26.37787",
+      update: "CO:26.37787",
+    });
+
+    const medicao = {
+      contractId,
+      basis: "valor_fixo" as const,
+      amountCents: 40_000,
+      referenceDate: T0,
+      externalSource: "NF",
+      externalId: "1001",
+    };
+    const { medicaoId } = await admin.mutation(api.medicoes.upsertMedicao, medicao);
+    await admin.mutation(api.medicoes.upsertMedicao, { ...medicao, invoiceNumber: "1001" });
+    expect(await sourcesOf("medicoes", medicaoId)).toEqual({
+      create: "NF:1001",
+      update: "NF:1001",
+    });
+
+    // Um contrato lançado à mão que ganha a referência: o vínculo tem origem.
+    const manualId = await admin.mutation(api.contracts.create, {
+      ...contractArgs(seeded),
+      externalSource: undefined,
+      externalId: undefined,
+    });
+    await admin.mutation(api.contracts.update, {
+      contractId: manualId,
+      externalSource: "PRC",
+      externalId: "26.99999",
+    });
+    expect((await sourcesOf("contracts", manualId)).update).toBe("PRC:26.99999");
   });
 });

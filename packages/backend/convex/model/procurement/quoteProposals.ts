@@ -92,7 +92,9 @@ async function assertNotDuplicate(
   const wanted = normalizeText(reference);
   for await (const proposal of ctx.db
     .query("quoteProposals")
-    .withIndex("by_supplier", (q) => q.eq("supplierId", supplierId))) {
+    .withIndex("by_supplierId_and_receivedAt", (q) =>
+      q.eq("supplierId", supplierId)
+    )) {
     if (proposal._id === excludeId) continue;
     if (proposal.reference && normalizeText(proposal.reference) === wanted) {
       throw ruleViolation(
@@ -243,6 +245,8 @@ export async function upsertQuoteProposal(
     reference: input.reference,
     projectId: input.projectId,
     notes: input.notes,
+    externalSource: input.externalSource,
+    externalId: input.externalId,
   });
   const events = await ctx.db
     .query("priceEvents")
@@ -272,7 +276,9 @@ export type UpdateQuoteProposalInput = ExternalRefInput & {
 /**
  * Corrige os dados da proposta. Fornecedor, data e validade valem para todas
  * as linhas: os priceEvents ligados acompanham (no máximo MAX_PROPOSAL_LINES,
- * o limite que todo caminho de ligação respeita).
+ * o limite que todo caminho de ligação respeita). A obra também acompanha, nos
+ * preços que estavam na obra da proposta; um preço ligado à mão a outra obra
+ * fica onde está.
  */
 export async function updateQuoteProposal(
   ctx: MutationCtx,
@@ -314,6 +320,12 @@ export async function updateQuoteProposal(
     await assertNotDuplicate(ctx, supplierId, reference, proposal._id);
   }
 
+  const projectId =
+    input.projectId === undefined
+      ? proposal.projectId
+      : (input.projectId ?? undefined);
+  const projectChanged = projectId !== proposal.projectId;
+
   await ctx.db.patch("quoteProposals", proposal._id, {
     ...externalRef,
     supplierId,
@@ -330,29 +342,29 @@ export async function updateQuoteProposal(
         ? proposal.freight
         : (input.freight ?? undefined),
     reference,
-    projectId:
-      input.projectId === undefined
-        ? proposal.projectId
-        : (input.projectId ?? undefined),
+    projectId,
     notes: input.notes === undefined ? proposal.notes : trimmed(input.notes),
     updatedAt: Date.now(),
   });
 
-  if (
+  const headerChanged =
     supplierChanged ||
     input.receivedAt !== undefined ||
-    input.validUntil !== undefined
-  ) {
+    input.validUntil !== undefined;
+  if (headerChanged || projectChanged) {
     for await (const event of ctx.db
       .query("priceEvents")
       .withIndex("by_quote_proposal", (q) =>
         q.eq("quoteProposalId", proposal._id)
       )) {
       await ctx.db.patch("priceEvents", event._id, {
-        supplierId,
-        supplierNameRaw,
-        occurredAt: receivedAt,
-        validUntil,
+        ...(headerChanged
+          ? { supplierId, supplierNameRaw, occurredAt: receivedAt, validUntil }
+          : {}),
+        // Só os preços que estavam na obra da proposta mudam de obra com ela.
+        ...(projectChanged && event.projectId === proposal.projectId
+          ? { projectId }
+          : {}),
       });
     }
   }
@@ -361,6 +373,7 @@ export async function updateQuoteProposal(
     action: "update",
     tableName: "quoteProposals",
     recordId: proposal._id,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
   });
 }
 

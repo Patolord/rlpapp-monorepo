@@ -1,39 +1,46 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { geocodeAddress } from "./model/engineering/addressGeocoder";
+import type { Id } from "./_generated/dataModel";
+import { internalAction, internalMutation } from "./_generated/server";
 import {
-  addressToLookUp as readAddressToLookUp,
+  type AddressLookupResult,
+  geocodeAddress,
+} from "./model/engineering/addressGeocoder";
+import {
+  claimNextAddressLookup,
   saveAddressLookup,
 } from "./model/engineering/projectLocation";
 
-// Busca do endereço de uma obra no geocodificador, agendada quando o endereço
-// muda ou por projects:locateByAddress. A posição achada vira o pin da obra.
+// Trabalhador da fila de busca de endereços das obras: atende uma obra por
+// rodada e a gravação do resultado agenda a rodada seguinte. A fila e o
+// intervalo entre as buscas estão em model/engineering/projectLocation.ts.
 
-export const lookup = internalAction({
-  args: { projectId: v.id("projects") },
+export const drain = internalAction({
+  args: {},
   returns: v.null(),
-  handler: async (ctx, args) => {
-    const address: string | null = await ctx.runQuery(
-      internal.projectGeocoding.addressToLookUp,
-      args
-    );
-    if (!address) return null;
-    const result = await geocodeAddress(address);
-    await ctx.runMutation(internal.projectGeocoding.saveLookup, {
-      projectId: args.projectId,
-      address,
-      result,
-    });
+  handler: async (ctx) => {
+    const next: { projectId: Id<"projects">; address: string } | null =
+      await ctx.runMutation(internal.projectGeocoding.claimNext, {});
+    if (!next) return null;
+    let result: AddressLookupResult;
+    try {
+      result = await geocodeAddress(next.address);
+    } catch {
+      result = { status: "failed" };
+    }
+    await ctx.runMutation(internal.projectGeocoding.saveLookup, { ...next, result });
     return null;
   },
 });
 
-export const addressToLookUp = internalQuery({
-  args: { projectId: v.id("projects") },
-  returns: v.union(v.string(), v.null()),
-  handler: async (ctx, args) => {
-    return await readAddressToLookUp(ctx, args.projectId);
+export const claimNext = internalMutation({
+  args: {},
+  returns: v.union(
+    v.object({ projectId: v.id("projects"), address: v.string() }),
+    v.null()
+  ),
+  handler: async (ctx) => {
+    return await claimNextAddressLookup(ctx);
   },
 });
 

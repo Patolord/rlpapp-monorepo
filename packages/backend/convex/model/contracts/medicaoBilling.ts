@@ -118,12 +118,24 @@ export function medicaoBillingPatch(input: MedicaoBillingInput): Partial<Billing
   return patch;
 }
 
-/** A nota não vence antes de ser emitida. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BRT_OFFSET_MS = -3 * 60 * 60 * 1000;
+
+/** O dia (em Brasília) em que o instante cai, contado em dias inteiros. */
+function brtDay(ms: number): number {
+  return Math.floor((ms + BRT_OFFSET_MS) / DAY_MS);
+}
+
+/**
+ * A nota não vence antes de ser emitida. São datas sem hora: a comparação é
+ * pelo dia, para que o meio-dia UTC de uma carga pela API e a meia-noite local
+ * de um lançamento antigo, no mesmo dia, não se recusem.
+ */
 export function assertCoherentBilling(billing: BillingDoc): void {
   if (
     billing.invoiceIssuedAt !== undefined &&
     billing.dueDate !== undefined &&
-    billing.dueDate < billing.invoiceIssuedAt
+    brtDay(billing.dueDate) < brtDay(billing.invoiceIssuedAt)
   ) {
     throw ruleViolation("O vencimento não pode ser anterior à emissão da nota");
   }

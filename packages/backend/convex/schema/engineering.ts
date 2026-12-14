@@ -159,7 +159,17 @@ export const engineeringTables = {
     .index("by_status", ["status"])
     .index("by_responsible", ["responsibleId"])
     .index("by_customer", ["customerId"])
-    .index("by_legacy_number", ["legacyNumber"]),
+    .index("by_legacy_number", ["legacyNumber"])
+    // A fila de busca de endereços: as obras "queued", da que espera há mais tempo.
+    .index("by_addressLookup_status_and_checkedAt", [
+      "addressLookup.status",
+      "addressLookup.checkedAt",
+    ]),
+  // Trabalhador da fila de busca de endereços (uma linha só): até quando ele é
+  // dado como vivo. Ver model/engineering/projectLocation.ts.
+  addressLookupQueue: defineTable({
+    leaseUntil: v.number(),
+  }),
   // Documentos (PDF) anexados à obra pela engenharia, com acesso opcional
   // para os técnicos de campo visualizarem/baixarem.
   projectDocuments: defineTable({

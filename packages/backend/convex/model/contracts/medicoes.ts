@@ -245,11 +245,16 @@ export type UpdateMedicaoInput = {
   referenceDate?: number;
 };
 
-/** Edita uma medição em rascunho, recalculando o valor pelo % do contrato. */
+/**
+ * Edita uma medição em rascunho, recalculando o valor pelo % do contrato.
+ * `source` é a origem que vai para a auditoria quando a edição vem de uma
+ * carga por referência externa.
+ */
 export async function updateDraftMedicao(
   ctx: MutationCtx,
   user: Doc<"users">,
-  input: UpdateMedicaoInput
+  input: UpdateMedicaoInput,
+  options: { source?: string } = {}
 ): Promise<void> {
   const medicao = await ctx.db.get("medicoes", input.medicaoId);
   if (!medicao) throw notFound("Medição não encontrada");
@@ -289,6 +294,7 @@ export async function updateDraftMedicao(
     action: "update",
     tableName: "medicoes",
     recordId: input.medicaoId,
+    source: options.source,
   });
 }
 
@@ -338,6 +344,7 @@ export async function setMedicaoBilling(
     tableName: "medicoes",
     recordId: input.medicaoId,
     details: `Medição nº ${medicao.sequence}: faturamento atualizado`,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
     changes,
   });
 }
@@ -368,14 +375,19 @@ export async function upsertMedicao(
   }
 
   if (existing.status === "rascunho") {
-    await updateDraftMedicao(ctx, user, {
-      medicaoId: existing._id,
-      description: input.description,
-      basis: input.basis,
-      percent: input.percent,
-      amountCents: input.amountCents,
-      referenceDate: input.referenceDate,
-    });
+    await updateDraftMedicao(
+      ctx,
+      user,
+      {
+        medicaoId: existing._id,
+        description: input.description,
+        basis: input.basis,
+        percent: input.percent,
+        amountCents: input.amountCents,
+        referenceDate: input.referenceDate,
+      },
+      { source: externalRefLabel(ref) }
+    );
   } else {
     const contract = await ctx.db.get("contracts", existing.contractId);
     if (!contract) throw notFound("Contrato não encontrado");

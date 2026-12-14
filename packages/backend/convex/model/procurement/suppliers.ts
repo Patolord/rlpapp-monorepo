@@ -404,6 +404,7 @@ export async function updateSupplier(
     tableName: "suppliers",
     recordId: input.supplierId,
     entityLabel: after.name,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
     changes: diffFields(before, after, [...SUPPLIER_AUDIT_FIELDS]),
     snapshotBefore: before,
     snapshotAfter: after,

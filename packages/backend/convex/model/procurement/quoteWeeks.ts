@@ -142,7 +142,7 @@ export async function listQuoteProposals(
   if (input.projectId && input.supplierId) {
     proposals = await ctx.db
       .query("quoteProposals")
-      .withIndex("by_projectId_and_supplierId", (q) =>
+      .withIndex("by_projectId_and_supplierId_and_receivedAt", (q) =>
         q.eq("projectId", input.projectId).eq("supplierId", input.supplierId)
       )
       .order("desc")
@@ -150,19 +150,23 @@ export async function listQuoteProposals(
   } else if (input.projectId) {
     proposals = await ctx.db
       .query("quoteProposals")
-      .withIndex("by_project", (q) => q.eq("projectId", input.projectId))
+      .withIndex("by_projectId_and_receivedAt", (q) =>
+        q.eq("projectId", input.projectId)
+      )
       .order("desc")
       .take(limit);
   } else if (input.supplierId) {
     proposals = await ctx.db
       .query("quoteProposals")
-      .withIndex("by_supplier", (q) => q.eq("supplierId", input.supplierId))
+      .withIndex("by_supplierId_and_receivedAt", (q) =>
+        q.eq("supplierId", input.supplierId)
+      )
       .order("desc")
       .take(limit);
   } else {
     proposals = await ctx.db
       .query("quoteProposals")
-      .withIndex("by_week_start")
+      .withIndex("by_receivedAt")
       .order("desc")
       .take(limit);
   }
@@ -170,9 +174,8 @@ export async function listQuoteProposals(
     ctx,
     proposals.flatMap((p) => (p.supplierId ? [p.supplierId] : []))
   );
-  return proposals
-    .map((proposal) => toSummary(proposal, names))
-    .sort((a, b) => b.receivedAt - a.receivedAt);
+  // Os índices já devolvem pela data de recebimento, da mais nova para a mais antiga.
+  return proposals.map((proposal) => toSummary(proposal, names));
 }
 
 /**
