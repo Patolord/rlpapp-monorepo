@@ -1,0 +1,283 @@
+# API HTTP para agentes (`/api/v1`)
+
+Toda função pública do backend pode ser chamada por HTTP com um token de agente. Este documento
+é o contrato da API: como autenticar, como descobrir funções, como ler erros e como uma
+automação carrega dados sem duplicar.
+
+Código: [`packages/backend/convex/gateway/v1.ts`](../packages/backend/convex/gateway/v1.ts).
+Configuração do deployment: [`README.md`](../README.md) (API HTTP para agentes).
+
+## Autenticação
+
+Cada usuário interno cria seus tokens em **Minha conta → Agentes** (`/conta/agentes`). O token
+(`rlp_…`) age em nome do dono, com os acessos e permissões dele, e é de dois tipos:
+
+- `read_only`: só executa queries.
+- `full_access`: também executa mutations e actions.
+
+Envie-o em todas as chamadas:
+
+```
+Authorization: Bearer rlp_…
+```
+
+A base é `https://<deployment>.convex.site/api/v1` (o host `.convex.site` do deployment Convex,
+não o do app web). Revogar um token vale na hora. Tokens não gerenciam tokens: `agentTokens:*`
+nunca é exposto.
+
+## Endpoints
+
+| Método e caminho | O que faz |
+| --- | --- |
+| `GET /api/v1` | Índice dos endpoints (sem autenticação) |
+| `GET /api/v1/me` | Em nome de quem o token age (`user`, `agent_token`) |
+| `GET /api/v1/functions` | Catálogo das funções que a API executa |
+| `POST /api/v1/query` | Executa uma query: `{ "path": "modulo:funcao", "args": {} }` |
+| `GET /api/v1/query?path=…&args=…` | O mesmo, com `args` como JSON na query string |
+| `POST /api/v1/mutation` | Executa uma mutation |
+| `POST /api/v1/action` | Executa uma action |
+| `POST /api/v1/run/<modulo:funcao>` | Executa uma função de qualquer tipo: `{ "args": {} }` |
+| `POST /api/v1/auth/token` | Troca o token de agente por um JWT curto, para clientes Convex diretos |
+| `GET /.well-known/jwks.json` | Chave pública que assina esses JWTs |
+
+O caminho da função aceita `modulo:funcao` (canônico), `modulo/funcao` e `modulo.funcao`.
+
+Resposta de sucesso:
+
+```json
+{ "data": <o que a função devolve> }
+```
+
+### Descobrir funções
+
+`GET /api/v1/functions` devolve cada função com tipo, requisito de acesso, se este token pode
+chamá-la (`allowedForToken`) e os argumentos com seus tipos. Filtros: `module` (ex.:
+`medicoes`), `type` (`query`, `mutation`, `action`), `search` (trecho do caminho) e
+`allowed=true` (só o que este token pode chamar).
+
+```bash
+API=https://<deployment>.convex.site/api/v1
+curl "$API/functions?module=medicoes&allowed=true" -H "Authorization: Bearer rlp_…"
+curl "$API/functions?search=upsert" -H "Authorization: Bearer rlp_…"
+```
+
+Um caminho errado devolve `404` com os caminhos mais parecidos ou com o que o módulo exporta.
+
+## Erros
+
+```json
+{ "error": { "code": "RULE_VIOLATION", "message": "…", "details": { } } }
+```
+
+| `code` | HTTP | Quando |
+| --- | --- | --- |
+| `UNAUTHENTICATED` | 401 | Token ausente, inválido, expirado ou revogado |
+| `UNAUTHORIZED` | 403 | Token `read_only` tentando gravar |
+| `FORBIDDEN` | 403 | O dono do token não tem a permissão que a função exige |
+| `NOT_FOUND` | 404 | Função ou registro inexistente |
+| `ALREADY_EXISTS` | 409 | Já existe um registro igual (inclusive com a mesma referência externa) |
+| `CONFLICT` | 409 | Escrita concorrente; repita a chamada |
+| `RULE_VIOLATION` | 422 | A regra de negócio recusou (mensagem em português, pronta para mostrar) |
+| `VALIDATION_ERROR` | 400 | Argumentos fora do validador; `details` aponta o campo |
+| `RATE_LIMITED` | 429 | Muitas chamadas em pouco tempo; espere e repita |
+| `NOT_CONFIGURED` | 503 | O deployment não tem a chave de assinatura |
+| `FUNCTION_ERROR` | 400 | A função falhou por outro motivo |
+| `INTERNAL_ERROR` | 500 | Falha do gateway |
+
+## Convenções de dados
+
+- **Datas** são números: milissegundos desde 1970 (UTC). Para uma data sem hora, use o
+  meio-dia UTC do dia (`Date.UTC(2026, 5, 10, 12)`), que cai no mesmo dia em qualquer fuso do
+  Brasil.
+- **Dinheiro** é em centavos inteiros (`amountCents: 1234567` = R$ 12.345,67).
+- **Ids** são os `_id` do Convex, como string. Um id de outra tabela é recusado com
+  `VALIDATION_ERROR`.
+- Em `update`, campo omitido fica como está; nos campos que aceitam, `null` limpa o valor.
+
+## Referência externa: carregar sem duplicar
+
+Uma automação que lê e-mails ou planilhas precisa poder repetir a carga. Para isso, contratos,
+medições, propostas, fornecedores e documentos de obra guardam de onde vieram:
+
+- `externalSource`: o tipo de documento de origem, em maiúsculas (`"CO"`, `"NF"`, `"PRC"`,
+  `"COBRANCA_GERAL"`). Até 32 caracteres: letras, dígitos, `_`, `.` e `-`. Minúsculas são
+  convertidas.
+- `externalId`: o identificador naquele documento, como está escrito nele (`"26.37787"`,
+  `"397/26"`). Até 120 caracteres; maiúsculas e minúsculas diferem.
+
+Os dois vão sempre juntos, e o par é único dentro de cada tabela. A regra é a mesma nos cinco
+recursos:
+
+| Chamada | Com uma referência já usada |
+| --- | --- |
+| `create` | Recusa com `ALREADY_EXISTS` |
+| `update` | Marca um registro existente com a referência (não dá para apagá-la) |
+| `upsert` | Atualiza o registro dessa referência; se não existe, cria |
+
+Todo `upsert` exige a referência e devolve o id e `created` (`true` se criou, `false` se já
+existia):
+
+| Função | Devolve | Se já existe |
+| --- | --- | --- |
+| `contracts:upsert` | `{ contractId, created }` | Atualiza o contrato e seus itens de serviço |
+| `medicoes:upsertMedicao` | `{ medicaoId, created }` | Rascunho: atualiza tudo. Fora do rascunho: só o faturamento; valor diferente é recusado |
+| `quoteProposals:upsert` | `{ proposalId, priceEventIds, created }` | Atualiza o cabeçalho; as linhas não são regravadas |
+| `suppliers:upsert` | `{ supplierId, created }` | Atualiza o cadastro |
+| `projectDocuments:upsert` | `{ documentId, created }` | Descarta o PDF recém-enviado e devolve o documento existente |
+
+Registros criados antes desta referência existir podem ser marcados depois, com o `update` do
+recurso (ou `medicoes:setBilling`), passando `externalSource` e `externalId`.
+
+A auditoria guarda a referência (`source`) e o token de agente que fez cada gravação.
+
+## Receitas
+
+Nos exemplos, `call` é:
+
+```bash
+call() { curl -sS "$API/$1" -H "Authorization: Bearer $RLP_TOKEN" \
+  -H "Content-Type: application/json" -d "$2"; }
+```
+
+### Contrato de venda ao cliente
+
+```bash
+call mutation '{
+  "path": "contracts:upsert",
+  "args": {
+    "externalSource": "PRC", "externalId": "1823-A",
+    "title": "Climatização do 3º andar",
+    "direction": "client_sale", "kind": "base",
+    "projectId": "<id da obra>", "customerId": "<id do cliente>",
+    "contractNumber": "397/26", "retentionPercent": 5,
+    "signedAt": 1781092800000,
+    "serviceItems": [{ "description": "Instalação", "valueCents": 48500000 }]
+  }
+}'
+```
+
+Um contrato precisa de pelo menos um item de serviço com valor maior que zero. Aditivo é
+`"kind": "addendum"` com `parentContractId`. Contratação de empreiteiro é
+`"direction": "contractor_hire"` com `contractorId`.
+
+### Medição com nota fiscal
+
+Medições existem para contratos de venda ao cliente ligados a uma obra.
+
+```bash
+call mutation '{
+  "path": "medicoes:upsertMedicao",
+  "args": {
+    "externalSource": "NF", "externalId": "4521",
+    "contractId": "<id do contrato>",
+    "basis": "valor_fixo", "amountCents": 9700000,
+    "referenceDate": 1781092800000,
+    "description": "Medição 3",
+    "invoiceNumber": "4521",
+    "invoiceIssuedAt": 1781092800000, "dueDate": 1783684800000,
+    "retentionCents": 485000, "directBillingCents": 0
+  }
+}'
+```
+
+`basis` é `percentual` (com `percent`), `valor_fixo` (com `amountCents`) ou
+`progresso_equipamentos`. Quando o dinheiro entra, registre o recebimento, em qualquer status:
+
+```bash
+call mutation '{
+  "path": "medicoes:setBilling",
+  "args": { "medicaoId": "<id>", "receivedAt": 1783684800000, "receivedCents": 9215000 }
+}'
+```
+
+O status (rascunho → enviada → aprovada → paga) anda um passo por vez com
+`medicoes:setMedicaoStatus`, que exige a permissão de aprovar medições. A data do status "paga"
+é a da chamada; a data real do recebimento é `receivedAt`.
+
+### Pedido de compra
+
+Um pedido de compra entra como proposta com `"source": "purchase"`: os preços das linhas passam
+a valer como preço pago.
+
+```bash
+call mutation '{
+  "path": "quoteProposals:upsert",
+  "args": {
+    "externalSource": "CO", "externalId": "26.37787",
+    "supplierId": "<id do fornecedor>", "projectId": "<id da obra>",
+    "receivedAt": 1781092800000, "reference": "26.37787CO",
+    "source": "purchase", "paymentTerms": "28 ddl",
+    "lines": [
+      { "materialId": "<id do material>", "unitPriceCents": 12990, "unit": "m", "quantity": 120 },
+      { "rawDescription": "Suporte para condensadora", "unitPriceCents": 8900, "quantity": 4 }
+    ]
+  }
+}'
+```
+
+`quoteProposals:list` filtra por `projectId` e por `supplierId`.
+
+### Documento de obra (PDF)
+
+O arquivo não passa pela API: ele vai direto para o armazenamento, em três passos.
+
+```bash
+# 1. URL de envio (vale por uma hora)
+UPLOAD_URL=$(call mutation '{"path":"projectDocuments:generateUploadUrl","args":{}}' | jq -r .data)
+
+# 2. Envio do PDF; a resposta traz o storageId
+STORAGE_ID=$(curl -sS -X POST "$UPLOAD_URL" -H "Content-Type: application/pdf" \
+  --data-binary @pedido.pdf | jq -r .storageId)
+
+# 3. Cadastro do documento na obra
+call mutation '{
+  "path": "projectDocuments:upsert",
+  "args": {
+    "externalSource": "CO", "externalId": "26.37787",
+    "projectId": "<id da obra>", "storageId": "'"$STORAGE_ID"'",
+    "name": "Pedido 26.37787CO", "technicianAccess": "none"
+  }
+}'
+```
+
+Só PDF é aceito. `technicianAccess` é `none`, `all` ou `selected` (com `allowedTechnicianIds`).
+Se o cadastro falhar, apague o arquivo enviado com `projectDocuments:discardUpload`.
+
+### Startup de equipamento
+
+```bash
+call mutation '{
+  "path": "projectEquipment:setStartup",
+  "args": {
+    "itemId": "<id do equipamento planejado>",
+    "serialNumber": "4T8K112233", "startupDate": 1781092800000,
+    "startupTicketNumber": "CH-88213", "responsibleId": "<id do usuário>"
+  }
+}'
+```
+
+Os ids dos equipamentos planejados vêm de `projects:getHierarchy`. O startup não muda o status
+do equipamento.
+
+### Observações e responsável da obra
+
+```bash
+call mutation '{
+  "path": "projects:update",
+  "args": { "projectId": "<id da obra>", "notes": "Acesso só após as 18h.", "responsibleId": "<id do usuário>" }
+}'
+```
+
+## Cliente Convex direto
+
+`POST /api/v1/auth/token` devolve `{ token, expires_in, deployment_url, … }`. Esse JWT serve em
+qualquer cliente Convex (`ConvexHttpClient`, `ConvexClient` com subscriptions) contra
+`deployment_url`, com as mesmas regras do token de agente. Ele dura pouco: peça outro quando
+expirar.
+
+## MCP
+
+O app web expõe as mesmas funções como ferramentas MCP em `/mcp`, com o mesmo token. As
+ferramentas desta página têm nomes próprios lá: `upsert_contract`, `upsert_measurement`,
+`set_measurement_billing`, `upsert_quote_proposal`, `upsert_supplier` e `set_equipment_startup`.
+Envio de arquivos não existe no MCP; use a API. Ver [`README.md`](../README.md) (MCP).

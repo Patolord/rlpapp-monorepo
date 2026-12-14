@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -35,6 +36,7 @@ interface ProjectInput {
   legacyNumber?: number | null;
   customerId?: Id<"customers"> | null;
   customerName?: string | null;
+  notes?: string | null;
 }
 
 const DIRECTION_LABELS = {
@@ -70,6 +72,7 @@ export function ProjectFormDialog({
     project?.customerId ?? ""
   );
   const [contractId, setContractId] = useState<string>("");
+  const [notes, setNotes] = useState(project?.notes ?? "");
   const [saving, setSaving] = useState(false);
 
   // Vincular contrato existente exige contratos.write (o backend confere).
@@ -110,6 +113,7 @@ export function ProjectFormDialog({
     setLegacyNumber(project?.legacyNumber?.toString() ?? "");
     setCustomerId(project?.customerId ?? "");
     setContractId("");
+    setNotes(project?.notes ?? "");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -139,6 +143,7 @@ export function ProjectFormDialog({
             ...(customerChanged
               ? { customerId: customerId as Id<"customers"> }
               : {}),
+            notes: notes.trim() || null,
           }),
         "Obra atualizada",
         "Não foi possível atualizar a obra"
@@ -252,6 +257,20 @@ export function ProjectFormDialog({
               </SelectContent>
             </Select>
           </div>
+
+          {isEdit && (
+            <div className="space-y-2">
+              <Label htmlFor="project-notes">Observações</Label>
+              <Textarea
+                id="project-notes"
+                rows={3}
+                maxLength={4000}
+                placeholder="Ex.: mesmo local da obra 1771; acesso pela portaria de serviço"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+          )}
 
           {!isEdit && (unassignedContracts?.length ?? 0) > 0 && (
             <div className="space-y-2">

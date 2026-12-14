@@ -112,6 +112,7 @@ export function EditEquipmentDialog({
   onClose: () => void;
 }) {
   const upsert = useMutation(api.projectEquipment.upsertInEnvironment);
+  const setStartup = useMutation(api.projectEquipment.setStartup);
   const [systemId, setSystemId] = useState<Id<"systems"> | null>(null);
   const [kind, setKind] = useState<"condensadora" | "evaporadora">(
     "evaporadora"
@@ -120,6 +121,8 @@ export function EditEquipmentDialog({
   const [capacidade, setCapacidade] = useState("");
   const [serialNumber, setSerialNumber] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [startupDate, setStartupDate] = useState("");
+  const [startupTicketNumber, setStartupTicketNumber] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -130,6 +133,8 @@ export function EditEquipmentDialog({
       setCapacidade(item.capacidade ?? "");
       setSerialNumber(item.serialNumber ?? "");
       setDeadline(toDateInputValue(item.deadline));
+      setStartupDate(toDateInputValue(item.startupDate));
+      setStartupTicketNumber(item.startupTicketNumber ?? "");
     }
   }, [item]);
 
@@ -138,8 +143,8 @@ export function EditEquipmentDialog({
     if (!item || !environmentId) return;
     setSaving(true);
     const ok = await runWithToast(
-      () =>
-        upsert({
+      async () => {
+        await upsert({
           itemId: item._id,
           environmentId,
           systemId: systemId ?? undefined,
@@ -148,7 +153,13 @@ export function EditEquipmentDialog({
           capacidade: capacidade.trim() || undefined,
           serialNumber: serialNumber.trim() || undefined,
           deadline: toTimestamp(deadline) ?? null,
-        }),
+        });
+        await setStartup({
+          itemId: item._id,
+          startupDate: toTimestamp(startupDate) ?? null,
+          startupTicketNumber: startupTicketNumber.trim() || null,
+        });
+      },
       "Equipamento atualizado",
       "Não foi possível atualizar o equipamento"
     );
@@ -232,6 +243,30 @@ export function EditEquipmentDialog({
                 type="date"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="edit-equip-startup-date">
+                Data do startup (opcional)
+              </Label>
+              <Input
+                id="edit-equip-startup-date"
+                type="date"
+                value={startupDate}
+                onChange={(e) => setStartupDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-equip-startup-ticket">
+                Chamado do startup (opcional)
+              </Label>
+              <Input
+                id="edit-equip-startup-ticket"
+                placeholder="Nº do chamado"
+                value={startupTicketNumber}
+                onChange={(e) => setStartupTicketNumber(e.target.value)}
               />
             </div>
           </div>

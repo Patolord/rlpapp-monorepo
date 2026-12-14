@@ -17,7 +17,12 @@ import {
   listSuppliers,
   removeSupplierContact,
   updateSupplier,
+  upsertSupplier,
 } from "./model/procurement/suppliers";
+import {
+  externalRefArgs,
+  requiredExternalRefArgs,
+} from "./model/kernel/externalRef";
 import {
   bulkSupplierItemValidator,
   contactValidator,
@@ -56,10 +61,28 @@ export const create = fornecedoresMutation({
   args: {
     name: v.string(),
     ...supplierFieldsValidator.fields,
+    ...externalRefArgs,
   },
   returns: v.id("suppliers"),
   handler: async (ctx, args) => {
     return await createSupplier(ctx, ctx.user, args);
+  },
+});
+
+/**
+ * Cria ou atualiza o fornecedor desta referência externa (`externalSource` +
+ * `externalId`). Para automações: repetir a chamada não duplica o cadastro.
+ * Um CNPJ/CPF já cadastrado em outro fornecedor continua sendo recusado.
+ */
+export const upsert = fornecedoresMutation({
+  args: {
+    name: v.string(),
+    ...supplierFieldsValidator.fields,
+    ...requiredExternalRefArgs,
+  },
+  returns: v.object({ supplierId: v.id("suppliers"), created: v.boolean() }),
+  handler: async (ctx, args) => {
+    return await upsertSupplier(ctx, ctx.user, args);
   },
 });
 
@@ -91,6 +114,7 @@ export const update = fornecedoresMutation({
     categories: v.optional(v.array(v.string())),
     notes: v.optional(v.string()),
     active: v.optional(v.boolean()),
+    ...externalRefArgs,
   },
   returns: v.null(),
   handler: async (ctx, args) => {

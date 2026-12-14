@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { getAgentTokenClaims } from "./agentTokens";
 
 export const AUDIT_SCHEMA_VERSION = 1;
 
@@ -32,6 +33,19 @@ function serializeSnapshot(value: unknown): string | undefined {
 }
 
 /**
+ * Token de agente que está fazendo a chamada, se houver: a escrita foi de um
+ * agente (MCP ou /api/v1) em nome do usuário, não do usuário no app.
+ */
+async function callingAgentTokenId(
+  ctx: MutationCtx
+): Promise<Id<"agentTokens"> | undefined> {
+  const identity = await ctx.auth.getUserIdentity();
+  const claims = identity ? getAgentTokenClaims(identity) : null;
+  if (!claims) return undefined;
+  return ctx.db.normalizeId("agentTokens", claims.tokenId) ?? undefined;
+}
+
+/**
  * Registra uma entrada no log de auditoria do sistema.
  * Deve ser chamado dentro de mutations, após uma escrita relevante.
  */
@@ -48,6 +62,7 @@ export async function logAudit(
     details: params.details,
     entityLabel: params.entityLabel,
     source: params.source,
+    agentTokenId: await callingAgentTokenId(ctx),
     schemaVersion: AUDIT_SCHEMA_VERSION,
     changes: params.changes,
     snapshotBefore: serializeSnapshot(params.snapshotBefore),
@@ -120,10 +135,17 @@ async function toAuditLogPage(
   const page = await Promise.all(
     result.page.map(async (log) => {
       const user = await ctx.db.get("users", log.userId);
+      const agentToken = log.agentTokenId
+        ? await ctx.db.get("agentTokens", log.agentTokenId)
+        : null;
       return {
         _id: log._id,
         userId: log.userId,
         userName: user?.name ?? null,
+        // Nome do token quando a escrita veio de um agente; null = no app.
+        agentTokenName: log.agentTokenId
+          ? (agentToken?.name ?? "Agente removido")
+          : null,
         action: log.action,
         tableName: log.tableName,
         recordId: log.recordId,

@@ -109,6 +109,8 @@ export function ContractFormDialog({
   const [customerId, setCustomerId] = useState<string>("");
   const [contractorId, setContractorId] = useState<string>("");
   const [signedAt, setSignedAt] = useState("");
+  const [contractNumber, setContractNumber] = useState("");
+  const [retentionPercent, setRetentionPercent] = useState("");
   const [notes, setNotes] = useState("");
   const [serviceRows, setServiceRows] = useState<ServiceRow[]>([
     newServiceRow(),
@@ -145,6 +147,12 @@ export function ContractFormDialog({
       setCustomerId(detail.customerId ?? "");
       setContractorId(detail.contractorId ?? "");
       setSignedAt(toDateInput(detail.signedAt));
+      setContractNumber(detail.contractNumber ?? "");
+      setRetentionPercent(
+        detail.retentionPercent != null
+          ? String(detail.retentionPercent).replace(".", ",")
+          : ""
+      );
       setNotes(detail.notes ?? "");
       setServiceRows(
         detail.serviceItems.length > 0
@@ -163,6 +171,8 @@ export function ContractFormDialog({
     setCustomerId(defaultCustomerId ?? "");
     setContractorId("");
     setSignedAt("");
+    setContractNumber("");
+    setRetentionPercent("");
     setNotes("");
     setServiceRows([newServiceRow()]);
     setHydratedFor("new");
@@ -216,6 +226,14 @@ export function ContractFormDialog({
       return;
     }
 
+    const retention = retentionPercent.trim()
+      ? Number.parseFloat(retentionPercent.replace(",", "."))
+      : null;
+    if (retention !== null && !(retention >= 0 && retention <= 100)) {
+      toast.error("A retenção deve ser um percentual entre 0 e 100");
+      return;
+    }
+
     setSaving(true);
     const payload = {
       title: title.trim(),
@@ -241,10 +259,14 @@ export function ContractFormDialog({
               contractId,
               ...payload,
               signedAt: fromDateInput(signedAt),
+              contractNumber: contractNumber.trim() || null,
+              retentionPercent: retention,
             })
           : createContract({
               ...payload,
               signedAt: fromDateInput(signedAt) ?? undefined,
+              contractNumber: contractNumber.trim() || undefined,
+              retentionPercent: retention ?? undefined,
             }),
       isEdit ? "Contrato atualizado" : "Contrato criado",
       isEdit
@@ -374,6 +396,25 @@ export function ContractFormDialog({
             />
 
             <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="contract-number">Número do contrato</Label>
+                <Input
+                  id="contract-number"
+                  placeholder="Ex.: 397/26"
+                  value={contractNumber}
+                  onChange={(e) => setContractNumber(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="contract-retention">Retenção (%)</Label>
+                <Input
+                  id="contract-retention"
+                  inputMode="decimal"
+                  placeholder="Ex.: 5"
+                  value={retentionPercent}
+                  onChange={(e) => setRetentionPercent(e.target.value)}
+                />
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="contract-signed">Data de assinatura</Label>
                 <Input

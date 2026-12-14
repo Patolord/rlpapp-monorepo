@@ -210,6 +210,15 @@ export function ContractsPage({
                           {contract.parentTitle && (
                             <span>de {contract.parentTitle}</span>
                           )}
+                          {contract.contractNumber && (
+                            <span>· nº {contract.contractNumber}</span>
+                          )}
+                          {contract.retentionPercent != null && (
+                            <span>
+                              · retenção de{" "}
+                              {String(contract.retentionPercent).replace(".", ",")}%
+                            </span>
+                          )}
                           {contract.signedAt && (
                             <span>
                               · assinado {formatDate(contract.signedAt)}

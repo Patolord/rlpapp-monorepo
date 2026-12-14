@@ -8,6 +8,7 @@ import {
   type ContractDirection,
 } from "./rules";
 import { listContractServiceItems } from "./serviceItems";
+import { externalRefOf } from "../kernel/externalRef";
 
 type ContractRowCaches = {
   projects: Map<Id<"projects">, Doc<"projects"> | null>;
@@ -84,9 +85,12 @@ async function resolveContractRow(
     contractorId: contract.contractorId ?? null,
     contractorName,
     title: contract.title,
+    contractNumber: contract.contractNumber ?? null,
     valueCents: contract.valueCents,
+    retentionPercent: contract.retentionPercent ?? null,
     notes: contract.notes ?? null,
     signedAt: contract.signedAt ?? null,
+    ...externalRefOf(contract),
     serviceItemCount: serviceItems.length,
     serviceItems,
     createdAt: contract.createdAt,

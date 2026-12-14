@@ -14,8 +14,19 @@ import {
   getProjectInstallProgress,
   listMeasurableContracts,
   listProjectMedicoes,
+  setMedicaoBilling,
   updateDraftMedicao,
+  upsertMedicao as upsertMedicaoByExternalRef,
 } from "./model/contracts/medicoes";
+import {
+  medicaoBillingArgs,
+  medicaoBillingReturnFields,
+} from "./model/contracts/medicaoBilling";
+import {
+  externalRefArgs,
+  externalRefReturnFields,
+  requiredExternalRefArgs,
+} from "./model/kernel/externalRef";
 import { notFound, ruleViolation } from "./lib/domainErrors";
 
 const contractSummaryValidator = v.object({
@@ -47,6 +58,8 @@ const medicaoValidator = v.object({
   referenceDate: v.number(),
   approvedAt: v.union(v.number(), v.null()),
   paidAt: v.union(v.number(), v.null()),
+  ...medicaoBillingReturnFields,
+  ...externalRefReturnFields,
   createdByName: v.union(v.string(), v.null()),
   createdAt: v.number(),
 });
@@ -90,18 +103,51 @@ export const getProgress = medicoesQuery({
   handler: async (ctx, args) => await getProjectInstallProgress(ctx, args.projectId),
 });
 
+const medicaoFieldArgs = {
+  contractId: v.id("contracts"),
+  description: v.optional(v.string()),
+  basis: medicaoBasis,
+  percent: v.optional(v.number()),
+  amountCents: v.optional(v.number()),
+  referenceDate: v.number(),
+  ...medicaoBillingArgs,
+};
+
 export const createMedicao = medicoesMutation({
-  args: {
-    contractId: v.id("contracts"),
-    description: v.optional(v.string()),
-    basis: medicaoBasis,
-    percent: v.optional(v.number()),
-    amountCents: v.optional(v.number()),
-    referenceDate: v.number(),
-  },
+  args: { ...medicaoFieldArgs, ...externalRefArgs },
   returns: v.id("medicoes"),
   handler: async (ctx, args) => {
     return await createContractMedicao(ctx, ctx.user, args);
+  },
+});
+
+/**
+ * Cria ou atualiza a medição desta referência externa (`externalSource` +
+ * `externalId`, ex.: "NF" + "15974"). Para automações: repetir a chamada não
+ * duplica a medição. Depois de aprovada, só o faturamento é atualizado.
+ */
+export const upsertMedicao = medicoesMutation({
+  args: { ...medicaoFieldArgs, ...requiredExternalRefArgs },
+  returns: v.object({ medicaoId: v.id("medicoes"), created: v.boolean() }),
+  handler: async (ctx, args) => {
+    return await upsertMedicaoByExternalRef(ctx, ctx.user, args);
+  },
+});
+
+/**
+ * Nota fiscal, vencimento, retenção, faturamento direto e recebimento de uma
+ * medição, em qualquer status. `null` limpa o campo; omitir mantém.
+ */
+export const setBilling = medicoesMutation({
+  args: {
+    medicaoId: v.id("medicoes"),
+    ...medicaoBillingArgs,
+    ...externalRefArgs,
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await setMedicaoBilling(ctx, ctx.user, args);
+    return null;
   },
 });
 

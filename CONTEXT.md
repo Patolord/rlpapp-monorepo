@@ -102,7 +102,20 @@ The token the takeoff desktop app receives when a user signs in through
 
 ### Audit log
 UI: "Atividade recente". Code: `auditLogs`, `logAudit` (`convex/lib/audit.ts`).
-Who changed which record, when, and the field-level before/after.
+Who changed which record, when, and the field-level before/after. A write made
+through an agent token carries `agentTokenId` (the user is still the token's
+owner), and `source` holds the external reference the record came from.
+
+### External reference
+UI: not shown. Code: `externalSource` + `externalId` (`schema/externalRef.ts`,
+`model/kernel/externalRef.ts`) on `contracts`, `medicoes`, `quoteProposals`,
+`suppliers` and `projectDocuments`; written as "CO:26.37787".
+The document a record came from: the kind of source ("CO" purchase order, "NF"
+invoice, "PRC" proposal) and its identifier there. The pair is unique per
+table, and each of those resources has an `upsert` that creates or updates by
+it, so an automation can repeat a load without duplicating. Records entered by
+hand have none.
+Avoid: external key, import id.
 
 ## Notifications
 
@@ -128,7 +141,8 @@ Which categories a person does not want as push, and whether the quiet hours
 UI: "Obra". Code: `projects` (`projectId`; URL segment `obraSlug`).
 A construction project delivered for a customer. Statuses: `planning`
 ("Planejamento"), `in_progress` ("Em andamento"), `completed` ("Concluída"),
-`paused` ("Pausada"), `archived` ("Arquivada").
+`paused` ("Pausada"), `archived` ("Arquivada"). `notes` ("Observações") is
+free text about the project.
 Avoid: job, site, building (for the record).
 
 ### Geofence
@@ -165,7 +179,9 @@ UI: "Equipamento" (the project's planned panel). Code: `projectEquipment`;
 `kind`: `condensadora` / `evaporadora`.
 A line of the project's equipment plan (the old "Tabela Global de
 Equipamentos"): model, capacity, place and system. It becomes installed when
-linked to an installed equipment.
+linked to an installed equipment. Its startup ("Startup": the commissioning by
+the manufacturer) is recorded on it: `serialNumber`, `startupDate`,
+`startupTicketNumber` ("Chamado") and `responsibleId`.
 Avoid: calling it just "equipment" in code; say planned equipment.
 
 ### Installed equipment
@@ -236,7 +252,9 @@ UI: "Contrato". Code: `contracts`; `direction`: `client_sale` ("Venda ao
 cliente") or `contractor_hire` ("Contratação de empreiteiro"); `kind`: `base`
 ("Contrato base") or `addendum` ("Aditivo", `parentContractId`).
 An agreement either to sell services to a customer or to hire a contractor.
-Its value is the sum of its service items.
+Its value is the sum of its service items. `contractNumber` ("Número do
+contrato") is the number on the signed document; `retentionPercent`
+("Retenção") the share of each medição the customer withholds.
 
 ### Service item
 UI: "Itens de serviço". Code: `contractServiceItems`.
@@ -248,7 +266,12 @@ UI: "Medição". Code: `medicoes` (loanword, see above); `basis`: `percentual`
 ("Progresso de equipamentos"); `status`: `rascunho` → `aprovada` → `paga`.
 A record of billable progress against a customer-sale contract with a
 project, numbered within the contract. Not a takeoff marking.
-Avoid: measurement (in code), invoice.
+Its billing ("Faturamento", `medicaoBillingFields`) is editable in any status:
+the invoice (`invoiceNumber` "NF", `invoiceIssuedAt`, `dueDate` "Vencimento"),
+what was deducted (`retentionCents` "Retenção", `directBillingCents`
+"Faturamento direto": material the supplier bills straight to the customer)
+and what came in (`receivedAt`, `receivedCents`).
+Avoid: measurement (in code); invoice for the medição itself.
 
 ## Procurement
 

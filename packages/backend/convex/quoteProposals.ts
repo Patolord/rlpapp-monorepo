@@ -5,7 +5,12 @@ import {
   createQuoteProposal,
   linkPriceEventsToProposal,
   updateQuoteProposal,
+  upsertQuoteProposal,
 } from "./model/procurement/quoteProposals";
+import {
+  externalRefArgs,
+  requiredExternalRefArgs,
+} from "./model/kernel/externalRef";
 import {
   getQuoteProposal,
   getQuoteWeek,
@@ -34,29 +39,49 @@ const lineValidator = v.object({
   notes: v.optional(v.string()),
 });
 
+const proposalFieldArgs = {
+  supplierId: v.optional(v.id("suppliers")),
+  supplierNameRaw: v.optional(v.string()),
+  /** Data em que a proposta chegou (ms); vale para todas as linhas. */
+  receivedAt: v.number(),
+  validUntil: v.optional(v.number()),
+  paymentTerms: v.optional(v.string()),
+  freight: v.optional(quoteFreight),
+  reference: v.optional(v.string()),
+  projectId: v.optional(v.id("projects")),
+  takeoffId: v.optional(v.id("takeoffs")),
+  notes: v.optional(v.string()),
+  /** Origem dos preços; padrão "quote". */
+  source: v.optional(priceEventSource),
+  lines: v.array(lineValidator),
+};
+
 export const create = precosMutation({
-  args: {
-    supplierId: v.optional(v.id("suppliers")),
-    supplierNameRaw: v.optional(v.string()),
-    /** Data em que a proposta chegou (ms); vale para todas as linhas. */
-    receivedAt: v.number(),
-    validUntil: v.optional(v.number()),
-    paymentTerms: v.optional(v.string()),
-    freight: v.optional(quoteFreight),
-    reference: v.optional(v.string()),
-    projectId: v.optional(v.id("projects")),
-    takeoffId: v.optional(v.id("takeoffs")),
-    notes: v.optional(v.string()),
-    /** Origem dos preços; padrão "quote". */
-    source: v.optional(priceEventSource),
-    lines: v.array(lineValidator),
-  },
+  args: { ...proposalFieldArgs, ...externalRefArgs },
   returns: v.object({
     proposalId: v.id("quoteProposals"),
     priceEventIds: v.array(v.id("priceEvents")),
   }),
   handler: async (ctx, args) => {
     return await createQuoteProposal(ctx, ctx.user, args);
+  },
+});
+
+/**
+ * Cria a proposta desta referência externa (`externalSource` + `externalId`,
+ * ex.: "CO" + "26.37787") ou, se ela já existe, corrige só o cabeçalho: as
+ * linhas (preços) de uma proposta existente não são regravadas. Para
+ * automações: repetir a chamada não duplica a proposta nem os preços.
+ */
+export const upsert = precosMutation({
+  args: { ...proposalFieldArgs, ...requiredExternalRefArgs },
+  returns: v.object({
+    proposalId: v.id("quoteProposals"),
+    priceEventIds: v.array(v.id("priceEvents")),
+    created: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    return await upsertQuoteProposal(ctx, ctx.user, args);
   },
 });
 
@@ -72,6 +97,7 @@ export const update = precosMutation({
     reference: v.optional(v.string()),
     projectId: v.optional(v.union(v.id("projects"), v.null())),
     notes: v.optional(v.string()),
+    ...externalRefArgs,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -103,6 +129,8 @@ export const get = engineeringOrPurchasingQuery({
 export const list = engineeringOrPurchasingQuery({
   args: {
     supplierId: v.optional(v.id("suppliers")),
+    /** Só as propostas ligadas a esta obra. */
+    projectId: v.optional(v.id("projects")),
     limit: v.optional(v.number()),
   },
   returns: v.array(quoteProposalSummaryValidator),

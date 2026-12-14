@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 58 módulos, 446 funções públicas.
+// 58 módulos, 453 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -198,6 +198,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "contracts:listUnassignedOptions": { kind: "permission", permission: "contratos.read" },
   "contracts:remove": { kind: "permission", permission: "contratos.write" },
   "contracts:update": { kind: "permission", permission: "contratos.write" },
+  "contracts:upsert": { kind: "permission", permission: "contratos.write" },
   "customers:addContact": { kind: "permission", permission: "cadastros.write" },
   "customers:archive": { kind: "permission", permission: "cadastros.write" },
   "customers:bulkCreate": { kind: "permission", permission: "cadastros.write" },
@@ -321,8 +322,10 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "medicoes:listContracts": { kind: "permission", permission: "medicoes.read" },
   "medicoes:listMedicoes": { kind: "permission", permission: "medicoes.read" },
   "medicoes:removeMedicao": { kind: "permission", permission: "medicoes.write" },
+  "medicoes:setBilling": { kind: "permission", permission: "medicoes.write" },
   "medicoes:setMedicaoStatus": { kind: "permission", permission: "medicoes.aprovar" },
   "medicoes:updateMedicao": { kind: "permission", permission: "medicoes.write" },
+  "medicoes:upsertMedicao": { kind: "permission", permission: "medicoes.write" },
   "notifications:getPreferences": { kind: "authenticated" },
   "notifications:listMine": { kind: "authenticated" },
   "notifications:markAllRead": { kind: "authenticated" },
@@ -367,6 +370,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projectDocuments:listForTechnician": { kind: "authenticated" },
   "projectDocuments:remove": { kind: "permission", permission: "documentos.write" },
   "projectDocuments:update": { kind: "permission", permission: "documentos.write" },
+  "projectDocuments:upsert": { kind: "permission", permission: "documentos.write" },
   "projectEquipment:addMedia": { kind: "authenticated" },
   "projectEquipment:assignToEnvironment": { kind: "permission", permission: "obras.write" },
   "projectEquipment:bulkAddToEnvironments": { kind: "permission", permission: "obras.write" },
@@ -379,6 +383,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projectEquipment:listPendingSlots": { kind: "authenticated" },
   "projectEquipment:listUnassigned": { kind: "permission", permission: "obras.read" },
   "projectEquipment:remove": { kind: "permission", permission: "obras.write" },
+  "projectEquipment:setStartup": { kind: "permission", permission: "obras.write" },
   "projectEquipment:setStatus": { kind: "permission", permission: "obras.write" },
   "projectEquipment:unlinkEquipment": { kind: "permission", permission: "obras.write" },
   "projectEquipment:upsert": { kind: "permission", permission: "obras.write" },
@@ -427,6 +432,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "quoteProposals:list": { kind: "permission", permission: "suprimentos.read" },
   "quoteProposals:listWeeks": { kind: "permission", permission: "suprimentos.read" },
   "quoteProposals:update": { kind: "permission", permission: "precos.write" },
+  "quoteProposals:upsert": { kind: "permission", permission: "precos.write" },
   "quoteProposals:week": { kind: "permission", permission: "suprimentos.read" },
   "reports:getProjectReport": { kind: "permission", permission: "obras.read" },
   "sharepoint:createFolderAt": { kind: "permission", permission: "arquivos.write" },
@@ -443,6 +449,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "suppliers:removeContact": { kind: "permission", permission: "fornecedores.write" },
   "suppliers:removeMaterialOffering": { kind: "permission", permission: "fornecedores.write" },
   "suppliers:update": { kind: "permission", permission: "fornecedores.write" },
+  "suppliers:upsert": { kind: "permission", permission: "fornecedores.write" },
   "suppliers:upsertMaterialOffering": { kind: "permission", permission: "fornecedores.write" },
   "systems:bulkCreateSystems": { kind: "permission", permission: "obras.write" },
   "systems:createSystemInProject": { kind: "permission", permission: "obras.write" },

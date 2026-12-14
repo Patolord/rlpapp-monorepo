@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { contractDirection, contractKind } from "../../schema/contracts";
+import { externalRefReturnFields } from "../kernel/externalRef";
 
 export const contractServiceItemInputValidator = v.object({
   description: v.string(),
@@ -27,9 +28,12 @@ export const contractListItemValidator = v.object({
   contractorId: v.union(v.id("contractors"), v.null()),
   contractorName: v.union(v.string(), v.null()),
   title: v.string(),
+  contractNumber: v.union(v.string(), v.null()),
   valueCents: v.number(),
+  retentionPercent: v.union(v.number(), v.null()),
   notes: v.union(v.string(), v.null()),
   signedAt: v.union(v.number(), v.null()),
+  ...externalRefReturnFields,
   serviceItemCount: v.number(),
   createdAt: v.number(),
   updatedAt: v.union(v.number(), v.null()),
@@ -49,9 +53,12 @@ export const contractDetailValidator = v.object({
   contractorId: v.union(v.id("contractors"), v.null()),
   contractorName: v.union(v.string(), v.null()),
   title: v.string(),
+  contractNumber: v.union(v.string(), v.null()),
   valueCents: v.number(),
+  retentionPercent: v.union(v.number(), v.null()),
   notes: v.union(v.string(), v.null()),
   signedAt: v.union(v.number(), v.null()),
+  ...externalRefReturnFields,
   serviceItems: v.array(contractServiceItemValidator),
   createdAt: v.number(),
   updatedAt: v.union(v.number(), v.null()),

@@ -92,6 +92,8 @@ export const create = obrasGestaoMutation({
     responsibleId: v.optional(v.id("users")),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
+    /** Observações livres da obra. */
+    notes: v.optional(v.string()),
   },
   returns: v.id("projects"),
   handler: async (ctx, args) => {
@@ -128,6 +130,7 @@ export const update = obrasMutation({
     responsibleId: v.optional(v.union(v.id("users"), v.null())),
     startDate: v.optional(v.union(v.number(), v.null())),
     endDate: v.optional(v.union(v.number(), v.null())),
+    notes: v.optional(v.union(v.string(), v.null())),
   },
   returns: v.id("projects"),
   handler: async (ctx, args) => {

@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { externalRefFields } from "./externalRef";
 
 // Catálogo de materiais, fornecedores, preços e takeoffs do app desktop.
 
@@ -520,12 +521,14 @@ export const procurementTables = {
     categories: v.optional(v.array(v.string())),
     notes: v.optional(v.string()),
     active: v.boolean(),
+    ...externalRefFields,
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
   })
     .index("by_name", ["name"])
     .index("by_tax_id_normalized", ["taxIdNormalized"])
-    .index("by_active", ["active"]),
+    .index("by_active", ["active"])
+    .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
   supplierContacts: defineTable({
     supplierId: v.id("suppliers"),
     name: v.string(),
@@ -984,13 +987,15 @@ export const procurementTables = {
     projectId: v.optional(v.id("projects")),
     takeoffId: v.optional(v.id("takeoffs")),
     notes: v.optional(v.string()),
+    ...externalRefFields,
     createdAt: v.number(),
     createdByUserId: v.optional(v.id("users")),
     updatedAt: v.optional(v.number()),
   })
     .index("by_week_start", ["weekStart"])
     .index("by_supplier", ["supplierId"])
-    .index("by_project", ["projectId"]),
+    .index("by_project", ["projectId"])
+    .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
   // Proposals sent by the RLP Takeoff desktop app (`takeoffMaterials.proposeAsUser`).
   // One row per clientId so the app can retry the call safely.
   takeoffMaterialProposals: defineTable({

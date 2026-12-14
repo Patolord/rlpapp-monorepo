@@ -12,7 +12,14 @@ import {
   proposalLineCount,
   proposalSupplierKey,
 } from "./quoteProposalRules";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
+import {
+  externalRefLabel,
+  readExternalRef,
+  requireExternalRef,
+  type ExternalRef,
+  type ExternalRefInput,
+} from "../kernel/externalRef";
 
 /**
  * Propostas de fornecedor: o que um fornecedor mandou de uma vez (data,
@@ -33,7 +40,7 @@ export type QuoteProposalLineInput = {
   notes?: string;
 };
 
-export type CreateQuoteProposalInput = {
+export type CreateQuoteProposalInput = ExternalRefInput & {
   supplierId?: Id<"suppliers">;
   supplierNameRaw?: string;
   receivedAt: number;
@@ -93,6 +100,32 @@ async function assertNotDuplicate(
   }
 }
 
+async function findProposalByExternalRef(
+  ctx: QueryCtx,
+  ref: ExternalRef
+): Promise<Doc<"quoteProposals"> | null> {
+  return await ctx.db
+    .query("quoteProposals")
+    .withIndex("by_externalSource_and_externalId", (q) =>
+      q.eq("externalSource", ref.externalSource).eq("externalId", ref.externalId)
+    )
+    .unique();
+}
+
+/** Uma proposta por referência externa: é o que deixa uma carga rodar de novo. */
+async function assertExternalRefFree(
+  ctx: QueryCtx,
+  ref: ExternalRef,
+  excludeId?: Id<"quoteProposals">
+): Promise<void> {
+  const existing = await findProposalByExternalRef(ctx, ref);
+  if (existing && existing._id !== excludeId) {
+    throw alreadyExists(
+      `Já existe uma proposta com a origem ${externalRefLabel(ref)} (${existing._id})`
+    );
+  }
+}
+
 /** Grava a proposta e um priceEvent por linha, tudo na mesma transação. */
 export async function createQuoteProposal(
   ctx: MutationCtx,
@@ -121,6 +154,8 @@ export async function createQuoteProposal(
     ? undefined
     : trimmed(input.supplierNameRaw);
   await assertNotDuplicate(ctx, input.supplierId, trimmed(input.reference));
+  const externalRef = readExternalRef(input);
+  if (externalRef) await assertExternalRefFree(ctx, externalRef);
   const proposalId = await ctx.db.insert("quoteProposals", {
     supplierId: input.supplierId,
     supplierNameRaw,
@@ -133,6 +168,7 @@ export async function createQuoteProposal(
     projectId: input.projectId,
     takeoffId: input.takeoffId,
     notes: trimmed(input.notes),
+    ...externalRef,
     createdAt: now,
     createdByUserId: user._id,
   });
@@ -168,11 +204,54 @@ export async function createQuoteProposal(
     action: "create",
     tableName: "quoteProposals",
     recordId: proposalId,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
   });
   return { proposalId, priceEventIds };
 }
 
-export type UpdateQuoteProposalInput = {
+/**
+ * Cria a proposta desta referência externa ou, se ela já existe, corrige o
+ * cabeçalho (fornecedor, data, validade, condição, frete, obra, observações).
+ * As linhas de uma proposta que já existe não são regravadas: preços entram
+ * uma vez só, e correções de preço passam pela revisão de preços.
+ */
+export async function upsertQuoteProposal(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: CreateQuoteProposalInput
+): Promise<{
+  proposalId: Id<"quoteProposals">;
+  priceEventIds: Id<"priceEvents">[];
+  created: boolean;
+}> {
+  const existing = await findProposalByExternalRef(ctx, requireExternalRef(input));
+  if (!existing) {
+    return { ...(await createQuoteProposal(ctx, user, input)), created: true };
+  }
+  await updateQuoteProposal(ctx, user, {
+    proposalId: existing._id,
+    supplierId: input.supplierId,
+    supplierNameRaw: input.supplierNameRaw,
+    receivedAt: input.receivedAt,
+    validUntil: input.validUntil,
+    paymentTerms: input.paymentTerms,
+    freight: input.freight,
+    reference: input.reference,
+    projectId: input.projectId,
+    notes: input.notes,
+  });
+  const events = await ctx.db
+    .query("priceEvents")
+    .withIndex("by_quote_proposal", (q) => q.eq("quoteProposalId", existing._id))
+    .take(MAX_PROPOSAL_LINES);
+  return {
+    proposalId: existing._id,
+    priceEventIds: events.map((event) => event._id),
+    created: false,
+  };
+}
+
+export type UpdateQuoteProposalInput = ExternalRefInput & {
   proposalId: Id<"quoteProposals">;
   supplierId?: Id<"suppliers">;
   supplierNameRaw?: string;
@@ -215,8 +294,13 @@ export async function updateQuoteProposal(
       ? proposal.validUntil
       : (input.validUntil ?? undefined);
   assertValidity(receivedAt, validUntil);
+  // Informar a referência numa proposta já lançada é como uma automação passa
+  // a reconhecê-la; ela nunca é apagada por `update`.
+  const externalRef = readExternalRef(input);
+  if (externalRef) await assertExternalRefFree(ctx, externalRef, proposal._id);
 
   await ctx.db.patch("quoteProposals", proposal._id, {
+    ...externalRef,
     supplierId,
     supplierNameRaw,
     receivedAt,

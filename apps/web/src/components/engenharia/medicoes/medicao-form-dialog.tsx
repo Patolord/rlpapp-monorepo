@@ -56,7 +56,7 @@ export interface MedicaoInput {
 }
 
 /** Converte timestamp (ms) para o formato yyyy-mm-dd de um input date. */
-function toDateInput(ts?: number | null): string {
+export function toDateInput(ts?: number | null): string {
   if (!ts) return "";
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
@@ -65,14 +65,14 @@ function toDateInput(ts?: number | null): string {
 }
 
 /** Converte yyyy-mm-dd para timestamp (ms) ou null. */
-function fromDateInput(value: string): number | null {
+export function fromDateInput(value: string): number | null {
   if (!value) return null;
   const ms = new Date(`${value}T00:00:00`).getTime();
   return Number.isFinite(ms) ? ms : null;
 }
 
 /** Valor em centavos → string editável no formato pt-BR (ex: "1.234,56"). */
-function toCurrencyInput(cents?: number | null): string {
+export function toCurrencyInput(cents?: number | null): string {
   if (cents == null) return "";
   return new Intl.NumberFormat("pt-BR", {
     minimumFractionDigits: 2,

@@ -91,6 +91,14 @@ export const COMPRAS_TOOLS: readonly ToolSpec[] = [
       "Create a supplier: name (trade name) plus optional personType, legalName, taxId (CNPJ/CPF, validated and unique), stateRegistration, email, phone, website, address, paymentTerms, defaultLeadTimeDays, categories and notes. Only a repeated CNPJ/CPF is refused, not a repeated name: search with list_suppliers (name, legal name or CNPJ digits) first and reuse the existing supplier. Returns the supplier id.",
   },
   {
+    name: "upsert_supplier",
+    function: "suppliers:upsert",
+    title: "Create or update supplier by external reference",
+    description:
+      "Create the supplier identified by externalSource + externalId, or update the one that already carries that reference, with the same fields as create_supplier. A CNPJ/CPF registered on another supplier is still refused. Returns the supplier id and `created`.",
+    idempotent: true,
+  },
+  {
     name: "update_supplier",
     function: "suppliers:update",
     title: "Update supplier",
@@ -163,6 +171,19 @@ export const COMPRAS_TOOLS: readonly ToolSpec[] = [
     },
   },
   {
+    name: "upsert_quote_proposal",
+    function: "quoteProposals:upsert",
+    title: "Record supplier proposal by external reference",
+    description:
+      "Record the proposal or approved purchase order identified by externalSource + externalId (e.g. \"CO\" + \"26.37787\"), with the same fields as create_quote_proposal. When one already carries that reference only its header (supplier, date, validity, terms, freight, project, notes) is corrected: the lines are not written again. Use this in automated loads so the same document never doubles its prices. For a purchase order pass source \"purchase\". Returns the proposal id, its price event ids and `created`.",
+    idempotent: true,
+    fieldDescriptions: {
+      receivedAt: "When the proposal arrived or the order was approved (ms since epoch). Also the date of every price in it.",
+      lines:
+        "One per material: materialId (preferred) or rawDescription as the supplier wrote it, unitPriceCents, unit, quantity.",
+    },
+  },
+  {
     name: "update_quote_proposal",
     function: "quoteProposals:update",
     title: "Update supplier proposal",
@@ -187,7 +208,8 @@ export const COMPRAS_TOOLS: readonly ToolSpec[] = [
     name: "list_quote_proposals",
     function: "quoteProposals:list",
     title: "List supplier proposals",
-    description: "Recent supplier proposals, newest first. Filter by `supplierId`.",
+    description:
+      "Recent supplier proposals, newest first. Filter by `projectId` (the proposals of one obra), by `supplierId`, or both.",
   },
   {
     name: "list_quote_weeks",

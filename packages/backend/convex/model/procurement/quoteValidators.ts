@@ -4,6 +4,7 @@ import {
   priceEventSource,
   quoteFreight,
 } from "../../schema/procurement";
+import { externalRefReturnFields } from "../kernel/externalRef";
 
 /**
  * Validadores de retorno das propostas (`quoteProposals.ts`) e do histórico
@@ -43,6 +44,7 @@ export const quoteProposalSummaryValidator = v.object({
   projectId: v.union(v.id("projects"), v.null()),
   takeoffId: v.union(v.id("takeoffs"), v.null()),
   notes: nullableString,
+  ...externalRefReturnFields,
 });
 
 export const quoteProposalValidator = v.object({

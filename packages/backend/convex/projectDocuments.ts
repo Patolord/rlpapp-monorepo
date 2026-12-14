@@ -17,7 +17,13 @@ import {
   resolveDocumentDownload,
   toFieldDocument,
   updateProjectDocument,
+  upsertProjectDocument,
 } from "./model/engineering/documents";
+import {
+  externalRefArgs,
+  externalRefReturnFields,
+  requiredExternalRefArgs,
+} from "./model/kernel/externalRef";
 
 // Documentos (PDF) da obra. A engenharia envia e decide quais técnicos de
 // campo podem ver/baixar cada arquivo. Técnicos consomem via
@@ -59,6 +65,7 @@ const officeDocumentValidator = v.object({
     v.object({ _id: v.id("users"), name: v.string() }),
     v.null()
   ),
+  ...externalRefReturnFields,
   createdAt: v.number(),
   updatedAt: v.union(v.number(), v.null()),
 });
@@ -89,18 +96,37 @@ export const discardUpload = documentosMutation({
   },
 });
 
+const documentFieldArgs = {
+  projectId: v.id("projects"),
+  storageId: v.id("_storage"),
+  name: v.string(),
+  description: v.optional(v.string()),
+  technicianAccess: projectDocumentTechnicianAccess,
+  allowedTechnicianIds: v.optional(v.array(v.id("users"))),
+};
+
 export const create = documentosMutation({
-  args: {
-    projectId: v.id("projects"),
-    storageId: v.id("_storage"),
-    name: v.string(),
-    description: v.optional(v.string()),
-    technicianAccess: projectDocumentTechnicianAccess,
-    allowedTechnicianIds: v.optional(v.array(v.id("users"))),
-  },
+  args: { ...documentFieldArgs, ...externalRefArgs },
   returns: v.id("projectDocuments"),
   handler: async (ctx, args) => {
     return await createProjectDocument(ctx, ctx.user, args);
+  },
+});
+
+/**
+ * Cadastra o documento desta referência externa (`externalSource` +
+ * `externalId`, ex.: "CO" + "26.37787"). Se ele já existe na obra, o PDF
+ * recém-enviado é descartado e o id existente volta com `created: false`.
+ * Para automações: reenviar o mesmo anexo não duplica o documento.
+ */
+export const upsert = documentosMutation({
+  args: { ...documentFieldArgs, ...requiredExternalRefArgs },
+  returns: v.object({
+    documentId: v.id("projectDocuments"),
+    created: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    return await upsertProjectDocument(ctx, ctx.user, args);
   },
 });
 

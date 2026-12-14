@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { externalRefReturnFields } from "../kernel/externalRef";
 
 /** Validadores de `suppliers.ts`: fornecedores, contatos e ofertas. */
 
@@ -21,6 +22,7 @@ export const supplierValidator = v.object({
   categories: v.union(v.array(v.string()), v.null()),
   notes: v.union(v.string(), v.null()),
   active: v.boolean(),
+  ...externalRefReturnFields,
   createdAt: v.number(),
   updatedAt: v.union(v.number(), v.null()),
 });

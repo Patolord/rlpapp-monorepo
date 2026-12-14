@@ -14,9 +14,16 @@ import {
   replaceContractServiceItems,
   type ContractServiceItemInput,
 } from "./serviceItems";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
+import {
+  externalRefLabel,
+  readExternalRef,
+  requireExternalRef,
+  type ExternalRef,
+  type ExternalRefInput,
+} from "../kernel/externalRef";
 
-export type CreateContractInput = {
+export type CreateContractInput = ExternalRefInput & {
   title: string;
   direction: ContractDirection;
   kind: ContractKind;
@@ -24,12 +31,14 @@ export type CreateContractInput = {
   parentContractId?: Id<"contracts"> | null;
   customerId?: Id<"customers"> | null;
   contractorId?: Id<"contractors"> | null;
+  contractNumber?: string;
+  retentionPercent?: number;
   notes?: string;
   signedAt?: number;
   serviceItems: ContractServiceItemInput[];
 };
 
-export type UpdateContractInput = {
+export type UpdateContractInput = ExternalRefInput & {
   contractId: Id<"contracts">;
   title?: string;
   direction?: ContractDirection;
@@ -38,10 +47,45 @@ export type UpdateContractInput = {
   parentContractId?: Id<"contracts"> | null;
   customerId?: Id<"customers"> | null;
   contractorId?: Id<"contractors"> | null;
+  contractNumber?: string | null;
+  retentionPercent?: number | null;
   notes?: string;
   signedAt?: number | null;
   serviceItems?: ContractServiceItemInput[];
 };
+
+function normalizeRetentionPercent(value: number): number {
+  if (!Number.isFinite(value) || value < 0 || value > 100) {
+    throw ruleViolation("A retenção deve ser um percentual entre 0 e 100");
+  }
+  return value;
+}
+
+async function findContractByExternalRef(
+  ctx: MutationCtx,
+  ref: ExternalRef
+): Promise<Doc<"contracts"> | null> {
+  return await ctx.db
+    .query("contracts")
+    .withIndex("by_externalSource_and_externalId", (q) =>
+      q.eq("externalSource", ref.externalSource).eq("externalId", ref.externalId)
+    )
+    .unique();
+}
+
+/** Um contrato por referência externa: é o que deixa uma carga rodar de novo. */
+async function assertExternalRefFree(
+  ctx: MutationCtx,
+  ref: ExternalRef,
+  excludeId?: Id<"contracts">
+): Promise<void> {
+  const existing = await findContractByExternalRef(ctx, ref);
+  if (existing && existing._id !== excludeId) {
+    throw alreadyExists(
+      `Já existe um contrato com a origem ${externalRefLabel(ref)}: "${existing.title}" (${existing._id})`
+    );
+  }
+}
 
 async function assertReferencedContractEntities(
   ctx: MutationCtx,
@@ -98,6 +142,8 @@ export async function createContract(
     customerId,
     contractorId,
   });
+  const externalRef = readExternalRef(args);
+  if (externalRef) await assertExternalRefFree(ctx, externalRef);
 
   const now = Date.now();
   const contractId = await ctx.db.insert("contracts", {
@@ -108,9 +154,15 @@ export async function createContract(
     customerId,
     contractorId,
     title,
+    contractNumber: args.contractNumber?.trim() || undefined,
     valueCents: 0,
+    retentionPercent:
+      args.retentionPercent === undefined
+        ? undefined
+        : normalizeRetentionPercent(args.retentionPercent),
     notes: args.notes?.trim() || undefined,
     signedAt: args.signedAt,
+    ...externalRef,
     createdAt: now,
     updatedAt: now,
     createdByUserId: user._id,
@@ -128,6 +180,7 @@ export async function createContract(
     tableName: "contracts",
     recordId: contractId,
     details: `Contrato "${title}" (${args.direction}, ${args.kind}) criado`,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
   });
 
   return contractId;
@@ -207,8 +260,24 @@ export async function updateContract(
     if (!title) throw ruleViolation("Informe o título do contrato");
     patch.title = title;
   }
+  if (args.contractNumber !== undefined) {
+    patch.contractNumber = args.contractNumber?.trim() || undefined;
+  }
+  if (args.retentionPercent !== undefined) {
+    patch.retentionPercent =
+      args.retentionPercent === null
+        ? undefined
+        : normalizeRetentionPercent(args.retentionPercent);
+  }
   if (args.notes !== undefined) patch.notes = args.notes.trim() || undefined;
   if (args.signedAt !== undefined) patch.signedAt = args.signedAt ?? undefined;
+  // Informar a referência num contrato já lançado é como uma automação passa
+  // a reconhecê-lo; ela nunca é apagada por `update`.
+  const externalRef = readExternalRef(args);
+  if (externalRef) {
+    await assertExternalRefFree(ctx, externalRef, args.contractId);
+    Object.assign(patch, externalRef);
+  }
   if (args.serviceItems !== undefined) {
     patch.valueCents = await replaceContractServiceItems(
       ctx,
@@ -261,4 +330,22 @@ export async function deleteContractById(
     recordId: contractId,
     details: `Contrato "${contract.title}" excluído`,
   });
+}
+
+/**
+ * Cria o contrato com esta referência externa ou, se ele já existe, aplica os
+ * mesmos campos como edição. Chamar duas vezes com os mesmos dados deixa um
+ * contrato só.
+ */
+export async function upsertContract(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  args: CreateContractInput
+): Promise<{ contractId: Id<"contracts">; created: boolean }> {
+  const existing = await findContractByExternalRef(ctx, requireExternalRef(args));
+  if (!existing) {
+    return { contractId: await createContract(ctx, user, args), created: true };
+  }
+  await updateContract(ctx, user, { ...args, contractId: existing._id });
+  return { contractId: existing._id, created: false };
 }

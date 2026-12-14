@@ -16,6 +16,7 @@ import {
   createUnassignedPlannedEquipment,
   deletePlannedEquipment,
   listUnassignedPlannedEquipment,
+  setPlannedEquipmentStartup,
   setPlannedEquipmentStatus,
   unassignedPlannedEquipmentValidator,
   upsertPlannedEquipmentInEnvironment,
@@ -179,6 +180,25 @@ export const setStatus = obrasMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await setPlannedEquipmentStatus(ctx, ctx.user, args);
+    return null;
+  },
+});
+
+/**
+ * Dados do startup (partida) do equipamento: número de série, data, número do
+ * chamado e responsável. `null` limpa o campo; omitir mantém.
+ */
+export const setStartup = obrasMutation({
+  args: {
+    itemId: v.id("projectEquipment"),
+    serialNumber: v.optional(v.union(v.string(), v.null())),
+    startupDate: v.optional(v.union(v.number(), v.null())),
+    startupTicketNumber: v.optional(v.union(v.string(), v.null())),
+    responsibleId: v.optional(v.union(v.id("users"), v.null())),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await setPlannedEquipmentStartup(ctx, ctx.user, args);
     return null;
   },
 });

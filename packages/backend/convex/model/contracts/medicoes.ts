@@ -1,5 +1,5 @@
 import { activeAdmins, notify } from "../notifications/notify";
-import { logAudit } from "../../lib/audit";
+import { diffFields, logAudit } from "../../lib/audit";
 import { resolveCustomerLabel } from "../engineering/projects";
 import {
   assertContractEligibleForMeasurement,
@@ -7,7 +7,21 @@ import {
 } from "./rules";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
+import {
+  externalRefLabel,
+  externalRefOf,
+  readExternalRef,
+  requireExternalRef,
+  type ExternalRef,
+  type ExternalRefInput,
+} from "../kernel/externalRef";
+import {
+  assertCoherentBilling,
+  medicaoBillingOf,
+  medicaoBillingPatch,
+  type MedicaoBillingInput,
+} from "./medicaoBilling";
 
 // Medições de contratos de venda ao cliente: listagens por obra, criação,
 // edição em rascunho, fluxo de status (rascunho → aprovada → paga) e a visão
@@ -110,6 +124,8 @@ export async function listProjectMedicoes(
         referenceDate: m.referenceDate,
         approvedAt: m.approvedAt ?? null,
         paidAt: m.paidAt ?? null,
+        ...medicaoBillingOf(m),
+        ...externalRefOf(m),
         createdByName: userNames.get(m.createdBy) ?? null,
         createdAt: m.createdAt,
       };
@@ -120,14 +136,41 @@ export async function listProjectMedicoes(
   return result;
 }
 
-export type CreateMedicaoInput = {
-  contractId: Id<"contracts">;
-  description?: string;
-  basis: Doc<"medicoes">["basis"];
-  percent?: number;
-  amountCents?: number;
-  referenceDate: number;
-};
+export type CreateMedicaoInput = MedicaoBillingInput &
+  ExternalRefInput & {
+    contractId: Id<"contracts">;
+    description?: string;
+    basis: Doc<"medicoes">["basis"];
+    percent?: number;
+    amountCents?: number;
+    referenceDate: number;
+  };
+
+async function findMedicaoByExternalRef(
+  ctx: QueryCtx,
+  ref: ExternalRef
+): Promise<Doc<"medicoes"> | null> {
+  return await ctx.db
+    .query("medicoes")
+    .withIndex("by_externalSource_and_externalId", (q) =>
+      q.eq("externalSource", ref.externalSource).eq("externalId", ref.externalId)
+    )
+    .unique();
+}
+
+/** Uma medição por referência externa: é o que deixa uma carga rodar de novo. */
+async function assertExternalRefFree(
+  ctx: QueryCtx,
+  ref: ExternalRef,
+  excludeId?: Id<"medicoes">
+): Promise<void> {
+  const existing = await findMedicaoByExternalRef(ctx, ref);
+  if (existing && existing._id !== excludeId) {
+    throw alreadyExists(
+      `Já existe uma medição com a origem ${externalRefLabel(ref)}: nº ${existing.sequence} (${existing._id})`
+    );
+  }
+}
 
 export async function createContractMedicao(
   ctx: MutationCtx,
@@ -157,6 +200,11 @@ export async function createContractMedicao(
     amountCents = Math.round((contract.valueCents * input.percent) / 100);
   }
 
+  const billing = medicaoBillingPatch(input);
+  assertCoherentBilling(billing);
+  const externalRef = readExternalRef(input);
+  if (externalRef) await assertExternalRefFree(ctx, externalRef);
+
   const existing = await getMedicoesByContract(ctx, input.contractId);
   const sequence =
     existing.reduce((max, m) => Math.max(max, m.sequence), 0) + 1;
@@ -171,6 +219,8 @@ export async function createContractMedicao(
     amountCents,
     status: "rascunho",
     referenceDate: input.referenceDate,
+    ...billing,
+    ...externalRef,
     createdBy: user._id,
     createdAt: Date.now(),
   });
@@ -180,6 +230,7 @@ export async function createContractMedicao(
     tableName: "medicoes",
     recordId: medicaoId,
     details: `Medição nº ${sequence} do contrato "${contract.title}"`,
+    source: externalRef ? externalRefLabel(externalRef) : undefined,
   });
 
   return medicaoId;
@@ -239,6 +290,108 @@ export async function updateDraftMedicao(
     tableName: "medicoes",
     recordId: input.medicaoId,
   });
+}
+
+const BILLING_AUDIT_FIELDS = [
+  "invoiceNumber",
+  "invoiceIssuedAt",
+  "dueDate",
+  "receivedAt",
+  "receivedCents",
+  "retentionCents",
+  "directBillingCents",
+  "externalSource",
+  "externalId",
+] as const;
+
+/**
+ * Nota fiscal, vencimento, retenção e recebimento de uma medição, em qualquer
+ * status. Também é por aqui que uma medição já lançada ganha a referência
+ * externa que uma automação passa a reconhecer.
+ */
+export async function setMedicaoBilling(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: MedicaoBillingInput & ExternalRefInput & { medicaoId: Id<"medicoes"> }
+): Promise<void> {
+  const medicao = await ctx.db.get("medicoes", input.medicaoId);
+  if (!medicao) throw notFound("Medição não encontrada");
+
+  const patch: Partial<Doc<"medicoes">> = medicaoBillingPatch(input);
+  assertCoherentBilling({ ...medicao, ...patch });
+  const externalRef = readExternalRef(input);
+  if (externalRef) {
+    await assertExternalRefFree(ctx, externalRef, input.medicaoId);
+    Object.assign(patch, externalRef);
+  }
+
+  const changes = diffFields(
+    medicao,
+    { ...medicao, ...patch },
+    [...BILLING_AUDIT_FIELDS]
+  );
+  if (changes.length === 0) return;
+
+  await ctx.db.patch("medicoes", input.medicaoId, patch);
+  await logAudit(ctx, user, {
+    action: "update",
+    tableName: "medicoes",
+    recordId: input.medicaoId,
+    details: `Medição nº ${medicao.sequence}: faturamento atualizado`,
+    changes,
+  });
+}
+
+/**
+ * Cria a medição desta referência externa ou atualiza a que já existe.
+ * Enquanto ela está em rascunho, valor e data são regravados; depois de
+ * aprovada só o faturamento muda, e um valor diferente é recusado (para
+ * corrigir o valor, volte a medição para rascunho).
+ */
+export async function upsertMedicao(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: CreateMedicaoInput
+): Promise<{ medicaoId: Id<"medicoes">; created: boolean }> {
+  const ref = requireExternalRef(input);
+  const existing = await findMedicaoByExternalRef(ctx, ref);
+  if (!existing) {
+    return {
+      medicaoId: await createContractMedicao(ctx, user, input),
+      created: true,
+    };
+  }
+  if (existing.contractId !== input.contractId) {
+    throw ruleViolation(
+      `A medição ${externalRefLabel(ref)} já está lançada em outro contrato (${existing.contractId})`
+    );
+  }
+
+  if (existing.status === "rascunho") {
+    await updateDraftMedicao(ctx, user, {
+      medicaoId: existing._id,
+      description: input.description,
+      basis: input.basis,
+      percent: input.percent,
+      amountCents: input.amountCents,
+      referenceDate: input.referenceDate,
+    });
+  } else {
+    const contract = await ctx.db.get("contracts", existing.contractId);
+    if (!contract) throw notFound("Contrato não encontrado");
+    const amountCents =
+      input.basis === "valor_fixo"
+        ? Math.round(input.amountCents ?? 0)
+        : Math.round((contract.valueCents * (input.percent ?? 0)) / 100);
+    if (amountCents !== existing.amountCents) {
+      throw ruleViolation(
+        `A medição nº ${existing.sequence} já está ${existing.status} com outro valor; volte-a para rascunho para corrigir`
+      );
+    }
+  }
+
+  await setMedicaoBilling(ctx, user, { ...input, medicaoId: existing._id });
+  return { medicaoId: existing._id, created: false };
 }
 
 const STATUS_ORDER: Record<Doc<"medicoes">["status"], number> = {

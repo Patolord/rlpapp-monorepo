@@ -33,6 +33,7 @@ const mockAdapter: EngineeringAdapter = {
       responsibleName: null,
       startDate: null,
       endDate: null,
+      notes: null,
       createdAt: 1,
       archivedAt: null,
       totalItems: 4,

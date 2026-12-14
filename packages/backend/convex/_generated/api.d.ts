@@ -78,6 +78,7 @@ import type * as model_contracts_customerImport from "../model/contracts/custome
 import type * as model_contracts_customerRecords from "../model/contracts/customerRecords.js";
 import type * as model_contracts_customerValidators from "../model/contracts/customerValidators.js";
 import type * as model_contracts_customers from "../model/contracts/customers.js";
+import type * as model_contracts_medicaoBilling from "../model/contracts/medicaoBilling.js";
 import type * as model_contracts_medicoes from "../model/contracts/medicoes.js";
 import type * as model_contracts_mutations from "../model/contracts/mutations.js";
 import type * as model_contracts_projectContracts from "../model/contracts/projectContracts.js";
@@ -166,6 +167,7 @@ import type * as model_inventory_stockPolicy from "../model/inventory/stockPolic
 import type * as model_inventory_validators from "../model/inventory/validators.js";
 import type * as model_inventory_workspace from "../model/inventory/workspace.js";
 import type * as model_kernel_bulkImport from "../model/kernel/bulkImport.js";
+import type * as model_kernel_externalRef from "../model/kernel/externalRef.js";
 import type * as model_kernel_taxId from "../model/kernel/taxId.js";
 import type * as model_kernel_text from "../model/kernel/text.js";
 import type * as model_notifications_delivery from "../model/notifications/delivery.js";
@@ -242,6 +244,7 @@ import type * as schema_ai from "../schema/ai.js";
 import type * as schema_budgetBoard from "../schema/budgetBoard.js";
 import type * as schema_contracts from "../schema/contracts.js";
 import type * as schema_engineering from "../schema/engineering.js";
+import type * as schema_externalRef from "../schema/externalRef.js";
 import type * as schema_fieldServices from "../schema/fieldServices.js";
 import type * as schema_hr from "../schema/hr.js";
 import type * as schema_identity from "../schema/identity.js";
@@ -351,6 +354,7 @@ declare const fullApi: ApiFromModules<{
   "model/contracts/customerRecords": typeof model_contracts_customerRecords;
   "model/contracts/customerValidators": typeof model_contracts_customerValidators;
   "model/contracts/customers": typeof model_contracts_customers;
+  "model/contracts/medicaoBilling": typeof model_contracts_medicaoBilling;
   "model/contracts/medicoes": typeof model_contracts_medicoes;
   "model/contracts/mutations": typeof model_contracts_mutations;
   "model/contracts/projectContracts": typeof model_contracts_projectContracts;
@@ -439,6 +443,7 @@ declare const fullApi: ApiFromModules<{
   "model/inventory/validators": typeof model_inventory_validators;
   "model/inventory/workspace": typeof model_inventory_workspace;
   "model/kernel/bulkImport": typeof model_kernel_bulkImport;
+  "model/kernel/externalRef": typeof model_kernel_externalRef;
   "model/kernel/taxId": typeof model_kernel_taxId;
   "model/kernel/text": typeof model_kernel_text;
   "model/notifications/delivery": typeof model_notifications_delivery;
@@ -515,6 +520,7 @@ declare const fullApi: ApiFromModules<{
   "schema/budgetBoard": typeof schema_budgetBoard;
   "schema/contracts": typeof schema_contracts;
   "schema/engineering": typeof schema_engineering;
+  "schema/externalRef": typeof schema_externalRef;
   "schema/fieldServices": typeof schema_fieldServices;
   "schema/hr": typeof schema_hr;
   "schema/identity": typeof schema_identity;

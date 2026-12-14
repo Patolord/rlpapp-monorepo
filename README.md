@@ -184,7 +184,7 @@ npx convex env set --prod API_JWT_PRIVATE_KEY '<jwk impresso>'
 npx convex deploy
 ```
 
-Contrato completo (endpoints, erros, descoberta de funções, exemplo para agentes) em [`docs/API.md`](docs/API.md).
+Contrato completo (endpoints, erros, descoberta de funções, receitas para automações) em [`docs/API.md`](docs/API.md). Para uma automação repetir uma carga sem duplicar, contratos, medições, propostas, fornecedores e documentos de obra aceitam uma referência externa (`externalSource` + `externalId`, única por tabela) e têm um `upsert` que cria ou atualiza por ela.
 
 ## MCP (agentes de IA)
 

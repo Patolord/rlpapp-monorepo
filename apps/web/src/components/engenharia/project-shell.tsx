@@ -52,6 +52,7 @@ export type ProjectOverview = {
   responsibleName?: string | null;
   startDate?: number | null;
   endDate?: number | null;
+  notes?: string | null;
   createdAt: number;
   totalItems: number;
   installedItems: number;
@@ -259,6 +260,11 @@ function ProjectShellLayout({
               {" · "}
               {project.totalItems} equipamentos previstos
             </p>
+            {project.notes && (
+              <p className="max-w-prose whitespace-pre-line text-sm text-muted-foreground">
+                {project.notes}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {canEdit && project.status !== "archived" && (
@@ -269,6 +275,7 @@ function ProjectShellLayout({
                   legacyNumber: project.legacyNumber,
                   customerId: project.customerId,
                   customerName: project.customerName,
+                  notes: project.notes,
                 }}
                 trigger={
                   <Button variant="outline" size="sm">

@@ -171,6 +171,9 @@ export const identityTables = {
     details: v.optional(v.string()),
     entityLabel: v.optional(v.string()),
     source: v.optional(v.string()),
+    // Preenchido quando a escrita veio de um token de agente (MCP ou
+    // /api/v1) agindo em nome de `userId`; ausente em sessão humana.
+    agentTokenId: v.optional(v.id("agentTokens")),
     schemaVersion: v.optional(v.number()),
     changes: v.optional(
       v.array(

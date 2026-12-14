@@ -129,6 +129,9 @@ export async function buildProjectHierarchy(
                 installedAt: e.installedAt ?? null,
                 installationDate: e.installationDate ?? null,
                 testDate: e.testDate ?? null,
+                startupDate: e.startupDate ?? null,
+                startupTicketNumber: e.startupTicketNumber ?? null,
+                responsibleId: e.responsibleId ?? null,
               })),
             };
           });
@@ -199,6 +202,9 @@ export const hierarchyItemValidator = v.object({
   installedAt: v.union(v.number(), v.null()),
   installationDate: v.union(v.number(), v.null()),
   testDate: v.union(v.number(), v.null()),
+  startupDate: v.union(v.number(), v.null()),
+  startupTicketNumber: v.union(v.string(), v.null()),
+  responsibleId: v.union(v.id("users"), v.null()),
 });
 
 export const hierarchyReturnValidator = v.union(

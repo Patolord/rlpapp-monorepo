@@ -2,8 +2,16 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation } from "convex/react";
 import { formatCurrency, formatDate } from "@rlpapp/shared";
-import { Check, CircleDollarSign, Pencil, Trash2, Undo2 } from "lucide-react";
+import {
+  Check,
+  CircleDollarSign,
+  Pencil,
+  Receipt,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 
+import { MedicaoBillingDialog } from "@/components/engenharia/medicoes/medicao-billing-dialog";
 import {
   MedicaoFormDialog,
   type ContractOption,
@@ -31,7 +39,57 @@ export type Medicao = {
   referenceDate: number;
   approvedAt: number | null;
   paidAt: number | null;
+  invoiceNumber: string | null;
+  invoiceIssuedAt: number | null;
+  dueDate: number | null;
+  receivedAt: number | null;
+  receivedCents: number | null;
+  retentionCents: number | null;
+  directBillingCents: number | null;
 };
+
+/** Nota, vencimento e recebimento em até duas linhas; "—" enquanto não há nada. */
+function BillingSummary({ medicao }: { medicao: Medicao }) {
+  const invoice = [
+    medicao.invoiceNumber ? `NF ${medicao.invoiceNumber}` : null,
+    medicao.dueDate ? `vence ${formatDate(medicao.dueDate)}` : null,
+  ].filter(Boolean);
+  // Sem data de recebimento informada, vale a data em que foi marcada paga.
+  const receivedAt = medicao.receivedAt ?? medicao.paidAt;
+  const settled =
+    medicao.receivedCents != null || medicao.receivedAt != null
+      ? [
+          "Recebido",
+          medicao.receivedCents != null
+            ? formatCurrency(medicao.receivedCents)
+            : null,
+          receivedAt ? `em ${formatDate(receivedAt)}` : null,
+        ].filter(Boolean)
+      : [];
+  const deductions = [
+    medicao.retentionCents
+      ? `Retenção ${formatCurrency(medicao.retentionCents)}`
+      : null,
+    medicao.directBillingCents
+      ? `Fat. direto ${formatCurrency(medicao.directBillingCents)}`
+      : null,
+  ].filter(Boolean);
+
+  if (invoice.length + settled.length + deductions.length === 0) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  return (
+    <div className="space-y-0.5 text-xs tabular-nums">
+      {invoice.length > 0 && <div>{invoice.join(" · ")}</div>}
+      {settled.length > 0 && (
+        <div className="text-green-700">{settled.join(" ")}</div>
+      )}
+      {deductions.length > 0 && (
+        <div className="text-muted-foreground">{deductions.join(" · ")}</div>
+      )}
+    </div>
+  );
+}
 
 export function MedicaoRow({
   projectId,
@@ -88,7 +146,24 @@ export function MedicaoRow({
         <MedicaoStatusBadge status={medicao.status} />
       </TableCell>
       <TableCell>
+        <BillingSummary medicao={medicao} />
+      </TableCell>
+      <TableCell>
         <div className="flex items-center justify-end gap-1">
+          {canWrite && (
+            <MedicaoBillingDialog
+              medicao={medicao}
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  title="Nota fiscal e recebimento"
+                >
+                  <Receipt />
+                </Button>
+              }
+            />
+          )}
           {medicao.status === "rascunho" && canApprove && (
             <Button
               size="sm"

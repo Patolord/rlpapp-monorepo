@@ -27,7 +27,7 @@ export const OBRAS_TOOLS: readonly ToolSpec[] = [
     function: "projects:update",
     title: "Update project",
     description:
-      "Change fields of a project (name, customer, status, dates, responsible). Only provided fields change; pass null to clear a nullable field.",
+      "Change fields of a project (name, customer, status, dates, responsible, notes). Only provided fields change; pass null to clear a nullable field. `notes` is free text about the obra (e.g. that it shares the site with another obra).",
     idempotent: true,
   },
   {
@@ -211,6 +211,14 @@ export const OBRAS_TOOLS: readonly ToolSpec[] = [
     function: "projectEquipment:setStatus",
     title: "Set planned equipment status",
     description: "Change the installation status of a planned equipment item.",
+    idempotent: true,
+  },
+  {
+    name: "set_equipment_startup",
+    function: "projectEquipment:setStartup",
+    title: "Set planned equipment startup data",
+    description:
+      "Record the startup (commissioning by the manufacturer) of a planned equipment item: serialNumber, startupDate, startupTicketNumber (the service ticket) and responsibleId (list_users). Only provided fields change; null clears one. It does not change the installation status.",
     idempotent: true,
   },
   {

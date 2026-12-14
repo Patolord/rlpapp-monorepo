@@ -22,6 +22,7 @@ export type CreateProjectInput = {
   responsibleId?: Id<"users">;
   startDate?: number;
   endDate?: number;
+  notes?: string;
 };
 
 export type UpdateProjectInput = {
@@ -36,6 +37,7 @@ export type UpdateProjectInput = {
   responsibleId?: Id<"users"> | null;
   startDate?: number | null;
   endDate?: number | null;
+  notes?: string | null;
 };
 
 export type RestoreProjectInput = {
@@ -54,10 +56,24 @@ function projectSnapshot(project: Doc<"projects">) {
     responsibleId: project.responsibleId,
     startDate: project.startDate,
     endDate: project.endDate,
+    notes: project.notes,
     portalUserIds: project.portalUserIds,
     clientIds: project.clientIds,
     archivedAt: project.archivedAt,
   };
+}
+
+const MAX_PROJECT_NOTES_LENGTH = 4000;
+
+function normalizeProjectNotes(notes: string | undefined): string | undefined {
+  const trimmed = notes?.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length > MAX_PROJECT_NOTES_LENGTH) {
+    throw ruleViolation(
+      `As observações da obra devem ter até ${MAX_PROJECT_NOTES_LENGTH} caracteres`
+    );
+  }
+  return trimmed;
 }
 
 async function assertActiveCustomer(
@@ -98,6 +114,7 @@ export async function createProject(
     responsibleId: args.responsibleId,
     startDate: args.startDate,
     endDate: args.endDate,
+    notes: normalizeProjectNotes(args.notes),
     createdAt: Date.now(),
   });
   await logAudit(ctx, user, {
@@ -171,6 +188,9 @@ export async function updateProject(
   if (args.endDate !== undefined) {
     updates.endDate = args.endDate === null ? undefined : args.endDate;
   }
+  if (args.notes !== undefined) {
+    updates.notes = normalizeProjectNotes(args.notes ?? undefined);
+  }
 
   await ctx.db.patch("projects", args.projectId, updates);
   const afterDoc = await ctx.db.get("projects", args.projectId);
@@ -189,6 +209,7 @@ export async function updateProject(
       "responsibleId",
       "startDate",
       "endDate",
+      "notes",
       "portalUserIds",
       "clientIds",
       "archivedAt",

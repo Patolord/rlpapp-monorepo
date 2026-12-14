@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { externalRefFields } from "./externalRef";
 
 // Clientes, empreiteiros, contratos e medições.
 
@@ -16,6 +17,27 @@ export const medicaoStatus = v.union(
   v.literal("aprovada"),
   v.literal("paga")
 );
+
+/**
+ * Faturamento e recebimento de uma medição: a nota fiscal emitida, quando
+ * vence, o que foi retido e o que de fato entrou. Tudo opcional e editável em
+ * qualquer status: a nota sai depois da aprovação e o recebimento, depois dela.
+ */
+export const medicaoBillingFields = {
+  // Número da nota fiscal de serviço.
+  invoiceNumber: v.optional(v.string()),
+  invoiceIssuedAt: v.optional(v.number()),
+  dueDate: v.optional(v.number()),
+  // Data e valor do recebimento (o valor pode diferir do medido: retenção,
+  // impostos retidos na fonte, pagamento parcial).
+  receivedAt: v.optional(v.number()),
+  receivedCents: v.optional(v.number()),
+  // Retenção contratual descontada desta medição.
+  retentionCents: v.optional(v.number()),
+  // Parte da medição coberta por faturamento direto (material faturado pelo
+  // fornecedor direto ao cliente), que não entra na nota da RLP.
+  directBillingCents: v.optional(v.number()),
+};
 
 /** Direção do contrato: venda de serviço ao cliente ou contratação de empreiteiro. */
 
@@ -122,9 +144,14 @@ export const contractsTables = {
     customerId: v.optional(v.id("customers")),
     contractorId: v.optional(v.id("contractors")),
     title: v.string(),
+    // Número do contrato no documento assinado (ex.: "397/26").
+    contractNumber: v.optional(v.string()),
     valueCents: v.number(),
+    // Retenção contratual, em % de cada medição (ex.: 5 para 5%).
+    retentionPercent: v.optional(v.number()),
     notes: v.optional(v.string()),
     signedAt: v.optional(v.number()),
+    ...externalRefFields,
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
     createdByUserId: v.optional(v.id("users")),
@@ -134,7 +161,8 @@ export const contractsTables = {
     .index("by_customer", ["customerId"])
     .index("by_contractor", ["contractorId"])
     .index("by_direction", ["direction"])
-    .index("by_parent", ["parentContractId"]),
+    .index("by_parent", ["parentContractId"])
+    .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
   contractServiceItems: defineTable({
     contractId: v.id("contracts"),
     description: v.string(),
@@ -160,9 +188,13 @@ export const contractsTables = {
     referenceDate: v.number(),
     approvedAt: v.optional(v.number()),
     paidAt: v.optional(v.number()),
+    // Faturamento e recebimento (ver `medicaoBillingFields`).
+    ...medicaoBillingFields,
+    ...externalRefFields,
     createdBy: v.id("users"),
     createdAt: v.number(),
   })
     .index("by_project", ["projectId"])
-    .index("by_contract", ["contractId"]),
+    .index("by_contract", ["contractId"])
+    .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
 };

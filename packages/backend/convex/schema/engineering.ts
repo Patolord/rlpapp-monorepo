@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { externalRefFields } from "./externalRef";
 
 // Obras, hierarquia (torre, andar, ambiente), equipamentos e QR codes.
 
@@ -101,6 +102,8 @@ export const engineeringTables = {
     responsibleId: v.optional(v.id("users")),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
+    // Observações livres da obra (contexto que não cabe nos outros campos).
+    notes: v.optional(v.string()),
     // Legado: usuários role "client" com acesso ao portal. Preferir `portalUserIds`.
     clientIds: v.optional(v.array(v.id("users"))),
     portalUserIds: v.optional(v.array(v.id("users"))),
@@ -141,11 +144,13 @@ export const engineeringTables = {
     // Só usado quando technicianAccess === "selected".
     allowedTechnicianIds: v.optional(v.array(v.id("users"))),
     uploadedByUserId: v.id("users"),
+    ...externalRefFields,
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
   })
     .index("by_project", ["projectId"])
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
 
   // --- Hierarquia nova: Torre → Andar → Ambiente ---
   // Torre / Bloco de uma obra.
@@ -265,6 +270,10 @@ export const engineeringTables = {
     scheduledDate: v.optional(v.number()),
     installationDate: v.optional(v.number()),
     testDate: v.optional(v.number()),
+    // Startup (partida) feito pelo fabricante ou pela assistência: data e
+    // número do chamado. Série e responsável são os campos acima.
+    startupDate: v.optional(v.number()),
+    startupTicketNumber: v.optional(v.string()),
     checklistTemplateId: v.optional(v.id("checklistTemplates")),
   })
     .index("by_project", ["projectId"])
