@@ -115,8 +115,22 @@ integração externa nem variável de ambiente para configurar.
 
 Privacidade: as fotos das marcações ficam no storage do Convex e nunca são expostas por URL. O painel
 abre cada foto sob demanda pelo endpoint autenticado `/time-clock/photo/<punchId>` (exige
-`rh.ponto.read` a cada pedido, resposta `no-store`), e o service worker do PWA trata `/rh/ponto` e as
-fotos como somente rede (nada fica em cache offline).
+`rh.ponto.read` a cada pedido, resposta `no-store`), e o service worker do PWA trata `/rh/ponto`, `/mapa`
+e as fotos como somente rede (nada fica em cache offline).
+
+### 4.2 Mapa
+
+**Mapa** (`/mapa`, permissão `obras.read`) mostra todas as obras ativas num mapa. A posição de cada
+obra vem, nesta ordem, do pin marcado à mão (`projects:setLocation`, `obras.write`), do centro da
+cerca do ponto ou do endereço. A busca do endereço usa o Nominatim, o geocodificador público do
+OpenStreetMap (`convex/model/engineering/addressGeocoder.ts`): roda sozinha quando o endereço da obra
+muda e, para as obras que já existiam, pelo botão "Localizar pelo endereço" (uma busca a cada ~2,4 s,
+como o serviço pede). Não há chave nem variável de ambiente; o endereço da obra é enviado a esse
+serviço.
+
+Quem tem `rh.ponto.read` vê também a equipe em serviço (na obra, em almoço ou em saída temporária),
+cada pessoa no lugar da última marcação do dia. Não há rastreamento contínuo: a localização só é
+lida na hora da marcação, como diz a política de privacidade.
 
 ### 5. Rodar em desenvolvimento
 
@@ -184,7 +198,7 @@ npx convex env set --prod API_JWT_PRIVATE_KEY '<jwk impresso>'
 npx convex deploy
 ```
 
-Contrato completo (endpoints, erros, descoberta de funções, receitas para automações) em [`docs/API.md`](docs/API.md). Para uma automação repetir uma carga sem duplicar, contratos, medições, propostas, fornecedores e documentos de obra aceitam uma referência externa (`externalSource` + `externalId`, única por tabela) e têm um `upsert` que cria ou atualiza por ela.
+Contrato completo (endpoints, erros, descoberta de funções, receitas para automações) em [`docs/API.md`](docs/API.md). Para uma automação repetir uma carga sem duplicar, contratos, medições, propostas, fornecedores e documentos de obra aceitam uma referência externa (`externalSource` + `externalId`, única por tabela) e têm um `upsert` por ela: cria o registro ou, se a referência já existe, atualiza-o. Em documentos de obra, `projectDocuments:upsert` cria ou devolve o documento existente sem alterá-lo (o PDF novo é descartado); nome, descrição e acesso mudam com `projectDocuments:update`.
 
 ## MCP (agentes de IA)
 
@@ -200,7 +214,7 @@ Em ambos os casos a credencial **não** vai para o Convex: a rota verifica o bea
 ### Ferramentas
 
 - **6 ferramentas de engenharia embutidas** (`list_projects`, `resolve_project`, `get_project_overview`, `get_project_hierarchy`, `get_equipment`, `get_project_report`), que removem tokens de QR e ids de storage da resposta.
-- **~190 ferramentas curadas** geradas a partir do catálogo de funções (`apps/web/src/lib/mcp/manifest.ts`): obras, torres/andares/ambientes/sistemas, unidades, equipamentos planejados, checklists, clientes, empreiteiros, contratos, medições, documentos, materiais (incluindo duplicatas e merge), fornecedores, preços, takeoffs de compras, **Takeoff Web** (`list_takeoff_workspaces`, `get_takeoff_workspace`, `create_takeoff_workspace`, `update_takeoff_workspace`, `archive_takeoff_workspace` / `restore_takeoff_workspace`, `attach_takeoff_workspace_pdf`: workspaces de plantas PDF em `/takeoff/app`, tabela `takeoffWorkspaces` — não confundir com `list_takeoffs` / `create_takeoff`, que são as listas de materiais de compras), estimativas rápidas do App Takeoff (`estimate_split_installation`, `estimate_bathroom_exhaust`: as mesmas calculadoras do app desktop, com preços do catálogo e BDI), estoque (movimentos, políticas de estoque, regras), requisições, funcionários, folha (linhas, fechamento, empréstimos), ponto, arquivos do SharePoint e os próprios tokens. O schema de entrada de cada uma vem do validador real da função Convex (`exportArgs()`), servido por `mcpCatalog.list`; só aparecem as funções que o usuário pode chamar, e tokens `read_only` só veem queries (e as actions marcadas `readOnly` no manifesto).
+- **~190 ferramentas curadas** geradas a partir do catálogo de funções (`apps/web/src/lib/mcp/manifest.ts`): obras, torres/andares/ambientes/sistemas, unidades, equipamentos planejados, checklists, clientes, empreiteiros, contratos, medições, documentos (`attach_project_document_pdf` cadastra o PDF por `contentBase64` ou `sourceUrl`, como no Takeoff Web), materiais (incluindo duplicatas e merge), fornecedores, preços, takeoffs de compras, **Takeoff Web** (`list_takeoff_workspaces`, `get_takeoff_workspace`, `create_takeoff_workspace`, `update_takeoff_workspace`, `archive_takeoff_workspace` / `restore_takeoff_workspace`, `attach_takeoff_workspace_pdf`: workspaces de plantas PDF em `/takeoff/app`, tabela `takeoffWorkspaces` — não confundir com `list_takeoffs` / `create_takeoff`, que são as listas de materiais de compras), estimativas rápidas do App Takeoff (`estimate_split_installation`, `estimate_bathroom_exhaust`: as mesmas calculadoras do app desktop, com preços do catálogo e BDI), estoque (movimentos, políticas de estoque, regras), requisições, funcionários, folha (linhas, fechamento, empréstimos), ponto, arquivos do SharePoint e os próprios tokens. O schema de entrada de cada uma vem do validador real da função Convex (`exportArgs()`), servido por `mcpCatalog.list`; só aparecem as funções que o usuário pode chamar, e tokens `read_only` só veem queries (e as actions marcadas `readOnly` no manifesto).
 - **Takeoff Web (workspaces).** O dono do token precisa de `takeoff.use` (acesso App Takeoff). Escritas exigem token `full_access` (OAuth do Clerk continua somente-leitura). `create_takeoff_workspace` aceita `name`, `client`, `site`, `proposalNumber`, `estimator`, `system`; gera `externalId` se omitido (`update_takeoff_workspace` não altera `externalId`). Para anexar plantas, `attach_takeoff_workspace_pdf` recebe `contentBase64` (até 3,5 MiB) **ou** `sourceUrl` https (até 32 MiB — em geral o `downloadUrl` de `read_sharepoint_file`). Não há ferramenta de `generateUploadUrl` / `registerPdf`: ids de storage e URLs de upload não entram no MCP. A resposta de `get_takeoff_workspace` também omite esses campos. A URL da planta na resposta vale até o arquivo ser apagado.
 - **Arquivos do SharePoint** (`list_sharepoint_libraries`, `list_sharepoint_folder`, `read_sharepoint_file`, `save_sharepoint_file`, `create_sharepoint_folder`; backend em `packages/backend/convex/sharepoint.ts`): o app "RLP App - SharePoint (backend)" do Entra ID, com `Sites.Selected`, tem escrita no site Projetos e leitura no Publico; as pastas liberadas ficam em `convex/model/sharepoint/libraries.ts`, como caminhos a partir da raiz (`*` vale por qualquer nome, como o ano). Hoje: leitura e escrita em `z/Orçamentos/TRELLO` (orçamentos em andamento) e "Projetos Orçamento", no Projetos; leitura das propostas prontas em `*/Propostas/PRC`, no Publico. Exige as permissões `arquivos.read` / `arquivos.write` (diretoria e administração têm; os demais por ajuste individual) e as variáveis `MS_GRAPH_TENANT_ID`, `MS_GRAPH_CLIENT_ID` e `MS_GRAPH_CLIENT_SECRET` no deployment Convex (no Doppler `dev` já existem; produção usa um segredo próprio do app). Busca pelo Graph não funciona com `Sites.Selected`, então a listagem filtra por nome; não há apagar nem mover. Cada gravação entra na auditoria (`tableName: "sharepoint"`).
 - `whoami`, `search_functions` (busca em todas as funções públicas) e, com `MCP_ALLOW_RAW_CALLS=1` no app web, `call_function` (qualquer função pública por nome, com validação de argumentos).

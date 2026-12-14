@@ -20,6 +20,7 @@ import { Route as EngenhariaRouteRouteImport } from './routes/engenharia/route'
 import { Route as EstoqueRouteRouteImport } from './routes/estoque/route'
 import { Route as ExcluirContaRouteImport } from './routes/excluir-conta'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as MapaRouteRouteImport } from './routes/mapa/route'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MeusRegistrosRouteImport } from './routes/meus-registros'
 import { Route as OrcamentosRouteRouteImport } from './routes/orcamentos/route'
@@ -51,6 +52,7 @@ import { Route as EngenhariaUsuariosRouteImport } from './routes/engenharia/usua
 import { Route as EstoqueIndexRouteImport } from './routes/estoque/index'
 import { Route as EstoqueEtiquetasRouteImport } from './routes/estoque/etiquetas'
 import { Route as EstoqueMovimentacaoRouteImport } from './routes/estoque/movimentacao'
+import { Route as MapaIndexRouteImport } from './routes/mapa/index'
 import { Route as OrcamentosIndexRouteImport } from './routes/orcamentos/index'
 import { Route as PortalIndexRouteImport } from './routes/portal/index'
 import { Route as PortalProjectIdRouteImport } from './routes/portal/$projectId'
@@ -174,6 +176,11 @@ const ExcluirContaRoute = ExcluirContaRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MapaRouteRoute = MapaRouteRouteImport.update({
+  id: '/mapa',
+  path: '/mapa',
   getParentRoute: () => rootRouteImport,
 } as any)
 const McpRoute = McpRouteImport.update({
@@ -334,6 +341,11 @@ const EstoqueMovimentacaoRoute = EstoqueMovimentacaoRouteImport.update({
   id: '/movimentacao',
   path: '/movimentacao',
   getParentRoute: () => EstoqueRouteRoute,
+} as any)
+const MapaIndexRoute = MapaIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => MapaRouteRoute,
 } as any)
 const OrcamentosIndexRoute = OrcamentosIndexRouteImport.update({
   id: '/',
@@ -725,6 +737,7 @@ export interface FileRoutesByFullPath {
   '/conta': typeof ContaRouteRouteWithChildren
   '/engenharia': typeof EngenhariaRouteRouteWithChildren
   '/estoque': typeof EstoqueRouteRouteWithChildren
+  '/mapa': typeof MapaRouteRouteWithChildren
   '/orcamentos': typeof OrcamentosRouteRouteWithChildren
   '/rh': typeof RhRouteRouteWithChildren
   '/convite': typeof ConviteRoute
@@ -766,6 +779,7 @@ export interface FileRoutesByFullPath {
   '/conta/': typeof ContaIndexRoute
   '/engenharia/': typeof EngenhariaIndexRoute
   '/estoque/': typeof EstoqueIndexRoute
+  '/mapa/': typeof MapaIndexRoute
   '/orcamentos/': typeof OrcamentosIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/rh/': typeof RhIndexRoute
@@ -867,6 +881,7 @@ export interface FileRoutesByTo {
   '/conta': typeof ContaIndexRoute
   '/engenharia': typeof EngenhariaIndexRoute
   '/estoque': typeof EstoqueIndexRoute
+  '/mapa': typeof MapaIndexRoute
   '/orcamentos': typeof OrcamentosIndexRoute
   '/portal': typeof PortalIndexRoute
   '/rh': typeof RhIndexRoute
@@ -937,6 +952,7 @@ export interface FileRoutesById {
   '/conta': typeof ContaRouteRouteWithChildren
   '/engenharia': typeof EngenhariaRouteRouteWithChildren
   '/estoque': typeof EstoqueRouteRouteWithChildren
+  '/mapa': typeof MapaRouteRouteWithChildren
   '/orcamentos': typeof OrcamentosRouteRouteWithChildren
   '/rh': typeof RhRouteRouteWithChildren
   '/convite': typeof ConviteRoute
@@ -978,6 +994,7 @@ export interface FileRoutesById {
   '/conta/': typeof ContaIndexRoute
   '/engenharia/': typeof EngenhariaIndexRoute
   '/estoque/': typeof EstoqueIndexRoute
+  '/mapa/': typeof MapaIndexRoute
   '/orcamentos/': typeof OrcamentosIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/rh/': typeof RhIndexRoute
@@ -1052,6 +1069,7 @@ export interface FileRouteTypes {
     | '/conta'
     | '/engenharia'
     | '/estoque'
+    | '/mapa'
     | '/orcamentos'
     | '/rh'
     | '/convite'
@@ -1093,6 +1111,7 @@ export interface FileRouteTypes {
     | '/conta/'
     | '/engenharia/'
     | '/estoque/'
+    | '/mapa/'
     | '/orcamentos/'
     | '/portal/'
     | '/rh/'
@@ -1194,6 +1213,7 @@ export interface FileRouteTypes {
     | '/conta'
     | '/engenharia'
     | '/estoque'
+    | '/mapa'
     | '/orcamentos'
     | '/portal'
     | '/rh'
@@ -1263,6 +1283,7 @@ export interface FileRouteTypes {
     | '/conta'
     | '/engenharia'
     | '/estoque'
+    | '/mapa'
     | '/orcamentos'
     | '/rh'
     | '/convite'
@@ -1304,6 +1325,7 @@ export interface FileRouteTypes {
     | '/conta/'
     | '/engenharia/'
     | '/estoque/'
+    | '/mapa/'
     | '/orcamentos/'
     | '/portal/'
     | '/rh/'
@@ -1377,6 +1399,7 @@ export interface RootRouteChildren {
   ContaRouteRoute: typeof ContaRouteRouteWithChildren
   EngenhariaRouteRoute: typeof EngenhariaRouteRouteWithChildren
   EstoqueRouteRoute: typeof EstoqueRouteRouteWithChildren
+  MapaRouteRoute: typeof MapaRouteRouteWithChildren
   OrcamentosRouteRoute: typeof OrcamentosRouteRouteWithChildren
   RhRouteRoute: typeof RhRouteRouteWithChildren
   ConviteRoute: typeof ConviteRoute
@@ -1481,6 +1504,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mapa': {
+      id: '/mapa'
+      path: '/mapa'
+      fullPath: '/mapa'
+      preLoaderRoute: typeof MapaRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mcp': {
@@ -1699,6 +1729,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/estoque/movimentacao'
       preLoaderRoute: typeof EstoqueMovimentacaoRouteImport
       parentRoute: typeof EstoqueRouteRoute
+    }
+    '/mapa/': {
+      id: '/mapa/'
+      path: '/'
+      fullPath: '/mapa/'
+      preLoaderRoute: typeof MapaIndexRouteImport
+      parentRoute: typeof MapaRouteRoute
     }
     '/orcamentos/': {
       id: '/orcamentos/'
@@ -2426,6 +2463,18 @@ const EstoqueRouteRouteWithChildren = EstoqueRouteRoute._addFileChildren(
   EstoqueRouteRouteChildren,
 )
 
+interface MapaRouteRouteChildren {
+  MapaIndexRoute: typeof MapaIndexRoute
+}
+
+const MapaRouteRouteChildren: MapaRouteRouteChildren = {
+  MapaIndexRoute: MapaIndexRoute,
+}
+
+const MapaRouteRouteWithChildren = MapaRouteRoute._addFileChildren(
+  MapaRouteRouteChildren,
+)
+
 interface OrcamentosRouteRouteChildren {
   OrcamentosIndexRoute: typeof OrcamentosIndexRoute
 }
@@ -2532,6 +2581,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContaRouteRoute: ContaRouteRouteWithChildren,
   EngenhariaRouteRoute: EngenhariaRouteRouteWithChildren,
   EstoqueRouteRoute: EstoqueRouteRouteWithChildren,
+  MapaRouteRoute: MapaRouteRouteWithChildren,
   OrcamentosRouteRoute: OrcamentosRouteRouteWithChildren,
   RhRouteRoute: RhRouteRouteWithChildren,
   ConviteRoute: ConviteRoute,

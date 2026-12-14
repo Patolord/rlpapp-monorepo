@@ -1,0 +1,112 @@
+import "leaflet/dist/leaflet.css";
+
+import type {
+  CircleMarker as LeafletCircleMarker,
+  LatLngBoundsExpression,
+  Map as LeafletMap,
+} from "leaflet";
+import type { ReactNode, Ref } from "react";
+import { CircleMarker, MapContainer, TileLayer, useMapEvents } from "react-leaflet";
+
+// Base dos mapas do dashboard (Leaflet sobre OpenStreetMap). O Leaflet depende
+// de `window`: importe este módulo só de um componente carregado com `lazy`
+// dentro de `LazyMapFrame`.
+
+export type MapPosition = { latitude: number; longitude: number };
+
+// Centro de São Paulo como fallback quando não há nada para mostrar.
+export const FALLBACK_CENTER: [number, number] = [-23.55052, -46.633308];
+const FALLBACK_ZOOM = 11;
+
+/** Área que enquadra os pontos; um ponto só ganha uma margem em volta. */
+export function boundsOfPoints(points: MapPosition[]): LatLngBoundsExpression | null {
+  if (points.length === 0) return null;
+  if (points.length === 1) {
+    const { latitude, longitude } = points[0]!;
+    return [
+      [latitude - 0.005, longitude - 0.005],
+      [latitude + 0.005, longitude + 0.005],
+    ];
+  }
+  return points.map((point) => [point.latitude, point.longitude] as [number, number]);
+}
+
+/** Enquadra a área no mapa; sem área, volta ao centro padrão. */
+export function showBounds(map: LeafletMap, bounds: LatLngBoundsExpression | null): void {
+  if (bounds) {
+    map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
+  } else {
+    map.setView(FALLBACK_CENTER, FALLBACK_ZOOM);
+  }
+}
+
+/** Mapa com os tiles e a atribuição do OpenStreetMap; as camadas vêm em `children`. */
+export function OsmMap({
+  className,
+  scrollWheelZoom = false,
+  children,
+}: {
+  className: string;
+  scrollWheelZoom?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <MapContainer
+      center={FALLBACK_CENTER}
+      zoom={FALLBACK_ZOOM}
+      scrollWheelZoom={scrollWheelZoom}
+      className={className}
+    >
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
+      {children}
+    </MapContainer>
+  );
+}
+
+/** Clique no mapa (ex.: escolher o centro de uma cerca ou a posição de uma obra). */
+export function MapClickHandler({ onPick }: { onPick: (position: MapPosition) => void }) {
+  useMapEvents({
+    click(event) {
+      onPick({ latitude: event.latlng.lat, longitude: event.latlng.lng });
+    },
+  });
+  return null;
+}
+
+/**
+ * Ponto redondo colorido com contorno branco (uma pessoa ou uma marcação),
+ * desenhado em vetor: não usa as imagens do ícone padrão do Leaflet.
+ */
+export function DotMarker({
+  latitude,
+  longitude,
+  color,
+  dimmed = false,
+  ref,
+  children,
+}: MapPosition & {
+  color: string;
+  /** Menor e esmaecido (ex.: quando outro grupo está em destaque). */
+  dimmed?: boolean;
+  ref?: Ref<LeafletCircleMarker>;
+  children?: ReactNode;
+}) {
+  return (
+    <CircleMarker
+      ref={ref}
+      center={[latitude, longitude]}
+      radius={dimmed ? 4 : 7}
+      pathOptions={{
+        color: "#ffffff",
+        weight: 1.5,
+        fillColor: color,
+        fillOpacity: dimmed ? 0.25 : 0.95,
+      }}
+    >
+      {children}
+    </CircleMarker>
+  );
+}

@@ -25,6 +25,12 @@ import {
   listAssignedTechnicians,
   listProjects,
 } from "./model/engineering/projectOverview";
+import {
+  listProjectMapPins,
+  projectMapPinValidator,
+  requestMissingAddressLookups,
+  setProjectLocation,
+} from "./model/engineering/projectLocation";
 import { resolveProjectSlug } from "./model/engineering/projects";
 import {
   assignedTechnicianValidator,
@@ -46,6 +52,42 @@ export const list = obrasQuery({
   returns: v.array(projectListItemValidator),
   handler: async (ctx, args) => {
     return await listProjects(ctx, args);
+  },
+});
+
+// --- Obras no mapa ---
+
+/** Todas as obras ativas com a posição no mapa (ou por que ainda não têm). */
+export const listMapPins = obrasQuery({
+  args: {},
+  returns: v.array(projectMapPinValidator),
+  handler: async (ctx) => {
+    return await listProjectMapPins(ctx);
+  },
+});
+
+/** Marca o pin da obra à mão; `position: null` volta à busca pelo endereço. */
+export const setLocation = obrasMutation({
+  args: {
+    projectId: v.id("projects"),
+    position: v.union(
+      v.object({ latitude: v.number(), longitude: v.number() }),
+      v.null()
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await setProjectLocation(ctx, ctx.user, args);
+    return null;
+  },
+});
+
+/** Enfileira a busca pelo endereço das obras que ainda não estão no mapa. */
+export const locateByAddress = obrasMutation({
+  args: {},
+  returns: v.object({ scheduled: v.number() }),
+  handler: async (ctx) => {
+    return await requestMissingAddressLookups(ctx);
   },
 });
 

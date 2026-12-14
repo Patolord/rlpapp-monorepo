@@ -112,8 +112,11 @@ UI: not shown. Code: `externalSource` + `externalId` (`schema/externalRef.ts`,
 `suppliers` and `projectDocuments`; written as "CO:26.37787".
 The document a record came from: the kind of source ("CO" purchase order, "NF"
 invoice, "PRC" proposal) and its identifier there. The pair is unique per
-table, and each of those resources has an `upsert` that creates or updates by
-it, so an automation can repeat a load without duplicating. Records entered by
+table, and each of those resources has an `upsert` keyed by it, so an
+automation can repeat a load without duplicating: it creates the record or, if
+the pair exists, updates it. `projectDocuments:upsert` is the exception: it
+creates or returns the existing document unchanged (the new PDF is discarded);
+its metadata changes go through `projectDocuments:update`. Records entered by
 hand have none.
 Avoid: external key, import id.
 
@@ -149,6 +152,17 @@ Avoid: job, site, building (for the record).
 UI: "Cerca". Code: `projects.geofence`.
 Center and radius of a project's site. A time clock punch inside it counts for
 that project.
+
+### Project location
+UI: "Mapa", "Posição no mapa". Code: `projects.location` (`source`: `geocoded`,
+`manual`), `projects.addressLookup`; `projectPosition`
+(`model/engineering/projectLocation.ts`).
+Where a project sits on the map ("Mapa", `/mapa`). It comes, in this order,
+from a pin placed by hand, from the center of the geofence, or from the
+address found by the geocoder (OpenStreetMap's Nominatim; the last search is
+kept in `addressLookup`). People are never tracked: on the map each one
+appears where their last time clock punch of the day was, while in service.
+Avoid: coordinates, GPS (for the project's position).
 
 ### Project document
 UI: "Documentos". Code: `projectDocuments`.

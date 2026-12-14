@@ -30,6 +30,33 @@ export const projectGeofence = v.object({
   radiusMeters: v.number(),
 });
 
+// Posição da obra no mapa: achada pelo endereço ou marcada à mão no mapa.
+export const projectLocationSource = v.union(
+  v.literal("geocoded"),
+  v.literal("manual")
+);
+export const projectLocation = v.object({
+  latitude: v.number(),
+  longitude: v.number(),
+  source: projectLocationSource,
+  updatedAt: v.number(),
+});
+
+// Última busca do endereço da obra no geocodificador. `address` é o texto
+// buscado: se o endereço da obra mudou depois, o resultado não vale mais.
+// `queued`: a busca está agendada e ainda não respondeu.
+export const projectAddressLookupStatus = v.union(
+  v.literal("queued"),
+  v.literal("found"),
+  v.literal("not_found"),
+  v.literal("failed")
+);
+export const projectAddressLookup = v.object({
+  address: v.string(),
+  status: projectAddressLookupStatus,
+  checkedAt: v.number(),
+});
+
 // Status de um equipamento instalado (igual a EquipmentStatus de @rlpapp/shared).
 export const equipmentStatusValidator = v.union(
   v.literal("installing"),
@@ -113,6 +140,9 @@ export const engineeringTables = {
     technicianIds: v.optional(v.array(v.id("users"))),
     // Cerca do ponto: marcações dentro dela contam para esta obra.
     geofence: v.optional(projectGeofence),
+    // Pin da obra no mapa (ver model/engineering/projectLocation.ts).
+    location: v.optional(projectLocation),
+    addressLookup: v.optional(projectAddressLookup),
     floors: v.array(
       v.object({
         // 0 = térreo, 1 = 1º andar, etc.

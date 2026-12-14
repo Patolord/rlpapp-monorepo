@@ -23,6 +23,7 @@ import {
   FolderKanban,
   HardHat,
   LayoutDashboard,
+  Map as MapIcon,
   Package,
   Receipt,
   Scale,
@@ -88,6 +89,7 @@ function getNavGroups(): NavGroup[] {
       label: "Engenharia",
       items: [
         { to: "/engenharia/obras", label: "Obras", icon: Building2 },
+        { to: "/mapa", label: "Mapa", icon: MapIcon, permission: "obras.read" },
         {
           to: "/engenharia/contratos",
           label: "Contratos",

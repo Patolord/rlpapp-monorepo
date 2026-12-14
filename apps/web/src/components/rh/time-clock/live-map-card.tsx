@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, useMemo } from "react";
 
+import { LazyMapFrame } from "@/components/leaflet/lazy-map-frame";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatTime, LIVE_STATUS_COLOR, LIVE_STATUS_LABEL, type LiveStatus } from "@/lib/rh/time-clock";
@@ -22,9 +23,6 @@ export function LiveMapCard({
   selectedWorksite: ProjectId | null;
   onShowAll: () => void;
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
   const markers = useMemo(
     () =>
       (live?.people ?? [])
@@ -76,25 +74,15 @@ export function LiveMapCard({
         ) : null}
       </CardHeader>
       <CardContent className="space-y-3">
-        {mounted ? (
-          <Suspense
-            fallback={
-              <div className="flex h-[420px] items-center justify-center rounded-md bg-muted text-sm text-muted-foreground">
-                Carregando mapa…
-              </div>
-            }
-          >
-            <TimeClockMap
-              markers={markers}
-              worksites={mapWorksites}
-              highlightGroupId={selectedPerson}
-              focusWorksiteId={selectedWorksite}
-              className="h-[420px] w-full rounded-md"
-            />
-          </Suspense>
-        ) : (
-          <div className="h-[420px] rounded-md bg-muted" />
-        )}
+        <LazyMapFrame className="h-[420px]">
+          <TimeClockMap
+            markers={markers}
+            worksites={mapWorksites}
+            highlightGroupId={selectedPerson}
+            focusWorksiteId={selectedWorksite}
+            className="h-[420px] w-full rounded-md"
+          />
+        </LazyMapFrame>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {(["on_site", "lunch", "away", "left"] as LiveStatus[]).map((status) => (
             <span key={status} className="inline-flex items-center gap-1.5">

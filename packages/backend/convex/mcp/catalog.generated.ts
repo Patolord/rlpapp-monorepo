@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 58 módulos, 453 funções públicas.
+// 58 módulos, 457 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -362,6 +362,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "priceEvents:setFamilyDefaultVariant": { kind: "permission", permission: "precos.write" },
   "priceEvents:suggestEstimate": { kind: "permission", permission: "suprimentos.read" },
   "priceEvents:updateReview": { kind: "permission", permission: "precos.write" },
+  "projectDocuments:attachPdf": { kind: "permission", permission: "documentos.write" },
   "projectDocuments:create": { kind: "permission", permission: "documentos.write" },
   "projectDocuments:discardUpload": { kind: "permission", permission: "documentos.write" },
   "projectDocuments:generateUploadUrl": { kind: "permission", permission: "documentos.write" },
@@ -396,10 +397,13 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projects:getHierarchy": { kind: "permission", permission: "obras.read" },
   "projects:getOverview": { kind: "permission", permission: "obras.read" },
   "projects:list": { kind: "permission", permission: "obras.read" },
+  "projects:listMapPins": { kind: "permission", permission: "obras.read" },
+  "projects:locateByAddress": { kind: "permission", permission: "obras.write" },
   "projects:remove": { kind: "permission", permission: "obras.gestao" },
   "projects:resolve": { kind: "permission", permission: "obras.read" },
   "projects:restore": { kind: "permission", permission: "obras.gestao" },
   "projects:setClients": { kind: "permission", permission: "obras.gestao" },
+  "projects:setLocation": { kind: "permission", permission: "obras.write" },
   "projects:setPortalUsers": { kind: "permission", permission: "obras.gestao" },
   "projects:setTechnicians": { kind: "permission", permission: "obras.gestao" },
   "projects:update": { kind: "permission", permission: "obras.write" },

@@ -1,0 +1,127 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, MapPin, Undo2 } from "lucide-react";
+
+import { Button, buttonVariants } from "@/components/ui/button";
+import { OBRA_DETAIL_PATH, obraDetailParams } from "@/lib/engenharia/obra-paths";
+import type { CrewMember } from "@/lib/mapa/crew";
+import { obraStatusColor, POSITION_SOURCE_LABEL, type PlacedObra } from "@/lib/mapa/obra-pins";
+import { formatTime, LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
+import { cn } from "@/lib/utils";
+
+import { obraStatusLabel } from "./obra-status";
+
+// O CSS do Leaflet define fonte e cor de link para tudo dentro do mapa; os
+// popups voltam à fonte do app (`font-sans`) e os links forçam a cor (`!`).
+
+/** Conteúdo do popup de uma obra no mapa. */
+export function ObraPopup({
+  obra,
+  crew,
+  canEdit,
+  onAdjust,
+  onResetToAddress,
+}: {
+  obra: PlacedObra;
+  /** Quem está em serviço nesta obra agora; `null` para quem não vê o ponto. */
+  crew: CrewMember[] | null;
+  canEdit: boolean;
+  onAdjust: () => void;
+  onResetToAddress: () => void;
+}) {
+  const details = [
+    obra.legacyNumber === null ? null : `Obra nº ${obra.legacyNumber}`,
+    obra.customerName,
+  ].filter(Boolean);
+  return (
+    <div className="w-56 space-y-2.5 font-sans text-[13px] leading-snug text-foreground">
+      <div className="space-y-0.5">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <span
+            className="size-2.5 shrink-0 rounded-[3px]"
+            style={{ backgroundColor: obraStatusColor(obra.status) }}
+          />
+          {obraStatusLabel(obra.status)}
+        </div>
+        <div className="text-[15px] font-semibold leading-tight">{obra.name}</div>
+        {details.length > 0 ? <div className="text-muted-foreground">{details.join(" · ")}</div> : null}
+      </div>
+
+      <div className="space-y-0.5">
+        {obra.address ? <div>{obra.address}</div> : null}
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <MapPin className="size-3 shrink-0" />
+          {obra.positionSource ? POSITION_SOURCE_LABEL[obra.positionSource] : null}
+        </div>
+      </div>
+
+      {crew !== null ? (
+        <div className="space-y-1 border-t border-border pt-2">
+          <div className="text-xs font-semibold">
+            {crew.length === 0 ? "Ninguém em serviço aqui agora" : `Em serviço aqui agora (${crew.length})`}
+          </div>
+          {crew.length > 0 ? (
+            <ul className="max-h-32 space-y-0.5 overflow-y-auto">
+              {crew.map((person) => (
+                <li key={person.userId} className="flex items-baseline gap-1.5">
+                  <span
+                    className="size-2 shrink-0 translate-y-[-1px] rounded-full"
+                    style={{ backgroundColor: LIVE_STATUS_COLOR[person.status] }}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{person.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {LIVE_STATUS_LABEL[person.status]} · {formatTime(person.since)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap gap-1.5 border-t border-border pt-2.5">
+        <Link
+          to={OBRA_DETAIL_PATH}
+          params={obraDetailParams(obra.slug)}
+          className={cn(buttonVariants({ size: "xs" }), "text-primary-foreground!")}
+        >
+          Abrir obra
+          <ArrowUpRight />
+        </Link>
+        {canEdit ? (
+          <Button size="xs" variant="outline" onClick={onAdjust}>
+            Ajustar posição
+          </Button>
+        ) : null}
+        {canEdit && obra.positionSource === "manual" ? (
+          <Button size="xs" variant="ghost" onClick={onResetToAddress}>
+            <Undo2 />
+            Voltar à posição do endereço
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Conteúdo do popup de uma pessoa em serviço (sem foto, de propósito). */
+export function PersonPopup({ person }: { person: CrewMember }) {
+  return (
+    <div className="w-48 space-y-1.5 font-sans text-[13px] leading-snug text-foreground">
+      <div className="text-[15px] font-semibold leading-tight">{person.name}</div>
+      <div className="flex items-center gap-1.5">
+        <span
+          className="size-2.5 shrink-0 rounded-full"
+          style={{ backgroundColor: LIVE_STATUS_COLOR[person.status] }}
+        />
+        {LIVE_STATUS_LABEL[person.status]} desde {formatTime(person.since)}
+      </div>
+      <div className="text-muted-foreground">
+        {person.projectName ?? "Sem obra identificada"}
+        {person.locationExact ? null : " · fora da cerca"}
+      </div>
+      <div className="border-t border-border pt-1.5 text-xs text-muted-foreground">
+        Posição da última marcação de ponto.
+      </div>
+    </div>
+  );
+}

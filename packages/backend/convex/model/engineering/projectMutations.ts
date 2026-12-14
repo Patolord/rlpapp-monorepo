@@ -4,6 +4,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { diffFields, logAudit } from "../../lib/audit";
 import { hasRole } from "../../lib/rbac";
 import { normalizeFloors } from "./floors";
+import { onProjectAddressChanged } from "./projectLocation";
 import { assertUniqueLegacyNumber, isProjectArchived } from "./projects";
 import { generateUniqueProjectSlug } from "./slug";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
@@ -117,6 +118,7 @@ export async function createProject(
     notes: normalizeProjectNotes(args.notes),
     createdAt: Date.now(),
   });
+  if (args.address?.trim()) await onProjectAddressChanged(ctx, projectId);
   await logAudit(ctx, user, {
     action: "create",
     tableName: "projects",
@@ -193,6 +195,9 @@ export async function updateProject(
   }
 
   await ctx.db.patch("projects", args.projectId, updates);
+  if ("address" in updates && updates.address !== project.address) {
+    await onProjectAddressChanged(ctx, args.projectId);
+  }
   const afterDoc = await ctx.db.get("projects", args.projectId);
   await logAudit(ctx, user, {
     action: "update",

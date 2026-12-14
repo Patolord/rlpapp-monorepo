@@ -1,18 +1,15 @@
-import "leaflet/dist/leaflet.css";
-
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { LatLngBoundsExpression } from "leaflet";
 import { useEffect, useMemo, useRef } from "react";
+import { Circle, Popup, Tooltip, useMap } from "react-leaflet";
+
 import {
-  Circle,
-  CircleMarker,
-  MapContainer,
-  Popup,
-  TileLayer,
-  Tooltip,
-  useMap,
-  useMapEvents,
-} from "react-leaflet";
+  boundsOfPoints,
+  DotMarker,
+  MapClickHandler,
+  OsmMap,
+  showBounds,
+} from "@/components/leaflet/osm-map";
 
 import { PunchPhotoButton } from "./punch-photo";
 
@@ -57,9 +54,6 @@ export type TimeClockMapProps = {
   className?: string;
 };
 
-// Centro de São Paulo como fallback quando não há nada para mostrar.
-const FALLBACK_CENTER: [number, number] = [-23.55052, -46.633308];
-
 function FitBounds({
   bounds,
   focus,
@@ -88,25 +82,8 @@ function FitBounds({
       map.flyTo([focus.latitude, focus.longitude], zoom, { duration: 0.6 });
       return;
     }
-    if (bounds) {
-      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
-    } else {
-      map.setView(FALLBACK_CENTER, 11);
-    }
+    showBounds(map, bounds);
   }, [map, bounds, focus, once, recenterKey]);
-  return null;
-}
-
-function PickHandler({
-  onPick,
-}: {
-  onPick: (position: { latitude: number; longitude: number }) => void;
-}) {
-  useMapEvents({
-    click(event) {
-      onPick({ latitude: event.latlng.lat, longitude: event.latlng.lng });
-    },
-  });
   return null;
 }
 
@@ -123,21 +100,7 @@ export default function TimeClockMap({
   recenterKey,
   className,
 }: TimeClockMapProps) {
-  const bounds = useMemo<LatLngBoundsExpression | null>(() => {
-    const points: Array<[number, number]> = [
-      ...worksites.map((w) => [w.latitude, w.longitude] as [number, number]),
-      ...markers.map((m) => [m.latitude, m.longitude] as [number, number]),
-    ];
-    if (points.length === 0) return null;
-    if (points.length === 1) {
-      const [lat, lng] = points[0]!;
-      return [
-        [lat - 0.005, lng - 0.005],
-        [lat + 0.005, lng + 0.005],
-      ];
-    }
-    return points;
-  }, [markers, worksites]);
+  const bounds = useMemo(() => boundsOfPoints([...worksites, ...markers]), [markers, worksites]);
 
   const focus = useMemo(() => {
     if (focusWorksiteId === null || focusWorksiteId === undefined) return null;
@@ -148,18 +111,9 @@ export default function TimeClockMap({
   }, [focusWorksiteId, worksites]);
 
   return (
-    <MapContainer
-      center={FALLBACK_CENTER}
-      zoom={11}
-      scrollWheelZoom={false}
-      className={className ?? "h-[360px] w-full rounded-md"}
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+    <OsmMap className={className ?? "h-[360px] w-full rounded-md"}>
       <FitBounds bounds={bounds} focus={focus} once={Boolean(onPick)} recenterKey={recenterKey} />
-      {onPick ? <PickHandler onPick={onPick} /> : null}
+      {onPick ? <MapClickHandler onPick={onPick} /> : null}
 
       {worksites.map((worksite) => (
         <Circle
@@ -182,37 +136,31 @@ export default function TimeClockMap({
         </Circle>
       ))}
 
-      {markers.map((marker) => {
-        const dimmed =
-          highlightGroupId !== null &&
-          highlightGroupId !== undefined &&
-          marker.groupId !== highlightGroupId;
-        return (
-          <CircleMarker
-            key={marker.id}
-            center={[marker.latitude, marker.longitude]}
-            radius={dimmed ? 4 : 7}
-            pathOptions={{
-              color: "#ffffff",
-              weight: 1.5,
-              fillColor: marker.color,
-              fillOpacity: dimmed ? 0.25 : 0.95,
-            }}
-          >
-            <Popup>
-              <div className="space-y-1 text-sm">
-                <div className="font-semibold">{marker.title}</div>
-                {marker.lines.map((line, index) => (
-                  <div key={index}>{line}</div>
-                ))}
-                {marker.photoPunchId ? (
-                  <PunchPhotoButton punchId={marker.photoPunchId} personName={marker.title} />
-                ) : null}
-              </div>
-            </Popup>
-          </CircleMarker>
-        );
-      })}
-    </MapContainer>
+      {markers.map((marker) => (
+        <DotMarker
+          key={marker.id}
+          latitude={marker.latitude}
+          longitude={marker.longitude}
+          color={marker.color}
+          dimmed={
+            highlightGroupId !== null &&
+            highlightGroupId !== undefined &&
+            marker.groupId !== highlightGroupId
+          }
+        >
+          <Popup>
+            <div className="space-y-1 text-sm">
+              <div className="font-semibold">{marker.title}</div>
+              {marker.lines.map((line, index) => (
+                <div key={index}>{line}</div>
+              ))}
+              {marker.photoPunchId ? (
+                <PunchPhotoButton punchId={marker.photoPunchId} personName={marker.title} />
+              ) : null}
+            </div>
+          </Popup>
+        </DotMarker>
+      ))}
+    </OsmMap>
   );
 }
