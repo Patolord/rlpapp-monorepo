@@ -266,8 +266,7 @@ export function MapaPanel({
             {unplaced.length > 0 ? (
               <UnplacedObrasSection
                 obras={unplaced}
-                // A busca que só acha obra sem posição mostra o resultado direto.
-                open={unplacedOpen || (filtered && placed.length === 0)}
+                open={unplacedOpen}
                 onOpenChange={onUnplacedOpenChange}
                 canEdit={canEdit}
                 placingId={placingId}

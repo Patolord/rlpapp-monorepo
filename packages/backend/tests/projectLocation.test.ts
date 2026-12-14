@@ -39,7 +39,7 @@ describe("obras no mapa", () => {
    */
   function fakeGeocoder(
     reply: (query: string, search: Search) => Reply,
-    ceps: Record<string, { street?: string; city: string; state: string }> = {}
+    ceps: Record<string, { street?: string; city: string; state: string } | "error"> = {}
   ) {
     const queries: string[] = [];
     const searches: Search[] = [];
@@ -48,6 +48,7 @@ describe("obras no mapa", () => {
       expect(new Headers(init?.headers).get("User-Agent")).toMatch(/^rlpapp/);
       if (url.origin === "https://brasilapi.com.br") {
         const cep = ceps[url.pathname.split("/").at(-1) ?? ""];
+        if (cep === "error") return new Response("busy", { status: 503 });
         return cep
           ? new Response(JSON.stringify(cep), { status: 200 })
           : new Response("{}", { status: 404 });
@@ -176,6 +177,19 @@ describe("obras no mapa", () => {
     expect((await pinOf(onlyCep)).positionSource).toBe("geocoded");
   });
 
+  test("consulta de CEP fora do ar não vira 'não encontrado'", async () => {
+    fakeGeocoder(() => [], { "13010000": "error" });
+    const { settle, createProject, pinOf } = await seed();
+    const onlyCep = await createProject("Só CEP", 1811, "13010-000");
+    const withStreet = await createProject("Sem cidade", 1812, "Rua Tal, 5, 13010-000");
+    const unknownCep = await createProject("CEP que não existe", 1813, "99999-999");
+    await settle();
+    // Sem a cidade do CEP não dá para afirmar que o endereço não existe.
+    expect((await pinOf(onlyCep)).lookupStatus).toBe("failed");
+    expect((await pinOf(withStreet)).lookupStatus).toBe("failed");
+    expect((await pinOf(unknownCep)).lookupStatus).toBe("not_found");
+  });
+
   test("endereço não encontrado tenta as outras formas e fica marcado como não encontrado", async () => {
     const queries = fakeGeocoder(() => []);
     const { settle, createProject, pinOf } = await seed();
@@ -267,7 +281,8 @@ describe("obras no mapa", () => {
   });
 
   test("a posição achada por uma versão anterior do geocodificador é conferida pela atual", async () => {
-    fakeGeocoder(() => [{ lat: "-23.5607", lon: "-46.6693", place_rank: 30 }]);
+    let down = true;
+    fakeGeocoder(() => (down ? "error" : [{ lat: "-23.5607", lon: "-46.6693", place_rank: 30 }]));
     const { t, admin, settle, pinOf } = await seed();
     const projectId = await t.run(async (ctx) =>
       ctx.db.insert("projects", {
@@ -283,6 +298,13 @@ describe("obras no mapa", () => {
     expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 1 });
     // Enquanto a busca não volta, o pin antigo continua no mapa.
     expect(await pinOf(projectId)).toMatchObject({ latitude: -10, positionSource: "geocoded" });
+    await settle();
+    // O serviço falhou: o pin antigo fica, e a conferência é refeita depois.
+    expect(await pinOf(projectId)).toMatchObject({ latitude: -10, positionSource: "geocoded" });
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });
+    down = false;
+    vi.setSystemTime(Date.now() + 10 * MINUTE);
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 1 });
     await settle();
     expect(await pinOf(projectId)).toMatchObject({ latitude: -23.5607, longitude: -46.6693 });
     expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });

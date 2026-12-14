@@ -142,6 +142,19 @@ export function MapaWorkspace({
     () => splitByPosition(filterObras(pins ?? [], { search, status })),
     [pins, search, status]
   );
+  // A busca que só acha obra sem posição abre a seção delas, uma vez por
+  // filtro: depois vale o que a pessoa escolher (abrir ou recolher).
+  const filterKey = `${status}|${search.trim()}`;
+  const [openedForFilter, setOpenedForFilter] = useState<string | null>(null);
+  if (
+    filterKey !== "all|" &&
+    openedForFilter !== filterKey &&
+    filtered.placed.length === 0 &&
+    filtered.unplaced.length > 0
+  ) {
+    setOpenedForFilter(filterKey);
+    setUnplacedOpen(true);
+  }
   const statusOptions = useMemo(() => statusesInUse(pins ?? []), [pins]);
   const lookingUpCount = useMemo(
     () => split.unplaced.filter((obra) => isLookingUp(obra.lookupStatus)).length,
@@ -195,6 +208,9 @@ export function MapaWorkspace({
   }
 
   function showUnplaced() {
+    // O número do aviso conta todas as obras sem posição: a lista mostra todas.
+    setSearch("");
+    setStatus("all");
     setPanelChoice(true);
     setUnplacedOpen(true);
     setRevealUnplaced((nonce) => nonce + 1);

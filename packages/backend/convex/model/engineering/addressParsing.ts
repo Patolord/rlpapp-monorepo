@@ -100,7 +100,8 @@ function splitTrailingState(segment: string): string[] {
 
 /** Tira o número do fim da rua ("Avenida 9 de Julho 2000") ou do meio de um trecho sem vírgulas. */
 function splitStreetNumber(segment: string): { street: string; number: string | null; rest: string } {
-  const atEnd = /^(.*\D)\s+(\d{1,6}[A-Za-z]?)$/.exec(segment);
+  // Só o tipo e um número ("Rua 7") é o nome da rua, não rua e número.
+  const atEnd = /^(\S+\s+.*\S)\s+(\d{1,6}[A-Za-z]?)$/.exec(segment);
   if (atEnd) return { street: atEnd[1], number: atEnd[2], rest: "" };
   // "Rua Funchal 418 São Paulo", mas não "Rua 25 de Março" nem "Avenida 23 de Maio".
   const inMiddle = /^(\D+?\s\D+?)\s+(\d{1,6}[A-Za-z]?)\s+(\D+)$/.exec(segment);

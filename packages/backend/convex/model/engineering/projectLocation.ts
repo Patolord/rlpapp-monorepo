@@ -278,9 +278,11 @@ function isLookupDue(project: Doc<"projects">, now: number): boolean {
   const lookup = currentLookup(project);
   if (lookup?.status === "queued") return false;
   const position = projectPosition(project);
-  // Posição que uma versão anterior do geocodificador achou: a atual confere.
-  if (position) return position.source === "geocoded" && isOutdated(lookup);
-  if (!lookup || lookup.status === "found" || isOutdated(lookup)) return true;
+  if (position && position.source !== "geocoded") return false;
+  // Nunca buscado, ou buscado por uma versão anterior do geocodificador (a
+  // atual confere, mesmo que o pin antigo siga no mapa enquanto isso).
+  if (!lookup || isOutdated(lookup)) return true;
+  if (lookup.status === "found") return !position;
   const wait = lookup.status === "failed" ? RETRY_FAILED_MS : RETRY_NOT_FOUND_MS;
   return now - lookup.checkedAt >= wait;
 }

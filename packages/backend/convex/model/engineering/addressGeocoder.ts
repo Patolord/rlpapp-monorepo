@@ -67,7 +67,7 @@ function joinParts(parts: Array<string | null>): string {
  */
 export function addressSearches(
   address: ParsedAddress,
-  cep: { street: string | null; city: string; state: string } | null = null
+  cep: CepInfo | null = null
 ): AddressSearch[] {
   const city = address.city ?? cep?.city ?? null;
   const state = address.state ?? cep?.state ?? null;
@@ -107,8 +107,8 @@ type SearchOutcome =
   | { status: "not_found" }
   | { status: "failed" };
 
-/** O JSON da resposta; `undefined` quando o serviço responde com erro. */
-async function fetchJson(url: URL): Promise<unknown> {
+/** O JSON da resposta, ou o status HTTP quando o serviço responde com erro. */
+async function fetchJson(url: URL): Promise<{ body: unknown } | { error: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -116,8 +116,8 @@ async function fetchJson(url: URL): Promise<unknown> {
       headers: { "User-Agent": USER_AGENT, "Accept-Language": "pt-BR" },
       signal: controller.signal,
     });
-    if (!response.ok) return undefined;
-    return await response.json();
+    if (!response.ok) return { error: response.status };
+    return { body: await response.json() };
   } finally {
     clearTimeout(timer);
   }
@@ -133,7 +133,8 @@ async function search({ query, area }: AddressSearch): Promise<SearchOutcome> {
   if (area === "home") url.searchParams.set("bounded", "1");
 
   try {
-    const body = await fetchJson(url);
+    const response = await fetchJson(url);
+    const body = "body" in response ? response.body : null;
     if (!Array.isArray(body)) return { status: "failed" };
     const first = body[0] as { lat?: unknown; lon?: unknown; place_rank?: unknown } | undefined;
     if (!first) return { status: "not_found" };
@@ -148,25 +149,28 @@ async function search({ query, area }: AddressSearch): Promise<SearchOutcome> {
   }
 }
 
-/** Cidade, UF e rua de um CEP; `null` se o CEP não existe ou o serviço falhou. */
-async function lookupCep(
-  cep: string
-): Promise<{ street: string | null; city: string; state: string } | null> {
+type CepInfo = { street: string | null; city: string; state: string };
+
+/**
+ * Cidade, UF e rua de um CEP. `unknown`: o CEP não existe; `failed`: o serviço
+ * não respondeu (não dá para dizer que o endereço não existe).
+ */
+async function lookupCep(cep: string): Promise<CepInfo | "unknown" | "failed"> {
   try {
-    const body = ((await fetchJson(new URL(`${CEP_URL}/${cep}`))) ?? {}) as {
-      street?: unknown;
-      city?: unknown;
-      state?: unknown;
-    };
-    if (typeof body.city !== "string" || typeof body.state !== "string") return null;
-    if (!body.city || !body.state) return null;
+    const response = await fetchJson(new URL(`${CEP_URL}/${cep}`));
+    if ("error" in response) {
+      return response.error === 404 || response.error === 400 ? "unknown" : "failed";
+    }
+    const body = (response.body ?? {}) as { street?: unknown; city?: unknown; state?: unknown };
+    if (typeof body.city !== "string" || typeof body.state !== "string") return "unknown";
+    if (!body.city || !body.state) return "unknown";
     return {
       street: typeof body.street === "string" && body.street ? body.street : null,
       city: body.city,
       state: body.state,
     };
   } catch {
-    return null;
+    return "failed";
   }
 }
 
@@ -197,14 +201,17 @@ function found(place: Place): AddressLookupResult {
 export async function geocodeAddress(text: string): Promise<AddressLookupResult> {
   const parsed = parseAddress(text);
   if (!parsed) return { status: "not_found" };
-  const cep = parsed.cep ? await lookupCep(parsed.cep) : null;
+  const cepAnswer = parsed.cep ? await lookupCep(parsed.cep) : "unknown";
+  const cep = typeof cepAnswer === "object" ? cepAnswer : null;
+  /** Sem a resposta do CEP, "não achei" pode ser só falta da cidade: tenta de novo depois. */
+  const notFound: AddressLookupResult = { status: cepAnswer === "failed" ? "failed" : "not_found" };
   // Endereço que é só o CEP: a rua vem da consulta dele.
   const address = parsed.street
     ? parsed
     : cep?.street
       ? { ...parsed, street: cep.street, text: `${cep.street}, ${cep.city}, ${cep.state}` }
       : null;
-  if (!address) return { status: "not_found" };
+  if (!address) return notFound;
   const wantsNumber = address.number !== null;
 
   /** A rua achada enquanto o número não aparece. */
@@ -230,5 +237,5 @@ export async function geocodeAddress(text: string): Promise<AddressLookupResult>
     if (street && distanceKm(street, place) > SAME_STREET_MAX_KM) continue;
     return found(place);
   }
-  return street ? found(street) : { status: "not_found" };
+  return street ? found(street) : notFound;
 }

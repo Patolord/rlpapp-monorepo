@@ -69,6 +69,14 @@ describe("parseAddress", () => {
       street: "Avenida 23 de Maio",
       number: null,
     });
+    // Rua que se chama só pelo número: o da porta vem depois da vírgula.
+    expect(parseAddress("Rua 7, 100, São Paulo - SP")).toMatchObject({
+      text: "Rua 7, 100, São Paulo, SP",
+      street: "Rua 7",
+      number: "100",
+      localities: [],
+    });
+    expect(parseAddress("Rua 7 100")).toMatchObject({ street: "Rua 7", number: "100" });
   });
 
   test("texto sem vírgulas: rua, número, cidade e UF", () => {
