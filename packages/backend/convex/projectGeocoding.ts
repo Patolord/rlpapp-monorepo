@@ -8,6 +8,7 @@ import {
 } from "./model/engineering/addressGeocoder";
 import {
   claimNextAddressLookup,
+  requestMissingAddressLookups,
   saveAddressLookup,
 } from "./model/engineering/projectLocation";
 
@@ -53,6 +54,7 @@ export const saveLookup = internalMutation({
         status: v.literal("found"),
         latitude: v.number(),
         longitude: v.number(),
+        approximate: v.boolean(),
       }),
       v.object({ status: v.literal("not_found") }),
       v.object({ status: v.literal("failed") })
@@ -61,6 +63,16 @@ export const saveLookup = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await saveAddressLookup(ctx, args);
+    return null;
+  },
+});
+
+/** Cron: enfileira as obras fora do mapa cuja busca está na hora (ver crons.ts). */
+export const requestMissing = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    await requestMissingAddressLookups(ctx);
     return null;
   },
 });

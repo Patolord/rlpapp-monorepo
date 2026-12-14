@@ -400,7 +400,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projects:getOverview": { kind: "permission", permission: "obras.read" },
   "projects:list": { kind: "permission", permission: "obras.read" },
   "projects:listMapPins": { kind: "permission", permission: "obras.read" },
-  "projects:locateByAddress": { kind: "permission", permission: "obras.write" },
+  "projects:locateByAddress": { kind: "permission", permission: "obras.read" },
   "projects:remove": { kind: "permission", permission: "obras.gestao" },
   "projects:resolve": { kind: "permission", permission: "obras.read" },
   "projects:restore": { kind: "permission", permission: "obras.gestao" },

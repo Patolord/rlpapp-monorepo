@@ -291,6 +291,8 @@ export const adminMutation = permissionMutation("admin.manage");
 // Engenharia: obras (prédio, sistemas, equipamentos, QR codes, relatórios)
 export const obrasQuery = permissionQuery("obras.read");
 export const obrasMutation = permissionMutation("obras.write");
+/** Mutação que quem só lê obras pode chamar (não altera o cadastro; ex.: pedir a busca de endereços do mapa). */
+export const obrasLeituraMutation = permissionMutation("obras.read");
 /** Criar, arquivar e excluir obras; técnicos e clientes do portal. */
 export const obrasGestaoMutation = permissionMutation("obras.gestao");
 

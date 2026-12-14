@@ -144,13 +144,22 @@ acompanha a equipe. A política de privacidade do app (`/politica-privacidade`) 
 
 ### 4.2 Mapa
 
-**Mapa** (`/mapa`, permissão `obras.read`) mostra todas as obras ativas num mapa. A posição de cada
-obra vem, nesta ordem, do pin marcado à mão (`projects:setLocation`, `obras.write`), do centro da
-cerca do ponto ou do endereço. A busca do endereço usa o Nominatim, o geocodificador público do
-OpenStreetMap (`convex/model/engineering/addressGeocoder.ts`): roda sozinha quando o endereço da obra
-muda e, para as obras que já existiam, pelo botão "Localizar pelo endereço" (uma busca a cada ~2,4 s,
-como o serviço pede). Não há chave nem variável de ambiente; o endereço da obra é enviado a esse
-serviço.
+**Mapa** (`/mapa`, permissão `obras.read`) mostra todas as obras ativas num mapa. O pin sai sozinho
+do endereço digitado na obra: ninguém marca nada no mapa. A busca roda quando o endereço é criado ou
+muda, quando alguém abre o Mapa e a cada 30 min (cron `mapa: buscar enderecos das obras`); se o
+serviço falhar, ela é refeita sozinha em ~10 min. Endereço não encontrado se resolve corrigindo o
+texto do endereço ("Corrigir endereço", no próprio mapa). O centro da cerca do ponto, quando existe,
+vale mais que o endereço, e o pin corrigido à mão (`projects:setLocation`, `obras.write`, opção
+secundária do mapa) vale mais que os dois.
+
+A busca (`convex/model/engineering/addressGeocoder.ts` e `addressParsing.ts`) lê o texto livre
+(rua, número, bairro, cidade, UF, CEP; descarta torre, andar, conjunto, sala), consulta o CEP na
+BrasilAPI para descobrir a cidade e procura as coordenadas no Nominatim, o geocodificador público do
+OpenStreetMap, tentando até 4 formas do endereço (uma busca a cada ~1,2 s, como o serviço pede).
+Endereço sem cidade é procurado na Grande São Paulo (`HOME_VIEWBOX`). Quando só a rua é achada, o
+pin fica nela e o mapa avisa "posição aproximada". Não há chave nem variável de ambiente; o
+endereço e o CEP da obra são enviados a esses dois serviços. Ao melhorar a busca, aumente
+`ADDRESS_GEOCODER_VERSION`: os "não encontrado" antigos voltam para a fila.
 
 Quem tem `rh.ponto.read` vê também a equipe em serviço (na obra, em almoço ou em saída temporária),
 cada pessoa no lugar da última marcação do dia. Quem tem `rh.ponto.localizacao` vê, no lugar da

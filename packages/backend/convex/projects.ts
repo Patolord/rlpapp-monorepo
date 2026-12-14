@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import {
   obrasGestaoMutation,
+  obrasLeituraMutation,
   obrasMutation,
   obrasQuery,
   requirePermission,
@@ -82,8 +83,12 @@ export const setLocation = obrasMutation({
   },
 });
 
-/** Enfileira a busca pelo endereço das obras que ainda não estão no mapa. */
-export const locateByAddress = obrasMutation({
+/**
+ * Enfileira a busca pelo endereço das obras que ainda não estão no mapa. O
+ * mapa chama ao abrir (por isso basta ler obras) e um cron repete de tempos em
+ * tempos; quem já foi buscado há pouco não entra de novo.
+ */
+export const locateByAddress = obrasLeituraMutation({
   args: {},
   returns: v.object({ scheduled: v.number() }),
   handler: async (ctx) => {

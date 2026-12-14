@@ -1,18 +1,28 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import {
+  ADDRESS_GEOCODER_VERSION,
   GEOCODER_SPACING_MS,
-  addressSearchQueries,
 } from "../convex/model/engineering/addressGeocoder";
 import { setup, withUser } from "./helpers";
 
-// Obras no mapa: a posição vem do pin marcado à mão, do centro da cerca do
-// ponto ou do endereço achado pelo geocodificador (aqui, um fetch falso).
+// Obras no mapa: a posição sai sozinha do endereço da obra, achado pelo
+// geocodificador (aqui, um fetch falso); a cerca do ponto e o pin corrigido à
+// mão valem mais.
 
 const T0 = Date.UTC(2026, 10, 2, 15);
 const ADDRESS = "Av. Paulista, 1000 - Bela Vista, São Paulo - SP, 01310-100";
+/** As buscas que o endereço acima gera, na ordem. */
+const ADDRESS_QUERIES = [
+  "Avenida Paulista, 1000, São Paulo, SP",
+  "Avenida Paulista, 1000, Bela Vista, São Paulo, SP",
+];
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 
-type Reply = { lat: string; lon: string }[] | "error";
+/** `place_rank` do Nominatim: 30 é o número da porta, 26 a rua. */
+type Reply = { lat: string; lon: string; place_rank?: number }[] | "error";
+type Search = { query: string; area: "anywhere" | "prefer_home" | "home" };
 
 describe("obras no mapa", () => {
   beforeEach(() => {
@@ -23,21 +33,45 @@ describe("obras no mapa", () => {
     vi.useRealTimers();
   });
 
-  /** O geocodificador responde conforme o texto buscado; guarda as buscas. */
-  function fakeGeocoder(reply: (query: string) => Reply) {
+  /**
+   * O geocodificador responde conforme o texto buscado; guarda as buscas. A
+   * consulta de CEP responde com `ceps` (CEP desconhecido: 404).
+   */
+  function fakeGeocoder(
+    reply: (query: string, search: Search) => Reply,
+    ceps: Record<string, { street?: string; city: string; state: string }> = {}
+  ) {
     const queries: string[] = [];
+    const searches: Search[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = new URL(String(input));
-      expect(url.origin).toBe("https://nominatim.openstreetmap.org");
       expect(new Headers(init?.headers).get("User-Agent")).toMatch(/^rlpapp/);
+      if (url.origin === "https://brasilapi.com.br") {
+        const cep = ceps[url.pathname.split("/").at(-1) ?? ""];
+        return cep
+          ? new Response(JSON.stringify(cep), { status: 200 })
+          : new Response("{}", { status: 404 });
+      }
+      expect(url.origin).toBe("https://nominatim.openstreetmap.org");
       const query = url.searchParams.get("q") ?? "";
+      const search: Search = {
+        query,
+        area: !url.searchParams.has("viewbox")
+          ? "anywhere"
+          : url.searchParams.get("bounded") === "1"
+            ? "home"
+            : "prefer_home",
+      };
       queries.push(query);
-      const answer = reply(query);
+      searches.push(search);
+      const answer = reply(query, search);
       return answer === "error"
         ? new Response("busy", { status: 503 })
         : new Response(JSON.stringify(answer), { status: 200 });
     });
-    return queries;
+    // Não enumerável: `queries` continua comparável como uma lista de textos.
+    Object.defineProperty(queries, "searches", { value: searches });
+    return queries as string[] & { searches: Search[] };
   }
 
   async function seed() {
@@ -72,21 +106,82 @@ describe("obras no mapa", () => {
       legacyNumber: 1823,
     });
     await settle();
-    expect(queries).toEqual([ADDRESS]);
+    expect(queries).toEqual([ADDRESS_QUERIES[0]]);
     expect(await pinOf(projectId)).toMatchObject({
       latitude: -23.5649,
       longitude: -46.652,
       positionSource: "geocoded",
+      positionApproximate: false,
       lookupStatus: null,
     });
   });
 
-  test("endereço não encontrado tenta sem o CEP e fica marcado como não encontrado", async () => {
+  test("endereço sem cidade: acha a rua pelo bairro e o número dentro da região da RLP", async () => {
+    const queries = fakeGeocoder((_query, { area }) =>
+      area === "home"
+        ? [{ lat: "-23.5607", lon: "-46.6693", place_rank: 30 }]
+        : [{ lat: "-23.5686", lon: "-46.6605", place_rank: 26 }]
+    );
+    const { settle, createProject, pinOf } = await seed();
+    const projectId = await createProject("Lorena", 1771, "Alameda Lorena 2018, Jardins");
+    await settle();
+    expect(queries.searches).toEqual([
+      { query: "Alameda Lorena, 2018, Jardins", area: "prefer_home" },
+      { query: "Alameda Lorena, 2018", area: "home" },
+    ]);
+    expect(await pinOf(projectId)).toMatchObject({
+      latitude: -23.5607,
+      longitude: -46.6693,
+      positionSource: "geocoded",
+      positionApproximate: false,
+    });
+  });
+
+  test("achou a rua mas não o número: o pin fica na rua, marcado como aproximado", async () => {
+    // Outra rua de mesmo nome, longe da rua achada com o bairro, não serve.
+    fakeGeocoder((_query, { area }) =>
+      area === "home"
+        ? [{ lat: "-23.9", lon: "-46.3", place_rank: 30 }]
+        : [{ lat: "-23.5686", lon: "-46.6605", place_rank: 26 }]
+    );
+    const { settle, createProject, pinOf } = await seed();
+    const projectId = await createProject("Lorena", 1771, "Alameda Lorena 99999, Jardins");
+    const semNumero = await createProject("JSP", 1802, "Rua Carlos Aranha, Jardim São Paulo");
+    await settle();
+    expect(await pinOf(projectId)).toMatchObject({
+      latitude: -23.5686,
+      positionSource: "geocoded",
+      positionApproximate: true,
+    });
+    // Endereço sem número: a rua é o melhor que há, e também é aproximado.
+    expect(await pinOf(semNumero)).toMatchObject({
+      latitude: -23.5686,
+      positionApproximate: true,
+    });
+  });
+
+  test("o CEP dá a cidade que o endereço não diz", async () => {
+    const queries = fakeGeocoder(() => [{ lat: "-23.5955", lon: "-46.6893", place_rank: 30 }], {
+      "04551060": { street: "Rua Funchal", city: "São Paulo", state: "SP" },
+    });
+    const { settle, createProject, pinOf } = await seed();
+    const projectId = await createProject("E-Tower", 1810, "Rua Funchal, 418, sala 12, 04551-060");
+    const onlyCep = await createProject("Só CEP", 1811, "04551-060");
+    await settle();
+    expect(queries.searches).toEqual([
+      { query: "Rua Funchal, 418, São Paulo, SP", area: "anywhere" },
+      { query: "Rua Funchal, São Paulo, SP", area: "anywhere" },
+    ]);
+    expect((await pinOf(projectId)).positionSource).toBe("geocoded");
+    expect((await pinOf(onlyCep)).positionSource).toBe("geocoded");
+  });
+
+  test("endereço não encontrado tenta as outras formas e fica marcado como não encontrado", async () => {
     const queries = fakeGeocoder(() => []);
     const { settle, createProject, pinOf } = await seed();
     const projectId = await createProject("Obra 1796", 1796, ADDRESS);
     await settle();
-    expect(queries).toEqual([ADDRESS, "Av. Paulista, 1000 - Bela Vista, São Paulo - SP"]);
+    expect(queries).toEqual(ADDRESS_QUERIES);
     expect(await pinOf(projectId)).toMatchObject({
       latitude: null,
       positionSource: null,
@@ -94,7 +189,7 @@ describe("obras no mapa", () => {
     });
   });
 
-  test("falha do serviço não vira 'não encontrado', e localizar pelo endereço tenta de novo", async () => {
+  test("falha do serviço não vira 'não encontrado', e a busca é refeita sozinha depois", async () => {
     let down = true;
     fakeGeocoder(() => (down ? "error" : [{ lat: "-22.9", lon: "-43.2" }]));
     const { t, admin, settle, createProject, pinOf } = await seed();
@@ -115,11 +210,19 @@ describe("obras no mapa", () => {
     expect((await pinOf(legacyId)).lookupStatus).toBe("not_requested");
 
     down = false;
-    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 2 });
+    // Quem acabou de falhar espera um pouco; quem nunca foi buscado entra já.
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 1 });
     expect((await pinOf(legacyId)).lookupStatus).toBe("pending");
     await settle();
-    expect(await pinOf(projectId)).toMatchObject({ latitude: -22.9, positionSource: "geocoded" });
     expect((await pinOf(legacyId)).positionSource).toBe("geocoded");
+    expect((await pinOf(projectId)).lookupStatus).toBe("failed");
+
+    // Passado o intervalo, o cron refaz a busca que falhou.
+    vi.setSystemTime(Date.now() + 10 * MINUTE);
+    await t.mutation(internal.projectGeocoding.requestMissing, {});
+    expect((await pinOf(projectId)).lookupStatus).toBe("pending");
+    await settle();
+    expect(await pinOf(projectId)).toMatchObject({ latitude: -22.9, positionSource: "geocoded" });
     // Nada mais a localizar: a obra sem endereço não entra na fila.
     expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });
   });
@@ -131,8 +234,58 @@ describe("obras no mapa", () => {
     // A busca automática ainda não rodou: a obra já espera na fila.
     expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });
     await settle();
-    expect(queries).toEqual(["Av. Paulista, 1000, São Paulo"]);
+    expect(queries).toEqual(["Avenida Paulista, 1000, São Paulo"]);
     expect((await pinOf(projectId)).positionSource).toBe("geocoded");
+  });
+
+  test("endereço não encontrado só volta à fila depois de dias, ou quando a busca melhora", async () => {
+    fakeGeocoder(() => []);
+    const { t, admin, settle, createProject, pinOf } = await seed();
+    const projectId = await createProject("Obra 1796", 1796, ADDRESS);
+    await settle();
+    expect((await pinOf(projectId)).lookupStatus).toBe("not_found");
+
+    vi.setSystemTime(Date.now() + 6 * DAY);
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });
+    vi.setSystemTime(Date.now() + 1 * DAY);
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 1 });
+    await settle();
+
+    // Um "não encontrado" de uma versão anterior do geocodificador não espera.
+    await t.run(async (ctx) =>
+      ctx.db.patch("projects", projectId, {
+        addressLookup: {
+          address: ADDRESS,
+          status: "not_found",
+          checkedAt: Date.now(),
+          version: ADDRESS_GEOCODER_VERSION - 1,
+        },
+      })
+    );
+    expect((await pinOf(projectId)).lookupStatus).toBe("not_requested");
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 1 });
+  });
+
+  test("a posição achada por uma versão anterior do geocodificador é conferida pela atual", async () => {
+    fakeGeocoder(() => [{ lat: "-23.5607", lon: "-46.6693", place_rank: 30 }]);
+    const { t, admin, settle, pinOf } = await seed();
+    const projectId = await t.run(async (ctx) =>
+      ctx.db.insert("projects", {
+        name: "Lorena",
+        slug: "lorena",
+        address: "Alameda Lorena 2018, Jardins",
+        location: { latitude: -10, longitude: -50, source: "geocoded", updatedAt: T0 },
+        addressLookup: { address: "Alameda Lorena 2018, Jardins", status: "found", checkedAt: T0 },
+        floors: [],
+        createdAt: T0,
+      })
+    );
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 1 });
+    // Enquanto a busca não volta, o pin antigo continua no mapa.
+    expect(await pinOf(projectId)).toMatchObject({ latitude: -10, positionSource: "geocoded" });
+    await settle();
+    expect(await pinOf(projectId)).toMatchObject({ latitude: -23.5607, longitude: -46.6693 });
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });
   });
 
   test("as buscas de pedidos diferentes saem uma de cada vez, com o intervalo do serviço", async () => {
@@ -150,10 +303,11 @@ describe("obras no mapa", () => {
     await settle();
 
     expect(queries).toEqual([
-      "Rua Um, 1, Santos - SP, 11010-000",
-      "Rua Um, 1, Santos - SP",
+      "Rua Um, 1, Santos, SP",
       "Rua Dois, 2, Santos",
+      "Rua Dois, 2",
       "Rua Quatro, 4, Santos",
+      "Rua Quatro, 4",
     ]);
     for (let index = 1; index < at.length; index++) {
       expect(at[index] - at[index - 1]).toBeGreaterThanOrEqual(GEOCODER_SPACING_MS);
@@ -187,8 +341,8 @@ describe("obras no mapa", () => {
     await settle();
     expect((await pinOf(oldest)).lookupStatus).toBe("not_requested");
 
-    // A segunda rodada começa por quem ficou de fora, não pelas mesmas 100.
-    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 100 });
+    // A segunda rodada é de quem ficou de fora, não das mesmas 100.
+    expect(await admin.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 1 });
     await settle();
     expect((await pinOf(oldest)).lookupStatus).toBe("not_found");
     const pins = await admin.query(api.projects.listMapPins, {});
@@ -216,7 +370,7 @@ describe("obras no mapa", () => {
     });
   });
 
-  test("o pin marcado à mão vence a cerca e o endereço, e não é desfeito por uma busca", async () => {
+  test("o pin corrigido à mão vence a cerca e o endereço, e não é desfeito por uma busca", async () => {
     const queries = fakeGeocoder(() => [{ lat: "-23.56", lon: "-46.65" }]);
     const { t, admin, settle, createProject, pinOf } = await seed();
     const projectId = await createProject("Obra 1823", 1823, ADDRESS);
@@ -271,7 +425,11 @@ describe("obras no mapa", () => {
         position: { latitude: -23, longitude: -46 },
       })
     ).rejects.toThrow();
-    await expect(buyer.mutation(api.projects.locateByAddress, {})).rejects.toThrow();
+    // Pedir a busca dos endereços não altera cadastro: basta ler obras.
+    const engineer = await withUser(t, { clerkId: "engineer_map", roles: ["engenheiro"] });
+    expect(await engineer.mutation(api.projects.locateByAddress, {})).toEqual({ scheduled: 0 });
+    const hr = await withUser(t, { clerkId: "hr_map", roles: ["rh"] });
+    await expect(hr.mutation(api.projects.locateByAddress, {})).rejects.toThrow();
   });
 
   test("obras arquivadas ficam fora do mapa", async () => {
@@ -281,17 +439,5 @@ describe("obras no mapa", () => {
     await settle();
     await t.run(async (ctx) => ctx.db.patch("projects", projectId, { archivedAt: T0 }));
     expect(await admin.query(api.projects.listMapPins, {})).toEqual([]);
-  });
-});
-
-describe("addressSearchQueries", () => {
-  test("busca o endereço inteiro e, havendo CEP, também sem ele", () => {
-    expect(addressSearchQueries("  Rua A,  100  ")).toEqual(["Rua A, 100"]);
-    expect(addressSearchQueries("Rua A, 100 - Centro, Campinas - SP, CEP: 13010-000")).toEqual([
-      "Rua A, 100 - Centro, Campinas - SP, CEP: 13010-000",
-      "Rua A, 100 - Centro, Campinas - SP",
-    ]);
-    expect(addressSearchQueries("13010000")).toEqual(["13010000"]);
-    expect(addressSearchQueries("   ")).toEqual([]);
   });
 });
