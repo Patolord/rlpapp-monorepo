@@ -1,5 +1,6 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import { sharesLocationWhen } from "@rlpapp/shared/rh/liveLocation";
 import {
   brtMinuteOfDay,
   PUNCH_ROLE_LABEL,
@@ -34,6 +35,7 @@ import {
   View,
 } from "react-native";
 
+import { LocationSharingCard } from "@/components/ponto/location-sharing-card";
 import { PunchCamera, type PunchPhoto } from "@/components/ponto/punch-camera";
 import { PendingPunchList, TodayPunchList } from "@/components/ponto/punch-lists";
 import { PunchPromptSheet } from "@/components/ponto/punch-prompt-sheet";
@@ -580,6 +582,9 @@ export function PunchScreen() {
             O horário oficial é o do servidor no momento do registro.
           </Text>
         </Surface>
+
+        {/* Só informa (e só para quem o RH ligou o recurso): não entra na marcação. */}
+        <LocationSharingCard inService={sharesLocationWhen(todayRead.status)} />
 
         <TodaySlots
           day={todayRead}

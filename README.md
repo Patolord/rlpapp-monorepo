@@ -127,7 +127,9 @@ integração externa nem variável de ambiente para configurar.
   O app não pede a permissão "sempre" do sistema: usa um serviço em primeiro plano iniciado pela
   marcação, com aviso fixo no Android e o indicador de localização no iPhone. Os envios em segundo
   plano chegam em `POST /time-clock/location` com um token do próprio compartilhamento (o servidor
-  guarda o hash). Precisa de build novo do app (EAS).
+  guarda o hash); o app manda a hora da leitura e a do envio, e o servidor conta a idade da posição
+  pela diferença, sem depender do relógio do aparelho. Precisa de build novo do app (EAS, versão
+  1.2.0).
 
 Privacidade: as fotos das marcações ficam no storage do Convex e nunca são expostas por URL. O painel
 abre cada foto sob demanda pelo endpoint autenticado `/time-clock/photo/<punchId>` (exige

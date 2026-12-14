@@ -37,7 +37,10 @@ const handleLiveLocationPing = httpAction(async (ctx, request) => {
   if (typeof body !== "object" || body === null) {
     return new Response(null, { status: 400, headers });
   }
-  const { latitude, longitude, accuracyMeters, capturedAt } = body as Record<string, unknown>;
+  const { latitude, longitude, accuracyMeters, capturedAt, sentAt } = body as Record<
+    string,
+    unknown
+  >;
   if (!finiteNumber(latitude) || !finiteNumber(longitude) || !finiteNumber(capturedAt)) {
     return new Response(null, { status: 400, headers });
   }
@@ -48,6 +51,7 @@ const handleLiveLocationPing = httpAction(async (ctx, request) => {
     longitude,
     accuracyMeters: finiteNumber(accuracyMeters) ? accuracyMeters : undefined,
     capturedAt,
+    sentAt: finiteNumber(sentAt) ? sentAt : undefined,
   });
   const status = result === "ok" ? 204 : result === "ended" ? 410 : 400;
   return new Response(null, { status, headers });

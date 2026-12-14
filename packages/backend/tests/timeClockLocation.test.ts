@@ -374,6 +374,32 @@ describe("localização em serviço: envios do app", () => {
     expect((await seeded.rows())[0]!.capturedAt).toBe(now + 2 * 60_000);
   });
 
+  test("com a hora do envio, o relógio errado do aparelho não tira a pessoa do mapa", async () => {
+    const seeded = await seed();
+    const started = await sharing(seeded);
+    setClock("07:10");
+    const now = Date.now();
+    // Aparelho 40 min atrasado: leu a posição 30 s antes de enviar.
+    const deviceNow = now - 40 * 60_000;
+    const response = await ping(seeded.t, started.token, {
+      ...POS,
+      capturedAt: deviceNow - 30_000,
+      sentAt: deviceNow,
+    });
+    expect(response.status).toBe(204);
+    expect((await seeded.rows())[0]).toMatchObject({ ...POS, capturedAt: now - 30_000 });
+
+    // Aparelho adiantado: a idade continua sendo a diferença entre os dois.
+    setClock("07:15");
+    const later = Date.now();
+    await ping(seeded.t, started.token, {
+      ...ELSEWHERE,
+      capturedAt: later + 3_600_000 - 10_000,
+      sentAt: later + 3_600_000,
+    });
+    expect((await seeded.rows())[0]).toMatchObject({ ...ELSEWHERE, capturedAt: later - 10_000 });
+  });
+
   test("recusa envio sem token, com token desconhecido e com corpo inválido", async () => {
     const seeded = await seed();
     const started = await sharing(seeded);

@@ -1,21 +1,40 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { LIVE_LOCATION_NOTICE } from "@rlpapp/shared/rh/liveLocation";
 import { useMutation, useQuery } from "convex/react";
 import { Users } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
-import { Chips, EmptyState, LoadingState, SearchField, Surface, Toggle, useToast } from "@/components/ui";
+import { Chips, Divider, EmptyState, LoadingState, SearchField, Surface, Toggle, useToast } from "@/components/ui";
+import { formatDateKey, toBrtDateKey } from "@/lib/brt-date";
 import { getErrorMessage } from "@/lib/errors";
 import { colors, space } from "@/lib/theme";
 
 type Filter = "batem" | "todas";
 
-/** Quem bate ponto pelo app: libera ou retira a marcação de cada usuário ativo. */
+/** Em que pé está a localização em serviço da pessoa (o que o RH lê embaixo do interruptor). */
+function locationDescription(person: {
+  clocksIn: boolean;
+  sharesLocation: boolean;
+  locationNoticeAt: number | null;
+}): string {
+  if (!person.clocksIn) return "Só para quem bate ponto pelo app";
+  if (!person.sharesLocation) return "Última posição no mapa enquanto a pessoa está em serviço";
+  return person.locationNoticeAt !== null
+    ? `Ciente em ${formatDateKey(toBrtDateKey(person.locationNoticeAt))}`
+    : "Aguardando ciência no app";
+}
+
+/**
+ * Quem bate ponto pelo app: libera ou retira a marcação de cada usuário ativo
+ * e liga a localização em serviço de quem bate ponto.
+ */
 export default function PessoasPontoScreen() {
   const toast = useToast();
   const people = useQuery(api.timeClock.listClockPeople, {});
   const setClocksIn = useMutation(api.timeClock.setClocksIn);
+  const setSharesLocation = useMutation(api.timeClock.setSharesLocation);
   const [filter, setFilter] = useState<Filter>("todas");
   const [search, setSearch] = useState("");
   const [savingId, setSavingId] = useState<Id<"users"> | null>(null);
@@ -31,6 +50,17 @@ export default function PessoasPontoScreen() {
     setSavingId(userId);
     try {
       await setClocksIn({ userId, enabled });
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Não deu para salvar. Tente de novo."));
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function toggleLocation(userId: Id<"users">, enabled: boolean) {
+    setSavingId(userId);
+    try {
+      await setSharesLocation({ userId, enabled });
     } catch (err) {
       toast.error(getErrorMessage(err, "Não deu para salvar. Tente de novo."));
     } finally {
@@ -61,13 +91,21 @@ export default function PessoasPontoScreen() {
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => (
-          <Surface>
+          <Surface style={styles.person}>
             <Toggle
               label={item.name}
               description={item.login ?? undefined}
               value={item.clocksIn}
               disabled={savingId === item.userId}
               onChange={(next) => void toggle(item.userId, next)}
+            />
+            <Divider />
+            <Toggle
+              label={LIVE_LOCATION_NOTICE.title}
+              description={locationDescription(item)}
+              value={item.clocksIn && item.sharesLocation}
+              disabled={!item.clocksIn || savingId === item.userId}
+              onChange={(next) => void toggleLocation(item.userId, next)}
             />
           </Surface>
         )}
@@ -87,4 +125,5 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   top: { gap: space.sm, paddingHorizontal: space.screen, paddingTop: space.lg },
   list: { padding: space.screen, paddingBottom: 48, gap: space.sm },
+  person: { gap: space.md },
 });

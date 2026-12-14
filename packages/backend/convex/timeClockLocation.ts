@@ -150,6 +150,7 @@ export const recordPing = internalMutation({
     longitude: v.number(),
     accuracyMeters: v.optional(v.number()),
     capturedAt: v.number(),
+    sentAt: v.optional(v.number()),
   },
   returns: v.union(v.literal("ok"), v.literal("ended"), v.literal("invalid")),
   handler: async (ctx, args) => await recordLocationPing(ctx, args),

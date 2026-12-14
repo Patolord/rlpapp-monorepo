@@ -54,6 +54,8 @@ export type LiveLocationPing = {
   accuracyMeters?: number;
   /** Relógio do aparelho na leitura da posição. */
   capturedAt: number;
+  /** Relógio do aparelho no envio: com ele, a hora errada do aparelho não conta. */
+  sentAt?: number;
 };
 
 /** `ended`: o compartilhamento acabou e o app deve parar de enviar. */
@@ -244,7 +246,13 @@ export async function recordLocationPing(
   if (!isCoordinate(ping.latitude, ping.longitude) || !Number.isFinite(ping.capturedAt)) {
     return "invalid";
   }
-  const capturedAt = Math.min(ping.capturedAt, now + DEVICE_CLOCK_AHEAD_MS);
+  // Com `sentAt` (a hora do envio no relógio do aparelho), o que vale é a
+  // idade da leitura, contada para trás a partir da chegada: um aparelho com a
+  // hora errada não some do mapa nem aparece com a posição "antiga".
+  const capturedAt =
+    ping.sentAt !== undefined && Number.isFinite(ping.sentAt)
+      ? now - Math.max(0, ping.sentAt - ping.capturedAt)
+      : Math.min(ping.capturedAt, now + DEVICE_CLOCK_AHEAD_MS);
   // Posição lida antes de o compartilhamento abrir (fila do aparelho) ou mais
   // antiga que a guardada: não entra.
   if (capturedAt < live.startedAt - DEVICE_CLOCK_AHEAD_MS) return "ok";
