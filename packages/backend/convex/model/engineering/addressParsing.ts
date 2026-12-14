@@ -133,12 +133,14 @@ export function parseAddress(raw: string): ParsedAddress | null {
   const first = segments.shift() ?? "";
   if (!first && !cep) return null;
 
-  const split = splitStreetNumber(first);
-  let number = split.number;
+  // O número depois da vírgula é o da porta: um número no fim do primeiro
+  // trecho é então parte do nome ("Rua Projetada 7, 100", "Rua 25 de Março, 100").
+  const numberAfterComma = /^\d{1,6}[A-Za-z]?$/.test(segments[0] ?? "");
+  const split = numberAfterComma
+    ? { street: first, number: segments.shift() ?? null, rest: "" }
+    : splitStreetNumber(first);
+  const number = split.number;
   if (split.rest) segments.unshift(...splitTrailingState(tidy(split.rest)).map(tidy));
-  if (number === null && /^\d{1,6}[A-Za-z]?$/.test(segments[0] ?? "")) {
-    number = segments.shift() ?? null;
-  }
 
   const places = segments.filter((segment) => !COMPLEMENT_SEGMENT.test(segment));
   // A UF é a última sigla; o que vem depois dela não é endereço.

@@ -77,6 +77,12 @@ describe("parseAddress", () => {
       localities: [],
     });
     expect(parseAddress("Rua 7 100")).toMatchObject({ street: "Rua 7", number: "100" });
+    expect(parseAddress("Rua Projetada 7, 100, São Paulo - SP")).toMatchObject({
+      street: "Rua Projetada 7",
+      number: "100",
+      localities: [],
+      city: "São Paulo",
+    });
   });
 
   test("texto sem vírgulas: rua, número, cidade e UF", () => {
