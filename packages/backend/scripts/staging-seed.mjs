@@ -2,9 +2,10 @@
 /**
  * Seed do staging: dados de trabalho de produção e um login de teste por acesso.
  *
- *   1. exporta um snapshot de produção (sem os arquivos do storage);
+ *   1. exporta um snapshot de produção (sem os arquivos do storage) para uma pasta temporária
+ *      desta máquina: ele é completo, inclui RH, e é apagado no fim;
  *   2. deixa só as tabelas de COPIED_TABLES (scripts/staging-seed-snapshot.mjs): RH, credenciais,
- *      aparelhos, avisos e auditoria não saem de produção;
+ *      aparelhos, avisos e auditoria não entram no staging;
  *   3. importa no staging, substituindo tudo o que há lá;
  *   4. cria (ou regrava) os logins de teste, um por acesso (convex/testLogins.ts).
  *

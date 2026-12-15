@@ -106,6 +106,54 @@ describe("seed de staging: o que sai de produção", () => {
     }
   });
 
+  test("o que estava em andamento no agente de takeoff chega encerrado", () => {
+    // o export do Convex escreve todo número com casa decimal
+    const jsonl = (docs: object[]) =>
+      bytes(docs.map((doc) => `${JSON.stringify(doc).replace(/(:\d+)(?=[,}])/g, "$1.0")}\n`).join(""));
+    const docsOf = (data: Uint8Array): Array<Record<string, unknown>> =>
+      text(data)
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+    const filtered = filterSnapshot({
+      "_tables/documents.jsonl": bytes('{"name":"takeoffAgentPasses","id":10001}\n'),
+      "takeoffAgentPasses/documents.jsonl": jsonl([
+        { _id: "a", status: "running", workflowId: "w1", expectedEvent: "takeoffState", updatedAt: 5 },
+        { _id: "b", status: "awaiting_approval", workflowId: "w2", expectedEvent: "approval", updatedAt: 6 },
+        { _id: "c", status: "done", workflowId: "w3", runs: 4, updatedAt: 7, endedAt: 7 },
+      ]),
+      "takeoffAgentPasses/generated_schema.jsonl": bytes('"uniform"\n'),
+      "takeoffAgentRuns/documents.jsonl": jsonl([
+        { _id: "r1", status: "running", inFlightCalls: 2, turns: 3, updatedAt: 8 },
+        { _id: "r2", status: "completed", inFlightCalls: 1, turns: 9, updatedAt: 9, endedAt: 9 },
+      ]),
+      "takeoffAgentMonthlyUsage/documents.jsonl": jsonl([
+        { _id: "m1", month: "2026-12", inFlightCalls: 3, costMicroUsd: 1200 },
+      ]),
+    });
+
+    // o workflow fica no componente, que não é copiado: nenhuma passada aponta para ele
+    expect(docsOf(filtered.files["takeoffAgentPasses/documents.jsonl"])).toEqual([
+      { _id: "a", status: "canceled", updatedAt: 5, endedAt: 5 },
+      { _id: "b", status: "canceled", updatedAt: 6, endedAt: 6 },
+      { _id: "c", status: "done", runs: 4, updatedAt: 7, endedAt: 7 },
+    ]);
+    expect(docsOf(filtered.files["takeoffAgentRuns/documents.jsonl"])).toEqual([
+      { _id: "r1", status: "aborted", inFlightCalls: 0, turns: 3, updatedAt: 8, endedAt: 8 },
+      { _id: "r2", status: "completed", inFlightCalls: 0, turns: 9, updatedAt: 9, endedAt: 9 },
+    ]);
+    expect(docsOf(filtered.files["takeoffAgentMonthlyUsage/documents.jsonl"])).toEqual([
+      { _id: "m1", month: "2026-12", inFlightCalls: 0, costMicroUsd: 1200 },
+    ]);
+    // número regravado mantém a casa decimal: sem ela a importação o lê como inteiro e recusa
+    const usage = text(filtered.files["takeoffAgentMonthlyUsage/documents.jsonl"]);
+    expect(usage).toBe('{"_id":"m1","month":"2026-12","inFlightCalls":0.0,"costMicroUsd":1200.0}\n');
+    const passes = text(filtered.files["takeoffAgentPasses/documents.jsonl"]).split("\n");
+    expect(passes[0]).toBe('{"_id":"a","status":"canceled","updatedAt":5.0,"endedAt":5.0}');
+    // a descrição dos tipos da tabela segue como veio
+    expect(text(filtered.files["takeoffAgentPasses/generated_schema.jsonl"])).toBe('"uniform"\n');
+  });
+
   test("arquivo que não é um export do Convex é recusado", () => {
     expect(() => filterSnapshot({ "projects/documents.jsonl": bytes("{}\n") })).toThrow(
       /_tables/
