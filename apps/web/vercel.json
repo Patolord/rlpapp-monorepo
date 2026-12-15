@@ -7,6 +7,11 @@
     {
       "source": "/((?!(?:politica-privacidade|suporte|excluir-conta)/?$).*)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "staging.rlpeng.com.br" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     }
   ],
   "rewrites": [

@@ -109,7 +109,8 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       // O app não deve aparecer em buscadores. As páginas públicas que
       // precisam ser encontradas (suporte, política de privacidade, exclusão
       // de conta) declaram o próprio `robots`, que prevalece sobre este; a
-      // lista delas se repete no header `X-Robots-Tag` do `vercel.json`.
+      // lista delas se repete no header `X-Robots-Tag` do `vercel.json`. No
+      // staging o mesmo arquivo manda `noindex` em todas, pelo host.
       {
         name: "robots",
         content: "noindex, nofollow",
