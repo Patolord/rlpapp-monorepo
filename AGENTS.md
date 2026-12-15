@@ -79,6 +79,17 @@ o PR ou para responder a revisão**, num push só; não faça push de commit a c
 correções de docs separadas. O internal-agent só faz deployment no `master`. Detalhes no
 README (Deploy → "Vercel: quando cada app builda").
 
+## Staging
+
+`https://staging.rlpeng.com.br` é o web do branch `staging` com um deployment Convex próprio e
+persistente (`energized-grouse-17`, tipo `prod`, referência `staging`) e o Clerk de
+desenvolvimento. Publica-se com um push do commit a testar no branch (`git push origin
+HEAD:staging`); o branch é só de deploy, não recebe PR. `pnpm -F @rlpapp/backend staging:seed`
+repõe os dados de trabalho de produção (sem RH, credenciais, avisos e auditoria) e os logins de
+teste, um por acesso (`teste_admin`, `teste_compras`...). Tabela nova do schema precisa ser
+classificada em `packages/backend/scripts/staging-seed-snapshot.mjs` (copiada ou não); o teste
+`stagingSeed.test.ts` falha sem isso. Detalhes no README (Deploy → Staging).
+
 ## Secrets: Doppler
 
 Secrets locais vêm do Doppler (projeto `rlpeng`, config `dev`, ver `doppler.yaml`):

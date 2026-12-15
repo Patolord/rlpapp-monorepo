@@ -19,6 +19,10 @@
 #   - Preview sem essa base (primeiro push do branch, force push): compara com o merge-base com o
 #     master (busca raso do master); se não der para descobrir, builda. Para forçar um preview:
 #     Redeploy sem "Use project's Ignore Build Step".
+#   - Branch `staging` (staging.rlpeng.com.br, com deployment próprio e persistente no Convex): vale
+#     a regra de produção, não a de preview. O que importa é o que mudou desde o último deployment
+#     do staging; o que já está no master não deixa de pedir build, porque o staging pode estar
+#     atrás dele. Sem a base (primeiro deploy, force push), builda sempre.
 #
 # Simular localmente (dentro de apps/<app>, com o commit desejado em HEAD):
 #   VERCEL_ENV=preview VERCEL_GIT_PREVIOUS_SHA=<sha> bash ../../scripts/vercel-ignore-build.sh; echo $?
@@ -38,6 +42,17 @@ fi
 prev="${VERCEL_GIT_PREVIOUS_SHA:-}"
 env="${VERCEL_ENV:-preview}"
 
+# Ambientes com deployment fixo (banco próprio no Convex, publicado pelo build do web): produção e
+# o branch de staging. Neles só o último deployment do próprio ambiente serve de base.
+STAGING_BRANCH=staging
+persistent=0
+if [ "$env" = "production" ]; then
+  persistent=1
+elif [ "${VERCEL_GIT_COMMIT_REF:-}" = "$STAGING_BRANCH" ]; then
+  persistent=1
+  env="staging"
+fi
+
 # Ponto em que o branch saiu do master (só para preview; busca raso do master). Vazio se não der.
 master_base() {
   git fetch --quiet --no-tags --depth=50 origin master 2>/dev/null \
@@ -50,15 +65,15 @@ if [ -n "$prev" ] && git cat-file -e "${prev}^{commit}" 2>/dev/null; then
   # Branch reaproveitado depois do merge (comum em sessões de agente): o último deployment dele é
   # anterior a merges que já estão no master. O que já está no master não pede preview, então a
   # base passa a ser o ponto em que o branch saiu do master, quando ele vem depois do deployment.
-  if [ "$env" != "production" ] && mb="$(master_base)" && [ -n "$mb" ] && [ "$mb" != "$prev" ] \
+  if [ "$persistent" -eq 0 ] && mb="$(master_base)" && [ -n "$mb" ] && [ "$mb" != "$prev" ] \
     && git merge-base --is-ancestor "$prev" "$mb" 2>/dev/null; then
     base="$mb"
     echo "vercel-ignore-build: $pkg ($env) comparado com o master ($base), mais novo que o último deployment ($prev)."
   else
     echo "vercel-ignore-build: $pkg ($env) comparado com o último deployment ($base)."
   fi
-elif [ "$env" = "production" ]; then
-  echo "vercel-ignore-build: produção sem último deployment alcançável (${prev:-nenhum}); buildando."
+elif [ "$persistent" -eq 1 ]; then
+  echo "vercel-ignore-build: $env sem último deployment alcançável (${prev:-nenhum}); buildando."
   exit 1
 elif mb="$(master_base)" && [ -n "$mb" ]; then
   # Primeiro push do branch (ou force push): compara com o ponto em que ele saiu do master, para

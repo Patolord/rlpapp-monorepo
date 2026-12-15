@@ -15,6 +15,9 @@ convex/
   schema.ts             Assembles the schema from schema/<domain>.ts
   http.ts, crons.ts     HTTP routes and scheduled jobs
   migrations.ts         One-off backfills, run by hand (not in the MCP/API catalog)
+  testLogins.ts         Internal: one test login per access role, for staging, dev and
+                        previews (refuses with a production Clerk key). Run by hand or by
+                        scripts/staging-seed.mjs
   notifications.ts      Bell, push preferences and device tokens for the app
   push.ts               Internal Expo push delivery, receipts and purge
   notificationDigest.ts Internal daily summaries (overdue, price review, low stock)

@@ -1,5 +1,6 @@
 // Cliente mínimo da Backend API do Clerk (usuários e convites), usado pelas
-// actions de userAdmin.ts. fetch funciona no runtime padrão do Convex.
+// actions de userAdmin.ts e pelos logins de teste (testLogins.ts). fetch
+// funciona no runtime padrão do Convex.
 
 import { env } from "../_generated/server";
 import { ruleViolation } from "./domainErrors";
@@ -47,7 +48,7 @@ export class ClerkApiError extends Error {
 async function clerkRequest<T>(
   path: string,
   body?: Record<string, unknown>,
-  method: "GET" | "POST" = "POST"
+  method: "GET" | "POST" | "PATCH" = "POST"
 ): Promise<T> {
   const response = await fetch(`${CLERK_API}${path}`, {
     method,
@@ -91,6 +92,49 @@ export async function createClerkUser(args: {
     skip_password_checks: false,
   });
   return user.id;
+}
+
+/**
+ * A chave configurada é de uma instância de desenvolvimento do Clerk
+ * (`sk_test_…`)? Produção usa `sk_live_…`. É o que separa os deployments de
+ * teste (dev, preview, staging) do de produção para os logins de teste.
+ */
+export function isClerkDevelopmentInstance(): boolean {
+  return env.CLERK_SECRET_KEY.startsWith("sk_test_");
+}
+
+/**
+ * Garante uma conta com este login no Clerk e devolve o id dela. Se o login
+ * já existe, a senha e o nome são regravados, para que rodar de novo deixe a
+ * conta no estado pedido. Só para logins de teste: a conta de uma pessoa
+ * nunca tem a senha trocada por aqui.
+ */
+export async function upsertClerkUserByUsername(args: {
+  username: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+}): Promise<{ clerkId: string; created: boolean }> {
+  const found = await clerkRequest<
+    ClerkCreateUserResponse[] | { data: ClerkCreateUserResponse[] }
+  >(`/users?username=${encodeURIComponent(args.username)}&limit=1`, undefined, "GET");
+  const existing = (Array.isArray(found) ? found : found.data).find(
+    (user) => user.username === args.username
+  );
+  if (!existing) {
+    return { clerkId: await createClerkUser(args), created: true };
+  }
+  await clerkRequest<ClerkCreateUserResponse>(
+    `/users/${existing.id}`,
+    {
+      password: args.password,
+      first_name: args.firstName,
+      last_name: args.lastName,
+      skip_password_checks: false,
+    },
+    "PATCH"
+  );
+  return { clerkId: existing.id, created: false };
 }
 
 /**
