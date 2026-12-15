@@ -60,4 +60,14 @@ crons.interval(
   {},
 );
 
+// Mapa: põe na fila de busca as obras com endereço que estão sem posição (as
+// nunca buscadas e as que o serviço deixou sem resposta). O mapa também pede
+// isso ao abrir; o cron garante que ninguém precise abrir nada.
+crons.interval(
+  "mapa: buscar enderecos das obras",
+  { minutes: 30 },
+  internal.projectGeocoding.requestMissing,
+  {},
+);
+
 export default crons;

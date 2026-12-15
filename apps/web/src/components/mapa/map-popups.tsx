@@ -1,15 +1,21 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, MapPin, Undo2 } from "lucide-react";
+import { ArrowUpRight, MapPin } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { OBRA_DETAIL_PATH, obraDetailParams } from "@/lib/engenharia/obra-paths";
 import type { CrewMember } from "@/lib/mapa/crew";
-import { obraStatusColor, POSITION_SOURCE_LABEL, type PlacedObra } from "@/lib/mapa/obra-pins";
+import {
+  addressActionLabel,
+  obraStatusColor,
+  POSITION_SOURCE_LABEL,
+  type PlacedObra,
+} from "@/lib/mapa/obra-pins";
 import { describePosition } from "@/lib/rh/live-location";
 import { formatTime, LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
 import { obraStatusLabel } from "./obra-status";
+import { QuietAction } from "./quiet-action";
 
 // O CSS do Leaflet define fonte e cor de link para tudo dentro do mapa; os
 // popups voltam à fonte do app (`font-sans`) e os links forçam a cor (`!`).
@@ -19,6 +25,7 @@ export function ObraPopup({
   obra,
   crew,
   canEdit,
+  onEditAddress,
   onAdjust,
   onResetToAddress,
 }: {
@@ -26,6 +33,9 @@ export function ObraPopup({
   /** Quem está em serviço nesta obra agora; `null` para quem não vê o ponto. */
   crew: CrewMember[] | null;
   canEdit: boolean;
+  /** Abre o diálogo de digitar o endereço (o caminho principal de correção). */
+  onEditAddress: () => void;
+  /** Entra no modo de marcar a posição com um clique no mapa. */
   onAdjust: () => void;
   onResetToAddress: () => void;
 }) {
@@ -34,7 +44,7 @@ export function ObraPopup({
     obra.customerName,
   ].filter(Boolean);
   return (
-    <div className="w-56 space-y-2.5 font-sans text-[13px] leading-snug text-foreground">
+    <div className="w-60 space-y-2.5 font-sans text-[13px] leading-snug text-foreground">
       <div className="space-y-0.5">
         <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <span
@@ -53,6 +63,11 @@ export function ObraPopup({
           <MapPin className="size-3 shrink-0" />
           {obra.positionSource ? POSITION_SOURCE_LABEL[obra.positionSource] : null}
         </div>
+        {obra.positionApproximate ? (
+          <div className="mt-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+            Posição aproximada: a busca achou a rua, não o número.
+          </div>
+        ) : null}
       </div>
 
       {crew !== null ? (
@@ -79,25 +94,30 @@ export function ObraPopup({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-1.5 border-t border-border pt-2.5">
-        <Link
-          to={OBRA_DETAIL_PATH}
-          params={obraDetailParams(obra.slug)}
-          className={cn(buttonVariants({ size: "xs" }), "text-primary-foreground!")}
-        >
-          Abrir obra
-          <ArrowUpRight />
-        </Link>
+      <div className="space-y-2 border-t border-border pt-2.5">
+        <div className="flex flex-wrap gap-1.5">
+          <Link
+            to={OBRA_DETAIL_PATH}
+            params={obraDetailParams(obra.slug)}
+            className={cn(buttonVariants({ size: "xs" }), "text-primary-foreground!")}
+          >
+            Abrir obra
+            <ArrowUpRight />
+          </Link>
+          {canEdit ? (
+            <Button size="xs" variant="outline" onClick={onEditAddress}>
+              {addressActionLabel(obra)}
+            </Button>
+          ) : null}
+        </div>
         {canEdit ? (
-          <Button size="xs" variant="outline" onClick={onAdjust}>
-            Ajustar posição
-          </Button>
-        ) : null}
-        {canEdit && obra.positionSource === "manual" ? (
-          <Button size="xs" variant="ghost" onClick={onResetToAddress}>
-            <Undo2 />
-            Voltar à posição do endereço
-          </Button>
+          // O caminho discreto: mexer no pin à mão, para quando o endereço não basta.
+          <div className="flex flex-col items-start gap-1">
+            <QuietAction onClick={onAdjust}>Corrigir posição no mapa</QuietAction>
+            {obra.positionSource === "manual" ? (
+              <QuietAction onClick={onResetToAddress}>Voltar à posição do endereço</QuietAction>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>

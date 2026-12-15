@@ -1,13 +1,13 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { errorMessage } from "@rlpapp/shared/errors";
 import { useMutation, useQuery } from "convex/react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
 import type { MapPosition } from "@/components/leaflet/osm-map";
 import { useCan } from "@/hooks/use-can";
 import { useNowEvery } from "@/hooks/use-now-every";
-import type { ObraPin } from "@/lib/mapa/obra-pins";
+import { lookupsToRequest, type ObraPin } from "@/lib/mapa/obra-pins";
 import { LIVE_LOCATION_CLOCK_MS, withLivePositions } from "@/lib/rh/live-location";
 import { todayDateKey } from "@/lib/rh/time-clock";
 
@@ -15,9 +15,10 @@ import { MapaWorkspace } from "./mapa-workspace";
 
 /**
  * Mapa das obras ativas e, para quem vê o ponto, de quem está em serviço
- * agora. A posição de cada pessoa é a da última marcação de ponto de hoje;
- * quem pode ver a localização em serviço enxerga, no lugar dela, a última
- * posição que o app de quem compartilha enviou.
+ * agora. O pin de cada obra vem sozinho do endereço dela (a tela só avisa o
+ * servidor das buscas que faltam). A posição de cada pessoa é a da última
+ * marcação de ponto de hoje; quem pode ver a localização em serviço enxerga,
+ * no lugar dela, a última posição que o app de quem compartilha enviou.
  */
 export function MapaPage() {
   const canEdit = useCan("obras.write");
@@ -35,7 +36,23 @@ export function MapaPage() {
     [live, liveLocations]
   );
   const setLocation = useMutation(api.projects.setLocation);
+  const updateProject = useMutation(api.projects.update);
   const locateByAddress = useMutation(api.projects.locateByAddress);
+
+  // Sem botão e sem aviso: ao abrir, a tela pede as buscas de endereço que
+  // faltam (ou falharam); depois, só as de obras que aparecerem fora da fila.
+  const requestedLookups = useRef(new Set<string>());
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!pins) return;
+    const pending = lookupsToRequest(pins, requestedLookups.current, !opened.current);
+    opened.current = true;
+    if (pending.length === 0) return;
+    for (const key of pending) requestedLookups.current.add(key);
+    locateByAddress({}).catch((error: unknown) => {
+      console.error("Não foi possível pedir a busca dos endereços das obras.", error);
+    });
+  }, [pins, locateByAddress]);
 
   async function handleSetLocation(obra: ObraPin, position: MapPosition | null) {
     try {
@@ -50,23 +67,6 @@ export function MapaPage() {
     }
   }
 
-  async function handleLocateByAddress() {
-    try {
-      const { scheduled } = await locateByAddress({});
-      if (scheduled === 0) {
-        toast.info("Nenhuma obra com endereço está fora do mapa.");
-      } else {
-        toast.success(
-          scheduled === 1
-            ? "1 obra na fila de busca. A posição aparece em instantes."
-            : `${scheduled} obras na fila de busca. As posições aparecem aos poucos, uma a cada poucos segundos.`
-        );
-      }
-    } catch (error) {
-      toast.error(errorMessage(error, "Não foi possível iniciar a busca pelo endereço."));
-    }
-  }
-
   return (
     <MapaWorkspace
       pins={pins}
@@ -75,7 +75,7 @@ export function MapaPage() {
       showsLive={canSeeLive}
       canEdit={canEdit}
       onSetLocation={handleSetLocation}
-      onLocateByAddress={handleLocateByAddress}
+      onSaveAddress={(obra, address) => updateProject({ projectId: obra.projectId, address })}
     />
   );
 }

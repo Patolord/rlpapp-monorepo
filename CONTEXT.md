@@ -157,13 +157,17 @@ that project.
 UI: "Mapa", "Posição no mapa". Code: `projects.location` (`source`: `geocoded`,
 `manual`), `projects.addressLookup`; `projectPosition`
 (`model/engineering/projectLocation.ts`).
-Where a project sits on the map ("Mapa", `/mapa`). It comes, in this order,
-from a pin placed by hand, from the center of the geofence, or from the
-address found by the geocoder (OpenStreetMap's Nominatim; the last search is
-kept in `addressLookup`). Searches wait in one queue: a project whose
+Where a project sits on the map ("Mapa", `/mapa`). It is found automatically
+from the project's typed address by the geocoder (OpenStreetMap's Nominatim,
+with BrasilAPI for the CEP; the last search is kept in `addressLookup`); when
+only the street is found the position is `approximate` ("Posição aproximada").
+The center of the geofence, when there is one, wins over the address, and a
+pin corrected by hand ("Corrigir posição no mapa", a secondary option) wins
+over both. Searches wait in one queue: a project whose
 `addressLookup.status` is `queued` is waiting, and a single worker
 (`addressLookupQueue` holds its lease) takes one project at a time, spaced as
-the service asks. On the map each person appears where their last time clock
+the service asks. Nobody asks for a search: it runs when the address changes,
+when the map is opened and on a cron. On the map each person appears where their last time clock
 punch of the day was, while in service, or at their live location when they
 share it (see Live location).
 Avoid: coordinates, GPS (for the project's position).

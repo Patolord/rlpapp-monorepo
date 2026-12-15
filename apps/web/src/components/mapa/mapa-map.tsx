@@ -1,9 +1,9 @@
 import type {
   CircleMarker as LeafletCircleMarker,
   Marker as LeafletMarker,
-  PopupOptions,
+  PopupEvent,
 } from "leaflet";
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, type Ref, type RefObject } from "react";
 import { Marker, Popup, useMap } from "react-leaflet";
 
 import {
@@ -12,6 +12,7 @@ import {
   MapClickHandler,
   OsmMap,
   showBounds,
+  type MapInset,
   type MapPosition,
 } from "@/components/leaflet/osm-map";
 import type { CrewMember, LocatedCrewMember } from "@/lib/mapa/crew";
@@ -25,6 +26,9 @@ import { obraPinIcon } from "./obra-pin-icon";
 
 /** O que o mapa deve mostrar de perto; `nonce` novo repete o voo para o mesmo alvo. */
 export type MapFocus = { kind: "obra" | "person"; id: string; nonce: number };
+
+/** O que os botões de zoom da tela (desenhados fora do mapa) pedem a ele. */
+export type MapaMapControls = { zoomIn: () => void; zoomOut: () => void };
 
 export type MapaMapProps = {
   /** Obras a desenhar (já filtradas). */
@@ -40,10 +44,17 @@ export type MapaMapProps = {
   /** Mudar este valor enquadra tudo de novo ("Ver tudo"). */
   fitKey: number;
   focus: MapFocus | null;
+  /**
+   * Faixas do mapa cobertas pelos controles que flutuam sobre ele: o
+   * enquadramento, o voo até um alvo e os popups ficam fora delas.
+   */
+  inset: MapInset;
+  controlsRef: Ref<MapaMapControls>;
   /** Modo "clique no mapa para marcar a obra": o clique chama `onPlace`. */
   placing: boolean;
   onPlace: (position: MapPosition) => void;
   canEdit: boolean;
+  onEditAddress: (obra: PlacedObra) => void;
   onAdjust: (obra: PlacedObra) => void;
   onResetToAddress: (obra: PlacedObra) => void;
 };
@@ -53,11 +64,8 @@ type MarkerRegistry = RefObject<Map<string, FocusableMarker>>;
 
 const FOCUS_ZOOM = 16;
 
-// Ao abrir, o popup não fica debaixo dos botões de zoom e de "ver tudo".
-const POPUP_PAN = {
-  autoPanPaddingTopLeft: [50, 10],
-  autoPanPaddingBottomRight: [10, 10],
-} satisfies PopupOptions;
+/** Folga (px) entre o popup e as faixas cobertas pelos controles. */
+const POPUP_MARGIN = 10;
 
 function markerKey(kind: MapFocus["kind"], id: string): string {
   return `${kind}:${id}`;
@@ -69,6 +77,8 @@ function Viewport({
   ready,
   fitKey,
   focus,
+  inset,
+  controlsRef,
   placing,
   markers,
 }: {
@@ -76,10 +86,25 @@ function Viewport({
   ready: boolean;
   fitKey: number;
   focus: MapFocus | null;
+  inset: MapInset;
+  controlsRef: Ref<MapaMapControls>;
   placing: boolean;
   markers: MarkerRegistry;
 }) {
   const map = useMap();
+
+  // As faixas cobertas mudam quando a lista abre e fecha; quem as usa (o
+  // enquadramento, o voo, o popup que abre) lê o valor do momento.
+  const insetRef = useRef(inset);
+  useEffect(() => {
+    insetRef.current = inset;
+  }, [inset]);
+
+  useImperativeHandle(
+    controlsRef,
+    () => ({ zoomIn: () => map.zoomIn(), zoomOut: () => map.zoomOut() }),
+    [map]
+  );
 
   // Só enquadra uma vez por `fitKey`: quando uma marcação nova chega, o mapa
   // não tira o usuário de onde ele estava olhando.
@@ -88,15 +113,20 @@ function Viewport({
     if (!ready || fittedKey.current === fitKey) return;
     fittedKey.current = fitKey;
     map.closePopup();
-    showBounds(map, boundsOfPoints(points));
+    showBounds(map, boundsOfPoints(points), insetRef.current);
   }, [map, ready, fitKey, points]);
 
   useEffect(() => {
     if (!focus) return;
     const marker = markers.current.get(markerKey(focus.kind, focus.id));
     if (!marker) return;
-    const target = marker.getLatLng();
     const zoom = Math.max(map.getZoom(), FOCUS_ZOOM);
+    // O alvo vai para o meio da parte livre do mapa, não para debaixo da lista.
+    const { top, right, bottom, left } = insetRef.current;
+    const target = map.unproject(
+      map.project(marker.getLatLng(), zoom).subtract([(left - right) / 2, (top - bottom) / 2]),
+      zoom
+    );
     const openPopup = () => marker.openPopup();
     map.closePopup();
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -111,11 +141,25 @@ function Viewport({
     };
   }, [map, focus, markers]);
 
+  // O popup que abre se ajeita fora das faixas cobertas (o Leaflet lê estas
+  // opções ao posicionar o conteúdo, logo depois de abrir).
+  useEffect(() => {
+    const keepClear = ({ popup }: PopupEvent) => {
+      const { top, right, bottom, left } = insetRef.current;
+      popup.options.autoPanPaddingTopLeft = [left + POPUP_MARGIN, top + POPUP_MARGIN];
+      popup.options.autoPanPaddingBottomRight = [right + POPUP_MARGIN, bottom + POPUP_MARGIN];
+    };
+    map.on("popupopen", keepClear);
+    return () => {
+      map.off("popupopen", keepClear);
+    };
+  }, [map]);
+
   useEffect(() => {
     if (placing) map.closePopup();
   }, [map, placing]);
 
-  // O painel ao lado abre e fecha: o Leaflet precisa saber do tamanho novo.
+  // A janela e o menu lateral mudam o tamanho do mapa: o Leaflet precisa saber.
   useEffect(() => {
     const observer = new ResizeObserver(() => map.invalidateSize());
     observer.observe(map.getContainer());
@@ -130,6 +174,7 @@ function ObraMarker({
   crew,
   canEdit,
   markers,
+  onEditAddress,
   onAdjust,
   onResetToAddress,
 }: {
@@ -137,6 +182,7 @@ function ObraMarker({
   crew: CrewMember[] | null;
   canEdit: boolean;
   markers: MarkerRegistry;
+  onEditAddress: (obra: PlacedObra) => void;
   onAdjust: (obra: PlacedObra) => void;
   onResetToAddress: (obra: PlacedObra) => void;
 }) {
@@ -151,11 +197,12 @@ function ObraMarker({
       icon={obraPinIcon(obraStatusColor(obra.status), obra.legacyNumber)}
       title={obra.name}
     >
-      <Popup {...POPUP_PAN}>
+      <Popup>
         <ObraPopup
           obra={obra}
           crew={crew}
           canEdit={canEdit}
+          onEditAddress={() => onEditAddress(obra)}
           onAdjust={() => onAdjust(obra)}
           onResetToAddress={() => onResetToAddress(obra)}
         />
@@ -166,8 +213,9 @@ function ObraMarker({
 
 /**
  * Mapa da tela "Mapa": pins das obras e, para quem vê o ponto, um ponto por
- * pessoa em serviço (com anel quando a posição é em tempo real). Só renderiza
- * no cliente (Leaflet depende de `window`).
+ * pessoa em serviço (com anel quando a posição é em tempo real). Os botões de
+ * zoom são os da tela (`controlsRef`), não os do Leaflet. Só renderiza no
+ * cliente (Leaflet depende de `window`).
  */
 export default function MapaMap({
   obras,
@@ -177,9 +225,12 @@ export default function MapaMap({
   ready,
   fitKey,
   focus,
+  inset,
+  controlsRef,
   placing,
   onPlace,
   canEdit,
+  onEditAddress,
   onAdjust,
   onResetToAddress,
 }: MapaMapProps) {
@@ -196,7 +247,7 @@ export default function MapaMap({
           "[&_.leaflet-container]:cursor-crosshair! [&_.leaflet-interactive]:pointer-events-none!"
       )}
     >
-      <OsmMap className="size-full" scrollWheelZoom>
+      <OsmMap className="size-full" scrollWheelZoom zoomControl={false}>
         {placing ? <MapClickHandler onPick={onPlace} /> : null}
 
         {crew.map((person) => {
@@ -216,7 +267,7 @@ export default function MapaMap({
               color={LIVE_STATUS_COLOR[person.status]}
               live={position?.source === "live" ? position.age : undefined}
             >
-              <Popup {...POPUP_PAN}>
+              <Popup>
                 <PersonPopup person={person} now={now} />
               </Popup>
             </DotMarker>
@@ -230,6 +281,7 @@ export default function MapaMap({
             crew={crewByObra ? (crewByObra.get(obra.projectId) ?? []) : null}
             canEdit={canEdit}
             markers={markers}
+            onEditAddress={onEditAddress}
             onAdjust={onAdjust}
             onResetToAddress={onResetToAddress}
           />
@@ -240,6 +292,8 @@ export default function MapaMap({
           ready={ready}
           fitKey={fitKey}
           focus={focus}
+          inset={inset}
+          controlsRef={controlsRef}
           placing={placing}
           markers={markers}
         />

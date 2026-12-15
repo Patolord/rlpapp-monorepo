@@ -1,49 +1,69 @@
-import { MapPinPlus, PanelLeftClose, PanelLeftOpen, Scan, X } from "lucide-react";
-import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Loader2, MapPinPlus, X } from "lucide-react";
+import {
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { LazyMapFrame } from "@/components/leaflet/lazy-map-frame";
-import type { MapPosition } from "@/components/leaflet/osm-map";
-import { PositionSwatch } from "@/components/leaflet/position-swatch";
+import type { MapInset, MapPosition } from "@/components/leaflet/osm-map";
 import { Button } from "@/components/ui/button";
 import {
   crewByObra,
   crewInService,
-  IN_SERVICE_STATUSES,
   isLocated,
   type CrewMember,
   type LocatedCrewMember,
 } from "@/lib/mapa/crew";
 import {
   filterObras,
-  OBRA_STATUS_COLOR,
+  isLookingUp,
   splitByPosition,
   statusesInUse,
   type ObraPin,
   type ObraStatusFilter,
   type PlacedObra,
 } from "@/lib/mapa/obra-pins";
-import { LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
-import { LIVE_LOCATION_STALE_MS } from "@rlpapp/shared/rh/liveLocation";
-
-import type { MapFocus } from "./mapa-map";
+import { MapLegend } from "./map-legend";
+import { MapZoomControls } from "./map-zoom-controls";
+import type { MapaMapControls, MapFocus } from "./mapa-map";
 import { MapaPanel, type MapLayers } from "./mapa-panel";
-import { obraStatusLabel } from "./obra-status";
+import { ObraAddressDialog } from "./obra-address-dialog";
+import { QuietAction } from "./quiet-action";
 
 const MapaMap = lazy(() => import("./mapa-map"));
 
-/** Largura (px) a partir da qual o painel fica ao lado do mapa, e não por cima. */
-const SIDE_BY_SIDE_MIN_WIDTH = 760;
+/** Largura (px) do mapa a partir da qual a lista cabe ao lado do resto, e não por cima. */
+const WIDE_MIN_WIDTH = 900;
+/** Largura (px) do mapa a partir da qual a legenda já começa aberta. */
+const OPEN_LEGEND_MIN_WIDTH = 1100;
 
-const STALE_MINUTES = LIVE_LOCATION_STALE_MS / 60_000;
+// Medidas aproximadas (px) do que flutua sobre o mapa, para o enquadramento
+// e os popups ficarem na parte livre: a margem em volta, a coluna do zoom, a
+// faixa de baixo (atribuição do mapa) e, no mapa estreito, a fileira da
+// legenda recolhida. O cartão da busca é medido (`toolbarSize`).
+const EDGE = 14;
+const ZOOM_WIDTH = 32;
+const BOTTOM_STRIP = 32;
+const NARROW_BOTTOM_ROW = 44;
 
 const NO_CREW: LocatedCrewMember[] = [];
 const NO_OBRAS: PlacedObra[] = [];
 
+function obrasCount(count: number): string {
+  return count === 1 ? "1 obra" : `${count} obras`;
+}
+
 /**
- * Tela do mapa já com os dados: o mapa, o painel ao lado e o modo de marcar a
- * posição de uma obra. Não busca nada; quem busca é `MapaPage`.
+ * Tela do mapa já com os dados: o mapa ocupa tudo e o resto flutua sobre ele
+ * (busca, filtro, camadas e lista num cartão; legenda, zoom e avisos). Não
+ * busca nada; quem busca é `MapaPage`.
  */
 export function MapaWorkspace({
   pins,
@@ -52,7 +72,7 @@ export function MapaWorkspace({
   showsLive,
   canEdit,
   onSetLocation,
-  onLocateByAddress,
+  onSaveAddress,
 }: {
   /** Obras ativas; `undefined` enquanto carrega. */
   pins: ObraPin[] | undefined;
@@ -65,7 +85,8 @@ export function MapaWorkspace({
   canEdit: boolean;
   /** Grava a posição marcada à mão; `null` volta à posição do endereço. */
   onSetLocation: (obra: ObraPin, position: MapPosition | null) => Promise<void>;
-  onLocateByAddress: () => Promise<void>;
+  /** Grava o endereço digitado (`null`: sem endereço); a posição vem sozinha depois. */
+  onSaveAddress: (obra: ObraPin, address: string | null) => Promise<unknown>;
 }) {
   const [layers, setLayers] = useState<MapLayers>({ obras: true, crew: true });
   const [search, setSearch] = useState("");
@@ -73,37 +94,70 @@ export function MapaWorkspace({
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [fitKey, setFitKey] = useState(0);
   const [placing, setPlacing] = useState<ObraPin | null>(null);
-  const [locating, setLocating] = useState(false);
+  const [editingAddress, setEditingAddress] = useState<ObraPin | null>(null);
+  const [unplacedOpen, setUnplacedOpen] = useState(false);
+  const [revealUnplaced, setRevealUnplaced] = useState(0);
+  const mapControls = useRef<MapaMapControls>(null);
 
-  // O painel fica ao lado do mapa quando cabe; senão abre por cima dele. Até
-  // o usuário escolher, ele começa aberto só onde cabe ao lado.
+  // No mapa largo a lista fica num cartão à esquerda e começa aberta; no
+  // estreito ela abre por cima do mapa e começa fechada.
   const containerRef = useRef<HTMLDivElement>(null);
-  const [sideBySide, setSideBySide] = useState(true);
+  const [width, setWidth] = useState(OPEN_LEGEND_MIN_WIDTH);
+  const wide = width >= WIDE_MIN_WIDTH;
   const [panelChoice, setPanelChoice] = useState<boolean | null>(null);
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const measure = () => setSideBySide(container.clientWidth >= SIDE_BY_SIDE_MIN_WIDTH);
+    const measure = () => setWidth(container.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
     return () => observer.disconnect();
   }, []);
-  const panelOpen = panelChoice ?? sideBySide;
+  const panelOpen = panelChoice ?? wide;
   const closeOverlayPanel = () => {
-    if (!sideBySide) setPanelChoice(false);
+    if (!wide) setPanelChoice(false);
   };
+
+  // O tamanho da barra de busca e camadas (a parte do cartão que fica sempre à
+  // mostra) diz quanto do mapa o cartão cobre: a largura com a lista aberta ao
+  // lado, a altura com ela fechada.
+  const [toolbarSize, setToolbarSize] = useState({ width: 0, height: 0 });
+  const measureToolbar = useCallback((toolbar: HTMLDivElement | null) => {
+    if (!toolbar) return;
+    const measure = () =>
+      setToolbarSize((current) =>
+        current.width === toolbar.offsetWidth && current.height === toolbar.offsetHeight
+          ? current
+          : { width: toolbar.offsetWidth, height: toolbar.offsetHeight }
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, []);
 
   const split = useMemo(() => splitByPosition(pins ?? []), [pins]);
   const filtered = useMemo(
     () => splitByPosition(filterObras(pins ?? [], { search, status })),
     [pins, search, status]
   );
+  // A busca que só acha obra sem posição abre a seção delas, uma vez por
+  // filtro: depois vale o que a pessoa escolher (abrir ou recolher).
+  const filterKey = `${status}|${search.trim()}`;
+  const [openedForFilter, setOpenedForFilter] = useState<string | null>(null);
+  const onlyUnplacedMatch =
+    filterKey !== "all|" && filtered.placed.length === 0 && filtered.unplaced.length > 0;
+  if (onlyUnplacedMatch && openedForFilter !== filterKey) {
+    setOpenedForFilter(filterKey);
+    setUnplacedOpen(true);
+  } else if (!onlyUnplacedMatch && openedForFilter !== null && openedForFilter !== filterKey) {
+    // O filtro mudou: se o mesmo voltar depois, a seção abre de novo.
+    setOpenedForFilter(null);
+  }
   const statusOptions = useMemo(() => statusesInUse(pins ?? []), [pins]);
-  // "Localizar pelo endereço" busca todas as obras sem posição que têm endereço,
-  // qualquer que seja o filtro da lista.
-  const locatableCount = useMemo(
-    () => split.unplaced.filter((obra) => obra.address !== null).length,
+  const lookingUpCount = useMemo(
+    () => split.unplaced.filter((obra) => isLookingUp(obra.lookupStatus)).length,
     [split]
   );
 
@@ -117,6 +171,19 @@ export function MapaWorkspace({
         : null,
     [crewAtObra]
   );
+
+  const inset = useMemo<MapInset>(() => {
+    const right = EDGE + ZOOM_WIDTH;
+    if (wide && panelOpen) {
+      return { top: 0, right, bottom: BOTTOM_STRIP, left: EDGE + toolbarSize.width };
+    }
+    return {
+      top: EDGE + toolbarSize.height,
+      right,
+      bottom: BOTTOM_STRIP + (wide ? 0 : NARROW_BOTTOM_ROW),
+      left: 0,
+    };
+  }, [wide, panelOpen, toolbarSize]);
 
   const placingId = placing?.projectId ?? null;
   useEffect(() => {
@@ -134,6 +201,21 @@ export function MapaWorkspace({
     closeOverlayPanel();
   }
 
+  function changeSearch(next: string) {
+    setSearch(next);
+    // Quem digita quer ver o resultado: a lista abre.
+    if (next.trim() !== "") setPanelChoice(true);
+  }
+
+  function showUnplaced() {
+    // O número do aviso conta todas as obras sem posição: a lista mostra todas.
+    setSearch("");
+    setStatus("all");
+    setPanelChoice(true);
+    setUnplacedOpen(true);
+    setRevealUnplaced((nonce) => nonce + 1);
+  }
+
   function startPlacing(obra: ObraPin) {
     setPlacing(obra);
     closeOverlayPanel();
@@ -146,199 +228,176 @@ export function MapaWorkspace({
     void onSetLocation(obra, position);
   }
 
-  async function locateByAddress() {
-    setLocating(true);
-    try {
-      await onLocateByAddress();
-    } finally {
-      setLocating(false);
-    }
-  }
-
   const loading = pins === undefined;
   const nothingPlaced = !loading && split.placed.length === 0;
   const drawnObras = layers.obras ? filtered.placed : NO_OBRAS;
   const drawnCrew = layers.crew ? locatedCrew : NO_CREW;
-  const legendStatuses = statusesInUse(drawnObras);
+
+  // No mapa estreito, marcar a posição esconde a busca: o aviso ocupa o topo.
+  const showsPanel = wide || !placing;
+  // A lista aberta no mapa estreito cobre o resto (legenda, zoom, avisos).
+  const showsRest = wide || !panelOpen || placing !== null;
 
   return (
-    <div className="flex h-[calc(100svh-6rem)] min-h-[30rem] flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <div>
-          <h1 className="text-2xl font-bold">Mapa</h1>
-          <p className="text-sm text-muted-foreground">
-            {people === null
-              ? "Onde fica cada obra ativa."
-              : showsLive
-                ? "Onde fica cada obra ativa e quem está em serviço agora: em tempo real para quem compartilha a localização em serviço, pela última marcação de ponto para os demais."
-                : "Onde fica cada obra ativa e quem está em serviço agora, pela última marcação de ponto."}
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-expanded={panelOpen}
-          aria-controls="mapa-painel"
-          onClick={() => setPanelChoice(!panelOpen)}
-        >
-          {panelOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-          {panelOpen ? "Ocultar lista" : "Mostrar lista"}
-        </Button>
-      </div>
+    // `isolate`: os z-index do Leaflet (até 1000) ficam presos aqui dentro.
+    <div ref={containerRef} className="relative isolate size-full min-h-80 overflow-hidden bg-muted">
+      <LazyMapFrame className="size-full rounded-none!">
+        <MapaMap
+          obras={drawnObras}
+          crew={drawnCrew}
+          now={now}
+          crewByObra={crewAtObra}
+          ready={!loading && people !== undefined}
+          fitKey={fitKey}
+          focus={focus}
+          inset={inset}
+          controlsRef={mapControls}
+          placing={placing !== null}
+          onPlace={place}
+          canEdit={canEdit}
+          onEditAddress={setEditingAddress}
+          onAdjust={startPlacing}
+          onResetToAddress={(obra) => void onSetLocation(obra, null)}
+        />
+      </LazyMapFrame>
 
-      <div ref={containerRef} className="relative flex min-h-0 flex-1 gap-3">
-        <aside
-          id="mapa-painel"
-          aria-label="Painel do mapa"
-          hidden={!panelOpen}
-          className={cn(
-            "h-full w-[22rem] shrink-0",
-            !sideBySide &&
-              "absolute inset-y-0 left-0 z-10 w-[min(22rem,calc(100%-2.75rem))] rounded-xl shadow-xl"
-          )}
-        >
-          <MapaPanel
-            loading={loading}
-            layers={layers}
-            onToggleLayer={(layer) =>
-              setLayers((current) => ({ ...current, [layer]: !current[layer] }))
-            }
-            search={search}
-            onSearchChange={setSearch}
-            status={status}
-            statusOptions={statusOptions}
-            onStatusChange={setStatus}
-            placed={filtered.placed}
-            unplaced={filtered.unplaced}
-            totalPlaced={split.placed.length}
-            locatableCount={locatableCount}
-            crew={crew}
-            now={now}
-            showsLive={showsLive}
-            crewCountByObra={crewCountByObra}
-            canEdit={canEdit}
-            placingId={placingId}
-            locating={locating}
-            onFocusObra={(obra) => focusOn("obra", obra.projectId)}
-            onFocusPerson={(person) => focusOn("person", person.userId)}
-            onStartPlacing={startPlacing}
-            onLocateByAddress={() => void locateByAddress()}
-          />
-        </aside>
-
-        {/* `isolate`: os z-index do Leaflet (até 1000) ficam presos aqui dentro. */}
-        <div className="relative isolate min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-muted">
-          <LazyMapFrame className="size-full">
-            <MapaMap
-              obras={drawnObras}
-              crew={drawnCrew}
+      {/* Tudo o que flutua sobre o mapa. Só os controles recebem o clique. */}
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-0 z-[1001] flex gap-3 p-3",
+          !wide && "flex-col pb-7"
+        )}
+      >
+        {showsPanel ? (
+          <aside
+            aria-label="Busca, camadas e lista do mapa"
+            className={cn(
+              "flex min-h-0 flex-col",
+              // No largo o cartão fica solto no canto, e o resto abre espaço
+              // para ele (`pl-[22.75rem]`: a largura dele mais o vão).
+              wide ? "absolute inset-y-3 left-3 w-[22rem]" : cn("max-w-[26rem]", panelOpen && "flex-1")
+            )}
+          >
+            <MapaPanel
+              toolbarRef={measureToolbar}
+              loading={loading}
+              open={panelOpen}
+              onOpenChange={setPanelChoice}
+              layers={layers}
+              onToggleLayer={(layer) =>
+                setLayers((current) => ({ ...current, [layer]: !current[layer] }))
+              }
+              search={search}
+              onSearchChange={changeSearch}
+              status={status}
+              statusOptions={statusOptions}
+              onStatusChange={setStatus}
+              placed={filtered.placed}
+              unplaced={filtered.unplaced}
+              totalPlaced={split.placed.length}
+              unplacedOpen={unplacedOpen}
+              onUnplacedOpenChange={setUnplacedOpen}
+              revealUnplaced={revealUnplaced}
+              crew={crew}
               now={now}
-              crewByObra={crewAtObra}
-              ready={!loading && people !== undefined}
-              fitKey={fitKey}
-              focus={focus}
-              placing={placing !== null}
-              onPlace={place}
+              showsLive={showsLive}
+              crewCountByObra={crewCountByObra}
               canEdit={canEdit}
-              onAdjust={startPlacing}
-              onResetToAddress={(obra) => void onSetLocation(obra, null)}
+              placingId={placingId}
+              onFocusObra={(obra) => focusOn("obra", obra.projectId)}
+              onFocusPerson={(person) => focusOn("person", person.userId)}
+              onEditAddress={setEditingAddress}
+              onStartPlacing={startPlacing}
             />
-          </LazyMapFrame>
+          </aside>
+        ) : null}
 
-          <div className="pointer-events-none absolute inset-x-0 top-3 z-[1001] flex justify-center pr-3 pl-14">
-            {placing ? (
-              <div
-                role="status"
-                className="pointer-events-auto flex max-w-full items-center gap-3 rounded-lg bg-primary py-2 pr-2 pl-3 text-primary-foreground shadow-lg"
-              >
-                <MapPinPlus className="size-4 shrink-0" />
-                <span className="min-w-0 text-sm">
-                  Clique no mapa onde fica <strong className="font-semibold">{placing.name}</strong>
-                </span>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="shrink-0"
-                  onClick={() => setPlacing(null)}
+        {showsRest ? (
+          <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col justify-between gap-3", wide && "pb-4")}>
+            <div className={cn("flex justify-center", wide && "pl-[22.75rem]")}>
+              {placing ? (
+                <div
+                  role="status"
+                  className="pointer-events-auto flex max-w-full items-center gap-3 rounded-lg bg-primary py-2 pr-2 pl-3 text-primary-foreground shadow-lg"
                 >
-                  <X />
-                  Cancelar
-                </Button>
-              </div>
-            ) : nothingPlaced && !panelOpen ? (
-              <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2 shadow-lg">
-                <span className="text-sm">Nenhuma obra tem posição no mapa ainda.</span>
-                <Button size="xs" className="shrink-0" onClick={() => setPanelChoice(true)}>
-                  Ver obras sem posição
-                </Button>
-              </div>
-            ) : null}
-          </div>
-
-          {/* Logo abaixo do zoom do Leaflet, para os popups terem o topo livre. */}
-          {drawnObras.length + drawnCrew.length > 0 ? (
-            <Button
-              variant="outline"
-              size="icon-sm"
-              className="absolute top-[84px] left-[11px] z-[1000]"
-              aria-label="Ver tudo no mapa"
-              title="Ver tudo no mapa"
-              onClick={() => setFitKey((key) => key + 1)}
-            >
-              <Scan />
-            </Button>
-          ) : null}
-
-          {legendStatuses.length > 0 || drawnCrew.length > 0 ? (
-            <div
-              className={cn(
-                "absolute left-3 z-[1000] space-y-1 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-xs shadow-sm",
-                // Ao lado da atribuição do mapa quando cabe; senão, acima dela.
-                sideBySide ? "bottom-3 max-w-[calc(100%-11rem)]" : "bottom-7 max-w-[calc(100%-1.5rem)]"
-              )}
-            >
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {legendStatuses.map((option) => (
-                <span key={option} className="inline-flex items-center gap-1.5">
-                  <span
-                    className="size-2.5 rounded-[3px]"
-                    style={{ backgroundColor: OBRA_STATUS_COLOR[option] }}
-                  />
-                  {obraStatusLabel(option)}
-                </span>
-              ))}
-              {drawnCrew.length > 0
-                ? IN_SERVICE_STATUSES.map((option) => (
-                    <span key={option} className="inline-flex items-center gap-1.5">
-                      <span
-                        className="size-2.5 rounded-full"
-                        style={{ backgroundColor: LIVE_STATUS_COLOR[option] }}
-                      />
-                      {LIVE_STATUS_LABEL[option]}
-                    </span>
-                  ))
-                : null}
-              </div>
-              {showsLive && drawnCrew.length > 0 ? (
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
-                    <PositionSwatch kind="live" color={LIVE_STATUS_COLOR.on_site} />
-                    Posição em tempo real
+                  <MapPinPlus className="size-4 shrink-0" />
+                  <span className="min-w-0 text-sm">
+                    Clique no mapa onde fica <strong className="font-semibold">{placing.name}</strong>
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <PositionSwatch kind="stale" color={LIVE_STATUS_COLOR.on_site} />
-                    Sem atualizar há mais de {STALE_MINUTES} min
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <PositionSwatch kind="punch" color={LIVE_STATUS_COLOR.on_site} />
-                    Última marcação de ponto
-                  </span>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={() => setPlacing(null)}
+                  >
+                    <X />
+                    Cancelar
+                  </Button>
+                </div>
+              ) : nothingPlaced ? (
+                <div
+                  role="status"
+                  className="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-md"
+                >
+                  {lookingUpCount > 0 ? (
+                    <>
+                      <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
+                      <span className="min-w-0 flex-1">
+                        Buscando a posição de {obrasCount(lookingUpCount)} pelo endereço…
+                      </span>
+                    </>
+                  ) : split.unplaced.length === 0 ? (
+                    "Nenhuma obra ativa."
+                  ) : (
+                    <>
+                      <span>Nenhuma obra tem posição no mapa ainda.</span>
+                      <QuietAction className="text-sm" onClick={showUnplaced}>
+                        Ver {split.unplaced.length === 1 ? "a obra" : `as ${split.unplaced.length} obras`}
+                      </QuietAction>
+                    </>
+                  )}
                 </div>
               ) : null}
             </div>
-          ) : null}
-        </div>
+
+            <div className={cn("flex items-end gap-2", wide && panelOpen && "pl-[22.75rem]")}>
+              <div className={cn("flex min-w-0 flex-1 gap-2", wide ? "items-end" : "flex-col items-start")}>
+                {split.unplaced.length > 0 && !placing ? (
+                  <button
+                    type="button"
+                    onClick={showUnplaced}
+                    title="Ver as obras sem posição no mapa"
+                    className="pointer-events-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground shadow-md outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring/45"
+                  >
+                    {lookingUpCount > 0 ? (
+                      <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
+                    ) : null}
+                    <span className="tabular-nums">{split.unplaced.length} sem posição</span>
+                  </button>
+                ) : null}
+                <MapLegend
+                  statuses={statusesInUse(drawnObras)}
+                  showsCrew={drawnCrew.length > 0}
+                  showsLive={showsLive}
+                  startsOpen={width >= OPEN_LEGEND_MIN_WIDTH}
+                />
+              </div>
+              <MapZoomControls
+                canFit={drawnObras.length + drawnCrew.length > 0}
+                onFit={() => setFitKey((key) => key + 1)}
+                onZoomIn={() => mapControls.current?.zoomIn()}
+                onZoomOut={() => mapControls.current?.zoomOut()}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
+
+      <ObraAddressDialog
+        obra={editingAddress}
+        onSave={onSaveAddress}
+        onClose={() => setEditingAddress(null)}
+      />
     </div>
   );
 }

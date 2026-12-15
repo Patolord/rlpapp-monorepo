@@ -5,11 +5,16 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { projectStatus } from "../../schema/engineering";
-import { type AddressLookupResult, GEOCODER_SPACING_MS } from "./addressGeocoder";
+import {
+  ADDRESS_GEOCODER_VERSION,
+  type AddressLookupResult,
+  GEOCODER_SPACING_MS,
+} from "./addressGeocoder";
 import { isProjectArchived, resolveCustomerLabel } from "./projects";
 
-// Onde cada obra fica no mapa. A posição vem, nesta ordem, do pin marcado à
-// mão, do centro da cerca do ponto ou do endereço achado pelo geocodificador.
+// Onde cada obra fica no mapa. A posição sai sozinha do endereço da obra (o
+// geocodificador acha as coordenadas); o centro da cerca do ponto, quando
+// existe, vale mais, e o pin corrigido à mão vale mais que os dois.
 
 export const projectMapPinValidator = v.object({
   projectId: v.id("projects"),
@@ -29,9 +34,15 @@ export const projectMapPinValidator = v.object({
     v.null()
   ),
   /**
-   * Para a obra sem posição: `not_requested` (endereço nunca buscado: use
-   * projects:locateByAddress), `pending` (busca na fila), `not_found`,
-   * `failed` (o serviço falhou) ou `null` (obra sem endereço).
+   * A posição veio do endereço mas não chegou ao número: o pin está na rua (ou
+   * no bairro). Vale conferir o endereço ou corrigir o pin.
+   */
+  positionApproximate: v.boolean(),
+  /**
+   * Para a obra sem posição: `not_requested` (a busca do endereço ainda não
+   * entrou na fila; entra sozinha em instantes), `pending` (busca na fila),
+   * `not_found` (corrija o endereço da obra), `failed` (o serviço falhou; a
+   * busca é refeita sozinha) ou `null` (obra sem endereço).
    */
   lookupStatus: v.union(
     v.literal("not_requested"),
@@ -62,13 +73,25 @@ export function projectPosition(project: Doc<"projects">): ProjectPosition | nul
   return null;
 }
 
+/** A última busca, se foi do endereço que a obra tem hoje. */
+function currentLookup(project: Pick<Doc<"projects">, "address" | "addressLookup">) {
+  const lookup = project.addressLookup;
+  return lookup && lookup.address === project.address ? lookup : null;
+}
+
+/** O resultado é de uma versão anterior do geocodificador (ou não há resultado). */
+function isOutdated(lookup: ReturnType<typeof currentLookup>): boolean {
+  return !lookup || (lookup.version ?? 1) < ADDRESS_GEOCODER_VERSION;
+}
+
 function lookupStatus(project: Doc<"projects">) {
   if (!project.address) return null;
-  const lookup = project.addressLookup;
-  if (!lookup || lookup.address !== project.address || lookup.status === "found") {
+  const lookup = currentLookup(project);
+  if (lookup?.status === "queued") return "pending" as const;
+  if (!lookup || lookup.status === "found" || isOutdated(lookup)) {
     return "not_requested" as const;
   }
-  return lookup.status === "queued" ? ("pending" as const) : lookup.status;
+  return lookup.status;
 }
 
 export async function listProjectMapPins(ctx: QueryCtx) {
@@ -90,6 +113,8 @@ export async function listProjectMapPins(ctx: QueryCtx) {
         latitude: position?.latitude ?? null,
         longitude: position?.longitude ?? null,
         positionSource: position?.source ?? null,
+        positionApproximate:
+          position?.source === "geocoded" && project.location?.approximate === true,
         lookupStatus: position ? null : lookupStatus(project),
       };
     })
@@ -152,10 +177,11 @@ export async function setProjectLocation(
 
 /**
  * Por quanto tempo o trabalhador da fila é dado como vivo sem dar notícia:
- * cobre as duas buscas de uma obra (com e sem CEP) com folga. Passado isso, o
- * próximo pedido de busca põe outro para rodar.
+ * cobre todas as tentativas de uma obra (a consulta do CEP e até
+ * MAX_SEARCHES_PER_ADDRESS buscas, cada uma com seu tempo limite) com folga.
+ * Passado isso, o próximo pedido de busca põe outro para rodar.
  */
-const WORKER_LEASE_MS = 60_000;
+const WORKER_LEASE_MS = 90_000;
 /** Obras da fila lidas por vez ao procurar a próxima. */
 const CLAIM_SCAN = 20;
 
@@ -239,32 +265,45 @@ export async function onProjectAddressChanged(
   await enqueueAddressLookup(ctx, { ...project, addressLookup: undefined });
 }
 
-/** Obras por chamada de "localizar pelo endereço": ~4 min de buscas espaçadas. */
+/** Obras por pedido de busca: poucos minutos de buscas espaçadas. */
 const MAX_LOOKUPS_PER_REQUEST = 100;
+/** O serviço falhou: a busca é refeita depois deste tempo. */
+const RETRY_FAILED_MS = 10 * 60_000;
+/** Endereço não encontrado: só o tempo (o mapa ganha ruas novas) ou um endereço corrigido muda isso. */
+const RETRY_NOT_FOUND_MS = 7 * 24 * 60 * 60_000;
+
+/** Está na hora de buscar (ou buscar de novo) o endereço desta obra? */
+function isLookupDue(project: Doc<"projects">, now: number): boolean {
+  if (!needsAddressLookup(project)) return false;
+  const lookup = currentLookup(project);
+  if (lookup?.status === "queued") return false;
+  const position = projectPosition(project);
+  if (position && position.source !== "geocoded") return false;
+  // Nunca buscado, ou buscado por uma versão anterior do geocodificador (a
+  // atual confere, mesmo que o pin antigo siga no mapa enquanto isso).
+  if (!lookup || isOutdated(lookup)) return true;
+  if (lookup.status === "found") return !position;
+  const wait = lookup.status === "failed" ? RETRY_FAILED_MS : RETRY_NOT_FOUND_MS;
+  return now - lookup.checkedAt >= wait;
+}
 
 /**
- * Enfileira a busca das obras com endereço e sem posição. Entram primeiro as
- * que nunca foram buscadas e depois as que não deram certo, da tentativa mais
- * antiga para a mais nova: quem não é achado não segura a vez dos demais. As
- * que já estão na fila continuam nela e não contam de novo.
+ * Enfileira a busca das obras com endereço que estão fora do mapa: as nunca
+ * buscadas, as que o serviço deixou sem resposta (depois de RETRY_FAILED_MS)
+ * e, de tempos em tempos, as não encontradas. Ninguém precisa pedir: o mapa
+ * chama ao abrir e um cron repete. Entram primeiro as nunca buscadas e depois
+ * as demais, da tentativa mais antiga para a mais nova; as que já estão na
+ * fila continuam nela e não contam de novo.
  */
 export async function requestMissingAddressLookups(
   ctx: MutationCtx
 ): Promise<{ scheduled: number }> {
+  const now = Date.now();
   const projects = await ctx.db.query("projects").order("desc").collect();
   /** 0 para o endereço nunca buscado; senão, quando foi a última tentativa. */
-  const lastAttempt = ({ address, addressLookup }: Doc<"projects">) =>
-    addressLookup && addressLookup.address === address ? addressLookup.checkedAt : 0;
+  const lastAttempt = (project: Doc<"projects">) => currentLookup(project)?.checkedAt ?? 0;
   const missing = projects
-    .filter(
-      (project) =>
-        needsAddressLookup(project) &&
-        !projectPosition(project) &&
-        !(
-          project.addressLookup?.status === "queued" &&
-          project.addressLookup.address === project.address
-        )
-    )
+    .filter((project) => isLookupDue(project, now))
     .sort((a, b) => lastAttempt(a) - lastAttempt(b))
     .slice(0, MAX_LOOKUPS_PER_REQUEST);
   for (const project of missing) await enqueueAddressLookup(ctx, project);
@@ -312,7 +351,12 @@ export async function saveAddressLookup(
       await ctx.db.patch("projects", project._id, { addressLookup: undefined });
     } else if (project.address === input.address) {
       await ctx.db.patch("projects", project._id, {
-        addressLookup: { address: input.address, status: result.status, checkedAt: now },
+        addressLookup: {
+          address: input.address,
+          status: result.status,
+          checkedAt: now,
+          version: ADDRESS_GEOCODER_VERSION,
+        },
         ...(result.status === "found"
           ? {
               location: {
@@ -320,6 +364,7 @@ export async function saveAddressLookup(
                 longitude: result.longitude,
                 source: "geocoded" as const,
                 updatedAt: now,
+                ...(result.approximate ? { approximate: true } : {}),
               },
             }
           : {}),

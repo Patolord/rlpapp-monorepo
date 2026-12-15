@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addressActionLabel,
+  addressSavedMessage,
   filterObras,
+  isLookingUp,
+  lookupsToRequest,
   missingPositionReason,
+  normalizeAddress,
   obraStatusColor,
   OBRA_STATUS_COLOR,
   splitByPosition,
@@ -21,6 +26,7 @@ function pin(overrides: Partial<ObraPin> & { name: string }): ObraPin {
     latitude: null,
     longitude: null,
     positionSource: null,
+    positionApproximate: false,
     lookupStatus: null,
     ...overrides,
   };
@@ -75,12 +81,106 @@ describe("splitByPosition", () => {
 });
 
 describe("missingPositionReason", () => {
-  it("explica cada motivo em português", () => {
+  it("diz que a busca está rodando enquanto ela não termina", () => {
     expect(missingPositionReason("pending")).toBe("Buscando o endereço…");
-    expect(missingPositionReason("not_requested")).toBe("Endereço ainda não buscado");
-    expect(missingPositionReason("not_found")).toBe("Endereço não encontrado");
-    expect(missingPositionReason("failed")).toBe("A busca do endereço falhou");
+    expect(missingPositionReason("not_requested")).toBe("Buscando o endereço…");
+  });
+
+  it("explica cada motivo em português, com o que fazer", () => {
+    expect(missingPositionReason("not_found")).toBe(
+      "Endereço não encontrado. Confira rua, número e cidade."
+    );
+    expect(missingPositionReason("failed")).toBe(
+      "Busca indisponível agora. Nova tentativa automática em alguns minutos."
+    );
     expect(missingPositionReason(null)).toBe("Sem endereço cadastrado");
+  });
+});
+
+describe("isLookingUp", () => {
+  it("vale para a busca na fila e para a que ainda vai entrar nela", () => {
+    expect(isLookingUp("pending")).toBe(true);
+    expect(isLookingUp("not_requested")).toBe(true);
+  });
+
+  it("não vale quando a busca terminou ou a obra não tem endereço", () => {
+    expect(isLookingUp("not_found")).toBe(false);
+    expect(isLookingUp("failed")).toBe(false);
+    expect(isLookingUp(null)).toBe(false);
+  });
+});
+
+describe("addressActionLabel", () => {
+  it("corrige o endereço que existe e informa o que falta", () => {
+    expect(addressActionLabel(GALPAO)).toBe("Corrigir endereço");
+    expect(addressActionLabel(SEM_ENDERECO)).toBe("Informar endereço");
+  });
+});
+
+describe("normalizeAddress", () => {
+  it("tira os espaços sobrando", () => {
+    expect(normalizeAddress("  Av. Paulista,  1000 \n- São Paulo ")).toBe(
+      "Av. Paulista, 1000 - São Paulo"
+    );
+  });
+
+  it("devolve null para o campo vazio", () => {
+    expect(normalizeAddress("")).toBeNull();
+    expect(normalizeAddress("   ")).toBeNull();
+  });
+});
+
+describe("addressSavedMessage", () => {
+  it("avisa que o pin aparece sozinho quando ele acompanha o endereço", () => {
+    expect(addressSavedMessage(GALPAO, "Rod. Presidente Dutra, km 225 - Guarulhos")).toBe(
+      "Endereço salvo. O pin aparece em instantes."
+    );
+    expect(addressSavedMessage(PAULISTA, "Av. Paulista, 1001")).toBe(
+      "Endereço salvo. O pin aparece em instantes."
+    );
+  });
+
+  it("não promete pin novo para a obra marcada à mão ou pela cerca do ponto", () => {
+    expect(addressSavedMessage(CLINICA, "R. Turiassu, 10")).toBe("Endereço salvo.");
+    expect(addressSavedMessage({ positionSource: "geofence" }, "R. Turiassu, 10")).toBe(
+      "Endereço salvo."
+    );
+  });
+
+  it("diz que o endereço foi removido quando o campo fica vazio", () => {
+    expect(addressSavedMessage(PAULISTA, null)).toBe("Endereço removido.");
+  });
+});
+
+describe("lookupsToRequest", () => {
+  const NA_FILA = pin({ name: "Na fila", address: "R. A, 1", lookupStatus: "pending" });
+  const FORA_DA_FILA = pin({ name: "Fora da fila", address: "R. B, 2", lookupStatus: "not_requested" });
+  const FALHOU = pin({ name: "Falhou", address: "R. C, 3", lookupStatus: "failed" });
+
+  it("ao abrir a tela, pede as buscas que não entraram na fila e as que falharam", () => {
+    const keys = lookupsToRequest([PAULISTA, GALPAO, NA_FILA, FORA_DA_FILA, FALHOU], new Set(), true);
+    expect(keys).toHaveLength(2);
+  });
+
+  it("depois de aberta, só pede a busca que ainda não entrou na fila", () => {
+    expect(lookupsToRequest([FALHOU, NA_FILA], new Set(), false)).toEqual([]);
+    expect(lookupsToRequest([FALHOU, FORA_DA_FILA], new Set(), false)).toHaveLength(1);
+  });
+
+  it("não pede de novo o que já pediu", () => {
+    const requested = new Set(lookupsToRequest([FORA_DA_FILA, FALHOU], new Set(), true));
+    expect(lookupsToRequest([FORA_DA_FILA, FALHOU], requested, true)).toEqual([]);
+    expect(lookupsToRequest([FORA_DA_FILA], requested, false)).toEqual([]);
+  });
+
+  it("pede de novo quando o endereço da obra muda", () => {
+    const requested = new Set(lookupsToRequest([FORA_DA_FILA], new Set(), false));
+    const changed = { ...FORA_DA_FILA, address: "R. B, 20" };
+    expect(lookupsToRequest([changed], requested, false)).toHaveLength(1);
+  });
+
+  it("não pede nada quando não há busca por fazer", () => {
+    expect(lookupsToRequest([PAULISTA, GALPAO, SEM_ENDERECO, NA_FILA], new Set(), true)).toEqual([]);
   });
 });
 

@@ -40,11 +40,16 @@ export const projectLocation = v.object({
   longitude: v.number(),
   source: projectLocationSource,
   updatedAt: v.number(),
+  // Posição pelo endereço que não chegou ao número: o pin está na rua (ou no
+  // bairro), não na porta. O mapa avisa para conferir.
+  approximate: v.optional(v.boolean()),
 });
 
 // Última busca do endereço da obra no geocodificador. `address` é o texto
 // buscado: se o endereço da obra mudou depois, o resultado não vale mais.
-// `queued`: a busca está agendada e ainda não respondeu.
+// `queued`: a busca está agendada e ainda não respondeu. `version` é a versão
+// do geocodificador que deu o resultado (ADDRESS_GEOCODER_VERSION): um "não
+// encontrado" de uma versão antiga é buscado de novo pela atual.
 export const projectAddressLookupStatus = v.union(
   v.literal("queued"),
   v.literal("found"),
@@ -55,6 +60,7 @@ export const projectAddressLookup = v.object({
   address: v.string(),
   status: projectAddressLookupStatus,
   checkedAt: v.number(),
+  version: v.optional(v.number()),
 });
 
 // Status de um equipamento instalado (igual a EquipmentStatus de @rlpapp/shared).

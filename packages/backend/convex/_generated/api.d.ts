@@ -88,6 +88,7 @@ import type * as model_contracts_rules from "../model/contracts/rules.js";
 import type * as model_contracts_serviceItems from "../model/contracts/serviceItems.js";
 import type * as model_contracts_validators from "../model/contracts/validators.js";
 import type * as model_engineering_addressGeocoder from "../model/engineering/addressGeocoder.js";
+import type * as model_engineering_addressParsing from "../model/engineering/addressParsing.js";
 import type * as model_engineering_buildingStructure from "../model/engineering/buildingStructure.js";
 import type * as model_engineering_checklists from "../model/engineering/checklists.js";
 import type * as model_engineering_dashboard from "../model/engineering/dashboard.js";
@@ -372,6 +373,7 @@ declare const fullApi: ApiFromModules<{
   "model/contracts/serviceItems": typeof model_contracts_serviceItems;
   "model/contracts/validators": typeof model_contracts_validators;
   "model/engineering/addressGeocoder": typeof model_engineering_addressGeocoder;
+  "model/engineering/addressParsing": typeof model_engineering_addressParsing;
   "model/engineering/buildingStructure": typeof model_engineering_buildingStructure;
   "model/engineering/checklists": typeof model_engineering_checklists;
   "model/engineering/dashboard": typeof model_engineering_dashboard;

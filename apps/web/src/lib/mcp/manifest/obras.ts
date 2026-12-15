@@ -27,7 +27,7 @@ export const OBRAS_TOOLS: readonly ToolSpec[] = [
     function: "projects:update",
     title: "Update project",
     description:
-      "Change fields of a project (name, customer, status, dates, responsible, notes). Only provided fields change; pass null to clear a nullable field. `notes` is free text about the obra (e.g. that it shares the site with another obra).",
+      "Change fields of a project (name, customer, address, status, dates, responsible, notes). Only provided fields change; pass null to clear a nullable field. `address` is free text (street, number, neighbourhood, city - UF, CEP); changing it places the project's map pin again by itself, unless list_project_map_pins shows positionSource \"manual\" (remove the manual pin first with set_project_location position: null) or \"geofence\" (the time-clock fence decides the position). `notes` is free text about the obra (e.g. that it shares the site with another obra).",
     idempotent: true,
   },
   {
@@ -35,14 +35,14 @@ export const OBRAS_TOOLS: readonly ToolSpec[] = [
     function: "projects:listMapPins",
     title: "List projects on the map",
     description:
-      "Every active project with its map position: latitude/longitude and positionSource (\"manual\" pin, \"geofence\" centre of the time-clock fence, or \"geocoded\" from the address). Projects not on the map yet come with null coordinates and lookupStatus: \"not_requested\" (address never looked up), \"pending\" (lookup queued), \"not_found\", \"failed\" (geocoding service failed) or null (no address). Use it to see which projects share a location or still need an address.",
+      "Every active project with its map position: latitude/longitude and positionSource (\"geocoded\" from the project's address, found automatically; \"geofence\" centre of the time-clock fence; or \"manual\" pin). positionApproximate: true means the address lookup found the street but not the number. Projects not on the map yet come with null coordinates and lookupStatus: \"not_requested\" or \"pending\" (the lookup runs by itself shortly), \"not_found\" (fix the address text with update_project), \"failed\" (geocoding service failed; retried automatically) or null (no address). Use it to see which projects share a location or still need a better address.",
   },
   {
     name: "set_project_location",
     function: "projects:setLocation",
     title: "Set project map position",
     description:
-      "Place a project's map pin by hand with position { latitude, longitude } (decimal degrees). A manual pin wins over the geofence centre and the geocoded address. Pass position: null to remove the manual pin and go back to locating the project by its address. To fix a wrong geocoded position, prefer correcting the address with update_project.",
+      "Last resort: place a project's map pin by hand with position { latitude, longitude } (decimal degrees). Pins come automatically from the project's address, so to fix a missing or wrong position of a pin whose positionSource is \"geocoded\" (or null) first correct the address with update_project (street, number, neighbourhood, city - UF) and let the lookup run again; a \"geofence\" pin follows the time-clock fence, not the address. A manual pin wins over the geofence centre and the geocoded address. Pass position: null to remove the manual pin and go back to locating the project by its address.",
     idempotent: true,
   },
   {

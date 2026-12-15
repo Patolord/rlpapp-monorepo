@@ -33,20 +33,76 @@ export const POSITION_SOURCE_LABEL: Record<NonNullable<ObraPin["positionSource"]
   manual: "Marcada à mão",
 };
 
-/** Por que a obra ainda não está no mapa. */
+/** A busca do endereço está para rodar ou rodando: é só esperar. */
+export function isLookingUp(lookupStatus: ObraPin["lookupStatus"]): boolean {
+  return lookupStatus === "not_requested" || lookupStatus === "pending";
+}
+
+/** Por que a obra ainda não está no mapa e, quando há o que fazer, o que fazer. */
 export function missingPositionReason(lookupStatus: ObraPin["lookupStatus"]): string {
   switch (lookupStatus) {
     case "not_requested":
-      return "Endereço ainda não buscado";
     case "pending":
       return "Buscando o endereço…";
     case "not_found":
-      return "Endereço não encontrado";
+      return "Endereço não encontrado. Confira rua, número e cidade.";
     case "failed":
-      return "A busca do endereço falhou";
+      return "Busca indisponível agora. Nova tentativa automática em alguns minutos.";
     default:
       return "Sem endereço cadastrado";
   }
+}
+
+/** Nome da ação de digitar o endereço: corrigir o que existe ou informar o que falta. */
+export function addressActionLabel(obra: Pick<ObraPin, "address">): string {
+  return obra.address ? "Corrigir endereço" : "Informar endereço";
+}
+
+/** O endereço como é gravado: sem espaços sobrando; vazio vira `null` (obra sem endereço). */
+export function normalizeAddress(text: string): string | null {
+  const address = text.trim().replace(/\s+/g, " ");
+  return address === "" ? null : address;
+}
+
+/**
+ * O que dizer depois de gravar o endereço. O pin só acompanha o endereço
+ * quando não foi marcado à mão nem vem da cerca do ponto.
+ */
+export function addressSavedMessage(
+  obra: Pick<ObraPin, "positionSource">,
+  address: string | null
+): string {
+  if (address === null) return "Endereço removido.";
+  if (obra.positionSource === "manual" || obra.positionSource === "geofence") {
+    return "Endereço salvo.";
+  }
+  return "Endereço salvo. O pin aparece em instantes.";
+}
+
+/** Identifica a busca de uma obra; muda quando o endereço muda. */
+function lookupKey(pin: ObraPin): string {
+  return `${pin.projectId}|${pin.address ?? ""}`;
+}
+
+/**
+ * Buscas de endereço que a tela ainda precisa pedir ao servidor
+ * (`projects.locateByAddress`): as que não entraram na fila e, só ao abrir a
+ * tela (`opening`), também as que falharam, que depois o servidor refaz
+ * sozinho. `requested` são as já pedidas, para não pedir de novo a cada
+ * atualização dos dados.
+ */
+export function lookupsToRequest(
+  pins: readonly ObraPin[],
+  requested: ReadonlySet<string>,
+  opening: boolean
+): string[] {
+  return pins
+    .filter(
+      (pin) =>
+        pin.lookupStatus === "not_requested" || (opening && pin.lookupStatus === "failed")
+    )
+    .map(lookupKey)
+    .filter((key) => !requested.has(key));
 }
 
 export function isPlaced(pin: ObraPin): pin is PlacedObra {
