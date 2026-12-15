@@ -150,6 +150,7 @@ import type * as model_identity_agentTokenManagement from "../model/identity/age
 import type * as model_identity_agentTokenValidators from "../model/identity/agentTokenValidators.js";
 import type * as model_identity_agentTokens from "../model/identity/agentTokens.js";
 import type * as model_identity_takeoffDeviceAuth from "../model/identity/takeoffDeviceAuth.js";
+import type * as model_identity_testLogins from "../model/identity/testLogins.js";
 import type * as model_identity_userAdministration from "../model/identity/userAdministration.js";
 import type * as model_identity_userInvites from "../model/identity/userInvites.js";
 import type * as model_identity_userSessions from "../model/identity/userSessions.js";
@@ -277,6 +278,7 @@ import type * as takeoffWorkspaces from "../takeoffWorkspaces.js";
 import type * as takeoffs from "../takeoffs.js";
 import type * as technicianActivity from "../technicianActivity.js";
 import type * as technicianPortal from "../technicianPortal.js";
+import type * as testLogins from "../testLogins.js";
 import type * as timeClock from "../timeClock.js";
 import type * as timeClockFiles from "../timeClockFiles.js";
 import type * as timeClockLocation from "../timeClockLocation.js";
@@ -435,6 +437,7 @@ declare const fullApi: ApiFromModules<{
   "model/identity/agentTokenValidators": typeof model_identity_agentTokenValidators;
   "model/identity/agentTokens": typeof model_identity_agentTokens;
   "model/identity/takeoffDeviceAuth": typeof model_identity_takeoffDeviceAuth;
+  "model/identity/testLogins": typeof model_identity_testLogins;
   "model/identity/userAdministration": typeof model_identity_userAdministration;
   "model/identity/userInvites": typeof model_identity_userInvites;
   "model/identity/userSessions": typeof model_identity_userSessions;
@@ -562,6 +565,7 @@ declare const fullApi: ApiFromModules<{
   takeoffs: typeof takeoffs;
   technicianActivity: typeof technicianActivity;
   technicianPortal: typeof technicianPortal;
+  testLogins: typeof testLogins;
   timeClock: typeof timeClock;
   timeClockFiles: typeof timeClockFiles;
   timeClockLocation: typeof timeClockLocation;

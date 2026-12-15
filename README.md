@@ -382,6 +382,7 @@ Os PRs passam pelo CI normal; revise e faça merge como qualquer outro. No PR do
 ## Deploy
 
 - **Backend (produção):** `npx convex deploy` — somente via pipeline/manual consciente, nunca durante desenvolvimento.
+- **Staging:** `https://staging.rlpeng.com.br`, branch `staging`, com deployment Convex próprio e persistente. Ver [Staging](#staging).
 - **Web:** build com `pnpm run build` (saída do TanStack Start) — requer as env vars `VITE_*` no ambiente de build.
 - **Site institucional (rlpeng.com.br):** fica fora do monorepo, no repositório [`Patolord/rlp-site`](https://github.com/Patolord/rlp-site) (Astro + EmDash no Cloudflare Workers).
 - **Mobile:** Expo (EAS config pendente — ver roadmap Sprint 4).
@@ -401,3 +402,59 @@ A cada push, dois filtros decidem se um projeto builda:
 **Pushes custam deployments.** Cada push num branch que mexe no web (ou no backend, shared, ui, env) é um build de preview do web e um deployment de preview no Convex. Junte os commits e faça push quando o trabalho estiver pronto para revisão, não a cada commit (vale para agentes também: ver `AGENTS.md`).
 
 Para forçar um build que o script pularia: Redeploy no dashboard desmarcando "Use project's Ignore Build Step". Para testar o script localmente: `cd apps/web && VERCEL_ENV=preview VERCEL_GIT_PREVIOUS_SHA=<sha> bash ../../scripts/vercel-ignore-build.sh; echo $?` (0 = pula, 1 = builda).
+
+### Staging
+
+`https://staging.rlpeng.com.br` é um ambiente fixo para testar antes de ir para produção, com banco próprio que não some entre um deploy e outro:
+
+| Peça | Staging |
+| --- | --- |
+| Web | projeto `rlpapp-web` da Vercel, branch `staging` (o domínio está preso ao branch) |
+| Backend | deployment Convex `energized-grouse-17`, do tipo `prod` com a referência `staging` (`npx convex … --deployment staging`). Não expira e não é tocado pela limpeza de previews, que só apaga deployments do tipo `preview` |
+| Login | instância de **desenvolvimento** do Clerk (`mature-jaguar-60`), a mesma do `pnpm dev`. As contas de produção não existem lá |
+
+**Publicar.** Cada push no branch `staging` builda o web e publica o backend no deployment de staging (é o mesmo `npx convex deploy` do `vercel.json`; a chave do branch decide o destino). O branch é só de deploy: não recebe PR, recebe o commit que se quer testar.
+
+```bash
+git push origin HEAD:staging            # o branch atual vai para o staging
+git push origin origin/master:staging   # staging igual à produção
+```
+
+Use `--force-with-lease` quando o commit não descende do que está lá. O Ignored Build Step trata o `staging` como produção: compara com o último deployment do próprio staging e, sem essa base (force push), builda sempre. Como o banco é persistente, um schema que não aceita os dados que já estão lá faz o deploy falhar, do mesmo jeito que em produção; é para isso que o staging serve. Para recomeçar, rode o seed de novo.
+
+**Configuração** (já feita; para refazer ou conferir):
+
+- Vercel, variáveis de *Preview* restritas ao branch `staging`: `CONVEX_DEPLOY_KEY` (deploy key do deployment de staging: Convex Dashboard → deployment `staging` → Settings → Deploy Keys), `VITE_CONVEX_URL` e `VITE_CONVEX_SITE_URL` (`https://energized-grouse-17.convex.cloud` / `.convex.site`), `VITE_CLERK_PUBLISHABLE_KEY` e `CLERK_SECRET_KEY` (as `pk_test_…` / `sk_test_…` da instância de desenvolvimento). Elas valem por cima das variáveis de Preview comuns.
+- Convex, variáveis do deployment de staging: `CLERK_SECRET_KEY` (a `sk_test_…`), `API_JWT_PRIVATE_KEY` (uma chave só do staging) e `WEB_APP_URL=https://staging.rlpeng.com.br` (origem aceita pelo proxy do agente do Takeoff). IA, SharePoint e token do Expo ficam sem configurar: nada no staging escreve em sistema externo além do Clerk de desenvolvimento.
+- DNS (Cloudflare): `CNAME staging` para o destino que a Vercel indica em Settings → Domains, sem o proxy da Cloudflare (nuvem cinza).
+- Opcional: um endpoint de webhook na instância de desenvolvimento do Clerk para `https://energized-grouse-17.convex.site/clerk-users-webhook`, com o secret em `CLERK_WEBHOOK_SECRET` no deployment. Sem ele o cadastro é criado no primeiro login (`ensureUser`); só a exclusão de conta no Clerk deixa de refletir.
+
+**Seed** (`packages/backend/scripts/staging-seed.mjs`). Deixa o staging com os dados de trabalho de produção e um login de teste por acesso:
+
+```bash
+pnpm -F @rlpapp/backend staging:seed                    # dados + logins
+pnpm -F @rlpapp/backend staging:seed --only logins      # só os logins (troca a senha de todos)
+pnpm -F @rlpapp/backend staging:seed --only data
+```
+
+1. Exporta um snapshot de produção, sem os arquivos do storage.
+2. Deixa só as tabelas de `COPIED_TABLES` (`scripts/staging-seed-snapshot.mjs`): cadastros, obras, contratos, materiais, estoque e takeoff. **Não saem de produção**: RH inteiro (funcionários, folha, pensões, ponto), tokens de agente e de dispositivo, tokens de push, avisos, auditoria e conversas com o assistente. Uma tabela nova do schema precisa entrar em uma das duas listas; `tests/stagingSeed.test.ts` falha sem isso.
+3. Importa no staging com `--replace-all`: **apaga o que havia lá**.
+4. Cria ou regrava os logins de teste (`testLogins:seed`), todos com a mesma senha: `--password`, a variável `STAGING_TEST_PASSWORD` ou, sem as duas, uma senha sorteada e mostrada no fim.
+
+| Login | Acesso |
+| --- | --- |
+| `teste_diretoria` | Diretoria |
+| `teste_admin` | Administração |
+| `teste_engenheiro` | Engenheiro |
+| `teste_engenharia` | Engenharia |
+| `teste_compras` | Compras |
+| `teste_estoque` | Estoque |
+| `teste_rh` | Recursos Humanos |
+| `teste_takeoff` | App Takeoff |
+| `teste_tecnico` | Técnico de campo |
+| `teste_cliente` | Portal do cliente |
+
+O script precisa da CLI do Convex logada num usuário do time (ou das deploy keys em `STAGING_SEED_SOURCE_DEPLOY_KEY` / `STAGING_SEED_TARGET_DEPLOY_KEY`). Ele recusa produção como destino de duas formas: pelo nome e perguntando ao próprio deployment se ele usa a instância de desenvolvimento do Clerk (`testLogins:enabled`); as funções de `testLogins` também recusam com uma chave `sk_live_…`. Os logins de teste servem em qualquer deployment de desenvolvimento, não só no staging: `npx convex run testLogins:seed '{"password":"…"}'`.
+
+O que o seed não traz: os arquivos (PDFs, fotos e plantas aparecem na lista, mas não abrem) e os cadastros de RH. Os usuários de produção vêm no cadastro, com os acessos deles; quem tiver conta na instância de desenvolvimento do Clerk com o mesmo email entra no staging já vinculado ao próprio cadastro.
