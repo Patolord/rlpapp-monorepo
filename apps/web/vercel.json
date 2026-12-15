@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cd ../../packages/backend && npx convex deploy --cmd 'cd ../../apps/web && pnpm run build'",
+  "buildCommand": "bash ../../scripts/vercel-build-web.sh",
   "framework": "tanstack-start",
   "ignoreCommand": "bash ../../scripts/vercel-ignore-build.sh",
   "headers": [
