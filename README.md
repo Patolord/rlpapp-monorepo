@@ -437,7 +437,7 @@ pnpm -F @rlpapp/backend staging:seed --only logins      # só os logins (troca a
 pnpm -F @rlpapp/backend staging:seed --only data
 ```
 
-1. Exporta um snapshot de produção, sem os arquivos do storage, para uma pasta temporária da máquina que roda o seed. Esse snapshot é completo (inclui RH) e é apagado no fim, com erro ou sem; rode o seed numa máquina de confiança.
+1. Exporta um snapshot de produção, sem os arquivos do storage, para uma pasta temporária da máquina que roda o seed. Esse snapshot é completo (inclui RH) e é apagado no fim, com erro ou sem, e também se o seed for interrompido (Ctrl+C, `kill`). Só um encerramento à força (`kill -9`, queda da máquina) deixa a pasta `rlp-staging-seed-*` no diretório temporário do sistema; nesse caso apague-a à mão. Rode o seed numa máquina de confiança.
 2. Deixa só as tabelas de `COPIED_TABLES` (`scripts/staging-seed-snapshot.mjs`): cadastros, obras, contratos, materiais, estoque e takeoff. **Não entram no staging**: RH inteiro (funcionários, folha, pensões, ponto), tokens de agente e de dispositivo, tokens de push, avisos, auditoria e conversas com o assistente. Uma tabela nova do schema precisa entrar em uma das duas listas; `tests/stagingSeed.test.ts` falha sem isso. O estado dos workflows também fica de fora, então a passada do agente de takeoff que estava em andamento chega encerrada.
 3. Importa no staging com `--replace-all`: **apaga o que havia lá**.
 4. Cria ou regrava os logins de teste (`testLogins:seed`), todos com a mesma senha: `--password`, a variável `STAGING_TEST_PASSWORD` ou, sem as duas, uma senha sorteada e mostrada no fim.

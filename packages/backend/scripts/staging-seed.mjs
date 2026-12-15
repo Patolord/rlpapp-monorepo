@@ -3,7 +3,7 @@
  * Seed do staging: dados de trabalho de produção e um login de teste por acesso.
  *
  *   1. exporta um snapshot de produção (sem os arquivos do storage) para uma pasta temporária
- *      desta máquina: ele é completo, inclui RH, e é apagado no fim;
+ *      desta máquina: ele é completo, inclui RH, e é apagado no fim ou se o seed for interrompido;
  *   2. deixa só as tabelas de COPIED_TABLES (scripts/staging-seed-snapshot.mjs): RH, credenciais,
  *      aparelhos, avisos e auditoria não entram no staging;
  *   3. importa no staging, substituindo tudo o que há lá;
@@ -28,7 +28,7 @@
  * O destino nunca é produção: o script recusa `prod` e, antes de importar, confere com o próprio
  * deployment se ele usa a instância de desenvolvimento do Clerk (testLogins:enabled).
  */
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -45,6 +45,10 @@ const convexPackage = require.resolve("convex/package.json");
 const convexBin = join(dirname(convexPackage), require(convexPackage).bin.convex);
 
 const PRODUCTION_NAMES = new Set(["prod", "production"]);
+/** Pasta temporária do seed, dentro do diretório temporário do sistema. */
+const WORK_DIR_PREFIX = "rlp-staging-seed-";
+/** Sinais que encerram o seed pelo meio; neles a pasta temporária é apagada antes de sair. */
+const INTERRUPTIONS = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 function parseArgs(argv) {
   const args = { source: "prod", target: "staging", only: null, snapshot: null, password: null };
@@ -83,20 +87,31 @@ function selector(name, key) {
     : { label: name, flags: ["--deployment", name], env: {} };
 }
 
+/** A chamada da CLI em andamento, para encerrá-la junto se o seed for interrompido. */
+let running = null;
+
 function convex(target, args, { capture = false } = {}) {
-  const result = spawnSync(process.execPath, [convexBin, ...args, ...target.flags], {
-    cwd: backendDir,
-    env: { ...process.env, ...target.env },
-    stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
-    encoding: "utf8",
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, [convexBin, ...args, ...target.flags], {
+      cwd: backendDir,
+      env: { ...process.env, ...target.env },
+      stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
+    });
+    running = child;
+    let output = "";
+    child.stdout?.setEncoding("utf8").on("data", (chunk) => {
+      output += chunk;
+    });
+    child.on("error", fail);
+    child.on("close", (status) => {
+      running = null;
+      if (status === 0) done(output);
+      else fail(new Error(`convex ${args[0]} em ${target.label} falhou (código ${status})`));
+    });
   });
-  if (result.status !== 0) {
-    throw new Error(`convex ${args[0]} em ${target.label} falhou (código ${result.status})`);
-  }
-  return capture ? result.stdout : "";
 }
 
-function main() {
+async function main() {
   const args = parseArgs(process.argv.slice(2));
   const source = selector(args.source, process.env.STAGING_SEED_SOURCE_DEPLOY_KEY);
   const target = selector(args.target, process.env.STAGING_SEED_TARGET_DEPLOY_KEY);
@@ -107,29 +122,39 @@ function main() {
     );
   }
   // A trava de verdade: só um deployment ligado ao Clerk de desenvolvimento responde `true`.
-  const enabled = convex(target, ["run", "testLogins:enabled"], { capture: true }).trim();
+  const enabled = (await convex(target, ["run", "testLogins:enabled"], { capture: true })).trim();
   if (enabled !== "true") {
     throw new Error(
       `${target.label} não usa a instância de desenvolvimento do Clerk; o seed só roda em staging, dev e previews`,
     );
   }
 
-  const workDir = mkdtempSync(join(tmpdir(), "rlp-staging-seed-"));
+  // O snapshot tem dados de produção: não fica no disco, nem quando o seed é interrompido
+  // (Ctrl+C, kill). Só um encerramento à força (kill -9, queda da máquina) deixa a pasta para trás.
+  const workDir = mkdtempSync(join(tmpdir(), WORK_DIR_PREFIX));
+  const removeWorkDir = () => rmSync(workDir, { recursive: true, force: true });
+  const interrupted = (signal) => {
+    running?.kill(signal);
+    removeWorkDir();
+    console.error(`\nstaging-seed: interrompido (${signal}); a pasta temporária foi apagada`);
+    process.exit(1);
+  };
+  for (const signal of INTERRUPTIONS) process.once(signal, interrupted);
   try {
-    if (args.only !== "logins") seedData(args, source, target, workDir);
-    if (args.only !== "data") seedLogins(args, target);
+    if (args.only !== "logins") await seedData(args, source, target, workDir);
+    if (args.only !== "data") await seedLogins(args, target);
   } finally {
-    // o snapshot tem dados de produção: não fica no disco
-    rmSync(workDir, { recursive: true, force: true });
+    removeWorkDir();
+    for (const signal of INTERRUPTIONS) process.off(signal, interrupted);
   }
 }
 
-function seedData(args, source, target, workDir) {
+async function seedData(args, source, target, workDir) {
   let snapshot = args.snapshot ? resolve(args.snapshot) : null;
   if (!snapshot) {
     snapshot = join(workDir, "snapshot.zip");
     console.log(`\n== Exportando ${source.label}`);
-    convex(source, ["export", "--path", snapshot]);
+    await convex(source, ["export", "--path", snapshot]);
   }
 
   const filtered = filterSnapshot(unzipSync(readFileSync(snapshot)));
@@ -139,21 +164,21 @@ function seedData(args, source, target, workDir) {
   console.log(`   ficam de fora: ${filtered.left.join(", ") || "nenhuma"}`);
 
   console.log(`\n== Importando em ${target.label} (substitui todos os dados)`);
-  convex(target, ["import", "--replace-all", "--yes", seedZip]);
+  await convex(target, ["import", "--replace-all", "--yes", seedZip]);
 }
 
-function seedLogins(args, target) {
+async function seedLogins(args, target) {
   const given = args.password ?? process.env.STAGING_TEST_PASSWORD;
   const password = given ?? randomBytes(18).toString("base64url");
   console.log(`\n== Logins de teste em ${target.label}`);
-  convex(target, ["run", "testLogins:seed", JSON.stringify({ password })]);
+  await convex(target, ["run", "testLogins:seed", JSON.stringify({ password })]);
   if (!given) {
     console.log(`\nSenha sorteada para os logins de teste (guarde, não aparece de novo): ${password}`);
   }
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(`\nstaging-seed: ${error.message}`);
   process.exit(1);
