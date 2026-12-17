@@ -1,4 +1,5 @@
 import workflow from "@convex-dev/workflow/convex.config";
+import ponto from "@upcraft/ponto/convex.config";
 import { defineApp } from "convex/server";
 import { v } from "convex/values";
 
@@ -32,7 +33,7 @@ const app = defineApp({
     MS_GRAPH_CLIENT_SECRET: v.optional(v.string()),
     // Certificado ICP-Brasil A1 (e-CNPJ) da desenvolvedora do REP-P, que assina
     // o comprovante (PAdES), o AFD e o AEJ (.p7s) e o espelho de ponto
-    // (model/hr/timeClockSigning.ts): o .pfx em base64 (passando de 8 KiB,
+    // (timeClockSigning.ts, com a biblioteca @upcraft/ponto/signing): o .pfx em base64 (passando de 8 KiB,
     // continua em _2 e _3) e a senha. Sem eles os arquivos saem sem assinatura.
     PONTO_SIGNING_PFX_BASE64: v.optional(v.string()),
     PONTO_SIGNING_PFX_BASE64_2: v.optional(v.string()),
@@ -43,5 +44,9 @@ const app = defineApp({
 
 // Workflows duráveis: a passada do agente de IA do RLP Takeoff (takeoffAgentPass.ts).
 app.use(workflow);
+
+// REP-P (Portaria MTP 671/2021): o ponto eletrônico, componente da UpCraftCrew
+// (packages/upcraft-ponto).
+app.use(ponto);
 
 export default app;

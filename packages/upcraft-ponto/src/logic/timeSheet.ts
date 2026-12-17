@@ -410,3 +410,25 @@ export function buildTimeSheet(input: {
     weekly: weeklySummary(days),
   };
 }
+
+/** O que falta do trabalhador para o espelho sair completo (art. 84, II). */
+export const TIME_SHEET_WORKER_MISSING = {
+  cpf: "CPF da pessoa (Configurar → Quem bate ponto).",
+  admissionDate: "Data de admissão da pessoa.",
+  jobTitle: "Cargo ou função da pessoa.",
+} as const;
+
+/**
+ * O que falta para o espelho sair completo: a identificação do empregador
+ * (`employerBlocking`, quando ela falta) e os dados do trabalhador.
+ */
+export function timeSheetMissing(
+  worker: { cpf: string | null; admissionDate: string | null; jobTitle: string | null },
+  employerBlocking: string[]
+): string[] {
+  const missing = [...employerBlocking];
+  if (!worker.cpf) missing.push(TIME_SHEET_WORKER_MISSING.cpf);
+  if (!worker.admissionDate) missing.push(TIME_SHEET_WORKER_MISSING.admissionDate);
+  if (!worker.jobTitle) missing.push(TIME_SHEET_WORKER_MISSING.jobTitle);
+  return missing;
+}

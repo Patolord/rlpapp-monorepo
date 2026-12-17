@@ -12,19 +12,40 @@
     "./missedRequests": "./src/logic/missedRequests.ts",
     "./pontoDay": "./src/logic/pontoDay.ts",
     "./punchFlags": "./src/logic/punchFlags.ts",
+    "./punch": "./src/logic/punch.ts",
     "./punchReceipt": "./src/logic/punchReceipt.ts",
     "./repFiles": "./src/logic/repFiles.ts",
     "./repSignature": "./src/logic/repSignature.ts",
     "./sha256": "./src/logic/sha256.ts",
     "./timeClockReminders": "./src/logic/timeClockReminders.ts",
     "./timeSheet": "./src/logic/timeSheet.ts",
-    "./workSchedules": "./src/logic/workSchedules.ts"
+    "./workSchedules": "./src/logic/workSchedules.ts",
+    "./convex.config": "./src/component/convex.config.ts",
+    "./convex.config.js": "./src/component/convex.config.ts",
+    "./_generated/component": "./src/component/_generated/component.ts",
+    "./_generated/component.js": "./src/component/_generated/component.ts",
+    "./client": "./src/client/index.ts",
+    "./validators": "./src/component/validators.ts",
+    "./signing": "./src/signing/index.ts",
+    "./test": "./src/test.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "node-forge": "1.4.4",
+    "pdf-lib": "^1.17.1"
+  },
+  "peerDependencies": {
+    "convex": "^1.42.1"
+  },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
+    "@types/node": "^25.6.2",
+    "@types/node-forge": "1.3.14",
+    "convex": "catalog:",
+    "convex-test": "^0.0.53",
     "typescript": "catalog:",
     "vitest": "^4.1.8"
   }
