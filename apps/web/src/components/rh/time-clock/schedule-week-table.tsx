@@ -3,7 +3,7 @@ import {
   formatDuration,
   WEEK_DISPLAY_ORDER,
   WEEKDAY_LONG_LABELS,
-} from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/workSchedules";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";

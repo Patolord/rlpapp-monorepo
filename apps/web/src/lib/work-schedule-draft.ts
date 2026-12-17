@@ -1,16 +1,16 @@
 /**
  * Rascunho do editor de horários (RH > Ponto > Horários): os horários de cada
  * dia como o operador digita ("HH:MM", vazio = sem horário) e a conversão para
- * a semana que o backend recebe (`@rlpapp/shared/rh/workSchedules`).
+ * a semana que o backend recebe (`@upcraft/ponto/workSchedules`).
  */
-import { formatMinute, parseClockLabel } from "@rlpapp/shared/rh/pontoDay";
+import { formatMinute, parseClockLabel } from "@upcraft/ponto/pontoDay";
 import {
   scheduleDayError,
   WEEK_DISPLAY_ORDER,
   WEEKDAY_LONG_LABELS,
   type ScheduleDay,
   type WeekSchedule,
-} from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/workSchedules";
 
 export type DayDraft = {
   entry1: string;

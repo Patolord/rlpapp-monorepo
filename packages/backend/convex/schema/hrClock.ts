@@ -4,7 +4,7 @@ import { v } from "convex/values";
 // Relógio do REP-P (Portaria MTP 671/2021, Anexo IX, itens 2 a 5): a
 // conferência do relógio do servidor com a Hora Legal Brasileira e a
 // conferência do relógio do aparelho nas marcações feitas sem internet. As
-// regras ficam em `@rlpapp/shared/rh/clockSync`.
+// regras ficam em `@upcraft/ponto/clockSync`.
 
 // O que o app manda junto com a marcação sem internet (`OfflineClockEvidence`):
 // execução do app e relógio monotônico na captura e no envio, a hora do

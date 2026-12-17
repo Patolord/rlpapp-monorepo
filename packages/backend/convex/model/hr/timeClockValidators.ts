@@ -466,7 +466,7 @@ export const workSchedulesViewValidator = v.object({
 
 const nullableString = v.union(v.string(), v.null());
 
-/** `PunchReceiptData` de `@rlpapp/shared/rh/punchReceipt`. */
+/** `PunchReceiptData` de `@upcraft/ponto/punchReceipt`. */
 export const punchReceiptDataValidator = v.object({
   nsr: v.number(),
   employerName: nullableString,
@@ -493,7 +493,7 @@ export const repEventValidator = v.object({
   note: nullableString,
 });
 
-/** `SigningCertificateStatus` de `@rlpapp/shared/rh/repSignature` (nunca a chave). */
+/** `SigningCertificateStatus` de `@upcraft/ponto/repSignature` (nunca a chave). */
 export const signingCertificateStatusValidator = v.object({
   state: v.union(
     v.literal("missing"),

@@ -3,7 +3,7 @@
  * mostra o relógio do REP-P). O app mede a diferença entre o servidor e o
  * relógio do aparelho numa ida e volta (`timeClockPunch.serverTime`) e mostra
  * o relógio do aparelho corrigido por ela. A regra da medição é a de
- * `@rlpapp/shared/rh/clockSync`.
+ * `@upcraft/ponto/clockSync`.
  *
  * Guarda também o que a marcação sem internet leva para o servidor conferir o
  * relógio do aparelho (`clockEvidence`): o relógio monotônico do app
@@ -21,7 +21,7 @@ import {
   preferClockSample,
   type DeviceClockSample,
   type OfflineClockEvidence,
-} from "@rlpapp/shared/rh/clockSync";
+} from "@upcraft/ponto/clockSync";
 
 const STORAGE_KEY = "rlp-server-clock";
 

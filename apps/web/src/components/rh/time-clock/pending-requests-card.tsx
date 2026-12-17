@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
+import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";

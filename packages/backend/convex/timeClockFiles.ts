@@ -1,7 +1,7 @@
 /**
  * Ponto: arquivos fiscais (AFD e AEJ), a identificação do empregador que vai
  * neles, o CPF de quem bate ponto e os eventos da ARP do REP-P. Os arquivos
- * são montados (com `@rlpapp/shared/rh/afd` e `@rlpapp/shared/rh/repFiles`) e
+ * são montados (com `@upcraft/ponto/afd` e `@upcraft/ponto/repFiles`) e
  * assinados no servidor por `timeClockSigning.ts`, que lê os dados por aqui.
  */
 

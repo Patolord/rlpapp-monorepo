@@ -552,7 +552,7 @@ kind comes from the reading of the day.
 UI: "Alerta" of a punch ("Sem localização", "Sem foto", "Foto antiga",
 "Relógio do aparelho divergente", "Enviada com muito atraso", "Toque
 repetido"). Code: `clockPunches.flags`; labels in
-`@rlpapp/shared/rh/punchFlags`.
+`@upcraft/ponto/punchFlags`.
 What broke a rule when the punch was made. The punch is never refused for
 it: it is registered and HR sees the alert. Its time is the server's when
 online; offline it is the device's clock at capture (never in the future),
@@ -563,7 +563,7 @@ Avoid: rejected punch, invalid punch.
 ### Offline clock check
 UI: "Relógio do aparelho conferido / divergente / mexido / não conferido",
 "Hora estimada" (Ponto → Dia → pessoa; Mensal → Integridade). Code:
-`clockPunches.clockCheck` and `clockEvidence`, `@rlpapp/shared/rh/clockSync`
+`clockPunches.clockCheck` and `clockEvidence`, `@upcraft/ponto/clockSync`
 (`assessOfflineClock`), `model/hr/timeClockDeviceClock.ts`.
 For a punch made without internet, the check of the device's clock done when
 it reaches the server, from what the app sends with it: the app's monotonic
@@ -602,7 +602,7 @@ month closes.
 
 ### REP event
 UI: "Eventos do REP" (Ponto → Configurar). Code: `clockRepEvents`,
-`model/hr/timeClockArp.ts`; records in `@rlpapp/shared/rh/afd`.
+`model/hr/timeClockArp.ts`; records in `@upcraft/ponto/afd`.
 An operation of the REP-P other than a punch, kept in the ARP ("Armazenamento
 de Registro de Ponto") with the next NSR of the same sequence as the punches:
 the employer's identification (AFD record "2", when HR saves a change), an
@@ -614,7 +614,7 @@ so there are no clock adjustments (record "4").
 
 ### Punch receipt
 UI: "Comprovante de Registro de Ponto do Trabalhador" (app: after punching and
-in Minhas marcações). Code: `@rlpapp/shared/rh/punchReceipt`,
+in Minhas marcações). Code: `@upcraft/ponto/punchReceipt`,
 `model/hr/timeClockReceipt.ts`, `timeClockPunch.myReceipt`.
 What Portaria 671 art. 79 requires for each punch: NSR, employer (as in the
 last record "2" before it), place, person and CPF, date and time, INPI number
@@ -633,7 +633,7 @@ UI: "Horário" (RH > Ponto > Horários; "Jornada" for one day). Code:
 `clockWorkSchedules` (the current week of each), `clockWorkScheduleVersions`
 (the week from each `effectiveFrom` on), `clockScheduleChanges` (who follows
 which: the company default without `userId`, a person with it); rules in
-`@rlpapp/shared/rh/workSchedules`.
+`@upcraft/ponto/workSchedules`.
 A named weekly schedule ("Horário Comercial Obra"): for each weekday one or two
 work periods (Entrada 1 / Saída 1, Entrada 2 / Saída 2) or a day off ("Folga"),
 and whether lunch is free ("Almoço livre": its time may move, only its length
@@ -689,7 +689,7 @@ stored link between the two.
 
 ### Fiscal time files
 UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:
-`@rlpapp/shared/rh/repFiles`, `model/hr/timeClockRepFiles.ts`.
+`@upcraft/ponto/repFiles`, `model/hr/timeClockRepFiles.ts`.
 The files the labor inspection and the courts ask for (Portaria 671): the AFD
 lists every punch with its NSR and a SHA-256 chain, the AEJ lists the punches
 read as entry or exit, the informed times and the contracted hours. They are
@@ -703,7 +703,7 @@ period; a punch recorded without a CPF goes out with zeros and a warning.
 
 ### Timesheet
 UI: "Espelho de ponto" (Ponto → Mensal → Por pessoa → Espelho; app: Minhas
-marcações → Espelho do mês). Code: `@rlpapp/shared/rh/timeSheet`,
+marcações → Espelho do mês). Code: `@upcraft/ponto/timeSheet`,
 `model/hr/timeClockSheet.ts`, `convex/timeClockSheet.ts`.
 The monthly report of one person required by Portaria 671 (art. 84): employer
 and worker identification, the contracted hours, for each day the punches as
@@ -718,7 +718,7 @@ Avoid: folha de ponto, cartão de ponto.
 ### REP signing certificate
 UI: "Certificado de assinatura" (Ponto → Configurações). Code:
 `model/hr/timeClockSigning.ts`, `timeClockSigning.certificateStatus`,
-`@rlpapp/shared/rh/repSignature`; the cryptography in `lib/cms.ts`,
+`@upcraft/ponto/repSignature`; the cryptography in `lib/cms.ts`,
 `lib/pades.ts`, `lib/signingCertificate.ts`.
 The ICP-Brasil A1 certificate (e-CNPJ) of the REP-P developer (UpCraftCrew)
 that signs the outputs of the REP (Portaria 671, arts. 86 to 88): the punch

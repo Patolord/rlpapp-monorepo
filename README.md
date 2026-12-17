@@ -96,7 +96,7 @@ integração externa; a única configuração de servidor é o certificado de as
   pessoa, com custo estimado), Horários e Configurações (`rh.ponto.write`: regras da marcação,
   cercas, quem bate ponto e o horário de cada um, e lembretes).
 - **O que cada marcação é** (entrada, saída almoço, volta, saída, extra): não é gravado nem vem da
-  ordem do dia. É a leitura do dia (`packages/shared/src/rh/pontoDay.ts`), a partir da jornada
+  ordem do dia. É a leitura do dia (`packages/upcraft-ponto/src/logic/pontoDay.ts`), a partir da jornada
   daquele dia da semana no horário da pessoa (abaixo), do que a pessoa respondeu no app e do
   tratamento do RH. Esquecer uma marcação não empurra as outras.
 - **No app**: um botão só, que já diz o que vai registrar. Quando algo não bate (marcação
@@ -105,7 +105,7 @@ integração externa; a única configuração de servidor é o certificado de as
   esquecido vira pedido para o RH (`clockPunchRequests`), nunca uma marcação, e sempre leva uma
   justificativa (sem ela, o horário enviado junto com uma marcação fica de fora e o comprovante
   avisa). A pessoa só informa dias até o prazo do RH (Configurações → Horário esquecido, de 3 a 7
-  dias, padrão 5; `packages/shared/src/rh/missedRequests.ts`); depois disso, só o RH inclui.
+  dias, padrão 5; `packages/upcraft-ponto/src/logic/missedRequests.ts`); depois disso, só o RH inclui.
   Lembretes locais avisam da volta do almoço e da saída (além dos lembretes por push, abaixo).
 - **Esquecimentos no mês**: o painel Mensal conta, por pessoa, os horários esquecidos do mês
   (informados pela pessoa, recusados e incluídos pelo RH; pedido desfeito não conta) e destaca quem
@@ -117,7 +117,7 @@ integração externa; a única configuração de servidor é o certificado de as
 - **REP-P** (Portaria MTP 671/2021, Anexo IX; programa registrado no INPI pela UpCraftCrew como
   desenvolvedora): cada marcação grava, no momento em que é feita, o CPF da pessoa, a hora da
   gravação e o hash SHA-256 do registro "7" do AFD, encadeado ao da marcação anterior
-  (`model/hr/timeClockArp.ts`, leiaute em `packages/shared/src/rh/afd.ts`). Esse é o hash do
+  (`model/hr/timeClockArp.ts`, leiaute em `packages/upcraft-ponto/src/logic/afd.ts`). Esse é o hash do
   comprovante e do AFD (a cadeia interna de conferência continua ao lado). Os demais eventos do REP
   (`clockRepEvents`) usam a mesma sequência de NSR das marcações, iniciada em 1: registro "2" a
   cada mudança da identificação do empregador (Configurações → Arquivos fiscais), "5" quando
@@ -126,7 +126,7 @@ integração externa; a única configuração de servidor é o certificado de as
   indisponível "08", disponível "07", retorno de energia "02"). O relógio é o do servidor, que o
   REP-P só confere (abaixo) e nunca ajusta, então não há registro "4". O AFD do período sai com
   tudo isso em ordem de NSR e o trailer conta cada tipo.
-- **Relógio e Hora Legal** (Anexo IX, itens 2 a 5; regras em `@rlpapp/shared/rh/clockSync`):
+- **Relógio e Hora Legal** (Anexo IX, itens 2 a 5; regras em `@upcraft/ponto/clockSync`):
   - *Servidor*: a Portaria pede relógio sincronizado com a Hora Legal Brasileira (HLB) do
     Observatório Nacional, com no máximo 30 s de diferença. O relógio do REP-P é o do servidor do
     Convex (sincronizado pela infraestrutura). O cron `ponto: conferir hora legal` lê a hora do
@@ -162,7 +162,7 @@ integração externa; a única configuração de servidor é o certificado de as
   data e hora com fuso, registro no INPI e o hash), mostrado no app logo depois de marcar; depois,
   cada marcação abre o seu em Minhas marcações e nas marcações de hoje
   (`timeClockPunch.myReceipt`). Os dados e o texto ficam em
-  `packages/shared/src/rh/punchReceipt.ts`. O PDF (arts. 80 e 88, § 1º) sai dessas mesmas linhas,
+  `packages/upcraft-ponto/src/logic/punchReceipt.ts`. O PDF (arts. 80 e 88, § 1º) sai dessas mesmas linhas,
   assinado em PAdES: no app, "Baixar PDF" no comprovante logo depois de marcar e em Minhas
   marcações (abre o "Compartilhar" do celular, sem build novo); no painel, o botão de download de
   cada marcação no dia da pessoa (`timeClockSigning.receiptPdf`: a pessoa só baixa os seus, o RH
@@ -175,7 +175,7 @@ integração externa; a única configuração de servidor é o certificado de as
   Enquanto ele roda, o comprovante mostra o hash "em cálculo" e o AFD de um período com marcação
   pendente espera.
 - **Horários** (RH > Ponto > Horários, `convex/timeClockSchedules.ts`, regras em
-  `packages/shared/src/rh/workSchedules.ts`): horários semanais com nome ("Horário Comercial Obra"),
+  `packages/upcraft-ponto/src/logic/workSchedules.ts`): horários semanais com nome ("Horário Comercial Obra"),
   ativos ou inativos. Cada dia da semana tem um período (Entrada 1 / Saída 1) ou dois (com
   Entrada 2 / Saída 2), com o total do dia e da semana, ou fica de folga; "Almoço livre" deixa o
   almoço variar até 1 h antes ou depois do previsto (só a duração conta). Na aba Funcionários o RH
@@ -195,7 +195,7 @@ integração externa; a única configuração de servidor é o certificado de as
   horário. Depois do deploy, `npx convex run migrations:migrateWorkSchedules` (uma vez,
   idempotente) converte a jornada que vale hoje em horários ("Horário da empresa", o padrão, e
   "Jornada própria N"), de hoje em diante, com os dias dos lembretes como dias de trabalho.
-- **Espelho de ponto** (Portaria 671, art. 84; `@rlpapp/shared/rh/timeSheet`,
+- **Espelho de ponto** (Portaria 671, art. 84; `@upcraft/ponto/timeSheet`,
   `model/hr/timeClockSheet.ts`, `convex/timeClockSheet.ts`): por pessoa e mês, o empregador, o
   trabalhador (CPF, admissão, cargo), o horário contratual de cada dia, as marcações registradas
   com o NSR, as tratadas (incluídas com `*`, desconsideradas e tipo mudado pelo RH, com o motivo) e

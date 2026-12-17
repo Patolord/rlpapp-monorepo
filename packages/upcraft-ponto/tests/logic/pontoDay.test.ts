@@ -8,7 +8,7 @@ import {
   planNextPunch,
   type DayItemInput,
   type PunchRole,
-} from "../src/rh/pontoDay";
+} from "../../src/logic/pontoDay";
 
 const schedule = DEFAULT_WORK_SCHEDULE; // 07:00–17:00, almoço 1 h entre 11:00 e 14:00
 

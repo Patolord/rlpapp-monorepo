@@ -22,7 +22,7 @@
  * vira aviso para o RH, que aciona o suporte.
  */
 
-import { HORA_LEGAL_TOLERANCE_MS, offsetFromRoundTrip } from "@rlpapp/shared/rh/clockSync";
+import { HORA_LEGAL_TOLERANCE_MS, offsetFromRoundTrip } from "@upcraft/ponto/clockSync";
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 

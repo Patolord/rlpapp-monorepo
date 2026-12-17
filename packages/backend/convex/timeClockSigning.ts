@@ -17,8 +17,8 @@
  * action Node. Sem ele os arquivos saem sem assinatura, com o aviso.
  */
 
-import { afdFileName, buildAfd } from "@rlpapp/shared/rh/afd";
-import { punchReceiptFileName, type PunchReceiptData } from "@rlpapp/shared/rh/punchReceipt";
+import { afdFileName, buildAfd } from "@upcraft/ponto/afd";
+import { punchReceiptFileName, type PunchReceiptData } from "@upcraft/ponto/punchReceipt";
 import {
   aejFileName,
   buildAej,
@@ -28,8 +28,8 @@ import {
   splitPeriod,
   type AejChunk,
   type StoredRepIdentity,
-} from "@rlpapp/shared/rh/repFiles";
-import { detachedSignatureFileName } from "@rlpapp/shared/rh/repSignature";
+} from "@upcraft/ponto/repFiles";
+import { detachedSignatureFileName } from "@upcraft/ponto/repSignature";
 import { formatTaxId } from "@rlpapp/shared/formatters";
 import { v } from "convex/values";
 import { api, internal } from "./_generated/api";

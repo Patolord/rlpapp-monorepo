@@ -8,7 +8,7 @@
  * usuário nunca envia a marcação de outro.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { DeclarableRole, PunchSlot } from "@rlpapp/shared/rh/pontoDay";
+import type { DeclarableRole, PunchSlot } from "@upcraft/ponto/pontoDay";
 import { Directory, File, Paths } from "expo-file-system";
 
 import type { CapturedClock } from "@/lib/server-clock";

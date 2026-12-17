@@ -22,7 +22,7 @@
  *   usuário é exclusão.
  */
 
-import { afdPunchFields, afdPunchHash, type AfdSensitiveEvent } from "@rlpapp/shared/rh/afd";
+import { afdPunchFields, afdPunchHash, type AfdSensitiveEvent } from "@upcraft/ponto/afd";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { ruleViolation } from "../../lib/domainErrors";

@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { describeWorkSchedule, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import { describeWorkSchedule, type WorkSchedule } from "@upcraft/ponto/pontoDay";
 import { useMutation, useQuery } from "convex/react";
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";

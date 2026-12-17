@@ -5,8 +5,8 @@ import {
   parseClockLabel,
   planNextPunch,
   type DayItemInput,
-} from "../src/rh/pontoDay";
-import { contractualHours, scheduleKey } from "../src/rh/repFiles";
+} from "../../src/logic/pontoDay";
+import { contractualHours, scheduleKey } from "../../src/logic/repFiles";
 import {
   dayWorkMinutes,
   describeWeekSchedule,
@@ -25,7 +25,7 @@ import {
   workScheduleNameError,
   type ScheduleDay,
   type WeekSchedule,
-} from "../src/rh/workSchedules";
+} from "../../src/logic/workSchedules";
 
 const at = (label: string) => parseClockLabel(label)!;
 

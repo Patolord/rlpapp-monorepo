@@ -4,7 +4,7 @@ import { setup, withUser } from "./helpers";
 
 // Marcação sem internet: a hora é a do aparelho (a do AFD, com o indicador
 // off-line), e o servidor confere o relógio do aparelho com a referência que
-// o app manda (`@rlpapp/shared/rh/clockSync`), sem mudar nem recusar nada.
+// o app manda (`@upcraft/ponto/clockSync`), sem mudar nem recusar nada.
 
 const DAY = "2026-03-10";
 const at = (label: string) => Date.parse(`${DAY}T${label}-03:00`);

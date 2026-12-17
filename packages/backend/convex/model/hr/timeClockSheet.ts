@@ -1,6 +1,6 @@
 /**
  * Ponto: espelho de ponto do mês de uma pessoa (Portaria MTP 671/2021,
- * art. 84). A montagem fica em `@rlpapp/shared/rh/timeSheet`; aqui, a leitura
+ * art. 84). A montagem fica em `@upcraft/ponto/timeSheet`; aqui, a leitura
  * do mês pela mesma leitura do AEJ (`fiscalDayItems`), a identificação do
  * empregador e do trabalhador e a admissão e o cargo que o RH informa.
  *
@@ -10,8 +10,8 @@
  * mesmo CPF do ponto, quando houver um.
  */
 
-import { resolveRepIdentity } from "@rlpapp/shared/rh/repFiles";
-import { buildTimeSheet, type TimeSheetDayInput } from "@rlpapp/shared/rh/timeSheet";
+import { resolveRepIdentity } from "@upcraft/ponto/repFiles";
+import { buildTimeSheet, type TimeSheetDayInput } from "@upcraft/ponto/timeSheet";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";

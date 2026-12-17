@@ -5,8 +5,8 @@
  */
 
 import { sharesLocationWhen } from "@rlpapp/shared/rh/liveLocation";
-import { MISSED_REQUEST_MAX_AGE_DAYS_DEFAULT } from "@rlpapp/shared/rh/missedRequests";
-import { DEFAULT_REMINDER_WEEKDAYS } from "@rlpapp/shared/rh/timeClockReminders";
+import { MISSED_REQUEST_MAX_AGE_DAYS_DEFAULT } from "@upcraft/ponto/missedRequests";
+import { DEFAULT_REMINDER_WEEKDAYS } from "@upcraft/ponto/timeClockReminders";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { hasPermission } from "../../lib/rbac";

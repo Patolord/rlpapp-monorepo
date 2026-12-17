@@ -1,6 +1,6 @@
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { resolveRepIdentity } from "@rlpapp/shared/rh/repFiles";
+import { resolveRepIdentity } from "@upcraft/ponto/repFiles";
 import { useAction, useQuery } from "convex/react";
 import { FileDown } from "lucide-react";
 import { useState } from "react";

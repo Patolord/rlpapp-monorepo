@@ -1,4 +1,4 @@
-import { REP_SIGNATURE_LINE } from "@rlpapp/shared/rh/repFiles";
+import { REP_SIGNATURE_LINE } from "@upcraft/ponto/repFiles";
 import { Buffer } from "node:buffer";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";

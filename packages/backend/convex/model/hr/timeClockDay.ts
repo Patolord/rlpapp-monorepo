@@ -1,7 +1,7 @@
 /**
  * Ponto: leitura do dia de uma pessoa (o papel de cada marcação) a partir das
  * marcações, do tratamento do RH, dos horários esquecidos informados e da
- * jornada. As regras ficam em `@rlpapp/shared/rh/pontoDay`; aqui, só o acesso
+ * jornada. As regras ficam em `@upcraft/ponto/pontoDay`; aqui, só o acesso
  * a dados.
  */
 
@@ -13,7 +13,7 @@ import {
   type DayItemInput,
   type PunchSlot,
   type WorkSchedule,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { scheduleResolver, type ResolvedDay } from "./timeClockScheduleHistory";

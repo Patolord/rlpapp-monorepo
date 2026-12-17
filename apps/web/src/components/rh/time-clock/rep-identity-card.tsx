@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { isValidCpf, onlyDigits, type StoredRepIdentity } from "@rlpapp/shared/rh/repFiles";
+import { isValidCpf, onlyDigits, type StoredRepIdentity } from "@upcraft/ponto/repFiles";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";

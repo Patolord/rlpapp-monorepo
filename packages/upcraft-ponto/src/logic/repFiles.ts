@@ -203,7 +203,7 @@ export function resolveRepIdentity(stored: StoredRepIdentity | null): {
   const inpiNumber = onlyDigits(stored?.inpiNumber);
   if (!inpiNumber) unofficial.push("Sem o número de registro do programa no INPI.");
   // A assinatura (.p7s com o certificado da desenvolvedora) é feita no servidor
-  // a cada download; o estado do certificado fica em `@rlpapp/shared/rh/repSignature`.
+  // a cada download; o estado do certificado fica em `@upcraft/ponto/repSignature`.
   if (!employerDocument || !employerName) {
     return { employer: null, developer: null, blocking, aejBlocking, unofficial };
   }

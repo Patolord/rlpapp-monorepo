@@ -6,7 +6,7 @@ import {
   punchReceiptRows,
   punchReceiptText,
   type PunchReceiptData,
-} from "@rlpapp/shared/rh/punchReceipt";
+} from "@upcraft/ponto/punchReceipt";
 import { useAction, useQuery } from "convex/react";
 import { useState } from "react";
 import { Platform, Share, StyleSheet, Text, View } from "react-native";

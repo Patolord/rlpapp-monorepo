@@ -5,7 +5,7 @@ import {
   signingCertificateNotes,
   type SigningCertificateState,
   type SigningCertificateStatus,
-} from "@rlpapp/shared/rh/repSignature";
+} from "@upcraft/ponto/repSignature";
 import { useAction } from "convex/react";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";

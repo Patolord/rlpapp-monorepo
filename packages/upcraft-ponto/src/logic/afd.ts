@@ -15,7 +15,7 @@
  * Os tipos "2" a "5" levam CRC-16/KERMIT; o "6" não tem CRC e o "7" tem o hash.
  */
 
-import { sha256Hex } from "../sha256";
+import { sha256Hex } from "./sha256";
 import {
   crc16Kermit,
   fixed,

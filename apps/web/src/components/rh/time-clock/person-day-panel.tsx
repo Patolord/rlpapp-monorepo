@@ -1,17 +1,17 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
+import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
 import {
   formatClockDifference,
   OFFLINE_CLOCK_REASON_LABELS,
   OFFLINE_CLOCK_STATUS_LABELS,
-} from "@rlpapp/shared/rh/clockSync";
+} from "@upcraft/ponto/clockSync";
 import {
   describeWorkSchedule,
   PUNCH_ROLE_LABEL,
   type PunchSlot,
   type RoleBasis,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation, useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";

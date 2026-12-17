@@ -5,7 +5,7 @@
  * tela de marcação, em `timeClockRegister.ts`.
  */
 
-import { sha256Hex } from "@rlpapp/shared/sha256";
+import { sha256Hex } from "@upcraft/ponto/sha256";
 import type { GeofenceStatus } from "./timeClock";
 
 export type { GeofenceStatus } from "./timeClock";

@@ -11,7 +11,7 @@ import {
   isPunchPhotoType,
   punchHashPayload,
 } from "../convex/model/hr/timeClockPunch";
-import { sha256Hex } from "@rlpapp/shared/sha256";
+import { sha256Hex } from "@upcraft/ponto/sha256";
 import { setup, withUser } from "./helpers";
 
 /** Relógio fixo em Brasília (a leitura do dia depende do horário). */

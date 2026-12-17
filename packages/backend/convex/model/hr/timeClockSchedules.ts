@@ -9,8 +9,8 @@
  * no histórico): fica inativo.
  */
 
-import { DEFAULT_WORK_SCHEDULE, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
-import { DEFAULT_REMINDER_WEEKDAYS } from "@rlpapp/shared/rh/timeClockReminders";
+import { DEFAULT_WORK_SCHEDULE, type WorkSchedule } from "@upcraft/ponto/pontoDay";
+import { DEFAULT_REMINDER_WEEKDAYS } from "@upcraft/ponto/timeClockReminders";
 import {
   describeWeekSchedule,
   normalizeWeekSchedule,
@@ -19,7 +19,7 @@ import {
   weekScheduleError,
   workScheduleNameError,
   type WeekSchedule,
-} from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/workSchedules";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
