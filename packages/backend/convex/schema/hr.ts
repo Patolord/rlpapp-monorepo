@@ -34,7 +34,7 @@ export const payrollRunStatus = v.union(
 );
 
 // As quatro marcações da jornada. O papel de cada marcação não é gravado: é a
-// leitura do dia (`@rlpapp/shared/rh/pontoDay`), feita a partir da jornada, do
+// leitura do dia (`@upcraft/ponto/pontoDay`), feita a partir da jornada, do
 // que a pessoa respondeu no app e do tratamento do RH.
 export const timeClockPunchKind = v.union(
   v.literal("entrada"),
@@ -65,7 +65,7 @@ export const timeClockPunchRole = v.union(
   v.literal("desconsiderada")
 );
 
-// Como o papel foi decidido (`RoleBasis` em `@rlpapp/shared/rh/pontoDay`).
+// Como o papel foi decidido (`RoleBasis` em `@upcraft/ponto/pontoDay`).
 export const timeClockRoleBasis = v.union(
   v.literal("auto"),
   v.literal("employee"),
@@ -86,7 +86,7 @@ export const timeClockWorkSchedule = v.object({
   lunchWindowEndMinute: v.number(),
 });
 
-// Um dia de um horário (`@rlpapp/shared/rh/workSchedules`): um período (sem
+// Um dia de um horário (`@upcraft/ponto/workSchedules`): um período (sem
 // intervalo) ou dois (Entrada 1 / Saída 1, Entrada 2 / Saída 2).
 export const timeClockScheduleDay = v.object({
   periods: v.array(v.object({ startMinute: v.number(), endMinute: v.number() })),
@@ -107,7 +107,7 @@ export const timeClockRequestStatus = v.union(
   v.literal("canceled")
 );
 
-// Alertas da marcação (ver @rlpapp/shared/rh/punchFlags): o que fugiu da regra.
+// Alertas da marcação (ver @upcraft/ponto/punchFlags): o que fugiu da regra.
 // A marcação é registrada mesmo assim, com o horário real.
 export const timeClockPunchFlag = v.union(
   v.literal("no_location"),

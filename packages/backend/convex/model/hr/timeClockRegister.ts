@@ -13,7 +13,7 @@ import {
   type ClassifiedItem,
   type DeclarableRole,
   type PunchSlot,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { hasPermission } from "../../lib/rbac";
@@ -33,8 +33,8 @@ import {
   toDayDetail,
 } from "./timeClockDay";
 import { scheduleResolver } from "./timeClockScheduleHistory";
-import { normalizePunchFlags, type PunchFlag } from "@rlpapp/shared/rh/punchFlags";
-import { assessOfflineClock, type OfflineClockEvidence } from "@rlpapp/shared/rh/clockSync";
+import { normalizePunchFlags, type PunchFlag } from "@upcraft/ponto/punchFlags";
+import { assessOfflineClock, type OfflineClockEvidence } from "@upcraft/ponto/clockSync";
 import { sanitizeClockEvidence, storedClockCheck } from "./timeClockDeviceClock";
 import {
   buildChainedPunchHash,
@@ -336,7 +336,7 @@ export async function registerPunch(
   }
   const punchedAt = offline ? Math.min(input.capturedAt, now) : now;
   // Sem internet, o relógio do aparelho é conferido com a referência que o
-  // app mandou (`@rlpapp/shared/rh/clockSync`): a hora da marcação continua a
+  // app mandou (`@upcraft/ponto/clockSync`): a hora da marcação continua a
   // declarada; a estimada e o resultado ficam ao lado, para o RH.
   const clockEvidence = offline ? sanitizeClockEvidence(input.clockEvidence) : undefined;
   const clockCheck = offline

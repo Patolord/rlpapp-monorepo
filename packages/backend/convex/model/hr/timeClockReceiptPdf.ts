@@ -17,8 +17,8 @@ import {
   punchReceiptMissing,
   punchReceiptRows,
   type PunchReceiptData,
-} from "@rlpapp/shared/rh/punchReceipt";
-import { formatSheetDateTime } from "@rlpapp/shared/rh/timeSheet";
+} from "@upcraft/ponto/punchReceipt";
+import { formatSheetDateTime } from "@upcraft/ponto/timeSheet";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { pdfText, wrap } from "./timeClockSheetPdf";
 

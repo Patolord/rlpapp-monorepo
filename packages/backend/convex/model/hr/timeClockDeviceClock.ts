@@ -2,10 +2,10 @@
  * Relógio do aparelho nas marcações sem internet (Portaria 671, Anexo IX,
  * itens 4 e 5): o que o app manda junto, o que fica gravado ao lado da
  * marcação e o resumo que o painel do RH mostra. A regra (limites, estimativa,
- * tolerância) é a de `@rlpapp/shared/rh/clockSync`.
+ * tolerância) é a de `@upcraft/ponto/clockSync`.
  */
 
-import type { OfflineClockCheck, OfflineClockEvidence } from "@rlpapp/shared/rh/clockSync";
+import type { OfflineClockCheck, OfflineClockEvidence } from "@upcraft/ponto/clockSync";
 import type { Doc } from "../../_generated/dataModel";
 import { toBrtTimeLabel } from "./timeClock";
 

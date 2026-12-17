@@ -1,5 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { MISSED_MONTHLY_ALERT } from "@rlpapp/shared/rh/missedRequests";
+import { MISSED_MONTHLY_ALERT } from "@upcraft/ponto/missedRequests";
 import { useQuery } from "convex/react";
 import { AlertTriangle } from "lucide-react";
 

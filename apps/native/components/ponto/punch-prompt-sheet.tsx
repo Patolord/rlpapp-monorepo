@@ -4,12 +4,12 @@ import {
   type MissedPunch,
   type PunchPrompt,
   type PunchPromptOption,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import { Minus, Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { MISSED_REASON_MAX_LENGTH } from "@rlpapp/shared/rh/missedRequests";
+import { MISSED_REASON_MAX_LENGTH } from "@upcraft/ponto/missedRequests";
 
 import { AppButton, Field, Sheet } from "@/components/ui";
 import { colors, radius, space, type } from "@/lib/theme";

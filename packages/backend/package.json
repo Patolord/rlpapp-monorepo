@@ -28,6 +28,7 @@
     "@convex-dev/workflow": "0.4.8",
     "@convex-dev/workpool": "0.4.14",
     "@rlpapp/shared": "workspace:*",
+    "@upcraft/ponto": "workspace:*",
     "convex": "catalog:",
     "convex-helpers": "^0.1.119",
     "ipaddr.js": "^2.5.0",

@@ -4,7 +4,7 @@ import {
   AFD_SENSITIVE_EVENT_LABELS,
   AFD_SENSITIVE_EVENTS,
   type AfdSensitiveEvent,
-} from "@rlpapp/shared/rh/afd";
+} from "@upcraft/ponto/afd";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";

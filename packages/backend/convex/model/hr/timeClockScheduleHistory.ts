@@ -11,10 +11,10 @@
  * As linhas de antes dos horários guardam a jornada antiga (`schedule`, uma só
  * para todos os dias) e continuam lidas assim: a leitura de um dia antigo não
  * muda. A conversão para a leitura do dia fica em
- * `@rlpapp/shared/rh/workSchedules`.
+ * `@upcraft/ponto/workSchedules`.
  */
 
-import { DEFAULT_WORK_SCHEDULE, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import { DEFAULT_WORK_SCHEDULE, type WorkSchedule } from "@upcraft/ponto/pontoDay";
 import {
   legacyReadingWeek,
   readingWeek,
@@ -22,7 +22,7 @@ import {
   type DaySchedule,
   type ReadingWeek,
   type WeekSchedule,
-} from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/workSchedules";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 

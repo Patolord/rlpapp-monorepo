@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULT_WORK_SCHEDULE, type PunchRole, type WorkSchedule } from "../src/rh/pontoDay";
-import { aejDayMarks, brtInstant } from "../src/rh/repFiles";
+import { DEFAULT_WORK_SCHEDULE, type PunchRole, type WorkSchedule } from "../../src/logic/pontoDay";
+import { aejDayMarks, brtInstant } from "../../src/logic/repFiles";
 import {
   buildTimeSheet,
   buildTimeSheetDay,
@@ -12,7 +12,7 @@ import {
   treatmentNotes,
   type TimeSheetDayInput,
   type TimeSheetItemInput,
-} from "../src/rh/timeSheet";
+} from "../../src/logic/timeSheet";
 
 const DAY = "2026-03-10"; // terça
 const TODAY = "2026-04-15";

@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
-import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
-import { OFFLINE_CLOCK_STATUS_LABELS } from "@rlpapp/shared/rh/clockSync";
+import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
+import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
+import { OFFLINE_CLOCK_STATUS_LABELS } from "@upcraft/ponto/clockSync";
 import type { FunctionReturnType } from "convex/server";
 import { useConvex, useQuery } from "convex/react";
 import { Copy, ShieldAlert, ShieldCheck } from "lucide-react";

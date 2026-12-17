@@ -9,8 +9,8 @@ import {
   type PunchPromptOption,
   type PunchSlot,
   type WorkSchedule,
-} from "@rlpapp/shared/rh/pontoDay";
-import { canRequestMissed } from "@rlpapp/shared/rh/missedRequests";
+} from "@upcraft/ponto/pontoDay";
+import { canRequestMissed } from "@upcraft/ponto/missedRequests";
 import { useMutation, useQuery } from "convex/react";
 import { Stack, useRouter, type Href } from "expo-router";
 import { CalendarClock, FileText } from "lucide-react-native";

@@ -16,10 +16,10 @@
  *   os sinais mostram quem depende demais deles e horários repetidos.
  */
 
-import { afdPunchFields, afdPunchHash } from "@rlpapp/shared/rh/afd";
-import type { DeclarableRole } from "@rlpapp/shared/rh/pontoDay";
-import { formatMinute } from "@rlpapp/shared/rh/pontoDay";
-import { normalizePunchFlags, PUNCH_FLAGS, type PunchFlag } from "@rlpapp/shared/rh/punchFlags";
+import { afdPunchFields, afdPunchHash } from "@upcraft/ponto/afd";
+import type { DeclarableRole } from "@upcraft/ponto/pontoDay";
+import { formatMinute } from "@upcraft/ponto/pontoDay";
+import { normalizePunchFlags, PUNCH_FLAGS, type PunchFlag } from "@upcraft/ponto/punchFlags";
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";

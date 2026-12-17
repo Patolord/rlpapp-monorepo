@@ -5,7 +5,7 @@ import {
   WORK_SCHEDULE_KIND_LABEL,
   workScheduleNameError,
   type WeekSchedule,
-} from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/workSchedules";
 import { useMutation, useQuery } from "convex/react";
 import { Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

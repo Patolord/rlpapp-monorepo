@@ -1,7 +1,7 @@
 /**
  * Ponto (REP-P): comprovante de registro de ponto do trabalhador (Portaria
  * MTP nº 671/2021, arts. 79 e 80). Os rótulos e o texto ficam em
- * `@rlpapp/shared/rh/punchReceipt`; aqui, os dados de uma marcação.
+ * `@upcraft/ponto/punchReceipt`; aqui, os dados de uma marcação.
  *
  * O empregador é o do último registro "2" da ARP antes do NSR da marcação
  * (como estava quando ela foi feita); para as marcações de antes do primeiro
@@ -10,7 +10,7 @@
  * "Minhas marcações" (art. 80, II e III).
  */
 
-import type { PunchReceiptData } from "@rlpapp/shared/rh/punchReceipt";
+import type { PunchReceiptData } from "@upcraft/ponto/punchReceipt";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { notFound } from "../../lib/domainErrors";

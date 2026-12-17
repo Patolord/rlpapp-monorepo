@@ -6,7 +6,7 @@ import {
   punchReceiptRows,
   punchReceiptText,
   type PunchReceiptData,
-} from "../src/rh/punchReceipt";
+} from "../../src/logic/punchReceipt";
 
 const data: PunchReceiptData = {
   nsr: 27,

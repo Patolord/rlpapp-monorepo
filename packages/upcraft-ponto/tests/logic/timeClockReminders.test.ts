@@ -4,7 +4,7 @@ import {
   parseTimeOfDay,
   reminderTimeError,
   weekdaysLabel,
-} from "../src/rh/timeClockReminders";
+} from "../../src/logic/timeClockReminders";
 
 describe("lembretes do ponto", () => {
   it("lê HH:MM", () => {

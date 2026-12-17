@@ -22,7 +22,7 @@ import { useCan } from "@/hooks/use-can";
 import { getErrorMessage } from "@/lib/errors";
 
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { describeWorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import { describeWorkSchedule } from "@upcraft/ponto/pontoDay";
 
 import { LiveLocationCard } from "./live-location-card";
 import { LocationSharingCell } from "./location-sharing-cell";

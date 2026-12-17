@@ -3,10 +3,10 @@
  * de qualquer pessoa (`rh.ponto.read`); cada pessoa vê só o seu. O PDF é
  * montado no servidor (`sheetPdf`) e assinado em PAdES sobre os mesmos bytes
  * (`timeClockSigning.ts`). A lógica fica em `model/hr/timeClockSheet.ts` e
- * `model/hr/timeClockSheetPdf.ts`; a montagem, em `@rlpapp/shared/rh/timeSheet`.
+ * `model/hr/timeClockSheetPdf.ts`; a montagem, em `@upcraft/ponto/timeSheet`.
  */
 
-import { timeSheetFileName } from "@rlpapp/shared/rh/timeSheet";
+import { timeSheetFileName } from "@upcraft/ponto/timeSheet";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalQuery } from "./_generated/server";

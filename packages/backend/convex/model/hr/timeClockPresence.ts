@@ -16,7 +16,7 @@ import {
   monthRange,
   type LiveStatus,
 } from "./timeClock";
-import { actionIssueCount, PUNCH_SLOTS, type ClassifiedDay } from "@rlpapp/shared/rh/pontoDay";
+import { actionIssueCount, PUNCH_SLOTS, type ClassifiedDay } from "@upcraft/ponto/pontoDay";
 import { isOpenDate, loadUserDay } from "./timeClockDay";
 import { scheduleResolver } from "./timeClockScheduleHistory";
 import {

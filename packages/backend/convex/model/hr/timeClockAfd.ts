@@ -1,6 +1,6 @@
 /**
  * Ponto (REP-P): leitura do AFD e manutenção da ARP. Os leiautes ficam em
- * `@rlpapp/shared/rh/afd`; aqui, os registros de um período em ordem de NSR
+ * `@upcraft/ponto/afd`; aqui, os registros de um período em ordem de NSR
  * (marcações e eventos da ARP), a lista de eventos do painel e as migrações
  * que levam o ponto de antes do REP-P para a ARP (`convex/migrations.ts`).
  *
@@ -18,8 +18,8 @@ import {
   afdPunchHash,
   afdPunchRecord,
   afdSensitiveEventRecord,
-} from "@rlpapp/shared/rh/afd";
-import { brtInstant } from "@rlpapp/shared/rh/repFiles";
+} from "@upcraft/ponto/afd";
+import { brtInstant } from "@upcraft/ponto/repFiles";
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";

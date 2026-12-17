@@ -12,9 +12,9 @@ import {
   afdTrailer,
   buildAfd,
   countAfdRecords,
-} from "../src/rh/afd";
-import { crc16Kermit, REP_SIGNATURE_LINE, type RepDeveloper, type RepEmployer } from "../src/rh/repFiles";
-import { sha256Hex } from "../src/sha256";
+} from "../../src/logic/afd";
+import { crc16Kermit, REP_SIGNATURE_LINE, type RepDeveloper, type RepEmployer } from "../../src/logic/repFiles";
+import { sha256Hex } from "../../src/logic/sha256";
 
 const employer: RepEmployer = {
   document: "11222333000181",

@@ -5,7 +5,7 @@ import {
   signingCertificateNotes,
   unsignedWarning,
   type SigningCertificateStatus,
-} from "../src/rh/repSignature";
+} from "../../src/logic/repSignature";
 
 const BASE: SigningCertificateStatus = {
   state: "valid",

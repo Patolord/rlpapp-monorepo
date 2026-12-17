@@ -20,7 +20,7 @@ import {
   unsignedWarning,
   type SignatureOutcome,
   type SigningCertificateStatus,
-} from "@rlpapp/shared/rh/repSignature";
+} from "@upcraft/ponto/repSignature";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { env } from "../../_generated/server";

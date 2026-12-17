@@ -7,9 +7,9 @@
  */
 
 import { normalizePermissionOverrides, resolveRoles } from "@rlpapp/shared/auth/permissions";
-import type { WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
-import { missedRequestMaxAgeError } from "@rlpapp/shared/rh/missedRequests";
-import { normalizeWeekdays, reminderTimeError } from "@rlpapp/shared/rh/timeClockReminders";
+import type { WorkSchedule } from "@upcraft/ponto/pontoDay";
+import { missedRequestMaxAgeError } from "@upcraft/ponto/missedRequests";
+import { normalizeWeekdays, reminderTimeError } from "@upcraft/ponto/timeClockReminders";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";

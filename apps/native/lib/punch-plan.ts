@@ -2,7 +2,7 @@
  * Ponto no app: o que o próximo toque em "Registrar" vai gravar e se o app
  * precisa perguntar algo antes (marcação esquecida, toque repetido, volta
  * depois da saída...). As regras são as mesmas do servidor
- * (`@rlpapp/shared/rh/pontoDay`); aqui só juntamos o que o aparelho sabe:
+ * (`@upcraft/ponto/pontoDay`); aqui só juntamos o que o aparelho sabe:
  * as marcações de hoje (do servidor ou do cache), a fila offline e a jornada
  * do dia (pelo horário da pessoa, que muda com o dia da semana).
  */
@@ -18,8 +18,8 @@ import {
   type DeclarableRole,
   type PunchPlan,
   type WorkSchedule,
-} from "@rlpapp/shared/rh/pontoDay";
-import { scheduleForDate } from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/pontoDay";
+import { scheduleForDate } from "@upcraft/ponto/workSchedules";
 import type { FunctionReturnType } from "convex/server";
 
 import { toBrtDateKey } from "@/lib/brt-date";

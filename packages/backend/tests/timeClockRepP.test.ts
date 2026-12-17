@@ -1,5 +1,5 @@
-import { afdPunchFields, afdPunchHash } from "@rlpapp/shared/rh/afd";
-import { PUNCH_RECEIPT_TITLE, punchReceiptText } from "@rlpapp/shared/rh/punchReceipt";
+import { afdPunchFields, afdPunchHash } from "@upcraft/ponto/afd";
+import { PUNCH_RECEIPT_TITLE, punchReceiptText } from "@upcraft/ponto/punchReceipt";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { setup, withUser } from "./helpers";

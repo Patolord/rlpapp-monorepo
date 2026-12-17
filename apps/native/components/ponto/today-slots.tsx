@@ -4,7 +4,7 @@ import {
   PUNCH_SLOTS,
   type ClassifiedDay,
   type PunchSlot,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Surface } from "@/components/ui";

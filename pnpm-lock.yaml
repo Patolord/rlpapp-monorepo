@@ -133,6 +133,9 @@ importers:
       '@rn-primitives/types':
         specifier: ^1.4.0
         version: 1.4.0(react-native-web@0.21.2(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.10(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(bufferutil@4.1.0)(supports-color@8.1.1)(utf-8-validate@5.0.10))(@types/react@19.2.14)(bufferutil@4.1.0)(react@19.2.0)(supports-color@8.1.1)(utf-8-validate@5.0.10))(react@19.2.0)
+      '@upcraft/ponto':
+        specifier: workspace:*
+        version: link:../../packages/upcraft-ponto
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -444,6 +447,9 @@ importers:
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6
+      '@upcraft/ponto':
+        specifier: workspace:*
+        version: link:../../packages/upcraft-ponto
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -616,6 +622,9 @@ importers:
       '@rlpapp/shared':
         specifier: workspace:*
         version: link:../shared
+      '@upcraft/ponto':
+        specifier: workspace:*
+        version: link:../upcraft-ponto
       convex:
         specifier: 'catalog:'
         version: 1.42.1(@clerk/clerk-react@5.61.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@clerk/react@6.14.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(bufferutil@4.1.0)(react@19.2.6)(utf-8-validate@5.0.10)
@@ -703,6 +712,10 @@ importers:
         version: 6.0.3
 
   packages/shared:
+    dependencies:
+      '@upcraft/ponto':
+        specifier: workspace:*
+        version: link:../upcraft-ponto
     devDependencies:
       '@rlpapp/config':
         specifier: workspace:*
@@ -747,6 +760,15 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
+
+  packages/upcraft-ponto:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.8
+        version: 4.1.10(@edge-runtime/vm@5.0.0)(@types/node@25.6.2)(@vitest/browser-playwright@4.1.10)(@vitest/coverage-v8@4.1.10)(jsdom@29.1.1(@noble/hashes@2.2.0))(msw@2.14.5(@types/node@25.6.2)(typescript@6.0.3))(vite@8.2.1(@types/node@25.6.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.46.0)(tsx@4.23.12)(yaml@2.9.0))
 
 packages:
 
@@ -8265,6 +8287,7 @@ packages:
 
   fontfaceobserver@2.3.0:
     resolution: {integrity: sha512-6FPvD/IVyT4ZlNe7Wcn5Fb/4ChigpucKYSvD6a+0iMoLn2inpo711eyIcKjmDtE5XNcgAkSH9uN/nfAeZzHEfg==}
+    deprecated: No longer maintained. All modern browsers support the CSS Font Loading API (document.fonts and FontFace); use that instead.
 
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}

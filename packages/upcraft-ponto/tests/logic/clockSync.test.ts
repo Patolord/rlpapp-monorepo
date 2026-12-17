@@ -8,7 +8,7 @@ import {
   preferClockSample,
   type DeviceClockSample,
   type OfflineClockEvidence,
-} from "../src/rh/clockSync";
+} from "../../src/logic/clockSync";
 
 const T = Date.parse("2026-03-10T07:00:00-03:00");
 const MIN = 60_000;

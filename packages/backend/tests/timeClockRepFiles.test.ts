@@ -1,4 +1,4 @@
-import { afdPunchFields, afdPunchHash } from "@rlpapp/shared/rh/afd";
+import { afdPunchFields, afdPunchHash } from "@upcraft/ponto/afd";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { setup, withUser } from "./helpers";

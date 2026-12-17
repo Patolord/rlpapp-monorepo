@@ -9,7 +9,7 @@ import {
   type PunchPrompt,
   type PunchPromptOption,
   type PunchSlot,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import { useMutation } from "convex/react";
 import Constants from "expo-constants";
 import * as Location from "expo-location";

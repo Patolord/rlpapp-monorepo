@@ -1,0 +1,31 @@
+{
+  "name": "@upcraft/ponto",
+  "version": "0.1.0",
+  "description": "UpCraft Ponto: REP-P (Portaria MTP 671/2021) como componente Convex e a lógica pura do ponto",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "UpCraftCrew",
+  "type": "module",
+  "exports": {
+    "./afd": "./src/logic/afd.ts",
+    "./clockSync": "./src/logic/clockSync.ts",
+    "./missedRequests": "./src/logic/missedRequests.ts",
+    "./pontoDay": "./src/logic/pontoDay.ts",
+    "./punchFlags": "./src/logic/punchFlags.ts",
+    "./punchReceipt": "./src/logic/punchReceipt.ts",
+    "./repFiles": "./src/logic/repFiles.ts",
+    "./repSignature": "./src/logic/repSignature.ts",
+    "./sha256": "./src/logic/sha256.ts",
+    "./timeClockReminders": "./src/logic/timeClockReminders.ts",
+    "./timeSheet": "./src/logic/timeSheet.ts",
+    "./workSchedules": "./src/logic/workSchedules.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "^4.1.8"
+  }
+}

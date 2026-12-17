@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULT_WORK_SCHEDULE } from "../src/rh/pontoDay";
+import { DEFAULT_WORK_SCHEDULE } from "../../src/logic/pontoDay";
 import {
   aejDayMarks,
   brtInstant,
@@ -17,7 +17,7 @@ import {
   type RepDeveloper,
   type RepEmployer,
   splitPeriod,
-} from "../src/rh/repFiles";
+} from "../../src/logic/repFiles";
 
 const employer: RepEmployer = {
   document: "11222333000181",

@@ -1,11 +1,11 @@
 /**
  * Ponto: arquivos fiscais (AFD e AEJ). Os leiautes ficam em
- * `@rlpapp/shared/rh/repFiles` e `@rlpapp/shared/rh/afd`; aqui, a
+ * `@upcraft/ponto/repFiles` e `@upcraft/ponto/afd`; aqui, a
  * identificação do empregador, o CPF de quem bate ponto e a leitura das
  * marcações para o AEJ. A leitura do AFD fica em `timeClockAfd.ts`.
  */
 
-import { classifyDay, type ClassifiedDay, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import { classifyDay, type ClassifiedDay, type WorkSchedule } from "@upcraft/ponto/pontoDay";
 import {
   aejDayMarks,
   brtInstant,
@@ -16,7 +16,7 @@ import {
   type AejDayItem,
   type AejMark,
   type StoredRepIdentity,
-} from "@rlpapp/shared/rh/repFiles";
+} from "@upcraft/ponto/repFiles";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";

@@ -15,8 +15,8 @@ import {
   formatMinute,
   PUNCH_ROLE_LABEL,
   type DeclarableRole,
-} from "@rlpapp/shared/rh/pontoDay";
-import { canRequestMissed, MISSED_REASON_MAX_LENGTH } from "@rlpapp/shared/rh/missedRequests";
+} from "@upcraft/ponto/pontoDay";
+import { canRequestMissed, MISSED_REASON_MAX_LENGTH } from "@upcraft/ponto/missedRequests";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";

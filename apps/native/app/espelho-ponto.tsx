@@ -1,5 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { WEEKDAY_SHORT_LABELS } from "@rlpapp/shared/rh/timeClockReminders";
+import { WEEKDAY_SHORT_LABELS } from "@upcraft/ponto/timeClockReminders";
 import {
   describeContractual,
   describeTreatedPairs,
@@ -7,8 +7,8 @@ import {
   timeSheetMonthLabel,
   treatmentNotes,
   type TimeSheetDay,
-} from "@rlpapp/shared/rh/timeSheet";
-import { formatDuration } from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/timeSheet";
+import { formatDuration } from "@upcraft/ponto/workSchedules";
 import { useAction, useQuery } from "convex/react";
 import { Stack } from "expo-router";
 import { ChevronLeft, ChevronRight, Share2 } from "lucide-react-native";

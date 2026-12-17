@@ -11,8 +11,8 @@
  * (`clearTimeClockReminders`), para não ficar um "marque a entrada" velho.
  */
 
-import type { PunchRole } from "@rlpapp/shared/rh/pontoDay";
-import { parseTimeOfDay } from "@rlpapp/shared/rh/timeClockReminders";
+import type { PunchRole } from "@upcraft/ponto/pontoDay";
+import { parseTimeOfDay } from "@upcraft/ponto/timeClockReminders";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { hasPermission } from "../../lib/rbac";

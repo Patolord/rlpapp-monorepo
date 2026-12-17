@@ -10,8 +10,8 @@
  */
 
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { formatMinute } from "@rlpapp/shared/rh/pontoDay";
-import { PTRP_NAME, PTRP_VERSION } from "@rlpapp/shared/rh/repFiles";
+import { formatMinute } from "@upcraft/ponto/pontoDay";
+import { PTRP_NAME, PTRP_VERSION } from "@upcraft/ponto/repFiles";
 import {
   describeContractual,
   describeTreatedPairs,
@@ -21,9 +21,9 @@ import {
   TIME_SHEET_STATUS_LABEL,
   timeSheetMonthLabel,
   treatmentNotes,
-} from "@rlpapp/shared/rh/timeSheet";
-import { formatDuration } from "@rlpapp/shared/rh/workSchedules";
-import { WEEKDAY_SHORT_LABELS } from "@rlpapp/shared/rh/timeClockReminders";
+} from "@upcraft/ponto/timeSheet";
+import { formatDuration } from "@upcraft/ponto/workSchedules";
+import { WEEKDAY_SHORT_LABELS } from "@upcraft/ponto/timeClockReminders";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import type { TimeSheetView } from "./timeClockSheet";
 

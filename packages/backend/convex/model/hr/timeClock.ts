@@ -2,7 +2,7 @@ import { ruleViolation } from "../../lib/domainErrors";
 /**
  * Ponto: regras puras (sem acesso a `ctx`). Datas civis em Brasília, resumo do
  * dia, situação "agora" de cada pessoa e agregação de homem-dia. O papel de
- * cada marcação vem de `@rlpapp/shared/rh/pontoDay` (lido em
+ * cada marcação vem de `@upcraft/ponto/pontoDay` (lido em
  * `timeClockDay.ts`); o acesso a dados fica em `timeClockDb.ts`; a marcação em
  * si, em `convex/timeClockPunch.ts`.
  */
@@ -13,7 +13,7 @@ import {
   type DayStatus,
   type PunchRole,
   type PunchSlot,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 
 // ---------------------------------------------------------------------------
 // Datas (Brasília)
@@ -77,7 +77,7 @@ export function monthRange(year: number, month: number): { from: string; to: str
 
 /**
  * As quatro marcações da jornada. O papel de cada marcação vem da leitura do
- * dia (`@rlpapp/shared/rh/pontoDay`), não da ordem em que foi feita.
+ * dia (`@upcraft/ponto/pontoDay`), não da ordem em que foi feita.
  */
 export type PunchKind = PunchSlot;
 export type { PunchRole };
