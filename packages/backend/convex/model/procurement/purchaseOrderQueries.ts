@@ -45,6 +45,8 @@ export const purchaseOrderItemValidator = v.object({
   projectSlug: v.union(v.string(), v.null()),
   supplierId: v.union(v.id("suppliers"), v.null()),
   supplierName: v.string(),
+  /** Nome como está na OC, quando o fornecedor não está no cadastro. */
+  supplierNameRaw: v.union(v.string(), v.null()),
   discipline: v.union(v.string(), v.null()),
   description: v.union(v.string(), v.null()),
   amountCents: v.number(),
@@ -79,6 +81,7 @@ export const purchaseOrderDetailValidator = v.object({
       projectId: v.id("projects"),
       projectName: v.string(),
       projectLegacyNumber: v.union(v.number(), v.null()),
+      projectSlug: v.union(v.string(), v.null()),
     })
   ),
   createdAt: v.number(),
@@ -122,6 +125,7 @@ async function toItem(
     projectSlug: project?.slug ?? null,
     supplierId: order.supplierId ?? null,
     supplierName: supplier?.name ?? order.supplierNameRaw ?? "Fornecedor não informado",
+    supplierNameRaw: order.supplierNameRaw ?? null,
     discipline: order.discipline ?? null,
     description: order.description ?? null,
     amountCents: order.amountCents,
@@ -303,6 +307,7 @@ export async function getPurchaseOrder(
       projectId: other.projectId,
       projectName: project?.name ?? "Obra removida",
       projectLegacyNumber: project?.legacyNumber ?? null,
+      projectSlug: project?.slug ?? null,
     });
   }
   return {

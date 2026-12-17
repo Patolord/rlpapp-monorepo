@@ -73,6 +73,7 @@ import { Route as ComprasFilaRevisaoIndexRouteImport } from './routes/compras/fi
 import { Route as ComprasFornecedoresIndexRouteImport } from './routes/compras/fornecedores/index'
 import { Route as ComprasHistoricoMaterialIdRouteImport } from './routes/compras/historico/$materialId'
 import { Route as ComprasMateriaisIndexRouteImport } from './routes/compras/materiais/index'
+import { Route as ComprasOrdensIndexRouteImport } from './routes/compras/ordens/index'
 import { Route as ComprasTakeoffsIndexRouteImport } from './routes/compras/takeoffs/index'
 import { Route as EngenhariaEquipamentoIdRouteImport } from './routes/engenharia/equipamento/$id'
 import { Route as EngenhariaObrasIndexRouteImport } from './routes/engenharia/obras/index'
@@ -452,6 +453,11 @@ const ComprasMateriaisIndexRoute = ComprasMateriaisIndexRouteImport.update({
   path: '/materiais/',
   getParentRoute: () => ComprasRouteRoute,
 } as any)
+const ComprasOrdensIndexRoute = ComprasOrdensIndexRouteImport.update({
+  id: '/ordens/',
+  path: '/ordens/',
+  getParentRoute: () => ComprasRouteRoute,
+} as any)
 const ComprasTakeoffsIndexRoute = ComprasTakeoffsIndexRouteImport.update({
   id: '/takeoffs/',
   path: '/takeoffs/',
@@ -808,6 +814,7 @@ export interface FileRoutesByFullPath {
   '/compras/fila-revisao/': typeof ComprasFilaRevisaoIndexRoute
   '/compras/fornecedores/': typeof ComprasFornecedoresIndexRoute
   '/compras/materiais/': typeof ComprasMateriaisIndexRoute
+  '/compras/ordens/': typeof ComprasOrdensIndexRoute
   '/compras/takeoffs/': typeof ComprasTakeoffsIndexRoute
   '/engenharia/obras/': typeof EngenhariaObrasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
@@ -907,6 +914,7 @@ export interface FileRoutesByTo {
   '/compras/fila-revisao': typeof ComprasFilaRevisaoIndexRoute
   '/compras/fornecedores': typeof ComprasFornecedoresIndexRoute
   '/compras/materiais': typeof ComprasMateriaisIndexRoute
+  '/compras/ordens': typeof ComprasOrdensIndexRoute
   '/compras/takeoffs': typeof ComprasTakeoffsIndexRoute
   '/engenharia/obras': typeof EngenhariaObrasIndexRoute
   '/engenharia/relatorios': typeof EngenhariaRelatoriosIndexRoute
@@ -1023,6 +1031,7 @@ export interface FileRoutesById {
   '/compras/fila-revisao/': typeof ComprasFilaRevisaoIndexRoute
   '/compras/fornecedores/': typeof ComprasFornecedoresIndexRoute
   '/compras/materiais/': typeof ComprasMateriaisIndexRoute
+  '/compras/ordens/': typeof ComprasOrdensIndexRoute
   '/compras/takeoffs/': typeof ComprasTakeoffsIndexRoute
   '/engenharia/obras/': typeof EngenhariaObrasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
@@ -1140,6 +1149,7 @@ export interface FileRouteTypes {
     | '/compras/fila-revisao/'
     | '/compras/fornecedores/'
     | '/compras/materiais/'
+    | '/compras/ordens/'
     | '/compras/takeoffs/'
     | '/engenharia/obras/'
     | '/engenharia/relatorios/'
@@ -1239,6 +1249,7 @@ export interface FileRouteTypes {
     | '/compras/fila-revisao'
     | '/compras/fornecedores'
     | '/compras/materiais'
+    | '/compras/ordens'
     | '/compras/takeoffs'
     | '/engenharia/obras'
     | '/engenharia/relatorios'
@@ -1354,6 +1365,7 @@ export interface FileRouteTypes {
     | '/compras/fila-revisao/'
     | '/compras/fornecedores/'
     | '/compras/materiais/'
+    | '/compras/ordens/'
     | '/compras/takeoffs/'
     | '/engenharia/obras/'
     | '/engenharia/relatorios/'
@@ -1877,6 +1889,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ComprasMateriaisIndexRouteImport
       parentRoute: typeof ComprasRouteRoute
     }
+    '/compras/ordens/': {
+      id: '/compras/ordens/'
+      path: '/ordens'
+      fullPath: '/compras/ordens/'
+      preLoaderRoute: typeof ComprasOrdensIndexRouteImport
+      parentRoute: typeof ComprasRouteRoute
+    }
     '/compras/takeoffs/': {
       id: '/compras/takeoffs/'
       path: '/takeoffs'
@@ -2260,6 +2279,7 @@ interface ComprasRouteRouteChildren {
   ComprasFilaRevisaoIndexRoute: typeof ComprasFilaRevisaoIndexRoute
   ComprasFornecedoresIndexRoute: typeof ComprasFornecedoresIndexRoute
   ComprasMateriaisIndexRoute: typeof ComprasMateriaisIndexRoute
+  ComprasOrdensIndexRoute: typeof ComprasOrdensIndexRoute
   ComprasTakeoffsIndexRoute: typeof ComprasTakeoffsIndexRoute
 }
 
@@ -2272,6 +2292,7 @@ const ComprasRouteRouteChildren: ComprasRouteRouteChildren = {
   ComprasFilaRevisaoIndexRoute: ComprasFilaRevisaoIndexRoute,
   ComprasFornecedoresIndexRoute: ComprasFornecedoresIndexRoute,
   ComprasMateriaisIndexRoute: ComprasMateriaisIndexRoute,
+  ComprasOrdensIndexRoute: ComprasOrdensIndexRoute,
   ComprasTakeoffsIndexRoute: ComprasTakeoffsIndexRoute,
 }
 
