@@ -28,6 +28,10 @@ type ChainIssue = FunctionReturnType<typeof api.timeClock.verifyPunchChain>["iss
 type ChainResult = {
   checked: number;
   legacy: number;
+  /** Marcações com o hash do AFD ainda em cálculo (migração). */
+  afdPending: number;
+  /** NSR usados por eventos do REP (não são marcações). */
+  events: number;
   issues: ChainIssue[];
   /** Última marcação conferida: o resultado vale para a cadeia até ela. */
   lastNsr: number | null;
@@ -52,11 +56,12 @@ function signalText(signal: Signal): string {
 }
 
 const CHAIN_ISSUE_LABEL: Record<ChainIssue["kind"], string> = {
-  gap: "NSR faltando (marcação apagada)",
+  gap: "NSR faltando (marcação ou evento apagado)",
   hash_mismatch: "Marcação alterada (hash não confere)",
   time_mismatch: "Data ou hora diferente do instante registrado",
   broken_link: "Elo quebrado com a marcação anterior",
   duplicate_nsr: "NSR repetido",
+  afd_hash_mismatch: "Hash do comprovante (AFD) não confere",
 };
 
 function chainIssueText(issue: ChainIssue): string {
@@ -81,7 +86,15 @@ function useChainCheck() {
     setRunning(true);
     setResult(null);
     try {
-      const total: ChainResult = { checked: 0, legacy: 0, issues: [], lastNsr: null, lastHash: null };
+      const total: ChainResult = {
+        checked: 0,
+        legacy: 0,
+        afdPending: 0,
+        events: 0,
+        issues: [],
+        lastNsr: null,
+        lastHash: null,
+      };
       let fromNsr: number | null = 1;
       while (fromNsr !== null) {
         const batch: FunctionReturnType<typeof api.timeClock.verifyPunchChain> = await convex.query(
@@ -90,6 +103,8 @@ function useChainCheck() {
         );
         total.checked += batch.checked;
         total.legacy += batch.legacy;
+        total.afdPending += batch.afdPending;
+        total.events += batch.events;
         total.issues.push(...batch.issues);
         if (batch.lastNsr !== null) {
           total.lastNsr = batch.lastNsr;
@@ -216,7 +231,11 @@ function MonthIntegrityContent({ year, month }: { year: number; month: number })
                     <span className="text-sm text-emerald-700">
                       {chain.result.checked} marcações conferidas, nenhum problema
                       {chain.result.legacy > 0
-                        ? ` (${chain.result.legacy} antigas, de antes da cadeia).`
+                        ? ` (${chain.result.legacy} antigas, de antes da cadeia)`
+                        : ""}
+                      {chain.result.events > 0 ? `; ${chain.result.events} eventos do REP` : ""}
+                      {chain.result.afdPending > 0
+                        ? `; ${chain.result.afdPending} com o hash do comprovante ainda em cálculo.`
                         : "."}
                     </span>
                   ) : (

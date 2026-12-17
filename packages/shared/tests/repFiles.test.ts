@@ -2,12 +2,8 @@ import { describe, expect, test } from "vitest";
 import { DEFAULT_WORK_SCHEDULE } from "../src/rh/pontoDay";
 import {
   aejDayMarks,
-  afdHeader,
-  afdPunchFields,
-  afdTrailer,
   brtInstant,
   buildAej,
-  buildAfd,
   contractualHours,
   crc16Kermit,
   encodeLatin1,
@@ -56,57 +52,6 @@ describe("campos", () => {
     expect(latin1Text("José da Conceição | Obra\r\nA")).toBe("José da Conceição Obra A");
     expect(latin1Text("Obra 🚧")).toBe("Obra ?");
     expect([...encodeLatin1("Ação")]).toEqual([0x41, 0xe7, 0xe3, 0x6f]);
-  });
-});
-
-describe("AFD", () => {
-  test("cabeçalho de 302 caracteres com CRC", () => {
-    const header = afdHeader({ employer, developer, from: "2026-03-01", to: "2026-03-31", generatedAt: GENERATED });
-    expect(header).toHaveLength(302);
-    expect(header.slice(0, 11)).toBe("0000000001" + "1");
-    expect(header.slice(11, 25)).toBe("11222333000181");
-    expect(header.slice(25, 39)).toBe(" ".repeat(14)); // sem CNO/CAEPF
-    expect(header.slice(39, 189).trimEnd()).toBe("RLP Engenharia Ltda");
-    expect(header.slice(189, 206)).toBe("5120260012345    ");
-    expect(header.slice(206, 226)).toBe("2026-03-012026-03-31");
-    expect(header.slice(226, 250)).toBe("2026-04-01T09:30:00-0300");
-    expect(header.slice(250, 253)).toBe("004");
-    expect(header.slice(298)).toBe(crc16Kermit(header.slice(0, 298)));
-  });
-
-  test("campos do registro 7 e trailer", () => {
-    const fields = afdPunchFields({
-      nsr: 42,
-      punchedAt: Date.parse("2026-03-10T07:02:10-03:00"),
-      cpf: "52998224725",
-      recordedAt: Date.parse("2026-03-10T07:02:11-03:00"),
-      offline: true,
-    });
-    expect(fields).toBe(
-      "000000042" + "7" + "2026-03-10T07:02:00-0300" + "052998224725" + "2026-03-10T07:02:00-0300" + "01" + "1"
-    );
-    expect(fields).toHaveLength(73);
-    const trailer = afdTrailer({ punches: 3 });
-    expect(trailer).toHaveLength(64);
-    expect(trailer).toBe("999999999" + "000000000".repeat(5) + "000000003" + "9");
-  });
-
-  test("arquivo: linhas em CR LF e assinatura no fim", () => {
-    const file = buildAfd({
-      employer,
-      developer,
-      from: "2026-03-01",
-      to: "2026-03-31",
-      generatedAt: GENERATED,
-      punchRecords: ["R1", "R2"],
-    });
-    const lines = file.split("\r\n");
-    expect(lines).toHaveLength(6); // cabeçalho, 2 marcações, trailer, assinatura, vazio após o último CR LF
-    expect(lines[1]).toBe("R1");
-    expect(lines[3]!.slice(54, 63)).toBe("000000002");
-    expect(lines[4]).toBe(REP_SIGNATURE_LINE);
-    expect(lines[4]).toHaveLength(100);
-    expect(lines[5]).toBe("");
   });
 });
 
@@ -246,6 +191,7 @@ describe("identificação", () => {
       employerDocument: "11222333000181",
       employerName: "RLP Engenharia Ltda",
       cnoOrCaepf: null,
+      serviceLocation: null,
       inpiNumber: null,
       developerDocument: null,
       developerName: null,
@@ -259,7 +205,7 @@ describe("identificação", () => {
 
   test("a assinatura é de quem desenvolveu cada programa, mesmo quando é terceiro", () => {
     const resolved = resolveRepIdentity({
-      employerDocument: employer.document, employerName: employer.name, cnoOrCaepf: null,
+      employerDocument: employer.document, employerName: employer.name, cnoOrCaepf: null, serviceLocation: null,
       inpiNumber: employer.inpiNumber, developerDocument: "52998224725",
       developerName: "Desenvolvedor", developerEmail: developer.email,
     });
@@ -278,6 +224,7 @@ describe("identificação", () => {
       employerDocument: "11222333000181",
       employerName: "RLP Engenharia Ltda",
       cnoOrCaepf: null,
+      serviceLocation: null,
       inpiNumber: null,
       developerDocument: null,
       developerName: null,

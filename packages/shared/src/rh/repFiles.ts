@@ -6,13 +6,13 @@
  * terminadas em CR LF e saem sem assinatura: a assinatura CAdES (.p7s) com o
  * certificado ICP-Brasil do desenvolvedor é feita fora do app.
  *
- * Só funções puras: o backend monta os registros de marcação (precisa da
- * cadeia inteira de NSR) e o web junta o arquivo e baixa.
+ * Aqui ficam os campos comuns, a identificação e o AEJ; os registros do AFD
+ * ficam em `afd.ts`. Só funções puras: o backend lê os registros e o web
+ * junta o arquivo e baixa.
  */
 
 import type { PunchRole, WorkSchedule } from "./pontoDay";
 
-export const AFD_LAYOUT_VERSION = "004";
 export const AEJ_LAYOUT_VERSION = "002";
 
 /** Última linha dos dois arquivos no REP-P (a assinatura vai no .p7s). */
@@ -21,9 +21,6 @@ export const REP_SIGNATURE_LINE = "ASSINATURA_DIGITAL_EM_ARQUIVO_P7S".padEnd(100
 /** Identificação do programa (registro "08" do AEJ). */
 export const PTRP_NAME = "RLP App - Ponto";
 export const PTRP_VERSION = "1.0";
-
-/** Coletor da marcação no AFD: "01" = aplicativo mobile. */
-export const AFD_COLLECTOR_MOBILE = "01";
 
 // ---------------------------------------------------------------------------
 // CPF / CNPJ
@@ -168,6 +165,11 @@ export type StoredRepIdentity = {
   employerDocument: string | null;
   employerName: string | null;
   cnoOrCaepf: string | null;
+  /**
+   * Local da prestação do serviço ou endereço do estabelecimento (registro "2"
+   * do AFD e comprovante, quando a marcação não é numa obra).
+   */
+  serviceLocation: string | null;
   inpiNumber: string | null;
   developerDocument: string | null;
   developerName: string | null;
@@ -218,110 +220,6 @@ export function resolveRepIdentity(stored: StoredRepIdentity | null): {
     email: developerEmail,
   };
   return { employer, developer, blocking, aejBlocking, unofficial };
-}
-
-// ---------------------------------------------------------------------------
-// AFD
-// ---------------------------------------------------------------------------
-
-export function afdFileName(employer: RepEmployer): string {
-  return `AFD${onlyDigits(employer.inpiNumber)}${onlyDigits(employer.document)}REP_P.txt`;
-}
-
-function withCrc(record: string): string {
-  return record + crc16Kermit(record);
-}
-
-/** Registro "1" (cabeçalho), 302 caracteres. */
-export function afdHeader(input: {
-  employer: RepEmployer;
-  developer: RepDeveloper;
-  from: string;
-  to: string;
-  generatedAt: number;
-}): string {
-  const { employer, developer } = input;
-  const cnoOrCaepf = onlyDigits(employer.cnoOrCaepf);
-  return withCrc(
-    "000000000" +
-      "1" +
-      taxIdType(employer.document) +
-      fixed(onlyDigits(employer.document), 14) +
-      (cnoOrCaepf ? zeroPad(cnoOrCaepf, 14) : fixed("", 14)) +
-      fixed(employer.name, 150) +
-      fixed(onlyDigits(employer.inpiNumber), 17) +
-      input.from +
-      input.to +
-      repDateTime(input.generatedAt) +
-      AFD_LAYOUT_VERSION +
-      taxIdType(developer.document) +
-      fixed(onlyDigits(developer.document), 14) +
-      fixed("", 30)
-  );
-}
-
-export type AfdPunch = {
-  nsr: number;
-  /** Horário da marcação. */
-  punchedAt: number;
-  /** Só dígitos (11). */
-  cpf: string;
-  /** Quando o servidor gravou a marcação. */
-  recordedAt: number;
-  offline: boolean;
-};
-
-/** Campos 1 a 7 do registro "7" (73 caracteres): a parte que entra no hash. */
-export function afdPunchFields(punch: AfdPunch): string {
-  if (!isValidCpf(punch.cpf)) throw new Error("CPF inválido na marcação do AFD");
-  return (
-    zeroPad(punch.nsr, 9) +
-    "7" +
-    repDateTime(punch.punchedAt) +
-    zeroPad(punch.cpf, 12) +
-    repDateTime(punch.recordedAt) +
-    AFD_COLLECTOR_MOBILE +
-    (punch.offline ? "1" : "0")
-  );
-}
-
-/**
- * Texto do hash do registro "7": campos 1 a 7 seguidos do hash do registro
- * "7" anterior (vazio no primeiro). O SHA-256 fica com quem chama.
- */
-export function afdPunchHashInput(fields: string, previousHash: string): string {
-  return fields + previousHash;
-}
-
-/** Registro "9" (trailer). Este REP-P só grava registros do tipo "7". */
-export function afdTrailer(counts: { punches: number }): string {
-  return (
-    "999999999" +
-    zeroPad(0, 9) + // tipo 2
-    zeroPad(0, 9) + // tipo 3
-    zeroPad(0, 9) + // tipo 4
-    zeroPad(0, 9) + // tipo 5
-    zeroPad(0, 9) + // tipo 6
-    zeroPad(counts.punches, 9) +
-    "9"
-  );
-}
-
-export function buildAfd(input: {
-  employer: RepEmployer;
-  developer: RepDeveloper;
-  from: string;
-  to: string;
-  generatedAt: number;
-  /** Registros "7" já prontos, em ordem de NSR. */
-  punchRecords: string[];
-}): string {
-  return joinRecords([
-    afdHeader(input),
-    ...input.punchRecords,
-    afdTrailer({ punches: input.punchRecords.length }),
-    REP_SIGNATURE_LINE,
-  ]);
 }
 
 // ---------------------------------------------------------------------------

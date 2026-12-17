@@ -299,6 +299,9 @@ export const hrTables = {
         employerName: v.string(),
         // CNO (12 dígitos) ou CAEPF (14 dígitos), quando existir.
         cnoOrCaepf: v.optional(v.string()),
+        // Local da prestação do serviço ou endereço do estabelecimento (registro
+        // "2" do AFD; no comprovante, quando a marcação não é numa obra).
+        serviceLocation: v.optional(v.string()),
         // Registro do programa no INPI (REP-P); sem ele os arquivos não são oficiais.
         inpiNumber: v.optional(v.string()),
         // Desenvolvedor do programa; ausente = o próprio empregador.
@@ -324,7 +327,8 @@ export const hrTables = {
     .index("by_user_and_through", ["userId", "through"])
     .index("by_through", ["through"])
     .index("by_cpf", ["cpf"]),
-  // Contadores monotônicos do ponto (ex.: NSR das marcações).
+  // Contadores monotônicos do ponto. "nsr": o NSR do REP-P, uma sequência só
+  // para as marcações (`clockPunches`) e os eventos da ARP (`clockRepEvents`).
   timeClockCounters: defineTable({
     key: v.string(),
     value: v.number(),
@@ -371,9 +375,18 @@ export const hrTables = {
     appVersion: v.optional(v.string()),
     // Alertas da marcação (sem foto, sem localização, relógio divergente...).
     flags: v.optional(v.array(timeClockPunchFlag)),
-    // Comprovante: número sequencial e hash SHA-256 da marcação.
+    // NSR (sequência única com `clockRepEvents`) e hash da cadeia interna.
     nsr: v.number(),
     hash: v.string(),
+    // Registro "7" do AFD, gravado na marcação (Anexo IX, item 10): o CPF que
+    // a pessoa tinha (ausente = sem CPF cadastrado; zeros no AFD), a hora da
+    // gravação no servidor e o hash SHA-256 legal, encadeado ao `afdHash` da
+    // marcação de NSR anterior. É o hash do comprovante. Nas marcações de antes
+    // do REP-P os três vêm da migração `backfillPunchAfdHashes`; `afdHash`
+    // ausente = ainda não calculado.
+    cpf: v.optional(v.string()),
+    recordedAt: v.optional(v.number()),
+    afdHash: v.optional(v.string()),
     // Cadeia: com `hashVersion` 2, o hash cobre o conteúdo da marcação e o
     // hash da marcação de NSR anterior (`prevHash`), então mudar ou apagar
     // uma marcação quebra a cadeia. Sem versão: hash antigo, só do NSR,
@@ -386,6 +399,55 @@ export const hrTables = {
     .index("by_date", ["date"])
     .index("by_user_and_date", ["userId", "date"])
     .index("by_client_punch_id", ["clientPunchId"]),
+  // ARP (Armazenamento de Registro de Ponto, Anexo IX, itens 6.1 a 6.4): as
+  // operações do REP-P que não são marcação, cada uma com o NSR seguinte da
+  // mesma sequência das marcações. Nunca mudam nem são apagadas. Viram os
+  // registros "2", "5" e "6" do AFD.
+  clockRepEvents: defineTable(
+    v.union(
+      v.object({
+        nsr: v.number(),
+        // Registro "2": inclusão ou alteração da identificação do empregador.
+        recordType: v.literal("2"),
+        recordedAt: v.number(),
+        // Quem fez a operação; ausente = o sistema (migração).
+        actorUserId: v.optional(v.id("users")),
+        // CPF do responsável no ponto (só dígitos), quando ele tem; senão, zeros.
+        responsibleCpf: v.optional(v.string()),
+        employerDocument: v.string(),
+        cnoOrCaepf: v.optional(v.string()),
+        employerName: v.string(),
+        serviceLocation: v.optional(v.string()),
+      }),
+      v.object({
+        nsr: v.number(),
+        // Registro "5": inclusão (I), alteração (A) ou exclusão (E) de empregado
+        // no REP (liberar ou retirar a marcação, trocar CPF ou nome).
+        recordType: v.literal("5"),
+        recordedAt: v.number(),
+        actorUserId: v.optional(v.id("users")),
+        responsibleCpf: v.optional(v.string()),
+        operation: v.union(v.literal("I"), v.literal("A"), v.literal("E")),
+        userId: v.id("users"),
+        cpf: v.string(),
+        name: v.string(),
+      }),
+      v.object({
+        nsr: v.number(),
+        // Registro "6": evento sensível ("02" retorno de energia, "07"
+        // disponibilidade e "08" indisponibilidade de serviço).
+        recordType: v.literal("6"),
+        recordedAt: v.number(),
+        actorUserId: v.optional(v.id("users")),
+        eventCode: v.union(v.literal("02"), v.literal("07"), v.literal("08")),
+        // Observação de quem registrou (não vai no AFD).
+        note: v.optional(v.string()),
+      })
+    )
+  )
+    .index("by_nsr", ["nsr"])
+    .index("by_recordType_and_nsr", ["recordType", "nsr"])
+    .index("by_userId_and_nsr", ["userId", "nsr"]),
   // Resumo diário por usuário (só dias com marcação), recalculado a cada
   // marcação. Base do relatório mensal de homem-dia.
   clockDays: defineTable({

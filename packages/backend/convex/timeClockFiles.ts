@@ -1,18 +1,21 @@
 /**
  * Ponto: arquivos fiscais (AFD e AEJ), a identificação do empregador que vai
- * neles e o CPF de quem bate ponto. O web lê os dados por aqui e monta os
- * arquivos com `@rlpapp/shared/rh/repFiles`.
+ * neles, o CPF de quem bate ponto e os eventos da ARP do REP-P. O web lê os
+ * dados por aqui e monta os arquivos com `@rlpapp/shared/rh/afd` e
+ * `@rlpapp/shared/rh/repFiles`.
  */
 
 import { v } from "convex/values";
 import { pontoMutation, pontoQuery } from "./lib/rbac";
+import { recordSensitiveEvent as saveSensitiveEvent } from "./model/hr/timeClockArp";
+import { listRecentRepEvents, readAfdPage } from "./model/hr/timeClockAfd";
 import {
   getRepIdentityView,
   readAejData,
-  readAfdPage,
   setPersonCpf as savePersonCpf,
   updateRepIdentity,
 } from "./model/hr/timeClockRepFiles";
+import { repEventValidator } from "./model/hr/timeClockValidators";
 import { timeClockWorkSchedule } from "./schema/hr";
 
 const nullableString = v.union(v.string(), v.null());
@@ -21,6 +24,7 @@ const repIdentityFields = {
   employerDocument: nullableString,
   employerName: nullableString,
   cnoOrCaepf: nullableString,
+  serviceLocation: nullableString,
   inpiNumber: nullableString,
   developerDocument: nullableString,
   developerName: nullableString,
@@ -58,26 +62,46 @@ export const setPersonCpf = pontoMutation({
 });
 
 /**
- * Um lote dos registros "7" do AFD. Chame com `afterNsr: 0` e
- * `previousHash: ""` e repita com `lastNsr`/`lastHash` até `done`.
- * Se faltar CPF, descarte os lotes e reinicie após o cadastro.
+ * Um lote dos registros do AFD ("2", "5", "6" e "7", em ordem de NSR).
+ * Chame com `afterNsr: 0` e repita com `lastNsr` até `done`. Os hashes são
+ * os gravados em cada marcação; `withoutCpf` lista quem marcou sem CPF
+ * cadastrado (o registro sai com zeros, não bloqueia).
  */
 export const getAfdPage = pontoQuery({
   args: {
     from: v.string(),
     to: v.string(),
     afterNsr: v.number(),
-    previousHash: v.string(),
     limit: v.optional(v.number()),
   },
   returns: v.object({
     records: v.array(v.string()),
     lastNsr: v.number(),
-    lastHash: v.string(),
     done: v.boolean(),
-    missingCpf: missingCpfValidator,
+    withoutCpf: missingCpfValidator,
   }),
   handler: async (ctx, args) => await readAfdPage(ctx, args),
+});
+
+/** Eventos mais recentes da ARP (empregador, empregados e eventos sensíveis). */
+export const listRepEvents = pontoQuery({
+  args: { limit: v.optional(v.number()) },
+  returns: v.array(repEventValidator),
+  handler: async (ctx, args) => await listRecentRepEvents(ctx, args.limit ?? 50),
+});
+
+/**
+ * Registra um evento sensível do REP-P na ARP (registro "6" do AFD):
+ * indisponibilidade ("08") e volta ("07") do serviço, ou retorno de
+ * energia ("02"), com uma observação que não vai no arquivo.
+ */
+export const recordSensitiveEvent = pontoMutation({
+  args: {
+    eventCode: v.union(v.literal("02"), v.literal("07"), v.literal("08")),
+    note: v.optional(v.string()),
+  },
+  returns: v.id("clockRepEvents"),
+  handler: async (ctx, args) => await saveSensitiveEvent(ctx, ctx.user, args),
 });
 
 /** Marcações lidas do período (até 62 dias) para o AEJ. */

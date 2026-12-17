@@ -20,12 +20,10 @@ import { hasPermission } from "../../lib/rbac";
 import { assertDateKey, toBrtDateKey, toBrtTimeLabel } from "./timeClock";
 import {
   getPunchByClientId,
-  getPunchByNsr,
   getSettings,
   listGeofencedProjects,
   listUserDayPunches,
   MAX_PUNCHES_PER_PERSON_DAY,
-  nextNsr,
   recomputeDaySummary,
 } from "./timeClockDb";
 import {
@@ -46,6 +44,8 @@ import {
   PHOTO_MAX_AGE_MS,
   PUNCH_EMPLOYER_ID,
 } from "./timeClockPunch";
+import { sealPunch } from "./timeClockArp";
+import { buildPunchReceiptData } from "./timeClockReceipt";
 import { clearTimeClockReminders } from "./timeClockReminders";
 import { missedReason, upsertMissedRequest } from "./timeClockReview";
 import { ruleViolation } from "../../lib/domainErrors";
@@ -75,7 +75,8 @@ async function toPunchRow(
     photoUrl,
     offline: punch.offline,
     nsr: punch.nsr,
-    hash: punch.hash,
+    // Hash do comprovante: o do registro "7" do AFD.
+    hash: punch.afdHash ?? null,
     flags: punch.flags ?? [],
     missedNotSent: missedNotSentOn([punch], punch.date),
   };
@@ -419,9 +420,10 @@ export async function registerPunch(
     projects
   );
 
-  // Comprovante: NSR e hash encadeado ao da marcação de NSR anterior.
-  const nsr = await nextNsr(ctx);
-  const prevHash = (await getPunchByNsr(ctx, nsr - 1))?.hash ?? "";
+  // NSR (a mesma sequência dos eventos da ARP), CPF e hash do registro "7"
+  // do AFD, encadeado ao da marcação anterior, e o hash da cadeia interna.
+  const sealed = await sealPunch(ctx, { userId: user._id, punchedAt, recordedAt: now, offline });
+  const { nsr, prevHash } = sealed;
   const storedFlags = normalizePunchFlags(flags);
   const latitude = hasPosition ? input.latitude : undefined;
   const longitude = hasPosition ? input.longitude : undefined;
@@ -471,6 +473,9 @@ export async function registerPunch(
     hash,
     hashVersion: 2,
     prevHash,
+    cpf: sealed.cpf,
+    recordedAt: now,
+    afdHash: sealed.afdHash,
   });
 
   // `missed` só tem itens quando há justificativa.
@@ -497,7 +502,10 @@ export async function registerPunch(
   return await receiptFor(ctx, inserted, false);
 }
 
-/** Comprovante, com o papel da marcação na leitura atual do dia. */
+/**
+ * Resposta da marcação: o comprovante (art. 79) e o papel da marcação na
+ * leitura atual do dia.
+ */
 async function receiptFor(ctx: QueryCtx, punch: Doc<"clockPunches">, duplicate: boolean) {
   const punches = await listUserDayPunches(ctx, punch.userId, punch.date);
   const loaded = await loadUserDay(ctx, {
@@ -518,9 +526,10 @@ async function receiptFor(ctx: QueryCtx, punch: Doc<"clockPunches">, duplicate: 
     geofenceStatus: punch.geofenceStatus,
     worksiteName: punch.projectName ?? null,
     nsr: punch.nsr,
-    hash: punch.hash,
+    hash: punch.afdHash ?? null,
     flags: punch.flags ?? [],
     duplicate,
     missedNotSent: punch.missedNotSent ?? 0,
+    comprovante: await buildPunchReceiptData(ctx, punch),
   };
 }

@@ -1,10 +1,9 @@
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import { afdFileName, buildAfd } from "@rlpapp/shared/rh/afd";
 import {
   aejFileName,
-  afdFileName,
   buildAej,
-  buildAfd,
   encodeLatin1,
   mergeAejChunks,
   resolveRepIdentity,
@@ -45,6 +44,8 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
   const [busy, setBusy] = useState<Kind | null>(null);
   const canWrite = useCan("rh.ponto.write");
   const [missingCpf, setMissingCpf] = useState<MissingCpf[]>([]);
+  // AFD gerado com marcações sem CPF (zeros no arquivo): só aviso.
+  const [afdWithoutCpf, setAfdWithoutCpf] = useState<MissingCpf[]>([]);
   const [editing, setEditing] = useState<MissingCpf | null>(null);
 
   const identity = stored === undefined ? null : resolveRepIdentity(stored);
@@ -56,30 +57,23 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
     const { employer, developer } = identity;
     setBusy(kind);
     setMissingCpf([]);
+    setAfdWithoutCpf([]);
     try {
       if (kind === "afd") {
         const records: string[] = [];
+        const withoutCpf = new Map<Id<"users">, MissingCpf>();
         let afterNsr = 0;
-        let previousHash = "";
         for (;;) {
-          const page = await convex.query(api.timeClockFiles.getAfdPage, {
-            from,
-            to,
-            afterNsr,
-            previousHash,
-          });
+          const page = await convex.query(api.timeClockFiles.getAfdPage, { from, to, afterNsr });
           records.push(...page.records);
-          if (page.missingCpf.length > 0) {
-            setMissingCpf(page.missingCpf);
-            return;
-          }
+          for (const person of page.withoutCpf) withoutCpf.set(person.userId, person);
           afterNsr = page.lastNsr;
-          previousHash = page.lastHash;
           if (page.done) break;
         }
-        const text = buildAfd({ employer, developer, from, to, generatedAt: Date.now(), punchRecords: records });
+        const text = buildAfd({ employer, developer, from, to, generatedAt: Date.now(), records });
         downloadText(text, afdFileName(employer));
-        toast.success(`AFD gerado com ${records.length} marcação(ões)`);
+        setAfdWithoutCpf([...withoutCpf.values()]);
+        toast.success(`AFD gerado com ${records.length} registro(s)`);
       } else {
         // Lido por semana, para o mês caber nos limites de uma leitura.
         const chunks = [];
@@ -122,8 +116,9 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
       <CardHeader className="gap-2">
         <CardTitle className="text-base">Arquivos fiscais</CardTitle>
         <p className="text-sm text-muted-foreground">
-          AFD (todas as marcações, com NSR e hash encadeado) e AEJ (marcações lidas como entrada e
-          saída, horários incluídos e jornada contratual) do mês, no leiaute da Portaria 671.
+          AFD (marcações e eventos do REP, com NSR e o hash de cada marcação) e AEJ (marcações lidas
+          como entrada e saída, horários incluídos e jornada contratual) do mês, no leiaute da
+          Portaria 671.
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -145,7 +140,7 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
         {missingCpf.length > 0 ? (
           <div className="space-y-1 text-sm">
             <p className="text-destructive">
-              Faltam CPFs para gerar o arquivo. O AFD também depende de marcações anteriores ao mês.
+              Faltam CPFs para gerar o arquivo.
               {canWrite ? " Informe os CPFs e gere de novo." : " Peça ao RH para preencher os CPFs."}
             </p>
             <ul>
@@ -161,6 +156,12 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
               ))}
             </ul>
           </div>
+        ) : null}
+        {afdWithoutCpf.length > 0 ? (
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            Marcações gravadas sem CPF saíram com zeros no AFD (o registro não muda depois):{" "}
+            {afdWithoutCpf.map((person) => person.personName).join(", ")}.
+          </p>
         ) : null}
         <PersonCpfDialog
           person={editing && { userId: editing.userId, name: editing.personName, cpf: null }}

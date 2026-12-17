@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 60 módulos, 469 funções públicas.
+// 60 módulos, 472 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -565,6 +565,8 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockFiles:getAejData": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockFiles:getAfdPage": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockFiles:getRepIdentity": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockFiles:listRepEvents": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockFiles:recordSensitiveEvent": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockFiles:saveRepIdentity": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockFiles:setPersonCpf": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockLocation:acknowledgeNotice": { kind: "permission", permission: "ponto.registrar" },
@@ -577,6 +579,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockPunch:getContext": { kind: "authenticated" },
   "timeClockPunch:myDays": { kind: "authenticated" },
   "timeClockPunch:myPunches": { kind: "authenticated" },
+  "timeClockPunch:myReceipt": { kind: "authenticated" },
   "timeClockPunch:register": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:requestMissed": { kind: "permission", permission: "ponto.registrar" },
   "timeClockSchedules:assign": { kind: "permission", permission: "rh.ponto.write" },

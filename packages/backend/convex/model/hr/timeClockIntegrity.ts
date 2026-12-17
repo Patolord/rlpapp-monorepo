@@ -2,9 +2,12 @@
  * Ponto (RH): integridade das marcações e sinais de "ponto britânico".
  *
  * - Cadeia de hashes: cada marcação nova (hash versão 2) cobre o próprio
- *   conteúdo e o hash da marcação de NSR anterior. `verifyPunchChain` refaz
- *   os hashes em ordem de NSR e aponta NSR faltando (marcação apagada), hash
- *   que não confere (marcação alterada) e elo quebrado.
+ *   conteúdo e o hash da marcação anterior (pelo NSR). `verifyPunchChain`
+ *   refaz os hashes em ordem de NSR e aponta NSR faltando (marcação ou evento
+ *   da ARP apagado), hash que não confere (marcação alterada) e elo quebrado.
+ *   Confere também o hash do registro "7" do AFD (o do comprovante), que tem
+ *   a sua própria cadeia. Os NSR entre as marcações são dos eventos da ARP
+ *   (`clockRepEvents`).
  * - Selo do mês: o NSR e o hash da última marcação da cadeia. Guardado fora
  *   do sistema (ex.: enviado ao contador ao fechar o mês), prova que nada
  *   antes dele mudou depois.
@@ -13,6 +16,7 @@
  *   os sinais mostram quem depende demais deles e horários repetidos.
  */
 
+import { afdPunchFields, afdPunchHash } from "@rlpapp/shared/rh/afd";
 import type { DeclarableRole } from "@rlpapp/shared/rh/pontoDay";
 import { formatMinute } from "@rlpapp/shared/rh/pontoDay";
 import { normalizePunchFlags, PUNCH_FLAGS, type PunchFlag } from "@rlpapp/shared/rh/punchFlags";
@@ -21,7 +25,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { ruleViolation } from "../../lib/domainErrors";
 import { monthRange, toBrtDateKey, toBrtTimeLabel } from "./timeClock";
-import { getPunchByNsr } from "./timeClockDb";
+import { afdPunchOf, listRepEventsInRange, previousPunch } from "./timeClockArp";
 import { buildChainedPunchHash, buildPunchHash, PUNCH_EMPLOYER_ID } from "./timeClockPunch";
 import type {
   timeClockChainCheckValidator,
@@ -62,8 +66,15 @@ export function expectedPunchHash(punch: Doc<"clockPunches">): string {
   });
 }
 
+/** Hash do registro "7" refeito a partir do que a marcação gravou e do hash anterior. */
+export function expectedAfdHash(punch: Doc<"clockPunches">, previousAfdHash: string): string {
+  return afdPunchHash(afdPunchFields(afdPunchOf(punch)), previousAfdHash);
+}
+
 const DEFAULT_CHAIN_BATCH = 500;
 const MAX_CHAIN_BATCH = 1000;
+/** Eventos da ARP lidos num lote (bem acima do que cabe entre 1000 marcações). */
+const MAX_CHAIN_EVENTS = 4000;
 
 type ChainIssue = TimeClockChainCheck["issues"][number];
 
@@ -80,6 +91,21 @@ function issueFor(kind: ChainIssue["kind"], punch: Doc<"clockPunches">): ChainIs
 
 function gapIssue(fromNsr: number, toNsr: number): ChainIssue {
   return { kind: "gap", nsr: fromNsr, toNsr, personName: null, date: null, timeLabel: null };
+}
+
+/** Faixas de NSR, de `from` a `to`, que nem marcação nem evento ocupam. */
+function gapsIn(used: Map<number, number>, from: number, to: number): ChainIssue[] {
+  const gaps: ChainIssue[] = [];
+  let start: number | null = null;
+  for (let nsr = from; nsr <= to + 1; nsr += 1) {
+    const missing = nsr <= to && !used.has(nsr);
+    if (missing && start === null) start = nsr;
+    if (!missing && start !== null) {
+      gaps.push(gapIssue(start, nsr - 1));
+      start = null;
+    }
+  }
+  return gaps;
 }
 
 /**
@@ -103,44 +129,75 @@ export async function verifyPunchChain(
     .take(limit + 1);
   const hasMore = batch.length > limit;
   const rows = hasMore ? batch.slice(0, limit) : batch;
+  const last = rows[rows.length - 1];
+
+  // Fim do lote: o NSR da última marcação lida ou, no fim da cadeia, o
+  // contador (quantos NSR já foram emitidos, inclusive para eventos).
+  // Marcações apagadas do fim ficam abaixo do contador e viram buraco.
+  const counter = hasMore
+    ? null
+    : await ctx.db
+        .query("timeClockCounters")
+        .withIndex("by_key", (q) => q.eq("key", "nsr"))
+        .unique();
+  const endNsr = hasMore ? last!.nsr : Math.max(counter?.value ?? 0, last?.nsr ?? 0);
+  let previous = input.fromNsr > 1 ? await previousPunch(ctx, input.fromNsr) : null;
+  // Os eventos desde a marcação anterior: ocupam os NSR entre as marcações.
+  const events = await listRepEventsInRange(ctx, {
+    afterNsr: Math.min(previous?.nsr ?? 0, input.fromNsr - 1),
+    toNsr: endNsr,
+    limit: MAX_CHAIN_EVENTS,
+  });
+  // Com eventos demais para um lote, os NSR depois do último lido não são conferidos aqui.
+  const checkedUntil =
+    events.length < MAX_CHAIN_EVENTS ? endNsr : Math.min(endNsr, events[events.length - 1]!.nsr);
 
   const issues: ChainIssue[] = [];
-  let previous = input.fromNsr > 1 ? await getPunchByNsr(ctx, input.fromNsr - 1) : null;
-  let expectedNsr = input.fromNsr;
+  const used = new Map<number, number>();
+  for (const event of events) used.set(event.nsr, (used.get(event.nsr) ?? 0) + 1);
+  // NSR vazio entre a marcação anterior e esta: o buraco já é apontado, e os
+  // elos com a anterior não se aplicam (a de verdade foi apagada).
+  const holeBefore = (nsr: number): boolean => {
+    for (let candidate = (previous?.nsr ?? nsr) + 1; candidate < nsr; candidate += 1) {
+      if (!used.has(candidate)) return true;
+    }
+    return false;
+  };
   let legacy = 0;
+  let afdPending = 0;
   for (const punch of rows) {
-    if (punch.nsr > expectedNsr) issues.push(gapIssue(expectedNsr, punch.nsr - 1));
-    if (punch.nsr < expectedNsr) issues.push(issueFor("duplicate_nsr", punch));
+    const uses = (used.get(punch.nsr) ?? 0) + 1;
+    used.set(punch.nsr, uses);
+    if (uses > 1) issues.push(issueFor("duplicate_nsr", punch));
     // O índice do mês e a hora exibida são derivados do instante protegido
     // pelo hash, tanto nas marcações antigas quanto nas encadeadas.
     if (punch.date !== toBrtDateKey(punch.punchedAt) || punch.timeLabel !== toBrtTimeLabel(punch.punchedAt)) {
       issues.push(issueFor("time_mismatch", punch));
     }
     if (expectedPunchHash(punch) !== punch.hash) issues.push(issueFor("hash_mismatch", punch));
+    const linked = !holeBefore(punch.nsr);
     if (punch.hashVersion === 2) {
-      // Elo: aponta para o hash da marcação de NSR anterior, se ela existe
-      // (se não existe, o NSR faltando já foi apontado).
-      const before = previous?.nsr === punch.nsr - 1 ? previous : null;
-      if (before && punch.prevHash !== before.hash) issues.push(issueFor("broken_link", punch));
+      // Elo: aponta para o hash da marcação anterior (a de NSR menor).
+      if (linked && previous && punch.prevHash !== previous.hash) issues.push(issueFor("broken_link", punch));
     } else {
       legacy += 1;
     }
+    // Hash do registro "7": encadeado ao da marcação anterior, desde o NSR 1.
+    if (punch.afdHash === undefined) {
+      afdPending += 1;
+    } else if (
+      linked &&
+      (!previous || previous.afdHash !== undefined) &&
+      expectedAfdHash(punch, previous?.afdHash ?? "") !== punch.afdHash
+    ) {
+      issues.push(issueFor("afd_hash_mismatch", punch));
+    }
     previous = punch;
-    expectedNsr = Math.max(expectedNsr, punch.nsr + 1);
   }
 
-  // Fim da cadeia: o contador diz quantos NSR já foram emitidos. Marcações
-  // apagadas do fim não deixam buraco no meio, mas ficam abaixo do contador.
-  if (!hasMore) {
-    const counter = await ctx.db
-      .query("timeClockCounters")
-      .withIndex("by_key", (q) => q.eq("key", "nsr"))
-      .unique();
-    const issued = counter?.value ?? 0;
-    if (issued >= expectedNsr) issues.push(gapIssue(expectedNsr, issued));
-  }
+  issues.push(...gapsIn(used, input.fromNsr, checkedUntil));
+  issues.sort((a, b) => a.nsr - b.nsr);
 
-  const last = rows[rows.length - 1];
   // O próximo lote começa no NSR seguinte: cópias do último NSR que ficaram
   // além deste lote seriam puladas, então são apontadas aqui.
   if (hasMore && last) {
@@ -156,6 +213,9 @@ export async function verifyPunchChain(
   return {
     checked: rows.length,
     legacy,
+    afdPending,
+    // Só os deste lote (os de antes do NSR inicial foram contados no anterior).
+    events: events.filter((event) => event.nsr >= input.fromNsr && event.nsr <= checkedUntil).length,
     lastNsr: last?.nsr ?? null,
     lastHash: last?.hash ?? null,
     nextNsr: hasMore && last ? last.nsr + 1 : null,
