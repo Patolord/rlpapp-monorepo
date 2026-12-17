@@ -20,6 +20,7 @@ export const timeClockSettingsValidator = v.object({
   photoRequired: v.boolean(),
   locationRequired: v.boolean(),
   duplicateWindowMinutes: v.number(),
+  missedRequestMaxAgeDays: v.number(),
   schedule: timeClockWorkSchedule,
   entryReminderTime: v.union(v.string(), v.null()),
   exitReminderTime: v.union(v.string(), v.null()),
@@ -293,6 +294,30 @@ export const pendingRequestValidator = v.object({
   note: v.union(v.string(), v.null()),
   revision: v.number(),
   createdAt: v.number(),
+  /** Esquecimentos da pessoa no mês do pedido (este incluído). */
+  monthMissedCount: v.number(),
+});
+
+/** Esquecimentos de cada pessoa no mês (`listMonthMissedCounts`). */
+export const monthMissedCountsValidator = v.object({
+  from: v.string(),
+  to: v.string(),
+  people: v.array(
+    v.object({
+      userId: v.id("users"),
+      personName: v.string(),
+      /** Horários esquecidos no mês (informados pela pessoa ou incluídos pelo RH). */
+      total: v.number(),
+      /** Dias com pelo menos um esquecimento. */
+      days: v.number(),
+      informed: v.number(),
+      /** Dos informados, quantos o RH recusou. */
+      rejected: v.number(),
+      /** Dos informados, quantos esperam o RH. */
+      pending: v.number(),
+      includedByRh: v.number(),
+    })
+  ),
 });
 
 // ---------------------------------------------------------------------------

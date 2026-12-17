@@ -27,6 +27,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const WHY = "Esqueci o celular";
 const POS = { latitude: -23.5290093, longitude: -46.6738077 };
 const OBRA = { ...POS, radiusMeters: 500 };
 
@@ -458,6 +459,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     await punchAt(worker, "12:05");
     const exit = await punchAt(worker, "17:10", {
       declaredRole: "saida",
+      missedReason: "Esqueci de marcar",
       missed: [{ role: "almoco_retorno", minute: 13 * 60 + 5 }],
     });
     expect(exit.kind).toBe("saida");
@@ -492,6 +494,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
   test("horário esquecido que não confere fica de fora sem impedir a marcação", async () => {
     const { worker, hr } = await seed();
     const receipt = await punchAt(worker, "12:00", {
+      missedReason: "Esqueci de marcar",
       missed: [
         { role: "entrada", minute: 13 * 60 },
         { role: "almoco_saida", minute: 11 * 60 },
@@ -517,6 +520,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     const receipt = await worker.mutation(api.timeClockPunch.register, {
       clientPunchId: "midnight",
       capturedAt,
+      missedReason: "Esqueci de marcar",
       missed: [{ role: "almoco_retorno", minute: 13 * 60 }],
       ...POS,
     });
@@ -535,6 +539,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     const receipt = await worker.mutation(api.timeClockPunch.register, {
       clientPunchId: "midnight-rejected",
       capturedAt,
+      missedReason: "Esqueci de marcar",
       missed: [{ role: "almoco_retorno", minute: 23 * 60 + 59 }],
       ...POS,
     });
@@ -558,9 +563,10 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     const { worker } = await seed();
     setClock("12:00");
     await expect(
-      worker.mutation(api.timeClockPunch.requestMissed, { date: DAY, role: "saida", minute: 17 * 60 })
+      worker.mutation(api.timeClockPunch.requestMissed, { date: DAY, role: "saida", minute: 17 * 60, reason: WHY })
     ).rejects.toThrow(/ainda não aconteceu/);
     const id = await worker.mutation(api.timeClockPunch.requestMissed, {
+      reason: WHY,
       date: DAY,
       role: "entrada",
       minute: 7 * 60,
@@ -574,7 +580,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
   test("dia só com horário informado entra nas pendências do dia", async () => {
     const { worker, hr } = await seed();
     setClock("12:00");
-    await worker.mutation(api.timeClockPunch.requestMissed, { date: DAY, role: "entrada", minute: 7 * 60 });
+    await worker.mutation(api.timeClockPunch.requestMissed, { date: DAY, role: "entrada", minute: 7 * 60, reason: WHY });
     const day = await hr.query(api.timeClock.getDay, { date: DAY, today: DAY });
     const person = day.people.find((p) => p.name === "Edilson Bispo");
     expect(person).toMatchObject({ present: false });
@@ -585,10 +591,10 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
   test("o RH decide sobre o horário que viu", async () => {
     const { worker, hr } = await seed();
     setClock("12:00");
-    await worker.mutation(api.timeClockPunch.requestMissed, { date: DAY, role: "entrada", minute: 7 * 60 });
+    await worker.mutation(api.timeClockPunch.requestMissed, { date: DAY, role: "entrada", minute: 7 * 60, reason: WHY });
     const [seen] = await hr.query(api.timeClock.listPendingMissed, {});
     // A pessoa corrige o horário antes do RH decidir.
-    await worker.mutation(api.timeClockPunch.requestMissed, { date: DAY, role: "entrada", minute: 7 * 60 + 30 });
+    await worker.mutation(api.timeClockPunch.requestMissed, { date: DAY, role: "entrada", minute: 7 * 60 + 30, reason: WHY });
     await expect(
       hr.mutation(api.timeClock.reviewMissed, { requestId: seen!._id, revision: seen!.revision, approve: true })
     ).rejects.toThrow(/mudou este horário/);
@@ -605,6 +611,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     const { worker, hr } = await seed();
     setClock("13:40");
     await worker.mutation(api.timeClockPunch.requestMissed, {
+      reason: WHY,
       date: DAY,
       role: "almoco_retorno",
       minute: 13 * 60 + 35,
@@ -614,6 +621,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
       clientPunchId: "late",
       capturedAt: Date.parse(`${DAY}T13:10:00-03:00`),
       offline: true,
+      missedReason: "Esqueci de marcar",
       missed: [{ role: "almoco_retorno", minute: 13 * 60 + 5 }],
       ...POS,
     });

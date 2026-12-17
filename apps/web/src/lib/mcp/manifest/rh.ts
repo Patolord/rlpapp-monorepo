@@ -116,6 +116,13 @@ export const RH_TOOLS: readonly ToolSpec[] = [
     title: "Time clock: month stats",
     description: "Man-days per person and per worksite for a month, with cost.",
   },
+  {
+    name: "get_time_clock_month_missed",
+    function: "timeClock:getMonthMissedCounts",
+    title: "Time clock: forgotten punches per person",
+    description:
+      "How many forgotten punches each person had in a month: times they informed in the app (with justification; pending, approved or rejected) and times HR added. Canceled requests do not count. HR is alerted from 3 in a month.",
+  },
 
   // --------------------------------------------------------------------------
   // Payroll lines, runs and loans

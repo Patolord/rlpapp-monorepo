@@ -139,14 +139,19 @@ export const myPunches = authedQuery({
  */
 export const myDays = authedQuery({
   args: { from: v.string(), to: v.string(), today: v.string() },
-  returns: v.object({ schedule: timeClockWorkSchedule, days: v.array(dayDetailValidator) }),
+  returns: v.object({
+    schedule: timeClockWorkSchedule,
+    /** Até quantos dias atrás dá para informar um horário esquecido. */
+    missedRequestMaxAgeDays: v.number(),
+    days: v.array(dayDetailValidator),
+  }),
   handler: async (ctx, args) => await listMyDays(ctx, ctx.user, args),
 });
 
 /**
- * Informa um horário que a pessoa esqueceu de marcar. Vai para o RH aprovar;
- * até lá aparece como pendente. Um pedido pendente da mesma posição é
- * atualizado.
+ * Informa um horário que a pessoa esqueceu de marcar, com justificativa e
+ * dentro do prazo do RH (Configurações). Vai para o RH aprovar; até lá aparece
+ * como pendente. Um pedido pendente da mesma posição é atualizado.
  */
 export const requestMissed = registrarPontoMutation({
   args: {
@@ -154,7 +159,8 @@ export const requestMissed = registrarPontoMutation({
     role: timeClockPunchKind,
     /** Minutos desde 00:00 (Brasília). */
     minute: v.number(),
-    note: v.optional(v.string()),
+    /** Justificativa do esquecimento (obrigatória). */
+    reason: v.string(),
   },
   returns: v.id("clockPunchRequests"),
   handler: async (ctx, args) => await requestMissedPunch(ctx, ctx.user, args),
@@ -200,6 +206,8 @@ export const register = registrarPontoMutation({
     declaredRole: v.optional(timeClockDeclarableRole),
     /** Horários esquecidos informados junto (minutos desde 00:00, Brasília). */
     missed: v.optional(v.array(v.object({ role: timeClockPunchKind, minute: v.number() }))),
+    /** Justificativa dos horários esquecidos; sem ela, eles ficam de fora. */
+    missedReason: v.optional(v.string()),
   },
   returns: receiptValidator,
   handler: async (ctx, args) => await registerPunch(ctx, ctx.user, args),

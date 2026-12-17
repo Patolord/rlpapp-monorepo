@@ -26,6 +26,7 @@ import { describeWorkSchedule, type WorkSchedule } from "@rlpapp/shared/rh/ponto
 
 import { LiveLocationCard } from "./live-location-card";
 import { LocationSharingCell } from "./location-sharing-cell";
+import { MissedRequestsCard } from "./missed-requests-card";
 import { RemindersCard } from "./reminders-card";
 import { PersonCpfDialog, RepIdentityCard } from "./rep-identity-card";
 import { PersonScheduleDialog, WorkScheduleCard } from "./work-schedule";
@@ -45,6 +46,7 @@ export function TimeClockSettingsView() {
       <LiveLocationCard />
       <WorksitesCard canWrite={canWrite} />
       <PunchRulesCard canWrite={canWrite} />
+      <MissedRequestsCard canWrite={canWrite} />
       <RemindersCard canWrite={canWrite} />
       <RepIdentityCard canWrite={canWrite} />
     </div>

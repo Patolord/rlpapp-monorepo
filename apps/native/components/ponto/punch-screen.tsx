@@ -124,7 +124,12 @@ type PromptState =
   | { mode: "punch"; prompt: PunchPrompt; nowMinute: number }
   | { mode: "forgot"; prompt: PunchPrompt; nowMinute: number };
 
-type RegisterChoice = { declaredRole?: PunchPromptOption["declaredRole"]; missed?: MissedPunch[] };
+type RegisterChoice = {
+  declaredRole?: PunchPromptOption["declaredRole"];
+  missed?: MissedPunch[];
+  /** Justificativa dos horários esquecidos. */
+  missedReason?: string;
+};
 
 /**
  * Tela de marcação de ponto (no modelo de um REP-P): foto (opcional ou
@@ -290,14 +295,14 @@ export function PunchScreen() {
     });
   }
 
-  async function sendForgot(missed: MissedPunch[]) {
+  async function sendForgot(missed: MissedPunch[], reason: string) {
     if (!online) {
       toast.error("Sem conexão. Tente de novo quando o sinal voltar.");
       return;
     }
     try {
       for (const item of missed) {
-        await requestMissed({ date: today, role: item.slot, minute: item.minute });
+        await requestMissed({ date: today, role: item.slot, minute: item.minute, reason });
       }
       toast.show("Horário enviado para o RH.");
     } catch (error) {
@@ -305,15 +310,19 @@ export function PunchScreen() {
     }
   }
 
-  function handleChoice(option: PunchPromptOption) {
+  function handleChoice(option: PunchPromptOption, reason: string) {
     const current = prompt;
     setPrompt(null);
     if (!current || option.cancel) return;
     if (current.mode === "forgot") {
-      void sendForgot(option.missed);
+      void sendForgot(option.missed, reason);
       return;
     }
-    void handleRegister({ declaredRole: option.declaredRole, missed: option.missed });
+    void handleRegister({
+      declaredRole: option.declaredRole,
+      missed: option.missed,
+      missedReason: reason || undefined,
+    });
   }
 
   async function handleRegister(choice: RegisterChoice) {
@@ -361,6 +370,7 @@ export function PunchScreen() {
       missed: choice.missed?.length
         ? choice.missed.map((item) => ({ role: item.slot, minute: item.minute }))
         : undefined,
+      missedReason: choice.missed?.length ? choice.missedReason : undefined,
       ...deviceInfo(),
     };
 

@@ -303,6 +303,7 @@ export function PersonDayPanel({
                     ))}
                   </ul>
                 ) : null}
+                {item.source === "request" ? <RequestNote item={item} requests={data.requests} /> : null}
               </li>
             ))}
           </ol>
@@ -336,5 +337,18 @@ export function PersonDayPanel({
       </CardContent>
       <TreatDialog request={treat} onClose={() => setTreat(null)} />
     </Card>
+  );
+}
+
+/** Justificativa da pessoa (ou motivo do RH) de um horário informado. */
+function RequestNote({ item, requests }: { item: DayItem; requests: PersonDay["requests"] }) {
+  const request = requests.find((candidate) => candidate._id === item.requestId);
+  if (!request) return null;
+  const text = request.origin === "rh" ? request.reviewNote : request.note;
+  return (
+    <p className="mt-1.5 text-xs text-muted-foreground">
+      {request.origin === "rh" ? "Motivo" : "Justificativa"}:{" "}
+      {text ?? "não informada (versão antiga do app)"}
+    </p>
   );
 }
