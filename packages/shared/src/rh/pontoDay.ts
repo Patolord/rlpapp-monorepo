@@ -3,7 +3,8 @@
  *
  * A marcação gravada é só um instante (Portaria MTP 671/2021: o registro é
  * fiel e não se altera). Qual delas é a entrada, a saída do almoço, a volta e a
- * saída é uma leitura feita aqui, a partir da jornada da pessoa, do que ela
+ * saída é uma leitura feita aqui, a partir da jornada da pessoa naquele dia da
+ * semana (o horário dela, `workSchedules.ts`), do que ela
  * informou no app e do tratamento do RH. Esquecer uma marcação não empurra as
  * outras: cada uma cai no lugar mais próximo do horário em que aconteceu.
  *
@@ -67,11 +68,14 @@ export type RoleBasis =
   /** Horário esquecido aprovado (ou incluído) pelo RH. */
   | "approved";
 
-/** Jornada em minutos desde 00:00 (horário de Brasília). */
+/**
+ * Jornada de um dia em minutos desde 00:00 (horário de Brasília). Vem do
+ * horário da pessoa para aquele dia da semana (`workSchedules.ts`).
+ */
 export type WorkSchedule = {
   startMinute: number;
   endMinute: number;
-  /** Duração prevista do almoço. */
+  /** Duração prevista do almoço; 0 = dia sem intervalo (ou folga). */
   lunchMinutes: number;
   /** Faixa em que o almoço acontece (o horário exato é livre). */
   lunchWindowStartMinute: number;
@@ -156,6 +160,16 @@ const LUNCH_TIE_BIAS = 0.5;
 const EXTRA_RETURN_COST = 1;
 /** Leitura exaustiva até este número de marcações livres no dia. */
 const MAX_FREE_ITEMS = 16;
+/**
+ * Almoço num dia sem intervalo previsto: possível (a pessoa saiu e voltou),
+ * mas só quando explica melhor que duas extras (2 × este < `UNASSIGNED_COST`).
+ */
+const UNPLANNED_LUNCH_COST = 200;
+
+/** O dia tem almoço previsto (dias sem intervalo e folgas não têm). */
+export function hasLunch(schedule: WorkSchedule): boolean {
+  return schedule.lunchMinutes > 0;
+}
 
 const SLOT_INDEX: Record<PunchSlot, number> = {
   entrada: 0,
@@ -198,6 +212,7 @@ function distanceToRange(minute: number, from: number, to: number): number {
 export function slotCost(slot: PunchSlot, minute: number, schedule: WorkSchedule): number {
   const { startMinute, endMinute, lunchWindowStartMinute, lunchWindowEndMinute } = schedule;
   const lunchMid = (lunchWindowStartMinute + lunchWindowEndMinute) / 2;
+  const unplanned = hasLunch(schedule) ? 0 : UNPLANNED_LUNCH_COST;
   switch (slot) {
     case "entrada":
       // Chegar atrasado é comum; chegar muito cedo, menos.
@@ -208,11 +223,13 @@ export function slotCost(slot: PunchSlot, minute: number, schedule: WorkSchedule
       return Math.abs(minute - endMinute) * 0.25;
     case "almoco_saida":
       return (
+        unplanned +
         distanceToRange(minute, lunchWindowStartMinute, lunchWindowEndMinute) +
         (minute > lunchMid ? LUNCH_TIE_BIAS : 0)
       );
     case "almoco_retorno":
       return (
+        unplanned +
         distanceToRange(minute, lunchWindowStartMinute, lunchWindowEndMinute) +
         (minute < lunchMid ? LUNCH_TIE_BIAS : 0)
       );
@@ -483,12 +500,17 @@ function dayIssues(
     ...PUNCH_SLOTS.filter((slot) => slots[slot]).map((slot) => SLOT_INDEX[slot])
   );
   const due = (slot: PunchSlot) => !open || SLOT_INDEX[slot] < lastFilled;
-  const noLunch = !slots.almoco_saida && !slots.almoco_retorno && due("almoco_retorno");
-  if (noLunch) {
+  const lunchEmpty = !slots.almoco_saida && !slots.almoco_retorno;
+  const noLunch = lunchEmpty && due("almoco_retorno");
+  // Sem almoço previsto (dia sem intervalo, folga), não almoçar não é pendência.
+  if (noLunch && hasLunch(schedule)) {
     issues.push({ code: "no_lunch", severity: "action", message: "Sem registro de almoço" });
   }
   for (const slot of PUNCH_SLOTS) {
     if (slots[slot] || !due(slot)) continue;
+    if (lunchEmpty && !hasLunch(schedule) && (slot === "almoco_saida" || slot === "almoco_retorno")) {
+      continue;
+    }
     if (noLunch && (slot === "almoco_saida" || slot === "almoco_retorno")) continue;
     issues.push({ code: "missing", severity: "action", slot, message: SLOT_MISSING_MESSAGE[slot] });
   }
@@ -717,8 +739,14 @@ export function planNextPunch(input: {
 
   // Marcação esquecida antes desta.
   if (isSlot(role)) {
+    // Sem almoço previsto, o almoço só falta se a pessoa marcou uma das duas.
+    const lunchExpected =
+      hasLunch(schedule) || Boolean(after.slots.almoco_saida || after.slots.almoco_retorno);
     const gaps = PUNCH_SLOTS.filter(
-      (slot) => SLOT_INDEX[slot] < SLOT_INDEX[role] && !after.slots[slot]
+      (slot) =>
+        SLOT_INDEX[slot] < SLOT_INDEX[role] &&
+        !after.slots[slot] &&
+        (lunchExpected || (slot !== "almoco_saida" && slot !== "almoco_retorno"))
     );
     if (gaps.length > 0) {
       const missed = suggestMissed(after, schedule, gaps, nowMinute);
@@ -795,36 +823,11 @@ export function planNextPunch(input: {
 // Jornada
 // ---------------------------------------------------------------------------
 
-/** Mensagem do primeiro problema da jornada, ou `null` se estiver ok. */
-export function workScheduleError(schedule: WorkSchedule): string | null {
-  const values = [
-    schedule.startMinute,
-    schedule.endMinute,
-    schedule.lunchMinutes,
-    schedule.lunchWindowStartMinute,
-    schedule.lunchWindowEndMinute,
-  ];
-  if (values.some((value) => !Number.isInteger(value) || value < 0 || value >= 24 * 60)) {
-    return "Horários inválidos";
-  }
-  if (schedule.startMinute >= schedule.endMinute) {
-    return "A saída precisa ser depois da entrada";
-  }
-  if (schedule.lunchMinutes < 15 || schedule.lunchMinutes > 240) {
-    return "Almoço deve ter de 15 min a 4 h";
-  }
-  if (
-    schedule.lunchWindowStartMinute < schedule.startMinute ||
-    schedule.lunchWindowEndMinute > schedule.endMinute ||
-    schedule.lunchWindowEndMinute - schedule.lunchWindowStartMinute < schedule.lunchMinutes
-  ) {
-    return "A faixa do almoço precisa caber na jornada e no tempo de almoço";
-  }
-  return null;
-}
-
-/** "07:00 às 17:00 · almoço 1 h entre 11:00 e 14:00". */
+/** "07:00 às 17:00 · almoço 1 h entre 11:00 e 14:00" ("· sem almoço" sem intervalo). */
 export function describeWorkSchedule(schedule: WorkSchedule): string {
+  if (!hasLunch(schedule)) {
+    return `${formatMinute(schedule.startMinute)} às ${formatMinute(schedule.endMinute)} · sem almoço`;
+  }
   const lunch =
     schedule.lunchMinutes % 60 === 0
       ? `${schedule.lunchMinutes / 60} h`

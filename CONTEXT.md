@@ -572,10 +572,20 @@ The daily summary of one user's punches, the base of the monthly man-day
 report.
 
 ### Work schedule
-UI: "Jornada". Code: `clockScheduleChanges` (`effectiveFrom`, `schedule`).
-The expected hours a day is read against: the company's, or a person's own.
-Each change is valid from a date on, so past days keep the schedule of their
-time.
+UI: "Horário" (RH > Ponto > Horários; "Jornada" for one day). Code:
+`clockWorkSchedules` (the current week of each), `clockWorkScheduleVersions`
+(the week from each `effectiveFrom` on), `clockScheduleChanges` (who follows
+which: the company default without `userId`, a person with it); rules in
+`@rlpapp/shared/rh/workSchedules`.
+A named weekly schedule ("Horário Comercial Obra"): for each weekday one or two
+work periods (Entrada 1 / Saída 1, Entrada 2 / Saída 2) or a day off ("Folga"),
+and whether lunch is free ("Almoço livre": its time may move, only its length
+counts). Each person who clocks in follows one, or the company default. A day
+is read against its weekday. Every change is valid from today on, so past days
+keep the schedule of their time; rows from before the named schedules keep a
+single `schedule` for every day and are still read that way. A used schedule
+is never deleted, only made inactive.
+Avoid: escala, turno.
 
 ### Forgotten punch
 UI: "Horário esquecido", "Horário informado" (asked in the app, approved by

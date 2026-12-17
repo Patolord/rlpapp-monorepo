@@ -23,6 +23,7 @@
     "./rh/punchFlags": "./src/rh/punchFlags.ts",
     "./rh/repFiles": "./src/rh/repFiles.ts",
     "./rh/timeClockReminders": "./src/rh/timeClockReminders.ts",
+    "./rh/workSchedules": "./src/rh/workSchedules.ts",
     "./rh/liveLocation": "./src/rh/liveLocation.ts",
     "./takeoff/agentDiagnostics": "./src/takeoff/agentDiagnostics.ts",
     "./takeoff/agentMemory": "./src/takeoff/agentMemory.ts",

@@ -109,8 +109,14 @@ export const getContext = authedQuery({
     allowed: v.boolean(),
     personName: v.string(),
     rules: rulesValidator,
-    /** Jornada da pessoa (a própria ou a da empresa). */
+    /** Jornada do dia pelo horário da pessoa (o dela ou o padrão da empresa). */
     schedule: timeClockWorkSchedule,
+    /** O horário dá folga neste dia (a jornada vem sem almoço previsto). */
+    dayOff: v.boolean(),
+    /** Nome do horário (`null`: jornada antiga). */
+    scheduleName: v.union(v.string(), v.null()),
+    /** A semana do horário, de domingo a sábado (`null` = folga), para o app ler outro dia sem internet. */
+    week: v.array(v.union(timeClockWorkSchedule, v.null())),
     worksites: v.array(worksiteValidator),
     punches: v.array(punchValidator),
     /** Horários esquecidos já informados hoje (pendentes ou aprovados). */

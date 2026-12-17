@@ -105,6 +105,8 @@ export const SKIPPED_TABLES = {
   clockPunches: "dado pessoal de RH",
   clockDays: "dado pessoal de RH",
   clockScheduleChanges: "ponto",
+  clockWorkSchedules: "ponto",
+  clockWorkScheduleVersions: "ponto",
   clockPunchRequests: "dado pessoal de RH",
   clockPunchAdjustments: "dado pessoal de RH",
   clockLiveLocations: "dado pessoal de RH",

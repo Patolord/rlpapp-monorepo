@@ -22,14 +22,14 @@ import { useCan } from "@/hooks/use-can";
 import { getErrorMessage } from "@/lib/errors";
 
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { describeWorkSchedule, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import { describeWorkSchedule } from "@rlpapp/shared/rh/pontoDay";
 
 import { LiveLocationCard } from "./live-location-card";
 import { LocationSharingCell } from "./location-sharing-cell";
 import { MissedRequestsCard } from "./missed-requests-card";
 import { RemindersCard } from "./reminders-card";
 import { PersonCpfDialog, RepIdentityCard } from "./rep-identity-card";
-import { PersonScheduleDialog, WorkScheduleCard } from "./work-schedule";
+import { PersonScheduleSelect } from "./person-schedule-select";
 import { WorksitesCard } from "./worksites-card";
 
 export function TimeClockSettingsView() {
@@ -41,7 +41,6 @@ export function TimeClockSettingsView() {
           Você pode ver as configurações do ponto, mas só quem configura o ponto pode alterá-las.
         </p>
       ) : null}
-      <WorkScheduleCard canWrite={canWrite} />
       <ClockPeopleCard canWrite={canWrite} />
       <LiveLocationCard />
       <WorksitesCard canWrite={canWrite} />
@@ -63,11 +62,6 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
   const [search, setSearch] = useState("");
   const [onlyClocking, setOnlyClocking] = useState(false);
   const [pending, setPending] = useState<Id<"users"> | null>(null);
-  const [scheduleOf, setScheduleOf] = useState<{
-    userId: Id<"users">;
-    name: string;
-    schedule: WorkSchedule | null;
-  } | null>(null);
   const [cpfOf, setCpfOf] = useState<{
     userId: Id<"users">;
     name: string;
@@ -144,7 +138,7 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
               <TableRow>
                 <TableHead>Usuário</TableHead>
                 <TableHead>Login</TableHead>
-                <TableHead>Jornada</TableHead>
+                <TableHead>Horário</TableHead>
                 <TableHead>CPF</TableHead>
                 <TableHead>Bate ponto</TableHead>
                 <TableHead>Localização em serviço</TableHead>
@@ -155,16 +149,12 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                 <TableRow key={person.userId}>
                   <TableCell className="font-medium">{person.name}</TableCell>
                   <TableCell className="text-muted-foreground">{person.login ?? "—"}</TableCell>
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={!canWrite}
-                      onClick={() => setScheduleOf(person)}
-                      title={person.schedule ? describeWorkSchedule(person.schedule) : undefined}
-                    >
-                      {person.schedule ? "Própria" : "Da empresa"}
-                    </Button>
+                  <TableCell
+                    title={
+                      person.legacySchedule ? describeWorkSchedule(person.legacySchedule) : undefined
+                    }
+                  >
+                    <PersonScheduleSelect person={person} canWrite={canWrite && person.clocksIn} />
                   </TableCell>
                   <TableCell>
                     <Button
@@ -195,7 +185,6 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
             </TableBody>
           </Table>
         )}
-        <PersonScheduleDialog person={scheduleOf} onClose={() => setScheduleOf(null)} />
         <PersonCpfDialog person={cpfOf} onClose={() => setCpfOf(null)} />
       </CardContent>
     </Card>

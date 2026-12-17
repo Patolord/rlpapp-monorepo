@@ -3,7 +3,8 @@
  * precisa perguntar algo antes (marcação esquecida, toque repetido, volta
  * depois da saída...). As regras são as mesmas do servidor
  * (`@rlpapp/shared/rh/pontoDay`); aqui só juntamos o que o aparelho sabe:
- * as marcações de hoje (do servidor ou do cache), a fila offline e a jornada.
+ * as marcações de hoje (do servidor ou do cache), a fila offline e a jornada
+ * do dia (pelo horário da pessoa, que muda com o dia da semana).
  */
 import type { api } from "@rlpapp/backend/convex/_generated/api";
 import {
@@ -18,6 +19,7 @@ import {
   type PunchPlan,
   type WorkSchedule,
 } from "@rlpapp/shared/rh/pontoDay";
+import { scheduleForDate } from "@rlpapp/shared/rh/workSchedules";
 import type { FunctionReturnType } from "convex/server";
 
 import { toBrtDateKey } from "@/lib/brt-date";
@@ -29,9 +31,17 @@ function isDeclarable(role: string | undefined): role is DeclarableRole {
   return (DECLARABLE_ROLES as readonly string[]).includes(role ?? "");
 }
 
-/** Jornada do contexto (o cache de uma versão antiga pode não ter). */
-export function scheduleOf(context: PunchContext | undefined): WorkSchedule {
-  return context?.schedule ?? DEFAULT_WORK_SCHEDULE;
+/**
+ * Jornada de `today` pelo horário da pessoa. O contexto traz a do dia dele e a
+ * semana inteira: com o cache de outro dia (sem internet), o dia da semana de
+ * hoje sai da semana. O cache de uma versão antiga pode não ter nenhuma das duas.
+ */
+export function scheduleOf(context: PunchContext | undefined, today: string): WorkSchedule {
+  if (!context) return DEFAULT_WORK_SCHEDULE;
+  if (context.date !== today && context.week?.length === 7) {
+    return scheduleForDate(context.week, today).schedule;
+  }
+  return context.schedule ?? DEFAULT_WORK_SCHEDULE;
 }
 
 /**
@@ -94,7 +104,7 @@ export function planPunch(
 ): PunchPlan {
   return planNextPunch({
     items: dayItems(context, pending, toBrtDateKey(now)),
-    schedule: scheduleOf(context),
+    schedule: scheduleOf(context, toBrtDateKey(now)),
     nowMinute: brtMinuteOfDay(now),
   });
 }
@@ -145,7 +155,7 @@ export function readToday(
 ): ClassifiedDay {
   return classifyDay({
     items: dayItems(context, pending, toBrtDateKey(now)),
-    schedule: scheduleOf(context),
+    schedule: scheduleOf(context, toBrtDateKey(now)),
     open: true,
   });
 }

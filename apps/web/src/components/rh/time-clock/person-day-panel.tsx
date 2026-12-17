@@ -232,7 +232,10 @@ export function PersonDayPanel({
       <CardHeader className="flex flex-row items-start justify-between gap-3">
         <div className="space-y-1">
           <CardTitle className="text-base">Dia de {data.personName}</CardTitle>
-          <p className="text-xs text-muted-foreground">Jornada: {describeWorkSchedule(data.schedule)}</p>
+          <p className="text-xs text-muted-foreground">
+            {data.day.scheduleName ? `${data.day.scheduleName} · ` : "Jornada antiga · "}
+            {data.day.dayOff ? "folga neste dia" : describeWorkSchedule(data.schedule)}
+          </p>
         </div>
         <Button variant="ghost" size="xs" onClick={onClose}>
           Fechar

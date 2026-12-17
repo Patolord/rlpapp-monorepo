@@ -3,7 +3,8 @@
  * define os horários em Configurações; o cron de 5 min (`convex/crons.ts`)
  * chama `sendDueTimeClockReminders`, que dispara cada lembrete uma vez por dia:
  *
- * - N18, entrada: quem bate ponto e ainda não marcou nada no dia.
+ * - N18, entrada: quem bate ponto, trabalha no dia pelo horário (não é folga)
+ *   e ainda não marcou nada.
  * - N19, saída: quem marcou alguma coisa e a última marcação não é a saída.
  *
  * Quando a pessoa marca o ponto, os lembretes ainda não lidos saem do sino
@@ -25,6 +26,7 @@ import {
   type ReminderKind,
   type TimeClockSettings,
 } from "./timeClockDb";
+import { scheduleResolver } from "./timeClockScheduleHistory";
 
 /** Passado o horário, o lembrete ainda sai por até 1 h (cron atrasado, deploy). */
 export const REMINDER_GRACE_MINUTES = 60;
@@ -99,9 +101,14 @@ export async function sendDueTimeClockReminders(
     await markReminderSent(ctx, kind, date);
     if (kind === "entrada") {
       const present = new Set(days.map((day) => day.userId));
-      const missing = (await listClockUsers(ctx))
-        .map((user) => user._id)
-        .filter((userId) => !present.has(userId));
+      const resolve = scheduleResolver(ctx).day;
+      const missing: Id<"users">[] = [];
+      for (const user of await listClockUsers(ctx)) {
+        if (present.has(user._id)) continue;
+        // Folga pelo horário da pessoa: não há entrada a lembrar.
+        if ((await resolve(user._id, date)).dayOff) continue;
+        missing.push(user._id);
+      }
       sent.entrada = await notify(ctx, missing, {
         kind: REMINDER_KINDS.entrada,
         category: "ponto",

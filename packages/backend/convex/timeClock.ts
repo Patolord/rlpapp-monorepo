@@ -1,9 +1,10 @@
 /**
  * Ponto (RH): painel de presença ("agora", dia e mês), tratamento das
  * marcações (horários esquecidos, papel e desconsiderar), cercas das obras,
- * quem bate ponto pelo app, jornadas e regras da marcação. A marcação em si
- * fica em `timeClockPunch.ts`; a lógica, em `model/hr/timeClockPresence.ts`,
- * `model/hr/timeClockReview.ts` e `model/hr/timeClockSettings.ts`.
+ * quem bate ponto pelo app e regras da marcação. A marcação em si fica em
+ * `timeClockPunch.ts` e os horários em `timeClockSchedules.ts`; a lógica, em
+ * `model/hr/timeClockPresence.ts`, `model/hr/timeClockReview.ts` e
+ * `model/hr/timeClockSettings.ts`.
  *
  * Cada pessoa do ponto é um usuário do app com a permissão `ponto.registrar`;
  * cada local é uma obra cadastrada com cerca (`projects.geofence`).
@@ -35,7 +36,6 @@ import {
   setProjectTimeClockGeofence,
   setUserClocksIn,
   setUserSharesLocation,
-  setUserWorkSchedule,
 } from "./model/hr/timeClockSettings";
 import {
   monthMissedCountsValidator,
@@ -259,7 +259,11 @@ export const listClockPeople = pontoQuery({
       name: v.string(),
       login: v.union(v.string(), v.null()),
       clocksIn: v.boolean(),
-      schedule: v.union(timeClockWorkSchedule, v.null()),
+      /** Horário da pessoa de hoje em diante (`null`: o padrão da empresa). */
+      workScheduleId: v.union(v.id("clockWorkSchedules"), v.null()),
+      workScheduleName: v.union(v.string(), v.null()),
+      /** Jornada própria antiga (de antes dos horários), enquanto ainda vale. */
+      legacySchedule: v.union(timeClockWorkSchedule, v.null()),
       /** CPF (só dígitos) para os arquivos fiscais. */
       cpf: v.union(v.string(), v.null()),
       /** Compartilha a localização em serviço. */
@@ -301,16 +305,6 @@ export const setSharesLocation = pontoMutation({
   },
 });
 
-/** Define (ou remove, com `schedule: null`) a jornada própria de uma pessoa. */
-export const setUserSchedule = pontoMutation({
-  args: { userId: v.id("users"), schedule: v.union(timeClockWorkSchedule, v.null()) },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await setUserWorkSchedule(ctx, ctx.user, args);
-    return null;
-  },
-});
-
 // ---------------------------------------------------------------------------
 // Regras
 // ---------------------------------------------------------------------------
@@ -329,8 +323,6 @@ export const updateTimeClockSettings = pontoMutation({
     duplicateWindowMinutes: v.optional(v.number()),
     /** Até quantos dias atrás a pessoa informa um horário esquecido (3 a 7). */
     missedRequestMaxAgeDays: v.optional(v.number()),
-    /** Jornada padrão da empresa. */
-    schedule: v.optional(timeClockWorkSchedule),
     // Lembretes por push ("HH:MM" em Brasília; `null` desliga).
     entryReminderTime: v.optional(v.union(v.string(), v.null())),
     exitReminderTime: v.optional(v.union(v.string(), v.null())),

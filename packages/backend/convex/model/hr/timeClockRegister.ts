@@ -32,9 +32,9 @@ import {
   isOpenDate,
   loadUserDay,
   missedNotSentOn,
-  scheduleResolver,
   toDayDetail,
 } from "./timeClockDay";
+import { scheduleResolver } from "./timeClockScheduleHistory";
 import { normalizePunchFlags, type PunchFlag } from "@rlpapp/shared/rh/punchFlags";
 import {
   buildChainedPunchHash,
@@ -102,8 +102,9 @@ function assertCoordinate(value: number, label: string, limit: number): void {
 
 /**
  * Tudo que a tela de marcação precisa: se o usuário bate ponto, regras,
- * jornada, cercas das obras, as marcações do dia (com o papel de cada uma) e
- * os horários esquecidos já informados. A data é a de hoje no aparelho.
+ * jornada do dia (e a semana do horário), cercas das obras, as marcações do
+ * dia (com o papel de cada uma) e os horários esquecidos já informados. A data
+ * é a de hoje no aparelho.
  */
 export async function getPunchContext(ctx: QueryCtx, user: Doc<"users">, date: string) {
   assertDateKey(date);
@@ -114,14 +115,22 @@ export async function getPunchContext(ctx: QueryCtx, user: Doc<"users">, date: s
     locationRequired: settings.locationRequired,
     duplicateWindowMinutes: settings.duplicateWindowMinutes,
   };
-  const schedule = await scheduleResolver(ctx)(user._id, date);
+  const resolver = scheduleResolver(ctx);
+  const resolved = await resolver.day(user._id, date);
+  const schedule = {
+    schedule: resolved.schedule,
+    dayOff: resolved.dayOff,
+    scheduleName: resolved.scheduleName,
+    // A semana inteira: o app lê o dia certo mesmo com o cache de outro dia.
+    week: (await resolver.week(user._id, date)).week,
+  };
   if (!allowed) {
     return {
       date,
       allowed,
       personName: user.name,
       rules,
-      schedule,
+      ...schedule,
       worksites: [],
       punches: [],
       requests: [],
@@ -139,7 +148,7 @@ export async function getPunchContext(ctx: QueryCtx, user: Doc<"users">, date: s
     date,
     open: true,
     punches: await listUserDayPunches(ctx, user._id, date),
-    schedule,
+    schedule: resolved,
   });
   const items = new Map(loaded.day.items.map((item) => [item.id, item]));
   const requests = loaded.requests
@@ -155,7 +164,7 @@ export async function getPunchContext(ctx: QueryCtx, user: Doc<"users">, date: s
     allowed,
     personName: user.name,
     rules,
-    schedule,
+    ...schedule,
     worksites,
     punches: await punchRowsForDay(ctx, loaded),
     requests,
@@ -196,7 +205,7 @@ export async function listMyPunches(
   input: { from: string; to: string; today?: string }
 ) {
   const byDate = await listUserRange(ctx, user._id, input.from, input.to);
-  const schedule = scheduleResolver(ctx);
+  const schedule = scheduleResolver(ctx).day;
   const rows = [];
   for (const [date, punches] of byDate) {
     const loaded = await loadUserDay(ctx, {
@@ -235,8 +244,8 @@ export async function listMyDays(
       if (!byDate.has(punch.missedFor)) byDate.set(punch.missedFor, []);
     }
   }
-  const resolve = scheduleResolver(ctx);
-  const schedule = await resolve(user._id, input.today);
+  const resolve = scheduleResolver(ctx).day;
+  const { schedule } = await resolve(user._id, input.today);
   const days = [];
   for (const [date, punches] of byDate) {
     const open = isOpenDate(date, input.today);

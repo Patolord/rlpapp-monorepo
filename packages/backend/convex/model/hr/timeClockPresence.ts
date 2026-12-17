@@ -17,7 +17,8 @@ import {
   type LiveStatus,
 } from "./timeClock";
 import { actionIssueCount, PUNCH_SLOTS, type ClassifiedDay } from "@rlpapp/shared/rh/pontoDay";
-import { isOpenDate, loadUserDay, scheduleResolver } from "./timeClockDay";
+import { isOpenDate, loadUserDay } from "./timeClockDay";
+import { scheduleResolver } from "./timeClockScheduleHistory";
 import {
   getSettings,
   listClockUsers,
@@ -97,7 +98,7 @@ async function classifyByUser(
   date: string,
   open: boolean
 ): Promise<Map<Id<"users">, ClassifiedDay>> {
-  const schedule = scheduleResolver(ctx);
+  const schedule = scheduleResolver(ctx).day;
   const days = new Map<Id<"users">, ClassifiedDay>();
   const users = new Map(byUser);
   for (const userId of await listRequestUserIdsForDate(ctx, date)) {

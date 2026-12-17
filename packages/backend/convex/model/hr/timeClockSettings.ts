@@ -7,11 +7,7 @@
  */
 
 import { normalizePermissionOverrides, resolveRoles } from "@rlpapp/shared/auth/permissions";
-import {
-  describeWorkSchedule,
-  workScheduleError,
-  type WorkSchedule,
-} from "@rlpapp/shared/rh/pontoDay";
+import type { WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
 import { missedRequestMaxAgeError } from "@rlpapp/shared/rh/missedRequests";
 import { normalizeWeekdays, reminderTimeError } from "@rlpapp/shared/rh/timeClockReminders";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -19,13 +15,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { hasPermission } from "../../lib/rbac";
 import { clearLiveLocation, getSettings, loginOf, saveSettings } from "./timeClockDb";
-import { toBrtDateKey } from "./timeClock";
-import {
-  getCurrentCompanySchedule,
-  getCurrentUserSchedule,
-  getCurrentUserSchedules,
-  recordScheduleChange,
-} from "./timeClockDay";
+import { assignmentOf, getCurrentUserChanges, latestChange } from "./timeClockScheduleHistory";
 import {
   MAX_GEOFENCE_RADIUS_METERS,
   MIN_GEOFENCE_RADIUS_METERS,
@@ -54,8 +44,11 @@ export type ClockPerson = {
   name: string;
   login: string | null;
   clocksIn: boolean;
-  /** Jornada própria (sem ela, vale a da empresa). */
-  schedule: WorkSchedule | null;
+  /** Horário da pessoa de hoje em diante (sem ele, vale o padrão da empresa). */
+  workScheduleId: Id<"clockWorkSchedules"> | null;
+  workScheduleName: string | null;
+  /** Jornada própria antiga (de antes dos horários), enquanto ainda vale. */
+  legacySchedule: WorkSchedule | null;
   /** CPF (só dígitos) para os arquivos fiscais. */
   cpf: string | null;
   /** Compartilha a localização em serviço (`ponto.localizacao`). */
@@ -73,14 +66,11 @@ export type UpdateTimeClockSettingsInput = {
   locationRequired?: boolean;
   duplicateWindowMinutes?: number;
   missedRequestMaxAgeDays?: number;
-  schedule?: WorkSchedule;
   /** "HH:MM"; `null` desliga o lembrete. */
   entryReminderTime?: string | null;
   exitReminderTime?: string | null;
   reminderWeekdays?: number[];
 };
-
-export type SetUserScheduleInput = { userId: Id<"users">; schedule: WorkSchedule | null };
 
 function reminderTime(value: string | null, label: string): string | null {
   if (value === null) return null;
@@ -158,7 +148,10 @@ export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]>
     .query("users")
     .withIndex("by_active", (q) => q.eq("isActive", true))
     .take(2000);
-  const schedules = await getCurrentUserSchedules(ctx);
+  const changes = await getCurrentUserChanges(ctx);
+  const scheduleNames = new Map(
+    (await ctx.db.query("clockWorkSchedules").take(500)).map((doc) => [doc._id, doc.name])
+  );
   const cpfs = await listPersonCpfs(ctx);
   const sharing = users.filter((user) => hasPermission(user, "ponto.localizacao"));
   const noticeTimes = await listNoticeTimes(
@@ -168,14 +161,18 @@ export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]>
   const people: ClockPerson[] = [];
   for (const user of users) {
     if (resolveRoles(user).includes("client")) continue;
+    const assignment = assignmentOf(
+      changes ? changes.get(user._id) : await latestChange(ctx, user._id)
+    );
+    const workScheduleId = assignment.kind === "schedule" ? assignment.workScheduleId : null;
     people.push({
       userId: user._id,
       name: user.name,
       login: loginOf(user),
       clocksIn: hasPermission(user, "ponto.registrar"),
-      schedule: schedules
-        ? (schedules.get(user._id) ?? null)
-        : await getCurrentUserSchedule(ctx, user._id),
+      workScheduleId,
+      workScheduleName: workScheduleId ? (scheduleNames.get(workScheduleId) ?? null) : null,
+      legacySchedule: assignment.kind === "legacy" ? assignment.schedule : null,
       cpf: cpfs.get(user._id) ?? null,
       sharesLocation:
         hasPermission(user, "ponto.registrar") && hasPermission(user, "ponto.localizacao"),
@@ -283,8 +280,6 @@ export async function editTimeClockSettings(
 ): Promise<void> {
   const current = await getSettings(ctx);
   const next = { ...current };
-  const currentSchedule = await getCurrentCompanySchedule(ctx);
-  let nextSchedule: WorkSchedule | null = null;
   if (input.manDayCostCents !== undefined) {
     if (!Number.isFinite(input.manDayCostCents) || input.manDayCostCents < 0) {
       throw ruleViolation("Custo do homem-dia inválido");
@@ -308,11 +303,6 @@ export async function editTimeClockSettings(
     if (error) throw ruleViolation(error);
     next.missedRequestMaxAgeDays = input.missedRequestMaxAgeDays;
   }
-  if (input.schedule !== undefined) {
-    const error = workScheduleError(input.schedule);
-    if (error) throw ruleViolation(error);
-    nextSchedule = { ...input.schedule };
-  }
   if (input.entryReminderTime !== undefined) {
     next.entryReminderTime = reminderTime(input.entryReminderTime, "Lembrete de entrada");
   }
@@ -330,62 +320,17 @@ export async function editTimeClockSettings(
     throw ruleViolation("O lembrete de saída precisa ser depois do de entrada");
   }
   await saveSettings(ctx, next, user._id);
-  if (nextSchedule) {
-    // Vale de hoje em diante; os dias anteriores seguem com a jornada da época.
-    await recordScheduleChange(ctx, {
-      schedule: nextSchedule,
-      effectiveFrom: toBrtDateKey(Date.now()),
-      actorId: user._id,
-    });
-  }
   await logAudit(ctx, user, {
     action: "update",
     tableName: "clockSettings",
     recordId: "default",
     entityLabel: "Ponto",
-    snapshotBefore: { ...current, schedule: currentSchedule },
-    snapshotAfter: { ...next, schedule: nextSchedule ?? currentSchedule },
+    snapshotBefore: current,
+    snapshotAfter: next,
   });
 }
 
-/** Regras do ponto e a jornada da empresa que vale de hoje em diante. */
+/** Regras do ponto (os horários ficam em `timeClockSchedules.ts`). */
 export async function getTimeClockSettingsView(ctx: QueryCtx) {
-  return { ...(await getSettings(ctx)), schedule: await getCurrentCompanySchedule(ctx) };
-}
-
-/**
- * Define (ou remove, com `schedule: null`) a jornada própria de uma pessoa,
- * a partir de hoje. Os dias anteriores seguem lidos pela jornada da época.
- */
-export async function setUserWorkSchedule(
-  ctx: MutationCtx,
-  actor: Doc<"users">,
-  input: SetUserScheduleInput
-): Promise<void> {
-  const user = await ctx.db.get("users", input.userId);
-  if (!user) throw notFound("Usuário não encontrado");
-  const current = await getCurrentUserSchedule(ctx, user._id);
-  if (input.schedule) {
-    const error = workScheduleError(input.schedule);
-    if (error) throw ruleViolation(error);
-  } else if (!current) {
-    return;
-  }
-  await recordScheduleChange(ctx, {
-    userId: user._id,
-    schedule: input.schedule,
-    effectiveFrom: toBrtDateKey(Date.now()),
-    actorId: actor._id,
-  });
-  await logAudit(ctx, actor, {
-    action: "update",
-    tableName: "users",
-    recordId: user._id,
-    entityLabel: user.name,
-    details: input.schedule
-      ? `Jornada do ponto: ${describeWorkSchedule(input.schedule)}`
-      : "Jornada do ponto: volta à da empresa",
-    snapshotBefore: { schedule: current },
-    snapshotAfter: { schedule: input.schedule },
-  });
+  return await getSettings(ctx);
 }

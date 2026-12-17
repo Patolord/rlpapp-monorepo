@@ -8,7 +8,6 @@
 import {
   brtMinuteOfDay,
   classifyDay,
-  DEFAULT_WORK_SCHEDULE,
   formatMinute,
   type ClassifiedDay,
   type DayItemInput,
@@ -17,149 +16,9 @@ import {
 } from "@rlpapp/shared/rh/pontoDay";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { scheduleResolver, type ResolvedDay } from "./timeClockScheduleHistory";
 
 type Ctx = QueryCtx | MutationCtx;
-
-// ---------------------------------------------------------------------------
-// Jornada
-// ---------------------------------------------------------------------------
-
-// Cada mudança de jornada vale a partir de uma data (`clockScheduleChanges`):
-// os dias anteriores continuam lidos pela jornada da época.
-
-/** Última mudança de um escopo (pessoa ou empresa) que já vale na data. */
-async function changeOn(
-  ctx: Ctx,
-  userId: Id<"users"> | undefined,
-  date: string
-): Promise<Doc<"clockScheduleChanges"> | null> {
-  return await ctx.db
-    .query("clockScheduleChanges")
-    .withIndex("by_user_and_effective_from", (q) =>
-      q.eq("userId", userId).lte("effectiveFrom", date)
-    )
-    .order("desc")
-    .first();
-}
-
-/** Mudança mais recente de um escopo (a que vale de hoje em diante). */
-async function latestChange(
-  ctx: Ctx,
-  userId: Id<"users"> | undefined
-): Promise<Doc<"clockScheduleChanges"> | null> {
-  return await ctx.db
-    .query("clockScheduleChanges")
-    .withIndex("by_user_and_effective_from", (q) => q.eq("userId", userId))
-    .order("desc")
-    .first();
-}
-
-/**
- * Jornada da empresa na data. Antes da primeira configuração vale a primeira
- * jornada configurada (não havia outra); sem nenhuma, a padrão.
- */
-export async function getCompanyScheduleOn(ctx: Ctx, date: string): Promise<WorkSchedule> {
-  const change =
-    (await changeOn(ctx, undefined, date)) ??
-    (await ctx.db
-      .query("clockScheduleChanges")
-      .withIndex("by_user_and_effective_from", (q) => q.eq("userId", undefined))
-      .first());
-  return change?.schedule ?? { ...DEFAULT_WORK_SCHEDULE };
-}
-
-/** Jornada da empresa de hoje em diante (a editada nas Configurações). */
-export async function getCurrentCompanySchedule(ctx: Ctx): Promise<WorkSchedule> {
-  return (await latestChange(ctx, undefined))?.schedule ?? { ...DEFAULT_WORK_SCHEDULE };
-}
-
-/** Até quantas mudanças de jornada a lista da equipe lê de uma vez. */
-const MAX_SCHEDULE_CHANGES_SCAN = 4000;
-
-/**
- * Jornada própria atual de cada pessoa (as mudanças são raras: uma leitura
- * só). Com histórico grande demais, devolve `null` e o chamador lê por pessoa.
- */
-export async function getCurrentUserSchedules(
-  ctx: Ctx
-): Promise<Map<Id<"users">, WorkSchedule | null> | null> {
-  const rows = await ctx.db.query("clockScheduleChanges").take(MAX_SCHEDULE_CHANGES_SCAN + 1);
-  if (rows.length > MAX_SCHEDULE_CHANGES_SCAN) return null;
-  const latest = new Map<Id<"users">, Doc<"clockScheduleChanges">>();
-  for (const row of rows) {
-    if (!row.userId) continue;
-    const current = latest.get(row.userId);
-    if (!current || row.effectiveFrom > current.effectiveFrom) latest.set(row.userId, row);
-  }
-  return new Map([...latest].map(([userId, row]) => [userId, row.schedule ?? null]));
-}
-
-/** Jornada própria da pessoa de hoje em diante; `null` = a da empresa. */
-export async function getCurrentUserSchedule(
-  ctx: Ctx,
-  userId: Id<"users">
-): Promise<WorkSchedule | null> {
-  return (await latestChange(ctx, userId))?.schedule ?? null;
-}
-
-/**
- * Grava uma mudança de jornada que vale a partir de `effectiveFrom` (hoje).
- * Duas mudanças no mesmo dia: a última substitui a anterior.
- */
-export async function recordScheduleChange(
-  ctx: MutationCtx,
-  input: {
-    userId?: Id<"users">;
-    schedule: WorkSchedule | null;
-    effectiveFrom: string;
-    actorId: Id<"users">;
-  }
-): Promise<void> {
-  const fields = {
-    schedule: input.schedule ? { ...input.schedule } : undefined,
-    updatedAt: Date.now(),
-    updatedByUserId: input.actorId,
-  };
-  const sameDay = await ctx.db
-    .query("clockScheduleChanges")
-    .withIndex("by_user_and_effective_from", (q) =>
-      q.eq("userId", input.userId).eq("effectiveFrom", input.effectiveFrom)
-    )
-    .first();
-  if (sameDay) {
-    await ctx.db.patch("clockScheduleChanges", sameDay._id, fields);
-  } else {
-    await ctx.db.insert("clockScheduleChanges", {
-      userId: input.userId,
-      effectiveFrom: input.effectiveFrom,
-      ...fields,
-    });
-  }
-}
-
-/** Jornada de cada pessoa na data (a própria ou a da empresa), com cache por chamada. */
-export function scheduleResolver(ctx: Ctx) {
-  const company = new Map<string, Promise<WorkSchedule>>();
-  const cache = new Map<string, Promise<WorkSchedule>>();
-  return (userId: Id<"users">, date: string): Promise<WorkSchedule> => {
-    const key = `${userId}|${date}`;
-    let entry = cache.get(key);
-    if (!entry) {
-      entry = (async () => {
-        const own = await changeOn(ctx, userId, date);
-        if (own?.schedule) return own.schedule;
-        let companyEntry = company.get(date);
-        if (!companyEntry) {
-          companyEntry = getCompanyScheduleOn(ctx, date);
-          company.set(date, companyEntry);
-        }
-        return await companyEntry;
-      })();
-      cache.set(key, entry);
-    }
-    return entry;
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Itens do dia
@@ -250,7 +109,12 @@ export type LoadedDay = {
   requests: Doc<"clockPunchRequests">[];
   /** Histórico do tratamento no dia (para mostrar). */
   adjustments: Doc<"clockPunchAdjustments">[];
+  /** Jornada do dia para a leitura (na folga, sem almoço previsto). */
   schedule: WorkSchedule;
+  /** O horário da pessoa dá folga neste dia da semana. */
+  dayOff: boolean;
+  /** Nome do horário seguido (`null`: jornada antiga). */
+  scheduleName: string | null;
   day: ClassifiedDay;
 };
 
@@ -265,21 +129,30 @@ export async function loadUserDay(
     date: string;
     open: boolean;
     punches: Doc<"clockPunches">[];
-    schedule?: WorkSchedule;
+    /** Jornada já resolvida (`scheduleResolver`); sem ela, é resolvida aqui. */
+    schedule?: ResolvedDay;
   }
 ): Promise<LoadedDay> {
-  const [requests, adjustments, effective, schedule] = await Promise.all([
+  const [requests, adjustments, effective, resolved] = await Promise.all([
     listDayRequests(ctx, input.userId, input.date),
     listDayAdjustments(ctx, input.userId, input.date),
     effectiveAdjustments(ctx, input.punches),
-    input.schedule ?? scheduleResolver(ctx)(input.userId, input.date),
+    input.schedule ?? scheduleResolver(ctx).day(input.userId, input.date),
   ]);
   const day = classifyDay({
     items: buildDayItems(input.punches, effective, requests),
-    schedule,
+    schedule: resolved.schedule,
     open: input.open,
   });
-  return { punches: input.punches, requests, adjustments, schedule, day };
+  return {
+    punches: input.punches,
+    requests,
+    adjustments,
+    schedule: resolved.schedule,
+    dayOff: resolved.dayOff,
+    scheduleName: resolved.scheduleName,
+    day,
+  };
 }
 
 /** O dia ainda está em andamento (é hoje ou depois). */
@@ -294,8 +167,12 @@ export function isOpenDate(date: string, today: string | null | undefined): bool
 export type DayDetail = {
   date: string;
   open: boolean;
-  /** Jornada que valia neste dia. */
+  /** Jornada que valia neste dia (na folga, sem almoço previsto). */
   schedule: WorkSchedule;
+  /** Folga pelo horário da pessoa. */
+  dayOff: boolean;
+  /** Nome do horário que valia (`null`: jornada antiga). */
+  scheduleName: string | null;
   status: ClassifiedDay["status"];
   items: Array<{
     id: string;
@@ -344,6 +221,8 @@ export function toDayDetail(
     date,
     open,
     schedule: loaded.schedule,
+    dayOff: loaded.dayOff,
+    scheduleName: loaded.scheduleName,
     status: loaded.day.status,
     missedNotSent: missedNotSentOn(loaded.punches, date) + fromOtherDays,
     items: loaded.day.items.map((item) => {
