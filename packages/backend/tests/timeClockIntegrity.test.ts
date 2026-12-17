@@ -268,6 +268,7 @@ describe("ponto: integridade do mês", () => {
         informed: 4,
         informedShare: 0.5,
         flags: [{ flag: "no_location", count: 1 }],
+        clockUnverified: 0,
       },
     ]);
     expect(month.signals.map((signal) => [signal.kind, signal.count, signal.timeLabel])).toEqual([

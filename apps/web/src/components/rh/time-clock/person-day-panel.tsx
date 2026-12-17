@@ -2,6 +2,11 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
 import {
+  formatClockDifference,
+  OFFLINE_CLOCK_REASON_LABELS,
+  OFFLINE_CLOCK_STATUS_LABELS,
+} from "@rlpapp/shared/rh/clockSync";
+import {
   describeWorkSchedule,
   PUNCH_ROLE_LABEL,
   type PunchSlot,
@@ -326,6 +331,7 @@ export function PersonDayPanel({
                     ))}
                   </ul>
                 ) : null}
+                {item.clockCheck ? <OfflineClockNote check={item.clockCheck} /> : null}
                 {item.source === "request" ? <RequestNote item={item} requests={data.requests} /> : null}
               </li>
             ))}
@@ -360,6 +366,35 @@ export function PersonDayPanel({
       </CardContent>
       <TreatDialog request={treat} onClose={() => setTreat(null)} />
     </Card>
+  );
+}
+
+/**
+ * Marcação sem internet: a conferência do relógio do aparelho. O horário da
+ * marcação continua o do aparelho; a hora estimada é só informação.
+ */
+function OfflineClockNote({ check }: { check: NonNullable<DayItem["clockCheck"]> }) {
+  const parts = [OFFLINE_CLOCK_STATUS_LABELS[check.status]];
+  if (check.estimatedTimeLabel) {
+    parts.push(
+      `hora real estimada ${check.estimatedTimeLabel}` +
+        (check.deviceSkewMs !== null && check.status !== "ok"
+          ? ` (aparelho ${formatClockDifference(check.deviceSkewMs)})`
+          : "")
+    );
+  }
+  if (check.reason) parts.push(OFFLINE_CLOCK_REASON_LABELS[check.reason]);
+  const warn = check.status === "skewed" || check.status === "changed";
+  return (
+    <p
+      className={
+        warn
+          ? "mt-1.5 text-xs text-amber-700 dark:text-amber-400"
+          : "mt-1.5 text-xs text-muted-foreground"
+      }
+    >
+      {parts.join(" · ")}
+    </p>
   );
 }
 

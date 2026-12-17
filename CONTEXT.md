@@ -556,8 +556,36 @@ repetido"). Code: `clockPunches.flags`; labels in
 What broke a rule when the punch was made. The punch is never refused for
 it: it is registered and HR sees the alert. Its time is the server's when
 online; offline it is the device's clock at capture (never in the future),
-which a slow device clock can put earlier than the real moment.
+which a slow device clock can put earlier than the real moment (see offline
+clock check).
 Avoid: rejected punch, invalid punch.
+
+### Offline clock check
+UI: "Relógio do aparelho conferido / divergente / mexido / não conferido",
+"Hora estimada" (Ponto → Dia → pessoa; Mensal → Integridade). Code:
+`clockPunches.clockCheck` and `clockEvidence`, `@rlpapp/shared/rh/clockSync`
+(`assessOfflineClock`), `model/hr/timeClockDeviceClock.ts`.
+For a punch made without internet, the check of the device's clock done when
+it reaches the server, from what the app sends with it: the app's monotonic
+clock at capture and at sending (and whether the app reopened in between),
+the device time at sending and the last device↔server offset measured before
+the punch. The server estimates the real time and the bounds it must lie in;
+a device clock off by more than 30 s ("divergente") or a device time outside
+the bounds ("mexido", changed around the punch) gets the "Relógio do aparelho
+divergente" flag. The punch keeps the device time (it is what the AFD records,
+marked offline): the estimate is information beside it. Old app versions send
+nothing, and their offline punches show as "não conferido".
+
+### Hora Legal check
+UI: "Relógio do REP-P" (Ponto → Configurações, and a warning above every tab
+of the panel). Code: `clockServerTimeChecks`, `model/hr/timeClockHoraLegal.ts`,
+`convex/timeClockHoraLegal.ts`, cron "ponto: conferir hora legal".
+The hourly measurement of the server clock (the REP-P's clock) against the
+Hora Legal Brasileira of the Observatório Nacional (Portaria 671, Anexo IX,
+item 2: at most 30 s), read over HTTP from the ON's legal time page, with
+NTP.br's HTTPS `Date` header as a fallback. Only measures, never adjusts the
+clock. Kept for 5 years. HR is warned when the offset passes 30 s or three
+checks in a row fail.
 
 ### Punch chain
 UI: "Selo da cadeia", "Conferir cadeia" (Ponto → Mensal). Code:
@@ -581,6 +609,7 @@ the employer's identification (AFD record "2", when HR saves a change), an
 employee included, changed or excluded (record "5", following who clocks in,
 their CPF and name) and sensitive events (record "6": service unavailable or
 back, registered by HR). Never changed or deleted. The clock is the server's,
+kept by the infrastructure and only measured by the REP-P (Hora Legal check),
 so there are no clock adjustments (record "4").
 
 ### Punch receipt

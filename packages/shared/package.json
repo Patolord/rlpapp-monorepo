@@ -22,6 +22,7 @@
     "./rh/missedRequests": "./src/rh/missedRequests.ts",
     "./rh/pontoDay": "./src/rh/pontoDay.ts",
     "./rh/punchFlags": "./src/rh/punchFlags.ts",
+    "./rh/clockSync": "./src/rh/clockSync.ts",
     "./rh/afd": "./src/rh/afd.ts",
     "./rh/punchReceipt": "./src/rh/punchReceipt.ts",
     "./rh/repFiles": "./src/rh/repFiles.ts",
