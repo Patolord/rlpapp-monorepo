@@ -2,8 +2,8 @@
  * Ponto: o espelho de ponto em PDF (A4 deitado), montado no servidor com o
  * `pdf-lib` a partir do mesmo espelho que o painel e o app mostram. Fica no
  * servidor para a assinatura eletrônica (PAdES, com o certificado ICP-Brasil
- * da empresa) entrar depois como um passo sobre estes bytes, sem o certificado
- * sair do backend.
+ * da desenvolvedora do REP-P, `timeClockSigning.ts`) entrar como um passo
+ * sobre estes bytes, sem o certificado sair do backend.
  *
  * Fontes padrão do PDF (Helvetica, WinAnsi): o texto passa por `pdfText`, que
  * troca o que a codificação não tem.
@@ -59,7 +59,8 @@ export function pdfText(text: string): string {
     .replace(/[^ -~ -ÿ]/gu, "?");
 }
 
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+/** Quebra o texto em linhas de até `width` pontos na fonte e tamanho dados. */
+export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const words = pdfText(text).split(" ").filter(Boolean);
   const lines: string[] = [];
   let line = "";

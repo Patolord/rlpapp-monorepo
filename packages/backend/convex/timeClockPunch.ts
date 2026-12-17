@@ -13,14 +13,15 @@
  */
 
 import { v } from "convex/values";
-import { authedQuery, registrarPontoMutation } from "./lib/rbac";
+import { internalQuery } from "./_generated/server";
+import { authedQuery, registrarPontoMutation, requireUser } from "./lib/rbac";
 import {
   getPunchContext,
   listMyDays,
   listMyPunches,
   registerPunch,
 } from "./model/hr/timeClockRegister";
-import { getMyPunchReceipt } from "./model/hr/timeClockReceipt";
+import { getMyPunchReceipt, getPunchReceiptForPdf } from "./model/hr/timeClockReceipt";
 import { cancelMyRequest, requestMissedPunch } from "./model/hr/timeClockReview";
 import { dayDetailValidator, punchReceiptDataValidator } from "./model/hr/timeClockValidators";
 import {
@@ -147,6 +148,20 @@ export const myReceipt = authedQuery({
   args: { punchId: v.id("clockPunches") },
   returns: punchReceiptDataValidator,
   handler: async (ctx, args) => await getMyPunchReceipt(ctx, ctx.user, args.punchId),
+});
+
+/**
+ * Dados do PDF assinado do comprovante (`timeClockSigning.receiptPdf`), sob a
+ * identidade de quem pediu: a própria marcação, ou qualquer uma com
+ * `rh.ponto.read`.
+ */
+export const readReceiptForPdf = internalQuery({
+  args: { punchId: v.id("clockPunches") },
+  returns: v.object({
+    receipt: punchReceiptDataValidator,
+    developer: v.union(v.object({ name: v.string(), document: v.union(v.string(), v.null()) }), v.null()),
+  }),
+  handler: async (ctx, args) => await getPunchReceiptForPdf(ctx, await requireUser(ctx), args.punchId),
 });
 
 /** Histórico das marcações do usuário autenticado no período. */

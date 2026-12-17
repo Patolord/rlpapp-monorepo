@@ -81,7 +81,8 @@ Guia oficial: [Convex + Clerk](https://docs.convex.dev/auth/clerk)
 
 O ponto é marcado pelo app RLP (mobile): a própria pessoa, logada com o seu usuário, registra a
 marcação com foto e/ou localização, inclusive sem internet (a fila offline envia depois). Não há
-integração externa nem variável de ambiente para configurar.
+integração externa; a única configuração de servidor é o certificado de assinatura (abaixo,
+"Assinatura eletrônica"), e sem ele tudo funciona, com os arquivos saindo sem assinatura.
 
 - **Quem bate ponto**: usuários com a permissão `ponto.registrar` ("Bater ponto pelo app"). Nenhum
   acesso a concede, nem diretoria e administração: o RH libera por usuário em **RH > Ponto >
@@ -130,8 +131,12 @@ integração externa nem variável de ambiente para configurar.
   data e hora com fuso, registro no INPI e o hash), mostrado no app logo depois de marcar; depois,
   cada marcação abre o seu em Minhas marcações e nas marcações de hoje
   (`timeClockPunch.myReceipt`). Os dados e o texto ficam em
-  `packages/shared/src/rh/punchReceipt.ts`; o PDF assinado (PAdES) é um passo à parte, que parte
-  desses mesmos dados.
+  `packages/shared/src/rh/punchReceipt.ts`. O PDF (arts. 80 e 88, § 1º) sai dessas mesmas linhas,
+  assinado em PAdES: no app, "Baixar PDF" no comprovante logo depois de marcar e em Minhas
+  marcações (abre o "Compartilhar" do celular, sem build novo); no painel, o botão de download de
+  cada marcação no dia da pessoa (`timeClockSigning.receiptPdf`: a pessoa só baixa os seus, o RH
+  qualquer um). É gerado a cada pedido, não guardado: os dados gravados da marcação não mudam, e a
+  assinatura sai com o certificado vigente.
 - **Passagem para o REP-P**: as marcações antigas mantêm o NSR. Depois do deploy, informe os CPFs
   que faltam e rode `npx convex run migrations:startRepRegistry` (uma vez, idempotente): grava o
   registro "2" e a inclusão ("5") de quem bate ponto, com os NSR seguintes, e agenda o cálculo do
@@ -171,7 +176,49 @@ integração externa nem variável de ambiente para configurar.
   no app (Minhas marcações → Espelho do mês) e compartilha o PDF, sem build novo. Admissão e cargo
   vêm do cadastro da folha com o mesmo CPF (`employees`) ou do que o RH grava no espelho
   (`clockPersonDetails`, que prevalece). O PDF é gerado no servidor (`timeClockSheetPdf.ts`,
-  pdf-lib, action `timeClockSheet.sheetPdf`), onde a assinatura PAdES entra depois.
+  pdf-lib, action `timeClockSheet.sheetPdf`) e assinado em PAdES como o comprovante (o art. 84
+  não exige).
+- **Assinatura eletrônica** (Portaria 671, arts. 86 a 88; `convex/timeClockSigning.ts`,
+  `model/hr/timeClockSigning.ts`): o certificado ICP-Brasil A1 (e-CNPJ) da UpCraftCrew, a
+  desenvolvedora do REP-P, assina no servidor o comprovante em PDF (PAdES, SubFilter
+  `ETSI.CAdES.detached`), o AFD e o AEJ (CAdES destacado: o `.p7s` com o nome do arquivo mais
+  ".p7s", baixado junto, sobre os bytes exatos do arquivo) e o espelho. Por isso o AFD e o AEJ são
+  montados no servidor (`timeClockSigning.afdFile`/`aejFile`) e não mais no navegador. O
+  CMS leva SHA-256, o certificado e a cadeia que vierem no `.pfx`, e os atributos content-type,
+  message-digest, signing-certificate-v2 e (só no CAdES) signing-time. Sem o certificado, vencido
+  ou com a senha errada, os arquivos saem do mesmo jeito, sem assinatura e com o aviso "Arquivo sem
+  assinatura: ...". RH → Ponto → Configurações → Certificado de assinatura mostra titular, CNPJ,
+  emissor e validade (aviso 30 dias antes de vencer), lidos no servidor; a chave e a senha nunca
+  saem do backend nem vão para log. Variáveis (no Convex, não no web):
+
+  | Variável | Valor |
+  | --- | --- |
+  | `PONTO_SIGNING_PFX_BASE64` | o arquivo `.pfx`/`.p12` do e-CNPJ A1 em base64, numa linha |
+  | `PONTO_SIGNING_PFX_BASE64_2`, `_3` | opcionais: a continuação do base64 quando passa de 8 KiB (limite de uma variável do Convex; um `.pfx` com a cadeia ICP-Brasil inteira pode passar). O servidor junta `PFX_BASE64` + `_2` + `_3` |
+  | `PONTO_SIGNING_PFX_PASSWORD` | a senha do `.pfx` |
+
+  Guarde as três no Doppler (`rlpeng`, `dev` para desenvolvimento; a fonte da verdade) e copie
+  para cada deployment do Convex, que não lê o Doppler: o de desenvolvimento, o de staging e o de
+  produção (`--prod`), e as variáveis padrão de preview no Convex Dashboard se os previews
+  precisarem assinar. Sem um certificado real, deixe-as vazias em dev. Para gerar e gravar (Git
+  Bash; no PowerShell 5.1 passe o valor como argumento, nunca por pipe, que acrescenta BOM):
+
+  ```bash
+  base64 -w0 certificado.pfx > pfx.b64                  # macOS: base64 -i certificado.pfx | tr -d '\n'
+  wc -c pfx.b64                                         # acima de 8192: divida (split -b 8000 pfx.b64 parte_)
+  doppler secrets set PONTO_SIGNING_PFX_BASE64="$(cat pfx.b64)" PONTO_SIGNING_PFX_PASSWORD='senha'
+  cd packages/backend
+  doppler run -- sh -c 'npx convex env set PONTO_SIGNING_PFX_BASE64 "$PONTO_SIGNING_PFX_BASE64" &&
+    npx convex env set PONTO_SIGNING_PFX_PASSWORD "$PONTO_SIGNING_PFX_PASSWORD"'
+  # produção: as mesmas linhas com --prod (doppler run --config prd, se houver)
+  rm pfx.b64
+  ```
+
+  Ao renovar o certificado, troque as variáveis: os PDFs e arquivos gerados dali em diante saem
+  com o novo (nada é guardado assinado). O ICP-Brasil não entra em teste: nos testes o certificado
+  é gerado na hora (`packages/backend/tests/signingFixtures.ts`). A política de assinatura
+  ICP-Brasil (AD-RB, atributo signature-policy-identifier) e o carimbo do tempo não são incluídos;
+  a Portaria pede só os padrões CAdES e PAdES com certificado ICP-Brasil.
 - **Lembretes** (push no app, avisos N18/N19): em Configurações o RH define um horário para avisar
   quem bate ponto e ainda não marcou a entrada (menos quem está de folga pelo horário), outro para
   quem deixou o dia sem saída, e os dias da semana (padrão: segunda a sexta; feriados não

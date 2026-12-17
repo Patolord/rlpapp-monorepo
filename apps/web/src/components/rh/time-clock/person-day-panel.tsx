@@ -26,6 +26,7 @@ import {
 import { formatDateKeyLong, PUNCH_KIND_BADGE_VARIANT, todayDateKey } from "@/lib/rh/time-clock";
 
 import { PunchPhotoButton } from "./punch-photo";
+import { ReceiptPdfButton } from "./receipt-pdf-button";
 import { TreatDialog, type TreatRequest } from "./treat-dialog";
 import { getErrorMessage } from "@/lib/errors";
 
@@ -308,6 +309,9 @@ export function PersonDayPanel({
                   <div className="flex shrink-0 items-center gap-1">
                     {item.hasPhoto && item.punchId ? (
                       <PunchPhotoButton punchId={item.punchId} personName={data.personName} />
+                    ) : null}
+                    {item.source === "punch" && item.punchId ? (
+                      <ReceiptPdfButton punchId={item.punchId} timeLabel={item.timeLabel} />
                     ) : null}
                     {action(item)}
                   </div>

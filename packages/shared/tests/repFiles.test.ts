@@ -200,18 +200,17 @@ describe("identificação", () => {
     expect(resolved.blocking).toEqual([]);
     expect(resolved.developer).toEqual(developer);
     expect(resolved.employer?.inpiNumber).toBeNull();
-    expect(resolved.unofficial).toHaveLength(2);
+    expect(resolved.unofficial).toEqual(["Sem o número de registro do programa no INPI."]);
   });
 
-  test("a assinatura é de quem desenvolveu cada programa, mesmo quando é terceiro", () => {
+  test("o desenvolvedor pode ser terceiro; com o INPI o arquivo é oficial", () => {
     const resolved = resolveRepIdentity({
       employerDocument: employer.document, employerName: employer.name, cnoOrCaepf: null, serviceLocation: null,
       inpiNumber: employer.inpiNumber, developerDocument: "52998224725",
       developerName: "Desenvolvedor", developerEmail: developer.email,
     });
-    expect(resolved.unofficial).toHaveLength(1);
-    expect(resolved.unofficial[0]).toContain("desenvolvedor do REP assina o AFD");
-    expect(resolved.unofficial[0]).toContain("tratamento de ponto assina o AEJ");
+    expect(resolved.unofficial).toEqual([]);
+    expect(resolved.developer?.document).toBe("52998224725");
   });
 
   test("sem empregador não gera nenhum; sem e-mail do desenvolvedor só o AEJ fica de fora", () => {
