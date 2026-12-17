@@ -1,7 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
-import { notFound } from "../../lib/domainErrors";
+import { alreadyExists, notFound } from "../../lib/domainErrors";
 import { assertValidPdfUpload } from "../engineering/documents";
 import { cleanSharePointUrl } from "./purchaseOrderRules";
 
@@ -48,7 +48,20 @@ export async function setPurchaseOrderPdf(
     updatedByUserId: user._id,
   };
   if (input.storageId !== undefined) {
-    if (input.storageId) await assertValidPdfUpload(ctx, input.storageId);
+    if (input.storageId) {
+      await assertValidPdfUpload(ctx, input.storageId);
+      // Um arquivo de cada vez num lugar só: o documento da obra e a OC apagam
+      // o arquivo do storage cada um pelas suas regras.
+      const document = await ctx.db
+        .query("projectDocuments")
+        .withIndex("by_storage", (q) => q.eq("storageId", input.storageId!))
+        .first();
+      if (document) {
+        throw alreadyExists(
+          `Este arquivo é o documento "${document.name}" da obra: envie o PDF da OC à parte`
+        );
+      }
+    }
     patch.pdfFileId = input.storageId ?? undefined;
   }
   if (input.sharePointUrl !== undefined) {

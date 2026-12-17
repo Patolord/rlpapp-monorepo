@@ -415,4 +415,28 @@ describe("purchaseOrders: correções da revisão", () => {
     });
     expect(await stored()).toBeNull();
   });
+
+  test("o arquivo de um documento da obra não vira PDF de OC", async () => {
+    const { t, buyer, ids } = await seed();
+    const storageId = await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+      await ctx.db.patch("_storage" as never, id as never, { contentType: "application/pdf" } as never);
+      const uploader = await ctx.db.query("users").first();
+      await ctx.db.insert("projectDocuments", {
+        projectId: ids.p1779,
+        storageId: id,
+        name: "Planta baixa",
+        contentType: "application/pdf",
+        sizeBytes: 8,
+        technicianAccess: "none",
+        uploadedByUserId: uploader!._id,
+        createdAt: brt(2026, 3, 1),
+      });
+      return id;
+    });
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    await expect(
+      buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId })
+    ).rejects.toThrow(/documento .{1,2}Planta baixa.{1,2} da obra/);
+  });
 });
