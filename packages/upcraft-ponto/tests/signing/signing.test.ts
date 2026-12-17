@@ -1,14 +1,14 @@
 import { Buffer } from "node:buffer";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { PDFDocument, StandardFonts } from "pdf-lib";
-import { createDetachedCadesSignature } from "../convex/lib/cms";
-import { signPdfPades } from "../convex/lib/pades";
-import { loadPkcs12 } from "../convex/lib/signingCertificate";
+import { createDetachedCadesSignature } from "../../src/signing/cms";
+import { signPdfPades } from "../../src/signing/pades";
+import { loadPkcs12 } from "../../src/signing/signingCertificate";
 import {
   getSigningCertificateStatus,
   signFiscalFile,
   signPdf,
-} from "../convex/model/hr/timeClockSigning";
+} from "../../src/signing/certificate";
 import {
   createTestCertificate,
   PFX_PASSWORD,
@@ -17,7 +17,7 @@ import {
   verifyDetachedCms,
   verifyPades,
   type TestCertificate,
-} from "./signingFixtures";
+} from "./fixtures";
 
 const SIGNING_ENV = [
   "PONTO_SIGNING_PFX_BASE64",

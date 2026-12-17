@@ -11,8 +11,8 @@ import type { Id } from "./_generated/dataModel";
 import { planSeedLaborPrices } from "./model/procurement/seedLaborPrices";
 import { rolesFromLegacy } from "@rlpapp/shared/auth/permissions";
 import { normalizeText } from "./model/kernel/text";
-import { migrateLegacyWorkSchedules } from "./model/hr/timeClockSchedules";
-import { backfillPunchAfdHashes as fillPunchAfdHashes, recordInitialRepState } from "./model/hr/timeClockAfd";
+import { components } from "./_generated/api";
+import { mutatePonto } from "./model/hr/ponto";
 
 /**
  * Backfill idempotente: cria, para cada obra que ainda não tem torres, uma
@@ -1073,7 +1073,7 @@ export const migrateWorkSchedules = internalMutation({
     companyMigrated: v.boolean(),
     peopleMigrated: v.number(),
   }),
-  handler: async (ctx) => await migrateLegacyWorkSchedules(ctx),
+  handler: async (ctx) => await mutatePonto(ctx, components.ponto.migration.migrateWorkSchedules, {}),
 });
 
 /**
@@ -1097,7 +1097,7 @@ export const startRepRegistry = internalMutation({
   args: {},
   returns: v.object({ employer: v.boolean(), people: v.number() }),
   handler: async (ctx) => {
-    const state = await recordInitialRepState(ctx);
+    const state = await mutatePonto(ctx, components.ponto.migration.recordInitialArp, {});
     await ctx.scheduler.runAfter(0, internal.migrations.backfillPunchAfdHashes, { afterNsr: 0 });
     return state;
   },
@@ -1108,7 +1108,7 @@ export const backfillPunchAfdHashes = internalMutation({
   args: { afterNsr: v.number() },
   returns: v.object({ filled: v.number(), nextAfterNsr: v.union(v.number(), v.null()) }),
   handler: async (ctx, args) => {
-    const result = await fillPunchAfdHashes(ctx, args.afterNsr);
+    const result = await mutatePonto(ctx, components.ponto.migration.backfillAfdHashes, args);
     if (result.nextAfterNsr !== null) {
       await ctx.scheduler.runAfter(0, internal.migrations.backfillPunchAfdHashes, {
         afterNsr: result.nextAfterNsr,

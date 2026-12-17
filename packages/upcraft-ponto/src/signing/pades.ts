@@ -4,7 +4,7 @@
  * Assinatura PAdES de um PDF (ETSI EN 319 142-1, nível B-B; ISO 32000-1,
  * 12.8): um campo de assinatura invisível na primeira página, o dicionário
  * `/Sig` com `/Filter /Adobe.PPKLite`, `/SubFilter /ETSI.CAdES.detached`, a
- * hora em `/M` e um CMS destacado (`lib/cms.ts`, sem signing-time) em
+ * hora em `/M` e um CMS destacado (`cms.ts`, sem signing-time) em
  * `/Contents`, sobre os bytes do `/ByteRange`: o arquivo inteiro menos o
  * próprio `/Contents`.
  *

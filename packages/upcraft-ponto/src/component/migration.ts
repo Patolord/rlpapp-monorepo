@@ -5,7 +5,7 @@
  * antigas, estado inicial da ARP e os horários a partir da jornada antiga).
  *
  * Roteiro (o app conduz, ver o README do app, "4.1 Ponto"): `start` →
- * `importPeople` e `importBatch` por tabela, na ordem de `IMPORT_TABLES` →
+ * `importPeople` e `importBatch` lote a lote, na ordem que `status.next` diz →
  * conferência (contagens com `countPage`, cadeia com `presence.verifyPunchChain`)
  * → `markVerified` → `goLive` → migrações do REP-P.
  */
@@ -24,6 +24,8 @@ import {
   importPeople as importPeopleMirror,
   IMPORT_TABLES,
   markVerified as saveVerified,
+  nextImport,
+  resetImport as restartImport,
   startImport,
 } from "./model/timeClockMigration";
 import { migrateLegacyWorkSchedules } from "./model/timeClockSchedules";
@@ -37,6 +39,12 @@ export const status = query({
   returns: v.object({
     status: v.union(v.literal("none"), v.literal("importing"), v.literal("live")),
     startedAt: v.union(v.number(), v.null()),
+    /** O próximo lote a importar (`null`: as tabelas acabaram ou não há importação). */
+    next: v.union(v.object({ table: importTable, cursor: v.union(v.string(), v.null()) }), v.null()),
+    /** Registros importados por tabela. */
+    counts: v.record(v.string(), v.number()),
+    /** O contador de NSR do componente (o último NSR usado). */
+    nsr: v.union(v.number(), v.null()),
     verifiedAt: v.union(v.number(), v.null()),
     liveAt: v.union(v.number(), v.null()),
   }),
@@ -45,6 +53,15 @@ export const status = query({
     return {
       status: state?.status ?? ("none" as const),
       startedAt: state?.startedAt ?? null,
+      next: state?.status === "importing" ? nextImport(state) : null,
+      counts: state?.importCounts ?? {},
+      nsr:
+        (
+          await ctx.db
+            .query("timeClockCounters")
+            .withIndex("by_key", (q) => q.eq("key", "nsr"))
+            .unique()
+        )?.value ?? null,
       verifiedAt: state?.verifiedAt ?? null,
       liveAt: state?.liveAt ?? null,
     };
@@ -61,9 +78,19 @@ export const start = mutation({
   },
 });
 
-/** Grava um lote de registros antigos de uma tabela (`_id` e `_creationTime` inclusos). */
+/**
+ * Grava um lote de registros antigos (`_id` e `_creationTime` inclusos) da
+ * tabela e do cursor de `status.next`; `nextCursor` e `done` são os da
+ * paginação do app.
+ */
 export const importBatch = mutation({
-  args: { table: importTable, docs: v.array(v.any()) },
+  args: {
+    table: importTable,
+    cursor: v.union(v.string(), v.null()),
+    docs: v.array(v.any()),
+    nextCursor: v.string(),
+    done: v.boolean(),
+  },
   returns: v.number(),
   handler: async (ctx, args) => await importLegacyBatch(withEffects(ctx), args),
 });
@@ -94,6 +121,16 @@ export const clearBatch = mutation({
   args: { table: v.union(importTable, v.literal("clockPeople")) },
   returns: v.object({ deleted: v.number(), done: v.boolean() }),
   handler: async (ctx, args) => await clearImportedBatch(withEffects(ctx), args.table),
+});
+
+/** Volta a importação ao começo (com as tabelas do componente já vazias). */
+export const resetImport = mutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    await restartImport(withEffects(ctx));
+    return null;
+  },
 });
 
 export const markVerified = mutation({

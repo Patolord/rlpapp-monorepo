@@ -1,5 +1,4 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
 import {
   formatClockDifference,
@@ -80,7 +79,7 @@ export function PersonDayPanel({
   canWrite,
   onClose,
 }: {
-  userId: Id<"users">;
+  userId: string;
   date: string;
   canWrite: boolean;
   onClose: () => void;

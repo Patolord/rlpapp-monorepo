@@ -2,7 +2,7 @@ import { afdPunchFields, afdPunchHash } from "@upcraft/ponto/afd";
 import { PUNCH_RECEIPT_TITLE, punchReceiptText } from "@upcraft/ponto/punchReceipt";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
-import { setup, withUser } from "./helpers";
+import { mirrorClockPerson, runInPonto, setup, withUser } from "./helpers";
 
 const DAY = "2026-03-10";
 const CPF = "52998224725";
@@ -75,7 +75,7 @@ async function punch(worker: Seeded["worker"], date: string, label: string) {
 }
 
 async function repEvents(t: Seeded["t"]) {
-  return await t.run(async (ctx) => ctx.db.query("clockRepEvents").withIndex("by_nsr").collect());
+  return await runInPonto(t, async (ctx) => ctx.db.query("clockRepEvents").withIndex("by_nsr").collect());
 }
 
 describe("REP-P: CPF para bater ponto", () => {
@@ -96,7 +96,11 @@ describe("REP-P: CPF para bater ponto", () => {
   test("quem já batia ponto sem CPF continua marcando, com aviso", async () => {
     const { t, worker, workerId, hr } = await seed();
     // Liberado antes do REP-P, sem CPF.
-    await t.run((ctx) => ctx.db.patch("users", workerId, { permissionGrants: ["ponto.registrar"] }));
+    const granted = await t.run(async (ctx) => {
+      await ctx.db.patch("users", workerId, { permissionGrants: ["ponto.registrar"] });
+      return (await ctx.db.get("users", workerId))!;
+    });
+    await mirrorClockPerson(t, granted);
     const receipt = await punch(worker, DAY, "07:02");
     expect(receipt.nsr).toBe(1);
     expect(receipt.comprovante.employeeCpf).toBeNull();
@@ -141,7 +145,7 @@ describe("REP-P: ARP e NSR", () => {
     expect(events[0]).toMatchObject({ actorUserId: hrId, employerDocument: "11222333000181" });
 
     // O hash da segunda marcação encadeia com a primeira, saltando os eventos.
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", second.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", second.punchId));
     expect(stored?.cpf).toBe(OTHER_CPF);
     expect(second.hash).toBe(
       afdPunchHash(
@@ -169,7 +173,7 @@ describe("REP-P: ARP e NSR", () => {
     await enable(seeded);
     const { t, worker, hr } = seeded;
     const receipt = await punch(worker, DAY, "07:02");
-    await t.run((ctx) => ctx.db.patch("clockPunches", receipt.punchId, { afdHash: "0".repeat(64) }));
+    await runInPonto(t, (ctx) => ctx.db.patch("clockPunches", receipt.punchId, { afdHash: "0".repeat(64) }));
     const check = await hr.query(api.timeClock.verifyPunchChain, { fromNsr: 1 });
     expect(check.issues).toEqual([expect.objectContaining({ kind: "afd_hash_mismatch", nsr: 2 })]);
   });
@@ -230,10 +234,14 @@ describe("REP-P: migração", () => {
     // O ponto de antes do REP-P: CPF informado, ponto liberado sem passar pela
     // ARP e marcações sem cpf/recordedAt/afdHash.
     await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
-    await t.run((ctx) => ctx.db.patch("users", workerId, { permissionGrants: ["ponto.registrar"] }));
+    const granted = await t.run(async (ctx) => {
+      await ctx.db.patch("users", workerId, { permissionGrants: ["ponto.registrar"] });
+      return (await ctx.db.get("users", workerId))!;
+    });
+    await mirrorClockPerson(t, granted);
     const a = await punch(worker, DAY, "07:02");
     const b = await punch(worker, DAY, "12:00");
-    await t.run(async (ctx) => {
+    await runInPonto(t, async (ctx) => {
       for (const id of [a.punchId, b.punchId]) {
         await ctx.db.patch("clockPunches", id, { cpf: undefined, recordedAt: undefined, afdHash: undefined });
       }
@@ -251,14 +259,14 @@ describe("REP-P: migração", () => {
     expect(state).toEqual({ employer: false, people: 1 });
     await t.finishAllScheduledFunctions(() => vi.runAllTimers());
 
-    const punches = await t.run((ctx) => ctx.db.query("clockPunches").withIndex("by_nsr").collect());
+    const punches = await runInPonto(t, (ctx) => ctx.db.query("clockPunches").withIndex("by_nsr").collect());
     expect(punches.map((p) => [p.nsr, p.cpf])).toEqual([
       [1, CPF],
       [2, CPF],
       [3, CPF],
     ]);
-    // As antigas recebem a hora da gravação no banco.
-    expect(punches.slice(0, 2).map((p) => p.recordedAt)).toEqual(punches.slice(0, 2).map((p) => p._creationTime));
+    // As antigas recebem a hora da gravação no banco (`createdAt`: o `_creationTime` do app).
+    expect(punches.slice(0, 2).map((p) => p.recordedAt)).toEqual(punches.slice(0, 2).map((p) => p.createdAt));
     let previous = "";
     for (const p of punches) {
       const expected = afdPunchHash(

@@ -350,6 +350,12 @@ export default defineSchema({
     startedAt: v.number(),
     // Empregador que entrou no hash da cadeia interna das marcações importadas.
     chainEmployerId: v.optional(v.string()),
+    // Onde a importação está: a tabela atual (na ordem de IMPORT_TABLES), o
+    // cursor da leitura dela no app e quantos registros de cada tabela entraram.
+    // Gravados na mesma transação dos registros: um lote nunca entra duas vezes.
+    importTable: v.optional(v.string()),
+    importCursor: v.optional(v.union(v.string(), v.null())),
+    importCounts: v.optional(v.record(v.string(), v.number())),
     verifiedAt: v.optional(v.number()),
     liveAt: v.optional(v.number()),
   }).index("by_key", ["key"]),

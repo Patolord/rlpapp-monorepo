@@ -3,7 +3,7 @@ import type { HttpRouter } from "convex/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { httpAction } from "../_generated/server";
-import { isPunchPhotoType } from "../model/hr/timeClockPunch";
+import { isPunchPhotoType } from "@upcraft/ponto/punch";
 
 // Arquivos servidos só com o JWT do Clerk e acesso reavaliado a cada pedido:
 // documentos (PDF) da obra e fotos de marcação do ponto.

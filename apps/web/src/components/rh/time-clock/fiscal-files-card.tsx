@@ -1,4 +1,3 @@
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { resolveRepIdentity } from "@upcraft/ponto/repFiles";
 import { useAction, useQuery } from "convex/react";
@@ -14,7 +13,7 @@ import { downloadBlob } from "@/lib/project-documents";
 
 import { PersonCpfDialog } from "./rep-identity-card";
 
-type MissingCpf = { userId: Id<"users">; personName: string };
+type MissingCpf = { userId: string; personName: string };
 type Kind = "afd" | "aej";
 type SignedFile = {
   fileName: string;

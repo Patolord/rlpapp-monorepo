@@ -8,6 +8,7 @@
   "type": "module",
   "exports": {
     "./afd": "./src/logic/afd.ts",
+    "./brt": "./src/logic/brt.ts",
     "./clockSync": "./src/logic/clockSync.ts",
     "./missedRequests": "./src/logic/missedRequests.ts",
     "./pontoDay": "./src/logic/pontoDay.ts",
@@ -26,8 +27,10 @@
     "./_generated/component.js": "./src/component/_generated/component.ts",
     "./client": "./src/client/index.ts",
     "./validators": "./src/component/validators.ts",
+    "./returns": "./src/component/returns.ts",
     "./signing": "./src/signing/index.ts",
-    "./test": "./src/test.ts"
+    "./test": "./src/test.ts",
+    "./testing/signing": "./tests/signing/fixtures.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

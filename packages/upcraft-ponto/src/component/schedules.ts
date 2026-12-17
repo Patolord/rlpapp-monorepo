@@ -28,7 +28,7 @@ export const list = query({
 
 export const create = pontoMutation({
   args: { actor: actorValidator, name: v.string(), active: v.boolean(), days: timeClockWeekSchedule },
-  returns: v.id("clockWorkSchedules"),
+  returns: v.string(),
   handler: async (ctx, { actor, ...input }) => await createWorkSchedule(ctx, actor, input),
 });
 

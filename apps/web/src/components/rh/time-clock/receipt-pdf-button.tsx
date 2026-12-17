@@ -1,5 +1,4 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useAction } from "convex/react";
 import { FileDown } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +13,7 @@ import { downloadBlob } from "@/lib/project-documents";
  * (PAdES) pelo servidor. Sem o certificado configurado, baixa sem assinatura
  * e avisa.
  */
-export function ReceiptPdfButton({ punchId, timeLabel }: { punchId: Id<"clockPunches">; timeLabel: string }) {
+export function ReceiptPdfButton({ punchId, timeLabel }: { punchId: string; timeLabel: string }) {
   const renderReceipt = useAction(api.timeClockSigning.receiptPdf);
   const [busy, setBusy] = useState(false);
 

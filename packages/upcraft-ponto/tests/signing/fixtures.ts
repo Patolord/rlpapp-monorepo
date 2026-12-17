@@ -20,7 +20,7 @@ import {
   DER_TAG,
   readDer,
   type DerNode,
-} from "../convex/lib/der";
+} from "../../src/signing/der";
 
 export const TEST_CNPJ = "11444777000161";
 export const TEST_HOLDER = "UPCRAFTCREW TECNOLOGIA LTDA";

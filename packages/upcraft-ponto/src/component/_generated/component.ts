@@ -368,7 +368,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         {
+          cursor: string | null;
           docs: Array<any>;
+          done: boolean;
+          nextCursor: string;
           table:
             | "clockSettings"
             | "timeClockCounters"
@@ -479,6 +482,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         },
         Name
       >;
+      resetImport: FunctionReference<"mutation", "internal", {}, null, Name>;
       start: FunctionReference<
         "mutation",
         "internal",
@@ -491,7 +495,26 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         {},
         {
+          counts: Record<string, number>;
           liveAt: number | null;
+          next: {
+            cursor: string | null;
+            table:
+              | "clockSettings"
+              | "timeClockCounters"
+              | "clockPersonCpfs"
+              | "clockPersonDetails"
+              | "clockWorkSchedules"
+              | "clockWorkScheduleVersions"
+              | "clockScheduleChanges"
+              | "clockPunches"
+              | "clockRepEvents"
+              | "clockPunchRequests"
+              | "clockPunchAdjustments"
+              | "clockDays"
+              | "clockServerTimeChecks";
+          } | null;
+          nsr: number | null;
           startedAt: number | null;
           status: "none" | "importing" | "live";
           verifiedAt: number | null;
@@ -532,6 +555,58 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           missedRequestMaxAgeDays: number;
           photoRequired: boolean;
           reminderWeekdays: Array<number>;
+        },
+        Name
+      >;
+      hasClockRecords: FunctionReference<
+        "query",
+        "internal",
+        { userId: string },
+        boolean,
+        Name
+      >;
+      refresh: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: { name: string; userId: string } | null;
+          person: {
+            active: boolean;
+            login: string | null;
+            name: string;
+            permitted: boolean;
+            userId: string;
+          };
+        },
+        {
+          effects: {
+            audit: Array<{
+              action: "create" | "update" | "delete";
+              actor: { name: string; userId: string } | null;
+              details?: string;
+              entityLabel?: string;
+              recordId: string;
+              snapshotAfter?: any;
+              snapshotBefore?: any;
+              tableName: string;
+            }>;
+            days: Array<{
+              date: string;
+              lastKind:
+                | "entrada"
+                | "almoco_saida"
+                | "almoco_retorno"
+                | "saida"
+                | "entrada_extra"
+                | "saida_extra"
+                | "repetida"
+                | "desconsiderada"
+                | null;
+              status: "on_site" | "lunch" | "away" | "left" | "absent";
+              userId: string;
+            }>;
+          };
+          value: null;
         },
         Name
       >;
@@ -898,6 +973,16 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           totalManDays: number;
           uniquePeople: number;
           uniqueWorksites: number;
+        },
+        Name
+      >;
+      personNow: FunctionReference<
+        "query",
+        "internal",
+        { date: string; userId: string },
+        {
+          lastMinute: number | null;
+          status: "absent" | "on_site" | "lunch" | "away" | "left";
         },
         Name
       >;

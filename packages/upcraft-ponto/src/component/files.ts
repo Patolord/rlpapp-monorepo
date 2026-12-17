@@ -16,54 +16,13 @@ import {
   setPersonCpf as savePersonCpf,
   updateRepIdentity,
 } from "./model/timeClockRepFiles";
+import {
+  aejDataValidator,
+  afdPageValidator,
+  nullableString,
+  repIdentityFields,
+} from "./model/timeClockFileValidators";
 import { repEventValidator } from "./model/timeClockValidators";
-import { timeClockWorkSchedule } from "./validators";
-
-const nullableString = v.union(v.string(), v.null());
-
-export const repIdentityFields = {
-  employerDocument: nullableString,
-  employerName: nullableString,
-  cnoOrCaepf: nullableString,
-  serviceLocation: nullableString,
-  inpiNumber: nullableString,
-  developerDocument: nullableString,
-  developerName: nullableString,
-  developerEmail: nullableString,
-};
-
-export const missingCpfValidator = v.array(v.object({ userId: v.string(), personName: v.string() }));
-
-export const afdPageValidator = v.object({
-  records: v.array(v.string()),
-  lastNsr: v.number(),
-  done: v.boolean(),
-  withoutCpf: missingCpfValidator,
-});
-
-export const aejDataValidator = v.object({
-  from: v.string(),
-  to: v.string(),
-  schedules: v.array(v.object({ code: v.string(), schedule: timeClockWorkSchedule })),
-  people: v.array(
-    v.object({
-      userId: v.string(),
-      name: v.string(),
-      cpf: nullableString,
-      marks: v.array(
-        v.object({
-          at: v.number(),
-          kind: v.union(v.literal("E"), v.literal("S"), v.literal("D")),
-          seq: v.number(),
-          informed: v.boolean(),
-          scheduleCode: nullableString,
-          reason: nullableString,
-        })
-      ),
-    })
-  ),
-  missingCpf: missingCpfValidator,
-});
 
 /** Empregador, INPI e desenvolvedor que vão no AFD e no AEJ. */
 export const getRepIdentity = query({
@@ -118,7 +77,7 @@ export const recordSensitiveEvent = pontoMutation({
     eventCode: v.union(v.literal("02"), v.literal("07"), v.literal("08")),
     note: v.optional(v.string()),
   },
-  returns: v.id("clockRepEvents"),
+  returns: v.string(),
   handler: async (ctx, { actor, ...input }) => await saveSensitiveEvent(ctx, actor, input),
 });
 

@@ -13,6 +13,7 @@ import {
   getTimeClockLiveStatus,
   getTimeClockMonthStats,
   punchPhotoStorageId,
+  readPersonNow,
 } from "./model/timeClockPresence";
 import {
   timeClockChainCheckValidator,
@@ -75,4 +76,24 @@ export const punchPhoto = query({
   args: { punchId: v.string() },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => await punchPhotoStorageId(ctx, args.punchId),
+});
+
+/**
+ * A situação da pessoa agora (leitura do dia, com o dia em andamento) e o
+ * minuto da marcação que abriu o trecho atual: o app decide com isso se a
+ * localização em serviço pode abrir.
+ */
+export const personNow = query({
+  args: { userId: v.string(), date: v.string() },
+  returns: v.object({
+    status: v.union(
+      v.literal("absent"),
+      v.literal("on_site"),
+      v.literal("lunch"),
+      v.literal("away"),
+      v.literal("left")
+    ),
+    lastMinute: v.union(v.number(), v.null()),
+  }),
+  handler: async (ctx, args) => await readPersonNow(ctx, args.userId, args.date),
 });

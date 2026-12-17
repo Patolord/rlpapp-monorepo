@@ -37,7 +37,11 @@ const PFX_VARIABLES = [
 ] as const;
 
 /** As variáveis do certificado (`process.env` da action Node, por padrão). */
-export type SigningEnv = Partial<Record<(typeof PFX_VARIABLES)[number] | "PONTO_SIGNING_PFX_PASSWORD", string>>;
+/**
+ * De onde vêm o certificado (`PONTO_SIGNING_PFX_BASE64`, partes `_2` e `_3`)
+ * e a senha (`PONTO_SIGNING_PFX_PASSWORD`): `process.env` ou o `env` do Convex.
+ */
+export type SigningEnv = Readonly<Record<string, string | undefined>>;
 
 type Secrets = { pfx: Uint8Array; password: string; fingerprint: string };
 
