@@ -244,6 +244,19 @@ export const assertPermission = internalQuery({
 });
 
 /**
+ * Gate de `authedAction`: só exige um usuário autenticado e ativo, sob a
+ * identidade de quem chamou a action. Lança UNAUTHENTICATED.
+ */
+export const assertSignedIn = internalQuery({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    await requireUser(ctx);
+    return null;
+  },
+});
+
+/**
  * Como `assertPermission`, para actions que gravam fora do Convex. Por ser
  * mutation, a política de tokens de agente recusa aqui token somente-leitura
  * (pela permissão gravada no banco). Não grava nada. Use via

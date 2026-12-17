@@ -327,6 +327,17 @@ export const hrTables = {
     .index("by_user_and_through", ["userId", "through"])
     .index("by_through", ["through"])
     .index("by_cpf", ["cpf"]),
+  // Admissão e cargo de quem bate ponto (vão no espelho de ponto). O RH
+  // informa aqui; sem eles, o espelho usa os do cadastro da folha com o mesmo
+  // CPF do ponto (`employees.cpfNormalized`), sem vínculo gravado.
+  clockPersonDetails: defineTable({
+    userId: v.id("users"),
+    // "YYYY-MM-DD".
+    admissionDate: v.optional(v.string()),
+    jobTitle: v.optional(v.string()),
+    updatedAt: v.number(),
+    updatedByUserId: v.id("users"),
+  }).index("by_user", ["userId"]),
   // Contadores monotônicos do ponto. "nsr": o NSR do REP-P, uma sequência só
   // para as marcações (`clockPunches`) e os eventos da ARP (`clockRepEvents`).
   timeClockCounters: defineTable({

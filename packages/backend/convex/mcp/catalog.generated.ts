@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 60 módulos, 472 funções públicas.
+// 61 módulos, 476 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -61,8 +61,9 @@ import * as m54 from "../timeClockFiles";
 import * as m55 from "../timeClockLocation";
 import * as m56 from "../timeClockPunch";
 import * as m57 from "../timeClockSchedules";
-import * as m58 from "../towers";
-import * as m59 from "../users";
+import * as m58 from "../timeClockSheet";
+import * as m59 from "../towers";
+import * as m60 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -131,8 +132,9 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   timeClockLocation: m55,
   timeClockPunch: m56,
   timeClockSchedules: m57,
-  towers: m58,
-  users: m59,
+  timeClockSheet: m58,
+  towers: m59,
+  users: m60,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -588,6 +590,10 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockSchedules:remove": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockSchedules:setDefault": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockSchedules:update": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockSheet:getSheet": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockSheet:mySheet": { kind: "authenticated" },
+  "timeClockSheet:setPersonDetails": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockSheet:sheetPdf": { kind: "authenticated" },
   "towers:create": { kind: "permission", permission: "obras.write" },
   "towers:duplicate": { kind: "permission", permission: "obras.write" },
   "towers:list": { kind: "permission", permission: "obras.read" },

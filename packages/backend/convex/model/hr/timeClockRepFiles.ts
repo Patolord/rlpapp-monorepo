@@ -5,7 +5,7 @@
  * marcações para o AEJ. A leitura do AFD fica em `timeClockAfd.ts`.
  */
 
-import { classifyDay, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import { classifyDay, type ClassifiedDay, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
 import {
   aejDayMarks,
   brtInstant,
@@ -291,6 +291,81 @@ function daySpan(from: string, to: string): number {
 const INFORMED_REASON = "Horário esquecido informado pelo empregado e aprovado pelo RH";
 const INCLUDED_REASON = "Marcação incluída pelo RH";
 
+type EffectiveAdjustments = Map<Id<"clockPunches">, Doc<"clockPunchAdjustments">>;
+
+/** Um item do dia como entra no AEJ e no espelho de ponto, com o registro de onde veio. */
+export type FiscalDayItem =
+  | {
+      item: AejDayItem;
+      source: "punch";
+      record: Doc<"clockPunches">;
+      /** Tratamento do RH que vale para a marcação. */
+      adjustment: Doc<"clockPunchAdjustments"> | null;
+    }
+  | { item: AejDayItem; source: "request"; record: Doc<"clockPunchRequests">; adjustment: null };
+
+/**
+ * Um dia de uma pessoa como ele entra no AEJ e no espelho de ponto: a leitura
+ * do dia com o tratamento do RH que vale para cada marcação e só os horários
+ * informados aprovados (o pendente ainda não é marcação). Os dois leem por
+ * aqui, então o espelho e o AEJ nunca discordam.
+ */
+export function fiscalDayItems(input: {
+  date: string;
+  punches: Doc<"clockPunches">[];
+  /** Só os aprovados. */
+  requests: Doc<"clockPunchRequests">[];
+  effective: EffectiveAdjustments;
+  schedule: WorkSchedule;
+  open: boolean;
+}): { day: ClassifiedDay; items: FiscalDayItem[] } {
+  const punches = [...input.punches].sort((a, b) => a.punchedAt - b.punchedAt);
+  const requests = input.requests.filter((request) => request.status === "approved");
+  const day = classifyDay({
+    items: buildDayItems(punches, input.effective, requests),
+    schedule: input.schedule,
+    open: input.open,
+  });
+  const punchById = new Map(punches.map((punch) => [punch._id as string, punch]));
+  const requestById = new Map(requests.map((request) => [request._id as string, request]));
+  const items: FiscalDayItem[] = [];
+  for (const classified of day.items) {
+    const punch = punchById.get(classified.id);
+    if (punch) {
+      const adjustment = input.effective.get(punch._id) ?? null;
+      items.push({
+        item: {
+          at: punch.punchedAt,
+          role: classified.role,
+          informed: false,
+          reason: adjustment?.action === "set_aside" ? adjustment.reason : null,
+        },
+        source: "punch",
+        record: punch,
+        adjustment,
+      });
+      continue;
+    }
+    const request = requestById.get(classified.id);
+    if (!request) continue;
+    items.push({
+      item: {
+        at: brtInstant(input.date, request.minute),
+        role: classified.role,
+        informed: true,
+        reason:
+          request.reviewNote?.trim() ||
+          request.note?.trim() ||
+          (request.origin === "rh" ? INCLUDED_REASON : INFORMED_REASON),
+      },
+      source: "request",
+      record: request,
+      adjustment: null,
+    });
+  }
+  return { day, items };
+}
+
 export async function readAejData(
   ctx: QueryCtx,
   input: { from: string; to: string }
@@ -376,46 +451,23 @@ export async function readAejData(
     const marksByCpf = new Map<string | null, AejMark[]>();
     for (const date of [...days.keys()].sort()) {
       const day = days.get(date)!;
-      day.punches.sort((a, b) => a.punchedAt - b.punchedAt);
       // Na folga trabalhada, o horário contratual é a entrada e a saída do
       // primeiro dia de trabalho da semana, sem intervalo.
       const { schedule } = scheduleOn(userId, date);
-      const classified = classifyDay({
-        items: buildDayItems(day.punches, effective, day.requests),
+      const fiscal = fiscalDayItems({
+        date,
+        punches: day.punches,
+        requests: day.requests,
+        effective,
         schedule,
         open: date >= today,
       });
-      const punchById = new Map(day.punches.map((punch) => [punch._id as string, punch]));
-      const requestById = new Map(day.requests.map((request) => [request._id as string, request]));
       const itemsByCpf = new Map<string | null, AejDayItem[]>();
-      const add = (cpf: string | null, item: AejDayItem) => {
+      for (const { item, record } of fiscal.items) {
+        const cpf = cpfOf(record);
         let items = itemsByCpf.get(cpf);
         if (!items) itemsByCpf.set(cpf, (items = []));
         items.push(item);
-      };
-      for (const item of classified.items) {
-        const punch = punchById.get(item.id);
-        if (punch) {
-          const adjustment = effective.get(punch._id);
-          add(cpfOf(punch), {
-            at: punch.punchedAt,
-            role: item.role,
-            informed: false,
-            reason: adjustment?.action === "set_aside" ? adjustment.reason : null,
-          });
-          continue;
-        }
-        const request = requestById.get(item.id);
-        if (!request) continue;
-        add(cpfOf(request), {
-          at: brtInstant(date, request.minute),
-          role: item.role,
-          informed: true,
-          reason:
-            request.reviewNote?.trim() ||
-            request.note?.trim() ||
-            (request.origin === "rh" ? INCLUDED_REASON : INFORMED_REASON),
-        });
       }
       for (const [cpf, items] of itemsByCpf) {
         let marks = marksByCpf.get(cpf);
