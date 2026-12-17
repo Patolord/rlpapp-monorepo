@@ -113,6 +113,8 @@ export const SKIPPED_TABLES = {
   clockPunchAdjustments: "dado pessoal de RH",
   clockLiveLocations: "dado pessoal de RH",
   clockLocationNotices: "dado pessoal de RH",
+  // conferências do relógio do servidor de produção: o staging grava as dele (cron)
+  clockServerTimeChecks: "registro do relógio de outro deployment",
   // filas e sobras de execução, refeitas pelo próprio deployment
   addressLookupQueue: "fila de trabalho",
   takeoffAgentPassPages: "imagens temporárias",

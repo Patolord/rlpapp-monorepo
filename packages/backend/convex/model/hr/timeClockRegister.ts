@@ -34,6 +34,8 @@ import {
 } from "./timeClockDay";
 import { scheduleResolver } from "./timeClockScheduleHistory";
 import { normalizePunchFlags, type PunchFlag } from "@rlpapp/shared/rh/punchFlags";
+import { assessOfflineClock, type OfflineClockEvidence } from "@rlpapp/shared/rh/clockSync";
+import { sanitizeClockEvidence, storedClockCheck } from "./timeClockDeviceClock";
 import {
   buildChainedPunchHash,
   classifyGeofence,
@@ -287,6 +289,8 @@ export type RegisterPunchInput = {
   missed?: Array<{ role: PunchSlot; minute: number }>;
   /** Justificativa dos horários esquecidos (sem ela, eles ficam de fora). */
   missedReason?: string;
+  /** Sem internet: referência de horário para conferir o relógio do aparelho. */
+  clockEvidence?: OfflineClockEvidence;
 };
 
 /**
@@ -331,8 +335,18 @@ export async function registerPunch(
     throw ruleViolation("Horário da marcação inválido");
   }
   const punchedAt = offline ? Math.min(input.capturedAt, now) : now;
+  // Sem internet, o relógio do aparelho é conferido com a referência que o
+  // app mandou (`@rlpapp/shared/rh/clockSync`): a hora da marcação continua a
+  // declarada; a estimada e o resultado ficam ao lado, para o RH.
+  const clockEvidence = offline ? sanitizeClockEvidence(input.clockEvidence) : undefined;
+  const clockCheck = offline
+    ? assessOfflineClock({ capturedAt: input.capturedAt, receivedAt: now, evidence: clockEvidence })
+    : undefined;
   if (offline) {
     if (input.capturedAt - now > DEVICE_CLOCK_ALERT_MS) flags.add("device_clock");
+    if (clockCheck?.status === "skewed" || clockCheck?.status === "changed") {
+      flags.add("device_clock");
+    }
     if (now - input.capturedAt > OFFLINE_LATE_ALERT_MS) flags.add("offline_late");
   } else if (Math.abs(now - input.capturedAt) > DEVICE_CLOCK_ALERT_MS) {
     flags.add("device_clock");
@@ -476,6 +490,8 @@ export async function registerPunch(
     cpf: sealed.cpf,
     recordedAt: now,
     afdHash: sealed.afdHash,
+    clockEvidence,
+    clockCheck: clockCheck ? storedClockCheck(clockCheck) : undefined,
   });
 
   // `missed` só tem itens quando há justificativa.

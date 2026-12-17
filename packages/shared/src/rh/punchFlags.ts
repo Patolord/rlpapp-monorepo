@@ -32,7 +32,7 @@ export const PUNCH_FLAG_DESCRIPTIONS: Record<PunchFlag, string> = {
   no_photo: "A foto é exigida, mas não veio com a marcação (ou não era uma imagem válida).",
   photo_stale: "A foto foi tirada mais de 5 minutos antes da marcação.",
   device_clock:
-    "O relógio do aparelho estava diferente do servidor. Vale o horário do servidor (ou, sem internet, o do aparelho).",
+    "O relógio do aparelho estava diferente do servidor. Vale o horário do servidor; sem internet, vale o do aparelho e o RH vê a hora real estimada.",
   offline_late: "Marcação sem internet enviada mais de 7 dias depois. O horário é o do aparelho.",
   repeated: "Outra marcação da mesma pessoa poucos minutos antes.",
 };

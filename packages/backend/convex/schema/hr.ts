@@ -1,5 +1,10 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import {
+  hrClockTables,
+  timeClockOfflineClockCheck,
+  timeClockOfflineClockEvidence,
+} from "./hrClock";
 
 // Funcionários, folha de pagamento, empréstimos, pensões e ponto.
 
@@ -404,6 +409,12 @@ export const hrTables = {
     // pessoa e horário.
     hashVersion: v.optional(v.literal(2)),
     prevHash: v.optional(v.string()),
+    // Só nas marcações sem internet: a referência de horário que o app mandou
+    // (ausente nas versões antigas) e a conferência do relógio do aparelho
+    // feita na chegada (`schema/hrClock.ts`). Informação ao lado da marcação:
+    // a hora dela continua a do aparelho.
+    clockEvidence: v.optional(timeClockOfflineClockEvidence),
+    clockCheck: v.optional(timeClockOfflineClockCheck),
   })
     .index("by_nsr", ["nsr"])
     .index("by_user", ["userId"])
@@ -590,4 +601,5 @@ export const hrTables = {
     deviceModel: v.optional(v.string()),
     appVersion: v.optional(v.string()),
   }).index("by_user_and_version", ["userId", "version"]),
+  ...hrClockTables,
 };

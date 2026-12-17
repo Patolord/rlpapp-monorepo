@@ -17,6 +17,7 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { scheduleResolver, type ResolvedDay } from "./timeClockScheduleHistory";
+import { punchClockSummary, type PunchClockSummary } from "./timeClockDeviceClock";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -188,6 +189,8 @@ export type DayDetail = {
     offline: boolean;
     hasPhoto: boolean;
     flags: NonNullable<Doc<"clockPunches">["flags"]>;
+    /** Sem internet: a conferência do relógio do aparelho. */
+    clockCheck: PunchClockSummary | null;
   }>;
   /** Horários esquecidos deste dia que ficaram de fora ao marcar. */
   missedNotSent: number;
@@ -242,6 +245,7 @@ export function toDayDetail(
         offline: punch?.offline ?? false,
         hasPhoto: Boolean(punch?.photoStorageId),
         flags: punch?.flags ?? [],
+        clockCheck: punch ? punchClockSummary(punch) : null,
       };
     }),
     issues: loaded.day.issues.map((issue) => ({
