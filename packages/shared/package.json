@@ -25,6 +25,7 @@
     "./rh/afd": "./src/rh/afd.ts",
     "./rh/punchReceipt": "./src/rh/punchReceipt.ts",
     "./rh/repFiles": "./src/rh/repFiles.ts",
+    "./rh/repSignature": "./src/rh/repSignature.ts",
     "./rh/timeClockReminders": "./src/rh/timeClockReminders.ts",
     "./rh/timeSheet": "./src/rh/timeSheet.ts",
     "./rh/workSchedules": "./src/rh/workSchedules.ts",

@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 61 módulos, 476 funções públicas.
+// 61 módulos, 480 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -594,6 +594,10 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockSheet:mySheet": { kind: "authenticated" },
   "timeClockSheet:setPersonDetails": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockSheet:sheetPdf": { kind: "authenticated" },
+  "timeClockSigning:aejFile": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockSigning:afdFile": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockSigning:certificateStatus": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockSigning:receiptPdf": { kind: "authenticated" },
   "towers:create": { kind: "permission", permission: "obras.write" },
   "towers:duplicate": { kind: "permission", permission: "obras.write" },
   "towers:list": { kind: "permission", permission: "obras.read" },
@@ -620,6 +624,10 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
 export const NODE_ACTIONS: readonly string[] = [
   "ai:interpret",
   "ai:proposeLayout",
+  "timeClockSigning:aejFile",
+  "timeClockSigning:afdFile",
+  "timeClockSigning:certificateStatus",
+  "timeClockSigning:receiptPdf",
   "userAdmin:adminCreateUser",
   "userAdmin:adminInviteUser",
   "userAdmin:adminResendInvite",

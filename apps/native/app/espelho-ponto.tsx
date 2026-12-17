@@ -57,8 +57,9 @@ export default function EspelhoPontoScreen() {
   async function share() {
     setSharing(true);
     try {
-      const { fileName, bytes } = await renderPdf(period);
+      const { fileName, bytes, warning } = await renderPdf(period);
       await shareTimeSheetPdf(bytes, fileName);
+      if (warning) toast.show(warning);
     } catch (error) {
       toast.error(getErrorMessage(error, "Não foi possível gerar o PDF"));
     } finally {

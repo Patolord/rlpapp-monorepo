@@ -1,8 +1,8 @@
 /**
  * Ponto: espelho de ponto do mês (Portaria MTP 671/2021, art. 84). O RH vê o
  * de qualquer pessoa (`rh.ponto.read`); cada pessoa vê só o seu. O PDF é
- * montado no servidor (`sheetPdf`), para a assinatura eletrônica entrar depois
- * sobre os mesmos bytes. A lógica fica em `model/hr/timeClockSheet.ts` e
+ * montado no servidor (`sheetPdf`) e assinado em PAdES sobre os mesmos bytes
+ * (`timeClockSigning.ts`). A lógica fica em `model/hr/timeClockSheet.ts` e
  * `model/hr/timeClockSheetPdf.ts`; a montagem, em `@rlpapp/shared/rh/timeSheet`.
  */
 
@@ -78,12 +78,19 @@ export const readForPdf = internalQuery({
 });
 
 /**
- * PDF do espelho do mês. Sem `userId`, o do próprio usuário; com ele, o de
- * outra pessoa (exige `rh.ponto.read`). A data de emissão é a hora do pedido.
+ * PDF do espelho do mês, assinado em PAdES com o certificado do REP-P quando
+ * configurado (`timeClockSigning.signTimeSheetPdf`; sem ele, sai sem
+ * assinatura e com `warning`). Sem `userId`, o do próprio usuário; com ele, o
+ * de outra pessoa (exige `rh.ponto.read`). A data de emissão é a hora do pedido.
  */
 export const sheetPdf = authedAction({
   args: { userId: v.optional(v.id("users")), year: v.number(), month: v.number() },
-  returns: v.object({ fileName: v.string(), bytes: v.bytes() }),
+  returns: v.object({
+    fileName: v.string(),
+    bytes: v.bytes(),
+    signed: v.boolean(),
+    warning: v.union(v.string(), v.null()),
+  }),
   handler: async (ctx, args) => {
     const issuedAt = Date.now();
     const view: TimeSheetView = await ctx.runQuery(internal.timeClockSheet.readForPdf, {
@@ -91,9 +98,15 @@ export const sheetPdf = authedAction({
       today: toBrtDateKey(issuedAt),
     });
     const pdf = await renderTimeSheetPdf(view, { issuedAt });
+    const signed: { bytes: ArrayBuffer; signed: boolean; warning: string | null } = await ctx.runAction(
+      internal.timeClockSigning.signTimeSheetPdf,
+      {
+        bytes: pdf.slice().buffer,
+      }
+    );
     return {
       fileName: timeSheetFileName(view.worker.name, args.year, args.month),
-      bytes: pdf.slice().buffer,
+      ...signed,
     };
   },
 });

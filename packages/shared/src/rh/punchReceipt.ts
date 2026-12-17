@@ -4,9 +4,9 @@
  *
  * O backend junta os dados de uma marcação (`PunchReceiptData`); aqui ficam
  * a ordem, os rótulos e o texto do comprovante, iguais no app e no painel. O
- * PDF assinado (PAdES, com o certificado ICP-Brasil do desenvolvedor) é um
- * passo à parte: ele recebe estes mesmos dados e as linhas de
- * `punchReceiptRows`, para o documento assinado dizer o mesmo que a tela.
+ * PDF assinado (PAdES, com o certificado ICP-Brasil do desenvolvedor) é
+ * montado no servidor com estas mesmas linhas (`punchReceiptRows`), para o
+ * documento assinado dizer o mesmo que a tela.
  */
 
 import { onlyDigits, repDateTime } from "./repFiles";
@@ -114,6 +114,12 @@ export function punchReceiptMissing(data: PunchReceiptData): string[] {
   if (!onlyDigits(data.inpiNumber)) missing.push("Programa ainda sem registro no INPI");
   if (!data.hash) missing.push("Código hash ainda em cálculo");
   return missing;
+}
+
+/** Nome do PDF do comprovante: "comprovante-ponto-2026-03-10-NSR000000123.pdf". */
+export function punchReceiptFileName(data: Pick<PunchReceiptData, "nsr" | "punchedAt">): string {
+  const date = repDateTime(data.punchedAt).slice(0, 10);
+  return `comprovante-ponto-${date}-NSR${String(data.nsr).padStart(9, "0")}.pdf`;
 }
 
 /** Texto do comprovante (título e uma linha por campo), para compartilhar ou gerar o PDF. */

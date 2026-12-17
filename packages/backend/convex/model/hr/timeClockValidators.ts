@@ -466,3 +466,30 @@ export const repEventValidator = v.object({
   subject: nullableString,
   note: nullableString,
 });
+
+/** `SigningCertificateStatus` de `@rlpapp/shared/rh/repSignature` (nunca a chave). */
+export const signingCertificateStatusValidator = v.object({
+  state: v.union(
+    v.literal("missing"),
+    v.literal("invalid"),
+    v.literal("not_yet_valid"),
+    v.literal("expired"),
+    v.literal("expiring"),
+    v.literal("valid")
+  ),
+  holderName: nullableString,
+  holderDocument: nullableString,
+  issuerName: nullableString,
+  serialNumber: nullableString,
+  notBefore: v.union(v.number(), v.null()),
+  notAfter: v.union(v.number(), v.null()),
+  daysLeft: v.union(v.number(), v.null()),
+  icpBrasil: v.boolean(),
+  selfSigned: v.boolean(),
+});
+
+/** Se o arquivo entregue saiu assinado e, se não, o aviso (`SignatureOutcome`). */
+export const signatureOutcomeFields = {
+  signed: v.boolean(),
+  warning: nullableString,
+};
