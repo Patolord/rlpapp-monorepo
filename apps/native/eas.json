@@ -40,8 +40,8 @@
         "appleTeamId": "59M2JY4R7J"
       },
       "android": {
-        "track": "internal",
-        "releaseStatus": "draft"
+        "track": "production",
+        "releaseStatus": "completed"
       }
     }
   }
