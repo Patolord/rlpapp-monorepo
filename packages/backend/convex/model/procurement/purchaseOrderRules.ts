@@ -165,6 +165,11 @@ export async function resolvePurchaseOrderProject(
       `Obra ${input.projectLegacyNumber} não encontrada. Cadastre-a antes (projects:upsertByLegacyNumber)`
     );
   }
+  if (matches.length > 1) {
+    throw ruleViolation(
+      `Há mais de uma obra com o número ${input.projectLegacyNumber}: informe a obra pelo projectId`
+    );
+  }
   return await requireOpenProject(ctx, matches[0]!._id);
 }
 

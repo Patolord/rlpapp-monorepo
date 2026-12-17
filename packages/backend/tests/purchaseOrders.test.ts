@@ -269,3 +269,150 @@ describe("purchaseOrders: lote, número e status", () => {
     });
   });
 });
+
+describe("purchaseOrders: correções da revisão", () => {
+  test("desfazer o faturamento apaga a NF e uma edição comum não volta a faturar", async () => {
+    const { buyer } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      deliveredAt: brt(2026, 3, 25),
+      invoiceNumber: "2031",
+    });
+    await buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "delivered" });
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, notes: "Conferida" });
+    const order = await buyer.query(api.purchaseOrders.get, { purchaseOrderId });
+    expect(order).toMatchObject({ status: "delivered", invoiceNumber: null });
+
+    // Cancelada e reaberta: recomeça como rascunho, sem os passos anteriores.
+    await buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "cancelled" });
+    await buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "draft" });
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, notes: "Reaberta" });
+    const reopened = await buyer.query(api.purchaseOrders.get, { purchaseOrderId });
+    expect(reopened).toMatchObject({ status: "draft", deliveredAt: null, authorizedAt: null });
+  });
+
+  test("status informado numa recarga não faz a OC voltar; numa OC nova vale", async () => {
+    const { buyer } = await seed();
+    const created = await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      status: "delivered",
+      deliveredAt: brt(2026, 3, 25),
+    });
+    expect(created.created).toBe(true);
+    const reload = await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      status: "authorized",
+    });
+    expect(reload.warnings).toEqual([
+      'Status "Autorizada" ignorado: a OC 26.37838CO já está "Entregue". Para voltar, use purchaseOrders:setStatus',
+    ]);
+    const order = await buyer.query(api.purchaseOrders.get, {
+      purchaseOrderId: created.purchaseOrderId,
+    });
+    expect(order?.status).toBe("delivered");
+  });
+
+  test("trocar o fornecedor cadastrado por um nome solto apaga o cadastro da OC", async () => {
+    const { buyer, ids } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    await buyer.mutation(api.purchaseOrders.update, {
+      purchaseOrderId,
+      supplierId: null,
+      supplierNameRaw: "Refrigeração Sul",
+    });
+    const order = await buyer.query(api.purchaseOrders.get, { purchaseOrderId });
+    expect(order).toMatchObject({
+      supplierId: null,
+      supplierNameRaw: "Refrigeração Sul",
+      supplierName: "Refrigeração Sul",
+    });
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, supplierId: ids.dufrio });
+    const back = await buyer.query(api.purchaseOrders.get, { purchaseOrderId });
+    expect(back).toMatchObject({ supplierId: ids.dufrio, supplierNameRaw: null });
+  });
+
+  test("reemissão: recusa ciclo e a substituta em rascunho não tira a original do total", async () => {
+    const { buyer, ids } = await seed();
+    const a = await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      authorizedAt: brt(2026, 3, 11),
+    });
+    const b = await buyer.mutation(api.purchaseOrders.create, {
+      ...baseOrder,
+      number: "26.37900CO",
+      status: "draft",
+      supersedesId: a.purchaseOrderId,
+    });
+    const summary = await buyer.query(api.purchaseOrders.projectSummary, { projectId: ids.p1779 });
+    expect(summary.purchasedRlpCents).toBe(1_250_000);
+
+    await expect(
+      buyer.mutation(api.purchaseOrders.update, {
+        purchaseOrderId: a.purchaseOrderId,
+        supersedesId: b.purchaseOrderId,
+      })
+    ).rejects.toThrow(/fecharia um ciclo/);
+  });
+
+  test("número de obra repetido exige projectId", async () => {
+    const { t, buyer, ids } = await seed();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("projects", {
+        name: "Outra 1779",
+        slug: "outra-1779",
+        customerId: ids.customerId,
+        legacyNumber: 1779,
+        floors: [],
+        createdAt: brt(2025, 1, 1),
+      });
+    });
+    await expect(buyer.mutation(api.purchaseOrders.upsert, baseOrder)).rejects.toThrow(
+      /mais de uma obra com o número 1779/
+    );
+  });
+
+  test("o próximo número sai da maior sequência, não do último ano", async () => {
+    const { buyer } = await seed();
+    await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      number: "25.39000CO",
+      issuedAt: brt(2025, 11, 10),
+    });
+    await buyer.mutation(api.purchaseOrders.upsert, { ...baseOrder, number: "26.38000CO" });
+    const created = await buyer.mutation(api.purchaseOrders.create, {
+      ...baseOrder,
+      number: undefined,
+      issuedAt: Date.now(),
+    });
+    expect(created.number).toMatch(/^\d{2}\.39001CO$/);
+  });
+
+  test("o PDF usado por duas OCs fica no storage até a última deixar de usá-lo", async () => {
+    const { t, buyer } = await seed();
+    // convex-test não grava contentType ao armazenar; simula o metadado que o
+    // backend real registra a partir do header Content-Type do upload.
+    const storageId = await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+      await ctx.db.patch("_storage" as never, id as never, { contentType: "application/pdf" } as never);
+      return id;
+    });
+    const a = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    const b = await buyer.mutation(api.purchaseOrders.create, {
+      ...baseOrder,
+      number: "26.37901CO",
+      status: "draft",
+    });
+    for (const id of [a.purchaseOrderId, b.purchaseOrderId]) {
+      await buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId: id, storageId });
+    }
+    const stored = () => t.run((ctx) => ctx.db.system.get("_storage", storageId));
+
+    await buyer.mutation(api.purchaseOrders.remove, { purchaseOrderId: b.purchaseOrderId });
+    expect(await stored()).not.toBeNull();
+    await buyer.mutation(api.purchaseOrders.setPdf, {
+      purchaseOrderId: a.purchaseOrderId,
+      storageId: null,
+    });
+    expect(await stored()).toBeNull();
+  });
+});

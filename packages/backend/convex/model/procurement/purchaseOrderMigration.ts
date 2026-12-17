@@ -27,14 +27,23 @@ import {
 const OC_NUMBER_RE = /\b(\d{2})\.(\d{5})\s*-?\s*CO\b/i;
 const DATE_RE = String.raw`(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})`;
 const INVOICE_RE = /\bN\.?\s*F\.?(?:-?e)?\s*(?:n[º°o.]?\s*)?[:#-]?\s*(\d[\d./-]*\d|\d)/i;
-const DELIVERED_RE = new RegExp(String.raw`entreg\w*\s*(?:em|:|-)?\s*${DATE_RE}`, "i");
-const ISSUED_RE = new RegExp(String.raw`emiss\w*\s*(?:em|:|-)?\s*${DATE_RE}`, "i");
-const EXPECTED_RE = new RegExp(String.raw`previs\w*(?:\s+de\s+entrega)?\s*(?:em|:|-)?\s*${DATE_RE}`, "i");
-const AUTHORIZED_RE = new RegExp(
-  String.raw`autoriza\w*\s*(?:em|:|-)?\s*${DATE_RE}(?:\s*(?:por|-|,)\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60}))?`,
-  "i"
+// `\p{L}` (com a flag u) em vez de `\w`, que não casa "ã" nem "ç":
+// "Emissão", "Previsão", "Autorização".
+// Entrega feita, não a prevista: "Previsão de entrega em" fica em EXPECTED_RE.
+const DELIVERED_RE = new RegExp(
+  String.raw`(?:\bentregues?|\bentrega\s+(?:realizada|feita)|\brecebid[oa]s?)\s*(?:em|:|-)?\s*${DATE_RE}`,
+  "iu"
 );
-const AUTHORIZED_BY_RE = /autoriza\w*\s+por\s*:?\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60})/i;
+const ISSUED_RE = new RegExp(String.raw`emiss\p{L}*\s*(?:em|:|-)?\s*${DATE_RE}`, "iu");
+const EXPECTED_RE = new RegExp(
+  String.raw`previs\p{L}*(?:\s+de\s+entrega)?\s*(?:em|:|-|para)?\s*${DATE_RE}`,
+  "iu"
+);
+const AUTHORIZED_RE = new RegExp(
+  String.raw`autoriza\p{L}*\s*(?:em|:|-)?\s*${DATE_RE}(?:\s*(?:por|-|,)\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60}))?`,
+  "iu"
+);
+const AUTHORIZED_BY_RE = /autoriza\p{L}*\s+por\s*:?\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60})/iu;
 
 /** dd/mm/aaaa → meio-dia em Brasília (ms UTC); null se não for uma data. */
 function parseBrDate(day: string, month: string, year: string): number | null {

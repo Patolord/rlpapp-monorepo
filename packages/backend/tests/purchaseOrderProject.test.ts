@@ -142,6 +142,22 @@ describe("migrations:migrateQuoteProposalsToPurchaseOrders", () => {
     });
   });
 
+  test("lê rótulos acentuados e não toma a previsão de entrega por entrega feita", () => {
+    expect(
+      parseLegacyOrderNotes(
+        "Emissão em 10/03/2026. Autorização em 11/03/2026. Previsão de entrega em 25/03/2026"
+      )
+    ).toMatchObject({
+      issuedAt: brt(2026, 3, 10),
+      authorizedAt: brt(2026, 3, 11),
+      expectedDeliveryAt: brt(2026, 3, 25),
+      deliveredAt: undefined,
+    });
+    expect(parseLegacyOrderNotes("Entrega realizada em 02/04/2026").deliveredAt).toBe(
+      brt(2026, 4, 2)
+    );
+  });
+
   test("simula, depois lança as OCs e apaga a proposta e o preço vb", async () => {
     const { t, admin, ids } = await seed();
     const proposalId = await t.run(async (ctx) => {

@@ -386,11 +386,14 @@ export async function projectPurchaseSummary(
     .query("purchaseOrders")
     .withIndex("by_projectId_and_issuedAt", (q) => q.eq("projectId", projectId))
     .take(MAX_PROJECT_ORDERS);
-  // Uma OC reemitida (outra aponta para ela em supersedesId) sai do total,
-  // a não ser que a que a substitui tenha sido cancelada.
+  // Uma OC reemitida (outra aponta para ela em supersedesId) sai do total
+  // quando a que a substitui foi emitida: uma substituta em rascunho ou
+  // cancelada ainda não tira a original.
   const supersededIds = new Set<Id<"purchaseOrders">>();
   for (const order of orders) {
-    if (order.supersedesId && order.status !== "cancelled") supersededIds.add(order.supersedesId);
+    if (order.supersedesId && order.status !== "cancelled" && order.status !== "draft") {
+      supersededIds.add(order.supersedesId);
+    }
   }
   const byStatus = new Map<PurchaseOrderStatus, { count: number; amountCents: number }>();
   let purchasedDirectCents = 0;

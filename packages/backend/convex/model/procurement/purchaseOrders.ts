@@ -2,12 +2,10 @@ import type { Infer } from "convex/values";
 import { ConvexError } from "convex/values";
 import {
   brasiliaYearOf,
-  canTransitionPurchaseOrder,
   formatPurchaseOrderNumber,
   parsePurchaseOrderNumber,
   PURCHASE_ORDER_APP_CUTOFF,
   PURCHASE_ORDER_BULK_LIMIT,
-  PURCHASE_ORDER_STATUS_LABELS,
   type PurchaseOrderStatus,
 } from "@rlpapp/shared/compras/purchaseOrders";
 import { errorMessage } from "@rlpapp/shared/errors";
@@ -19,7 +17,6 @@ import type {
   purchaseOrderBilling,
   purchaseOrderDeliveryLocation,
 } from "../../schema/procurement";
-import { assertValidPdfUpload } from "../engineering/documents";
 import {
   externalRefLabel,
   readExternalRef,
@@ -34,12 +31,13 @@ import {
   cleanNotes,
   cleanSharePointUrl,
   cleanText,
-  inferPurchaseOrderStatus,
   purchaseOrderWarnings,
   readPurchaseOrderNumber,
   requireOpenProject,
   resolvePurchaseOrderProject,
 } from "./purchaseOrderRules";
+import { releasePurchaseOrderPdf } from "./purchaseOrderPdf";
+import { resolveStatus } from "./purchaseOrderStatus";
 
 /**
  * Ordens de compra (OCs): emitir no app, carregar da planilha de compras
@@ -134,17 +132,6 @@ function pick<T, R>(
 
 const same = <T>(value: T) => value;
 
-/** Ordem do fluxo que os dados provam (rascunho e cancelada ficam de fora). */
-const FLOW_RANK: Partial<Record<PurchaseOrderStatus, number>> & Record<
-  "awaiting_authorization" | "authorized" | "delivered" | "invoiced",
-  number
-> = {
-  awaiting_authorization: 1,
-  authorized: 2,
-  delivered: 3,
-  invoiced: 4,
-};
-
 export async function findPurchaseOrder(
   ctx: QueryCtx,
   number: string,
@@ -162,11 +149,13 @@ async function resolveSupplier(
   ctx: QueryCtx,
   input: PurchaseOrderInput,
   existing: Doc<"purchaseOrders"> | null
-): Promise<{ supplierId?: Id<"suppliers">; supplierNameRaw?: string }> {
+): Promise<{ supplierId: Id<"suppliers"> | undefined; supplierNameRaw: string | undefined }> {
+  // Os dois campos sempre voltam, um deles vazio: trocar o fornecedor
+  // cadastrado por um nome solto (ou o contrário) apaga o anterior no patch.
   if (input.supplierId) {
     const supplier = await ctx.db.get("suppliers", input.supplierId);
     if (!supplier) throw notFound("Fornecedor não encontrado");
-    return { supplierId: supplier._id };
+    return { supplierId: supplier._id, supplierNameRaw: undefined };
   }
   const rawName = cleanText(input.supplierNameRaw, "O nome do fornecedor", 200);
   if (rawName) {
@@ -175,8 +164,8 @@ async function resolveSupplier(
       .query("suppliers")
       .withIndex("by_name", (q) => q.eq("name", rawName))
       .take(2);
-    if (matches.length === 1) return { supplierId: matches[0]!._id };
-    return { supplierNameRaw: rawName };
+    if (matches.length === 1) return { supplierId: matches[0]!._id, supplierNameRaw: undefined };
+    return { supplierId: undefined, supplierNameRaw: rawName };
   }
   const cleared = input.supplierId === null || input.supplierNameRaw === null;
   if (existing && !cleared && (existing.supplierId || existing.supplierNameRaw)) {
@@ -186,6 +175,30 @@ async function resolveSupplier(
     };
   }
   throw ruleViolation("Informe o fornecedor da OC (supplierId ou supplierNameRaw)");
+}
+
+/** Cadeias de reemissão até esse tamanho; mais que isso é dado corrompido. */
+const MAX_SUPERSEDES_CHAIN = 50;
+
+/**
+ * Recusa um supersedesId que fecharia um ciclo (A substitui B, B substitui A):
+ * o resumo da obra tiraria as duas do total.
+ */
+async function assertNoSupersedesCycle(
+  ctx: QueryCtx,
+  target: Doc<"purchaseOrders">,
+  orderId: Id<"purchaseOrders">
+): Promise<void> {
+  let current: Doc<"purchaseOrders"> | null = target;
+  for (let step = 0; current && step < MAX_SUPERSEDES_CHAIN; step++) {
+    if (current._id === orderId) {
+      throw ruleViolation(
+        `A OC ${target.number} já é uma reemissão desta (direta ou indiretamente): a substituição fecharia um ciclo`
+      );
+    }
+    current = current.supersedesId ? await ctx.db.get("purchaseOrders", current.supersedesId) : null;
+  }
+  if (current) throw ruleViolation("A cadeia de reemissões desta OC é longa demais");
 }
 
 /**
@@ -226,14 +239,8 @@ async function preparePurchaseOrder(
   const invoiceNumber = pick(input.invoiceNumber, existing?.invoiceNumber, (value) =>
     cleanText(value, "O número da nota fiscal", 60)
   );
-  const inferred = inferPurchaseOrderStatus({ invoiceNumber, deliveredAt, authorizedAt });
-  // Sem status informado, os dados podem avançar a OC (a carga da semana traz
-  // a NF de uma OC que estava entregue), nunca fazê-la voltar.
-  const status =
-    input.status ??
-    (existing && (FLOW_RANK[inferred] ?? 0) <= (FLOW_RANK[existing.status] ?? Infinity)
-      ? existing.status
-      : inferred);
+  const statusWarnings: string[] = [];
+  const status = resolveStatus(input.status, existing, { invoiceNumber, deliveredAt, authorizedAt }, statusWarnings);
   assertStatusFields(status, { invoiceNumber });
 
   const billing = pick(input.billing, existing?.billing, same);
@@ -259,6 +266,7 @@ async function preparePurchaseOrder(
     }
     const superseded = await ctx.db.get("purchaseOrders", supersedesId);
     if (!superseded) throw notFound("A OC substituída (supersedesId) não foi encontrada");
+    if (existing) await assertNoSupersedesCycle(ctx, superseded, existing._id);
   }
 
   const externalRef = readExternalRef(input) ?? {
@@ -268,6 +276,7 @@ async function preparePurchaseOrder(
 
   const values: PurchaseOrderValues = {
     number: parsed.number,
+    sequence: parsed.sequence,
     projectId: project._id,
     ...(await resolveSupplier(ctx, input, existing)),
     discipline: pick(input.discipline, existing?.discipline, (value) =>
@@ -298,7 +307,7 @@ async function preparePurchaseOrder(
     externalSource: externalRef.externalSource,
     externalId: externalRef.externalId,
   };
-  const warnings = await purchaseOrderWarnings(ctx, values);
+  const warnings = [...statusWarnings, ...(await purchaseOrderWarnings(ctx, values))];
   return { values, project, warnings };
 }
 
@@ -374,7 +383,7 @@ async function patchPurchaseOrder(
  * 26.36908CO), como na planilha.
  */
 export async function nextPurchaseOrderNumber(ctx: QueryCtx, now: number): Promise<string> {
-  const last = await ctx.db.query("purchaseOrders").withIndex("by_number").order("desc").first();
+  const last = await ctx.db.query("purchaseOrders").withIndex("by_sequence").order("desc").first();
   const parsed = last ? parsePurchaseOrderNumber(last.number) : null;
   if (!parsed) {
     throw ruleViolation(
@@ -545,130 +554,6 @@ export async function updatePurchaseOrder(
   return { warnings };
 }
 
-export type SetPurchaseOrderStatusInput = {
-  purchaseOrderId: Id<"purchaseOrders">;
-  status: PurchaseOrderStatus;
-  /** Data do evento (autorização, entrega); padrão: agora. */
-  at?: number;
-  /** Quem autorizou / recebeu, se não for quem está lançando. */
-  by?: string;
-  invoiceNumber?: string;
-};
-
-/**
- * Muda o status seguindo o fluxo (rascunho → aguardando autorização →
- * autorizada → entregue → faturada; cancelar a qualquer momento antes de
- * faturar). Avançar registra a data e quem; voltar um passo limpa o que o
- * passo desfeito tinha registrado.
- */
-export async function setPurchaseOrderStatus(
-  ctx: MutationCtx,
-  user: Doc<"users">,
-  input: SetPurchaseOrderStatusInput
-): Promise<void> {
-  const order = await ctx.db.get("purchaseOrders", input.purchaseOrderId);
-  if (!order) throw notFound("OC não encontrada");
-  if (order.status === input.status) return;
-  if (!canTransitionPurchaseOrder(order.status, input.status)) {
-    throw ruleViolation(
-      `A OC ${order.number} está "${PURCHASE_ORDER_STATUS_LABELS[order.status]}" e não pode ir para "${PURCHASE_ORDER_STATUS_LABELS[input.status]}"`
-    );
-  }
-  await requireOpenProject(ctx, order.projectId);
-  const now = Date.now();
-  const at = input.at ?? now;
-  assertPurchaseOrderDate("A data informada", at, now);
-  const by = cleanText(input.by, "O nome informado", 120) ?? user.name;
-
-  const patch: Partial<Doc<"purchaseOrders">> = {
-    status: input.status,
-    updatedAt: now,
-    updatedByUserId: user._id,
-  };
-  switch (input.status) {
-    case "authorized":
-      if (order.status === "awaiting_authorization" || order.status === "draft") {
-        patch.authorizedAt = at;
-        patch.authorizedBy = by;
-        patch.authorizedByUserId = input.by ? undefined : user._id;
-      } else {
-        // Voltando de entregue: a entrega é desfeita.
-        patch.deliveredAt = undefined;
-        patch.receivedBy = undefined;
-      }
-      break;
-    case "awaiting_authorization":
-    case "draft":
-      patch.authorizedAt = undefined;
-      patch.authorizedBy = undefined;
-      patch.authorizedByUserId = undefined;
-      break;
-    case "delivered":
-      if (order.status === "authorized") {
-        patch.deliveredAt = at;
-        patch.receivedBy = by;
-      }
-      break;
-    case "invoiced": {
-      const invoiceNumber =
-        cleanText(input.invoiceNumber, "O número da nota fiscal", 60) ?? order.invoiceNumber;
-      assertStatusFields("invoiced", { invoiceNumber });
-      patch.invoiceNumber = invoiceNumber;
-      break;
-    }
-    case "cancelled":
-      break;
-  }
-  await ctx.db.patch("purchaseOrders", order._id, patch);
-  await logAudit(ctx, user, {
-    action: "update",
-    tableName: "purchaseOrders",
-    recordId: order._id,
-    entityLabel: `OC ${order.number}`,
-    details: `Status: ${PURCHASE_ORDER_STATUS_LABELS[order.status]} → ${PURCHASE_ORDER_STATUS_LABELS[input.status]}`,
-    changes: [{ field: "status", previousValue: order.status, newValue: input.status }],
-  });
-}
-
-/**
- * Anexa (ou troca) o PDF da OC: um arquivo enviado ao storage ou o link do
- * SharePoint. `null` remove; o arquivo substituído é apagado do storage.
- */
-export async function setPurchaseOrderPdf(
-  ctx: MutationCtx,
-  user: Doc<"users">,
-  input: {
-    purchaseOrderId: Id<"purchaseOrders">;
-    storageId?: Id<"_storage"> | null;
-    sharePointUrl?: string | null;
-  }
-): Promise<void> {
-  const order = await ctx.db.get("purchaseOrders", input.purchaseOrderId);
-  if (!order) throw notFound("OC não encontrada");
-  const patch: Partial<Doc<"purchaseOrders">> = {
-    updatedAt: Date.now(),
-    updatedByUserId: user._id,
-  };
-  if (input.storageId !== undefined) {
-    if (input.storageId) await assertValidPdfUpload(ctx, input.storageId);
-    patch.pdfFileId = input.storageId ?? undefined;
-  }
-  if (input.sharePointUrl !== undefined) {
-    patch.pdfSharePointUrl = cleanSharePointUrl(input.sharePointUrl);
-  }
-  await ctx.db.patch("purchaseOrders", order._id, patch);
-  if (input.storageId !== undefined && order.pdfFileId && order.pdfFileId !== input.storageId) {
-    await ctx.storage.delete(order.pdfFileId);
-  }
-  await logAudit(ctx, user, {
-    action: "update",
-    tableName: "purchaseOrders",
-    recordId: order._id,
-    entityLabel: `OC ${order.number}`,
-    details: "PDF da OC atualizado",
-  });
-}
-
 /** Exclui uma OC em rascunho (as demais se cancelam, para ficar o histórico). */
 export async function deleteDraftPurchaseOrder(
   ctx: MutationCtx,
@@ -688,7 +573,7 @@ export async function deleteDraftPurchaseOrder(
     throw ruleViolation(`A OC ${replacement.number} substitui esta; não é possível excluí-la`);
   }
   await ctx.db.delete("purchaseOrders", order._id);
-  if (order.pdfFileId) await ctx.storage.delete(order.pdfFileId);
+  await releasePurchaseOrderPdf(ctx, order.pdfFileId);
   await logAudit(ctx, user, {
     action: "delete",
     tableName: "purchaseOrders",

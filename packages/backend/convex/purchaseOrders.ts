@@ -10,11 +10,11 @@ import {
   bulkUpsertPurchaseOrders,
   createPurchaseOrder,
   deleteDraftPurchaseOrder,
-  setPurchaseOrderPdf,
-  setPurchaseOrderStatus,
   updatePurchaseOrder,
   upsertPurchaseOrder,
 } from "./model/procurement/purchaseOrders";
+import { setPurchaseOrderPdf } from "./model/procurement/purchaseOrderPdf";
+import { setPurchaseOrderStatus } from "./model/procurement/purchaseOrderStatus";
 import {
   getPurchaseOrder,
   listPurchaseOrders,

@@ -91,6 +91,12 @@ export function emptyPurchaseOrderForm(today: string): PurchaseOrderFormValues {
   };
 }
 
+/**
+ * Valor em reais como se digita no Brasil: milhar com ponto (opcional) e
+ * centavos com vírgula. Recusa "10.50" (que viraria R$ 1.050,00) e "10,50,20".
+ */
+const PT_BR_AMOUNT = /^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/;
+
 const amountFormat = new Intl.NumberFormat("pt-BR", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -143,9 +149,13 @@ export function parsePurchaseOrderForm(values: PurchaseOrderFormValues): ParseRe
     number = parsed.number;
   }
 
+  const amount = values.amount.replace(/R\$/i, "").replace(/\s/g, "");
+  if (amount && !PT_BR_AMOUNT.test(amount)) {
+    return { ok: false, error: "Valor no formato 1.234,56 (vírgula para os centavos)" };
+  }
   let amountCents: number;
   try {
-    amountCents = values.amount.trim() ? parseCurrencyToCents(values.amount) : 0;
+    amountCents = amount ? parseCurrencyToCents(amount) : 0;
   } catch {
     amountCents = 0;
   }

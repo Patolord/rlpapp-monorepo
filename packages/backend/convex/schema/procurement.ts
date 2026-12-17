@@ -1030,6 +1030,9 @@ export const procurementTables = {
   // A referência externa ("CO" + número) é informativa aqui e não é única.
   purchaseOrders: defineTable({
     number: v.string(),
+    // A sequência do número (37838 em 26.37838CO), que continua de um ano
+    // para o outro: o próximo número sai da maior, não do último ano.
+    sequence: v.optional(v.number()),
     projectId: v.id("projects"),
     supplierId: v.optional(v.id("suppliers")),
     // Fornecedor como está no documento, quando ainda não está no cadastro.
@@ -1068,6 +1071,8 @@ export const procurementTables = {
   })
     .index("by_number", ["number"])
     .index("by_number_and_projectId", ["number", "projectId"])
+    .index("by_sequence", ["sequence"])
+    .index("by_pdfFileId", ["pdfFileId"])
     .index("by_projectId_and_issuedAt", ["projectId", "issuedAt"])
     .index("by_status_and_issuedAt", ["status", "issuedAt"])
     .index("by_supplierId_and_issuedAt", ["supplierId", "issuedAt"])

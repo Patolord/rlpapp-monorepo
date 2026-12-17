@@ -246,6 +246,11 @@ call mutation '{
 `warnings` avisa sem impedir: o mesmo número em outra obra, entrega antes da emissão. A carga da
 planilha vai em lotes de até 100 com `purchaseOrders:bulkUpsert` (`{ "items": [...] }`, os mesmos
 campos), que só aceita OCs emitidas antes de 01/01/2027: dali em diante a OC nasce no app.
+Se o número da obra estiver em mais de uma obra, a OC é recusada: informe `projectId`.
+
+Recarregar uma OC que já existe nunca a faz voltar no fluxo: um `status` anterior ao atual é
+ignorado (com um aviso em `warnings`), e os dados só a avançam quando trazem algo novo (a NF,
+a data de entrega). Para voltar um passo, use `purchaseOrders:setStatus`.
 
 Depois, o status anda com `purchaseOrders:setStatus` (`at` = data do evento, `by` = quem
 autorizou ou recebeu, `invoiceNumber` ao faturar). Para consultar: `purchaseOrders:list`
