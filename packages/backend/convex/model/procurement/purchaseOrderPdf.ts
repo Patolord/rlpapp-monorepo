@@ -1,7 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
-import { alreadyExists, notFound } from "../../lib/domainErrors";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 import { assertValidPdfUpload } from "../engineering/documents";
 import { cleanSharePointUrl } from "./purchaseOrderRules";
 
@@ -10,6 +10,9 @@ import { cleanSharePointUrl } from "./purchaseOrderRules";
  * arquivo pode estar em mais de uma OC (o PDF que cobre duas obras), então
  * ele só sai do storage quando nenhuma OC aponta mais para ele.
  */
+
+/** Um upload sem OC só é descartável enquanto é recente (o anexo falhou agora). */
+const DISCARDABLE_UPLOAD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Apaga o arquivo do storage se nenhuma OC o usa mais. Chame depois de tirar a
@@ -78,4 +81,34 @@ export async function setPurchaseOrderPdf(
     entityLabel: `OC ${order.number}`,
     details: "PDF da OC atualizado",
   });
+}
+
+/**
+ * Apaga um PDF recém-enviado cujo anexo à OC falhou (`setPdf` recusado, OC
+ * excluída no meio do caminho), para o arquivo não ficar no storage para
+ * sempre. Mesmo padrão de `projectDocuments:discardUpload`: nunca apaga o PDF
+ * de uma OC, e só apaga um upload recente, para não servir de borracha para
+ * arquivos antigos de outras telas. Já apagado é sucesso. Não muda nenhuma
+ * OC, então não gera auditoria.
+ */
+export async function discardPurchaseOrderPdfUpload(
+  ctx: MutationCtx,
+  storageId: Id<"_storage">
+): Promise<void> {
+  const referenced = await ctx.db
+    .query("purchaseOrders")
+    .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", storageId))
+    .first();
+  if (referenced) throw ruleViolation(`Este arquivo é o PDF da OC ${referenced.number}`);
+  const document = await ctx.db
+    .query("projectDocuments")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first();
+  if (document) throw ruleViolation(`Este arquivo é o documento "${document.name}" da obra`);
+  const metadata = await ctx.db.system.get("_storage", storageId);
+  if (!metadata) return;
+  if (Date.now() - metadata._creationTime > DISCARDABLE_UPLOAD_MAX_AGE_MS) {
+    throw ruleViolation("Só um PDF enviado agora, ainda sem OC, pode ser descartado");
+  }
+  await ctx.storage.delete(storageId);
 }

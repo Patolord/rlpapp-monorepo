@@ -34,10 +34,15 @@ import {
 } from "../src/auth/permissions";
 
 const ALL: Permission[] = [...PERMISSIONS];
-/** O que diretoria e administração recebem: tudo menos os deveres pessoais. */
+/** O que a diretoria recebe: tudo menos os deveres pessoais. */
 const ALL_ACCESS: Permission[] = ALL.filter(
   (permission) => !PERSONAL_PERMISSIONS.includes(permission)
 );
+/** O que a administração recebe: o da diretoria menos autorizar OC. */
+const ADMIN_ACCESS: Permission[] = ALL_ACCESS.filter(
+  (permission) => permission !== "compras.autorizar"
+);
+const FULL_ACCESS_BY_ROLE = { director: ALL_ACCESS, admin: ADMIN_ACCESS } as const;
 
 const ENGINEERING: Permission[] = [
   "obras.read",
@@ -119,9 +124,11 @@ describe("acessos → permissões", () => {
     }
   });
 
-  test("diretoria e administração têm tudo, menos os deveres pessoais", () => {
+  test("diretoria tem tudo, menos os deveres pessoais; administração, menos autorizar OC", () => {
     for (const role of ADMIN_ROLES) {
-      expect(sorted(getPermissions({ roles: [role] }))).toEqual(sorted(ALL_ACCESS));
+      expect(sorted(getPermissions({ roles: [role] }))).toEqual(
+        sorted(FULL_ACCESS_BY_ROLE[role as keyof typeof FULL_ACCESS_BY_ROLE])
+      );
     }
   });
 
@@ -193,11 +200,12 @@ describe("legado: cargo + departamento", () => {
     rh: sorted(HR),
   };
 
-  test("admin e diretor têm todas as permissões, com ou sem departamento", () => {
+  test("admin e diretor têm o acesso total do cargo, com ou sem departamento", () => {
     for (const role of ["director", "admin"] as const) {
-      expect(sorted(getPermissions({ role }))).toEqual(sorted(ALL_ACCESS));
+      const expected = sorted(FULL_ACCESS_BY_ROLE[role]);
+      expect(sorted(getPermissions({ role }))).toEqual(expected);
       for (const department of DEPARTMENTS) {
-        expect(sorted(getPermissions({ role, department }))).toEqual(sorted(ALL_ACCESS));
+        expect(sorted(getPermissions({ role, department }))).toEqual(expected);
       }
     }
   });
@@ -320,6 +328,33 @@ describe("ajustes individuais", () => {
     for (const role of ROLES) {
       expect(sorted(getRolePermissions([role]))).toEqual(sorted(ROLE_PERMISSIONS[role]));
     }
+  });
+
+  test("autorizar OC: só diretoria por padrão, ou ajuste individual", () => {
+    expect(hasPermission({ roles: ["compras"] }, "compras.autorizar")).toBe(false);
+    expect(hasPermission({ roles: ["admin"] }, "compras.autorizar")).toBe(false);
+    expect(hasPermission({ roles: ["admin", "compras"] }, "compras.autorizar")).toBe(false);
+    expect(
+      hasPermission({ roles: ["admin"], permissionGrants: ["compras.autorizar"] }, "compras.autorizar")
+    ).toBe(true);
+    expect(hasPermission({ roles: ["director"] }, "compras.autorizar")).toBe(true);
+    expect(
+      hasPermission({ roles: ["compras"], permissionGrants: ["compras.autorizar"] }, "compras.autorizar")
+    ).toBe(true);
+    // Concedida a quem não é de compras, traz junto emitir e ver as OCs.
+    expect(getPermissions({ roles: [], permissionGrants: ["compras.autorizar"] })).toEqual([
+      "suprimentos.read",
+      "compras.read",
+      "compras.write",
+      "compras.autorizar",
+    ]);
+    // Sem poder emitir, também não autoriza.
+    expect(
+      hasPermission(
+        { roles: ["director"], permissionDenials: ["compras.write"] },
+        "compras.autorizar"
+      )
+    ).toBe(false);
   });
 
   test("técnico com uma funcionalidade de engenharia", () => {
