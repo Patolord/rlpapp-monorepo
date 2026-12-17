@@ -12,15 +12,15 @@ import {
 } from "@rlpapp/shared/rh/pontoDay";
 import { canRequestMissed } from "@rlpapp/shared/rh/missedRequests";
 import { useMutation, useQuery } from "convex/react";
-import { Stack } from "expo-router";
-import { CalendarClock } from "lucide-react-native";
+import { Stack, useRouter, type Href } from "expo-router";
+import { CalendarClock, FileText } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { ComprovanteSheet } from "@/components/ponto/punch-comprovante";
 import { PunchPromptSheet } from "@/components/ponto/punch-prompt-sheet";
 import { TodaySlots } from "@/components/ponto/today-slots";
-import { Chips, EmptyState, LoadingState, useToast } from "@/components/ui";
+import { Chips, EmptyState, ListRow, LoadingState, useToast } from "@/components/ui";
 import { formatDateKey, toBrtDateKey } from "@/lib/brt-date";
 import { getErrorMessage } from "@/lib/errors";
 import { useNativeHeaderOptions } from "@/lib/native-header";
@@ -40,6 +40,7 @@ type Forgot = { date: string; prompt: PunchPrompt; nowMinute: number };
 export default function MinhasMarcacoesScreen() {
   const header = useNativeHeaderOptions();
   const toast = useToast();
+  const router = useRouter();
   const [range, setRange] = useState<Range>("7");
   const [now] = useState(() => Date.now());
   const today = toBrtDateKey(now);
@@ -103,6 +104,12 @@ export default function MinhasMarcacoesScreen() {
           active={range}
           onChange={setRange}
           style={{ paddingHorizontal: 0 }}
+        />
+        <ListRow
+          icon={<FileText size={20} color={colors.primary} />}
+          title="Espelho do mês"
+          subtitle="Marcações, ajustes do RH e horas do mês, em PDF"
+          onPress={() => router.push("/espelho-ponto" as Href)}
         />
         {data ? (
           <Text style={styles.foot}>

@@ -264,6 +264,18 @@ export const authedMutation = customMutation(
   customCtx(async (ctx) => ({ user: await requireUser(ctx) }))
 );
 
+/**
+ * Qualquer usuário autenticado e ativo, numa action (sem `ctx.db`, a checagem
+ * roda numa query interna sob a mesma identidade antes do handler).
+ */
+export const authedAction = customAction(
+  action,
+  customCtx(async (ctx) => {
+    await ctx.runQuery(internal.users.assertSignedIn, {});
+    return {};
+  })
+);
+
 /** Roles internas (exclui qr_operator). */
 export const staffQuery = customQuery(
   query,

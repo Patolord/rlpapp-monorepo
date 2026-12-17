@@ -9,7 +9,8 @@ import {
 } from "@rlpapp/shared/rh/pontoDay";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation, useQuery } from "convex/react";
-import { AlertTriangle, Info, MoreHorizontal } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { AlertTriangle, FileText, Info, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -237,9 +238,24 @@ export function PersonDayPanel({
             {data.day.dayOff ? "folga neste dia" : describeWorkSchedule(data.schedule)}
           </p>
         </div>
-        <Button variant="ghost" size="xs" onClick={onClose}>
-          Fechar
-        </Button>
+        <div className="flex shrink-0 gap-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            render={
+              <Link
+                to="/rh/ponto/espelho"
+                search={{ pessoa: userId, ano: Number(date.slice(0, 4)), mes: Number(date.slice(5, 7)) }}
+              />
+            }
+          >
+            <FileText />
+            Espelho do mês
+          </Button>
+          <Button variant="ghost" size="xs" onClick={onClose}>
+            Fechar
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         {issues.length > 0 ? (

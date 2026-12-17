@@ -159,6 +159,19 @@ integração externa nem variável de ambiente para configurar.
   horário. Depois do deploy, `npx convex run migrations:migrateWorkSchedules` (uma vez,
   idempotente) converte a jornada que vale hoje em horários ("Horário da empresa", o padrão, e
   "Jornada própria N"), de hoje em diante, com os dias dos lembretes como dias de trabalho.
+- **Espelho de ponto** (Portaria 671, art. 84; `@rlpapp/shared/rh/timeSheet`,
+  `model/hr/timeClockSheet.ts`, `convex/timeClockSheet.ts`): por pessoa e mês, o empregador, o
+  trabalhador (CPF, admissão, cargo), o horário contratual de cada dia, as marcações registradas
+  com o NSR, as tratadas (incluídas com `*`, desconsideradas e tipo mudado pelo RH, com o motivo) e
+  a jornada do dia (pares completos de entrada e saída, em horas de relógio, sem hora noturna
+  reduzida) com os totais do mês; dia ímpar, sem marcação ou com horário aguardando o RH sai como
+  pendente. As marcações e os motivos são os mesmos do AEJ (`fiscalDayItems` em
+  `timeClockRepFiles.ts`). O RH abre em Mensal (botão "Espelho" na linha da pessoa) ou no dia da
+  pessoa ("Espelho do mês"), imprime (A4 deitado) ou baixa o PDF; quem bate ponto vê só o próprio
+  no app (Minhas marcações → Espelho do mês) e compartilha o PDF, sem build novo. Admissão e cargo
+  vêm do cadastro da folha com o mesmo CPF (`employees`) ou do que o RH grava no espelho
+  (`clockPersonDetails`, que prevalece). O PDF é gerado no servidor (`timeClockSheetPdf.ts`,
+  pdf-lib, action `timeClockSheet.sheetPdf`), onde a assinatura PAdES entra depois.
 - **Lembretes** (push no app, avisos N18/N19): em Configurações o RH define um horário para avisar
   quem bate ponto e ainda não marcou a entrada (menos quem está de folga pelo horário), outro para
   quem deixou o dia sem saída, e os dias da semana (padrão: segunda a sexta; feriados não

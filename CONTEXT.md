@@ -647,6 +647,14 @@ records, including those of inactive users. When HR changes or removes it,
 `through` preserves the old CPF up to the last punch or request recorded
 on the server. Later offline submissions use the CPF in effect on receipt.
 
+### Clock person details
+UI: "Admissão", "Cargo/função" (Ponto → espelho de ponto → Dados do
+trabalhador). Code: `clockPersonDetails`.
+The admission date and job title of a user who clocks in, entered by HR for
+the timesheet. A field HR left empty is read from the payroll employee with
+the same CPF as the clock person CPF (`employees.cpfNormalized`), with no
+stored link between the two.
+
 ### Fiscal time files
 UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:
 `@rlpapp/shared/rh/repFiles`, `model/hr/timeClockRepFiles.ts`.
@@ -659,6 +667,19 @@ or developer signs the AFD and the time processing software developer signs
 the AEJ. The AFD carries, in NSR order, the punches (record "7", with the
 hash stored at punch time) and the REP events (records "2", "5", "6") of the
 period; a punch recorded without a CPF goes out with zeros and a warning.
+
+### Timesheet
+UI: "Espelho de ponto" (Ponto → Mensal → Por pessoa → Espelho; app: Minhas
+marcações → Espelho do mês). Code: `@rlpapp/shared/rh/timeSheet`,
+`model/hr/timeClockSheet.ts`, `convex/timeClockSheet.ts`.
+The monthly report of one person required by Portaria 671 (art. 84): employer
+and worker identification, the contracted hours, for each day the punches as
+registered (with NSR) and as treated (included and disregarded, with the
+reason), the worked duration and the month totals. The treated punches come
+from the same reading as the AEJ (`fiscalDayItems`, `aejDayMarks`), so the two
+never disagree. HR sees anyone's; each person sees only their own. The PDF is
+built on the server so an electronic signature can be added to it later.
+Avoid: folha de ponto, cartão de ponto.
 
 ### Live location
 UI: "Localização em serviço" (app: card na tela de ponto; painel: Ponto →

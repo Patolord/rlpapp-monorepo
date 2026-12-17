@@ -88,6 +88,7 @@ import { Route as RhFuncionariosIndexRouteImport } from './routes/rh/funcionario
 import { Route as RhPontoIndexRouteImport } from './routes/rh/ponto/index'
 import { Route as RhPontoConfiguracoesRouteImport } from './routes/rh/ponto/configuracoes'
 import { Route as RhPontoDiaRouteImport } from './routes/rh/ponto/dia'
+import { Route as RhPontoEspelhoRouteImport } from './routes/rh/ponto/espelho'
 import { Route as RhPontoHorariosRouteImport } from './routes/rh/ponto/horarios'
 import { Route as RhPontoMensalRouteImport } from './routes/rh/ponto/mensal'
 import { Route as TakeoffPainelAppRouteImport } from './routes/takeoff/_painel/app'
@@ -531,6 +532,11 @@ const RhPontoDiaRoute = RhPontoDiaRouteImport.update({
   path: '/dia',
   getParentRoute: () => RhPontoRouteRoute,
 } as any)
+const RhPontoEspelhoRoute = RhPontoEspelhoRouteImport.update({
+  id: '/espelho',
+  path: '/espelho',
+  getParentRoute: () => RhPontoRouteRoute,
+} as any)
 const RhPontoHorariosRoute = RhPontoHorariosRouteImport.update({
   id: '/horarios',
   path: '/horarios',
@@ -800,6 +806,7 @@ export interface FileRoutesByFullPath {
   '/qr-operador/obras/$obraSlug': typeof QrOperadorObrasObraSlugRouteWithChildren
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
+  '/rh/ponto/espelho': typeof RhPontoEspelhoRoute
   '/rh/ponto/horarios': typeof RhPontoHorariosRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
   '/takeoff/app': typeof TakeoffPainelAppRoute
@@ -900,6 +907,7 @@ export interface FileRoutesByTo {
   '/qr-operador/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
+  '/rh/ponto/espelho': typeof RhPontoEspelhoRoute
   '/rh/ponto/horarios': typeof RhPontoHorariosRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
   '/takeoff/app': typeof TakeoffPainelAppRoute
@@ -1017,6 +1025,7 @@ export interface FileRoutesById {
   '/qr-operador_/obras/$obraSlug': typeof QrOperadorObrasObraSlugRouteWithChildren
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
+  '/rh/ponto/espelho': typeof RhPontoEspelhoRoute
   '/rh/ponto/horarios': typeof RhPontoHorariosRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
   '/takeoff/_painel/app': typeof TakeoffPainelAppRoute
@@ -1135,6 +1144,7 @@ export interface FileRouteTypes {
     | '/qr-operador/obras/$obraSlug'
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
+    | '/rh/ponto/espelho'
     | '/rh/ponto/horarios'
     | '/rh/ponto/mensal'
     | '/takeoff/app'
@@ -1235,6 +1245,7 @@ export interface FileRouteTypes {
     | '/qr-operador/estoque/$obraSlug'
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
+    | '/rh/ponto/espelho'
     | '/rh/ponto/horarios'
     | '/rh/ponto/mensal'
     | '/takeoff/app'
@@ -1351,6 +1362,7 @@ export interface FileRouteTypes {
     | '/qr-operador_/obras/$obraSlug'
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
+    | '/rh/ponto/espelho'
     | '/rh/ponto/horarios'
     | '/rh/ponto/mensal'
     | '/takeoff/_painel/app'
@@ -1994,6 +2006,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RhPontoDiaRouteImport
       parentRoute: typeof RhPontoRouteRoute
     }
+    '/rh/ponto/espelho': {
+      id: '/rh/ponto/espelho'
+      path: '/espelho'
+      fullPath: '/rh/ponto/espelho'
+      preLoaderRoute: typeof RhPontoEspelhoRouteImport
+      parentRoute: typeof RhPontoRouteRoute
+    }
     '/rh/ponto/horarios': {
       id: '/rh/ponto/horarios'
       path: '/horarios'
@@ -2509,6 +2528,7 @@ const OrcamentosRouteRouteWithChildren = OrcamentosRouteRoute._addFileChildren(
 interface RhPontoRouteRouteChildren {
   RhPontoConfiguracoesRoute: typeof RhPontoConfiguracoesRoute
   RhPontoDiaRoute: typeof RhPontoDiaRoute
+  RhPontoEspelhoRoute: typeof RhPontoEspelhoRoute
   RhPontoHorariosRoute: typeof RhPontoHorariosRoute
   RhPontoMensalRoute: typeof RhPontoMensalRoute
   RhPontoIndexRoute: typeof RhPontoIndexRoute
@@ -2517,6 +2537,7 @@ interface RhPontoRouteRouteChildren {
 const RhPontoRouteRouteChildren: RhPontoRouteRouteChildren = {
   RhPontoConfiguracoesRoute: RhPontoConfiguracoesRoute,
   RhPontoDiaRoute: RhPontoDiaRoute,
+  RhPontoEspelhoRoute: RhPontoEspelhoRoute,
   RhPontoHorariosRoute: RhPontoHorariosRoute,
   RhPontoMensalRoute: RhPontoMensalRoute,
   RhPontoIndexRoute: RhPontoIndexRoute,
