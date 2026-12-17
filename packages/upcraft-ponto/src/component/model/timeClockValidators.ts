@@ -11,7 +11,12 @@ import {
   timeClockWorkSchedule,
   timeClockWorkScheduleKind,
 } from "../validators";
-import { timeClockOfflineClockReason, timeClockOfflineClockStatus } from "../validators";
+import {
+  timeClockOfflineClockReason,
+  timeClockOfflineClockStatus,
+  timeClockServerTimeSource,
+  timeClockServerTimeStatus,
+} from "../validators";
 
 /** Conferência do relógio do aparelho numa marcação sem internet (`PunchClockSummary`). */
 export const punchClockSummaryValidator = v.object({
@@ -61,11 +66,11 @@ const dayPersonValidator = v.object({
   punchCount: v.number(),
   projectId: v.union(v.string(), v.null()),
   projectName: v.union(v.string(), v.null()),
-  photoPunchId: v.union(v.id("clockPunches"), v.null()),
+  photoPunchId: v.union(v.string(), v.null()),
 });
 
 const dayPunchValidator = v.object({
-  _id: v.id("clockPunches"),
+  _id: v.string(),
   userId: v.string(),
   personName: v.string(),
   punchedAt: v.number(),
@@ -128,7 +133,7 @@ const livePersonValidator = v.object({
   locationExact: v.boolean(),
   latitude: v.union(v.number(), v.null()),
   longitude: v.union(v.number(), v.null()),
-  photoPunchId: v.union(v.id("clockPunches"), v.null()),
+  photoPunchId: v.union(v.string(), v.null()),
   punches: v.array(
     v.object({
       timeLabel: v.string(),
@@ -227,8 +232,8 @@ export const dayDetailValidator = v.object({
     v.object({
       id: v.string(),
       source: v.union(v.literal("punch"), v.literal("request")),
-      punchId: v.union(v.id("clockPunches"), v.null()),
-      requestId: v.union(v.id("clockPunchRequests"), v.null()),
+      punchId: v.union(v.string(), v.null()),
+      requestId: v.union(v.string(), v.null()),
       minute: v.number(),
       timeLabel: v.string(),
       role: timeClockPunchRole,
@@ -274,8 +279,8 @@ export const personDayValidator = v.object({
   day: dayDetailValidator,
   adjustments: v.array(
     v.object({
-      _id: v.id("clockPunchAdjustments"),
-      punchId: v.id("clockPunches"),
+      _id: v.string(),
+      punchId: v.string(),
       punchTimeLabel: v.string(),
       action: v.union(v.literal("set_role"), v.literal("set_aside"), v.literal("clear")),
       role: v.union(timeClockDeclarableRole, v.null()),
@@ -286,7 +291,7 @@ export const personDayValidator = v.object({
   ),
   requests: v.array(
     v.object({
-      _id: v.id("clockPunchRequests"),
+      _id: v.string(),
       role: timeClockDeclarableRole,
       minute: v.number(),
       timeLabel: v.string(),
@@ -301,7 +306,7 @@ export const personDayValidator = v.object({
 });
 
 export const pendingRequestValidator = v.object({
-  _id: v.id("clockPunchRequests"),
+  _id: v.string(),
   userId: v.string(),
   personName: v.string(),
   date: v.string(),
@@ -443,7 +448,7 @@ export const timeClockMonthIntegrityValidator = v.object({
 export const workSchedulesViewValidator = v.object({
   schedules: v.array(
     v.object({
-      _id: v.id("clockWorkSchedules"),
+      _id: v.string(),
       name: v.string(),
       kind: timeClockWorkScheduleKind,
       active: v.boolean(),
@@ -455,7 +460,7 @@ export const workSchedulesViewValidator = v.object({
       updatedAt: v.number(),
     })
   ),
-  defaultScheduleId: v.union(v.id("clockWorkSchedules"), v.null()),
+  defaultScheduleId: v.union(v.string(), v.null()),
   /** Jornada antiga da empresa, enquanto nenhum horário for o padrão. */
   legacyCompanySchedule: v.union(timeClockWorkSchedule, v.null()),
 });
@@ -521,5 +526,35 @@ export const signatureOutcomeFields = {
 };
 
 // ---------------------------------------------------------------------------
-// Marcação pelo app (`punches.ts`)
+// Relógio do REP-P (`horaLegal.ts`)
 // ---------------------------------------------------------------------------
+
+const serverTimeCheckRowValidator = v.object({
+  checkedAt: v.number(),
+  status: timeClockServerTimeStatus,
+  source: v.union(timeClockServerTimeSource, v.null()),
+  /** Servidor menos Hora Legal (positivo: servidor adiantado). */
+  serverOffsetMs: v.union(v.number(), v.null()),
+  uncertaintyMs: v.union(v.number(), v.null()),
+  error: v.union(v.string(), v.null()),
+});
+
+/** Situação do relógio do REP-P (`horaLegal.status`). */
+export const serverTimeStatusValidator = v.object({
+  /** Variação máxima admitida (30 s). */
+  toleranceMs: v.number(),
+  intervalMinutes: v.number(),
+  /**
+   * `never`: nenhuma conferência ainda; `over_tolerance`: a última leitura
+   * passou da tolerância; `failing`: conferências seguidas sem leitura.
+   */
+  alert: v.union(v.literal("never"), v.literal("over_tolerance"), v.literal("failing"), v.null()),
+  consecutiveFailures: v.number(),
+  last: v.union(serverTimeCheckRowValidator, v.null()),
+  lastMeasured: v.union(serverTimeCheckRowValidator, v.null()),
+  /** Maior diferença das conferências lidas (até 31 dias). */
+  worst: v.union(serverTimeCheckRowValidator, v.null()),
+  windowCount: v.number(),
+  overToleranceCount: v.number(),
+  recent: v.array(serverTimeCheckRowValidator),
+});

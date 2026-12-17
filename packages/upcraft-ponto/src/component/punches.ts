@@ -94,7 +94,7 @@ export const requestMissed = pontoMutation({
     /** Justificativa do esquecimento (obrigatória). */
     reason: v.string(),
   },
-  returns: v.id("clockPunchRequests"),
+  returns: v.string(),
   handler: async (ctx, { user, ...input }) => await requestMissedPunch(ctx, user, input),
 });
 

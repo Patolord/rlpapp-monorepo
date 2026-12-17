@@ -1,5 +1,4 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation } from "convex/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -18,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
 
 export type PersonDetails = {
-  userId: Id<"users">;
+  userId: string;
   name: string;
   /** "YYYY-MM-DD". */
   admissionDate: string | null;

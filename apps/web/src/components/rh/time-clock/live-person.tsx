@@ -1,5 +1,4 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { AlertTriangle, MapPin } from "lucide-react";
 
@@ -24,8 +23,8 @@ import { PunchPhotoButton } from "./punch-photo";
 export type LiveData = FunctionReturnType<typeof api.timeClock.getLiveStatus>;
 export type LivePerson = LiveData["people"][number];
 export type LiveWorksite = LiveData["worksites"][number];
-export type UserId = Id<"users">;
-export type ProjectId = Id<"projects">;
+export type UserId = string;
+export type ProjectId = string;
 
 /** Entrada sem saída há mais que isto provavelmente é esquecimento de bater o ponto. */
 export const STALE_ON_SITE_MS = 13 * 60 * 60 * 1000;

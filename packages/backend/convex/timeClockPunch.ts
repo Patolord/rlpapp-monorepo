@@ -12,99 +12,32 @@
  * o que a pessoa respondeu e os horários que ela esqueceu de marcar.
  */
 
-import { v } from "convex/values";
-import { internalQuery } from "./_generated/server";
-import { authedMutation, authedQuery, registrarPontoMutation, requireUser } from "./lib/rbac";
 import {
+  myDaysValidator,
+  punchReceiptDataValidator,
+  punchRegisterReceiptValidator,
+  receiptForPdfValidator,
+} from "@upcraft/ponto/returns";
+import { timeClockPunchKind } from "@upcraft/ponto/validators";
+import { v } from "convex/values";
+import { components } from "./_generated/api";
+import { internalQuery } from "./_generated/server";
+import {
+  authedMutation,
+  authedQuery,
+  hasPermission,
+  registrarPontoMutation,
+  requireUser,
+} from "./lib/rbac";
+import { actorOf, mutatePonto } from "./model/hr/ponto";
+import {
+  appPunchContextValidator,
+  appPunchValidator,
   getPunchContext,
-  listMyDays,
   listMyPunches,
   registerPunch,
-} from "./model/hr/timeClockRegister";
-import { getMyPunchReceipt, getPunchReceiptForPdf } from "./model/hr/timeClockReceipt";
-import { cancelMyRequest, requestMissedPunch } from "./model/hr/timeClockReview";
-import { dayDetailValidator, punchReceiptDataValidator } from "./model/hr/timeClockValidators";
-import {
-  timeClockDeclarableRole,
-  timeClockGeofenceStatus,
-  timeClockPunchFlag,
-  timeClockPunchKind,
-  timeClockPunchRole,
-  timeClockRequestStatus,
-  timeClockRoleBasis,
-  timeClockWorkSchedule,
-} from "./schema/hr";
-import { timeClockOfflineClockEvidence } from "./schema/hrClock";
-
-// ---------------------------------------------------------------------------
-// Validadores
-// ---------------------------------------------------------------------------
-
-const rulesValidator = v.object({
-  photoRequired: v.boolean(),
-  locationRequired: v.boolean(),
-  duplicateWindowMinutes: v.number(),
-});
-
-const worksiteValidator = v.object({
-  projectId: v.id("projects"),
-  name: v.string(),
-  latitude: v.number(),
-  longitude: v.number(),
-  radiusMeters: v.number(),
-});
-
-const punchValidator = v.object({
-  _id: v.id("clockPunches"),
-  date: v.string(),
-  punchedAt: v.number(),
-  timeLabel: v.string(),
-  sequence: v.number(),
-  /** Papel na leitura do dia. */
-  kind: timeClockPunchRole,
-  basis: timeClockRoleBasis,
-  geofenceStatus: timeClockGeofenceStatus,
-  worksiteName: v.union(v.string(), v.null()),
-  latitude: v.union(v.number(), v.null()),
-  longitude: v.union(v.number(), v.null()),
-  photoUrl: v.union(v.string(), v.null()),
-  offline: v.boolean(),
-  nsr: v.number(),
-  /** Hash do comprovante (registro "7" do AFD); `null` = ainda em cálculo. */
-  hash: v.union(v.string(), v.null()),
-  /** Alertas da marcação (sem foto, sem localização...). */
-  flags: v.array(timeClockPunchFlag),
-  /** Horários esquecidos enviados junto que ficaram de fora. */
-  missedNotSent: v.number(),
-});
-
-const receiptValidator = v.object({
-  punchId: v.id("clockPunches"),
-  personName: v.string(),
-  date: v.string(),
-  punchedAt: v.number(),
-  timeLabel: v.string(),
-  sequence: v.number(),
-  /** Papel na leitura do dia. */
-  kind: timeClockPunchRole,
-  geofenceStatus: timeClockGeofenceStatus,
-  worksiteName: v.union(v.string(), v.null()),
-  nsr: v.number(),
-  /** Hash do comprovante (registro "7" do AFD); `null` = ainda em cálculo. */
-  hash: v.union(v.string(), v.null()),
-  /** Alertas da marcação: ela foi registrada, mas o RH vai conferir. */
-  flags: v.array(timeClockPunchFlag),
-  /** `true` quando o `clientPunchId` já existia (reenvio da fila offline). */
-  duplicate: v.boolean(),
-  /** Horários esquecidos enviados junto que não conferiam e ficaram de fora. */
-  missedNotSent: v.number(),
-  /** Comprovante de Registro de Ponto do Trabalhador (art. 79). */
-  comprovante: punchReceiptDataValidator,
-});
-
-// ---------------------------------------------------------------------------
-// API pública (qualquer usuário autenticado e ativo)
-// ---------------------------------------------------------------------------
+  registerPunchArgs,
+} from "./model/hr/timeClockPunch";
 
 /**
  * Tudo que a tela de marcação precisa: se o usuário bate ponto, regras, cercas
@@ -112,32 +45,7 @@ const receiptValidator = v.object({
  */
 export const getContext = authedQuery({
   args: { date: v.string() },
-  returns: v.object({
-    /** Dia do contexto ("YYYY-MM-DD"), para o app não misturar um cache antigo. */
-    date: v.string(),
-    allowed: v.boolean(),
-    personName: v.string(),
-    rules: rulesValidator,
-    /** Jornada do dia pelo horário da pessoa (o dela ou o padrão da empresa). */
-    schedule: timeClockWorkSchedule,
-    /** O horário dá folga neste dia (a jornada vem sem almoço previsto). */
-    dayOff: v.boolean(),
-    /** Nome do horário (`null`: jornada antiga). */
-    scheduleName: v.union(v.string(), v.null()),
-    /** A semana do horário, de domingo a sábado (`null` = folga), para o app ler outro dia sem internet. */
-    week: v.array(v.union(timeClockWorkSchedule, v.null())),
-    worksites: v.array(worksiteValidator),
-    punches: v.array(punchValidator),
-    /** Horários esquecidos já informados hoje (pendentes ou aprovados). */
-    requests: v.array(
-      v.object({
-        _id: v.id("clockPunchRequests"),
-        role: timeClockPunchRole,
-        minute: v.number(),
-        status: timeClockRequestStatus,
-      })
-    ),
-  }),
+  returns: appPunchContextValidator,
   handler: async (ctx, args) => await getPunchContext(ctx, ctx.user, args.date),
 });
 
@@ -146,9 +54,10 @@ export const getContext = authedQuery({
  * cada marcação, sem pedir a ninguém). Também para quem não bate mais ponto.
  */
 export const myReceipt = authedQuery({
-  args: { punchId: v.id("clockPunches") },
+  args: { punchId: v.string() },
   returns: punchReceiptDataValidator,
-  handler: async (ctx, args) => await getMyPunchReceipt(ctx, ctx.user, args.punchId),
+  handler: async (ctx, args) =>
+    await ctx.runQuery(components.ponto.punches.myReceipt, { userId: ctx.user._id, punchId: args.punchId }),
 });
 
 /**
@@ -157,18 +66,22 @@ export const myReceipt = authedQuery({
  * `rh.ponto.read`.
  */
 export const readReceiptForPdf = internalQuery({
-  args: { punchId: v.id("clockPunches") },
-  returns: v.object({
-    receipt: punchReceiptDataValidator,
-    developer: v.union(v.object({ name: v.string(), document: v.union(v.string(), v.null()) }), v.null()),
-  }),
-  handler: async (ctx, args) => await getPunchReceiptForPdf(ctx, await requireUser(ctx), args.punchId),
+  args: { punchId: v.string() },
+  returns: receiptForPdfValidator,
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    return await ctx.runQuery(components.ponto.punches.receiptForPdf, {
+      userId: user._id,
+      canReadAll: hasPermission(user, "rh.ponto.read"),
+      punchId: args.punchId,
+    });
+  },
 });
 
 /** Histórico das marcações do usuário autenticado no período. */
 export const myPunches = authedQuery({
   args: { from: v.string(), to: v.string(), today: v.optional(v.string()) },
-  returns: v.array(punchValidator),
+  returns: v.array(appPunchValidator),
   handler: async (ctx, args) => await listMyPunches(ctx, ctx.user, args),
 });
 
@@ -178,13 +91,9 @@ export const myPunches = authedQuery({
  */
 export const myDays = authedQuery({
   args: { from: v.string(), to: v.string(), today: v.string() },
-  returns: v.object({
-    schedule: timeClockWorkSchedule,
-    /** Até quantos dias atrás dá para informar um horário esquecido. */
-    missedRequestMaxAgeDays: v.number(),
-    days: v.array(dayDetailValidator),
-  }),
-  handler: async (ctx, args) => await listMyDays(ctx, ctx.user, args),
+  returns: myDaysValidator,
+  handler: async (ctx, args) =>
+    await ctx.runQuery(components.ponto.punches.myDays, { user: actorOf(ctx.user), ...args }),
 });
 
 /**
@@ -201,18 +110,20 @@ export const requestMissed = registrarPontoMutation({
     /** Justificativa do esquecimento (obrigatória). */
     reason: v.string(),
   },
-  returns: v.id("clockPunchRequests"),
-  handler: async (ctx, args) => await requestMissedPunch(ctx, ctx.user, args),
+  returns: v.string(),
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.punches.requestMissed, { user: actorOf(ctx.user), ...args }),
 });
 
 /** Desiste de um horário informado que o RH ainda não analisou. */
 export const cancelRequest = registrarPontoMutation({
-  args: { requestId: v.id("clockPunchRequests") },
+  args: { requestId: v.string() },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    await cancelMyRequest(ctx, ctx.user, args.requestId);
-    return null;
-  },
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.punches.cancelRequest, {
+      user: actorOf(ctx.user),
+      requestId: args.requestId,
+    }),
 });
 
 /**
@@ -239,32 +150,7 @@ export const generatePhotoUploadUrl = registrarPontoMutation({
  * offline devolvem o comprovante já emitido.
  */
 export const register = registrarPontoMutation({
-  args: {
-    clientPunchId: v.string(),
-    /** Relógio do aparelho no toque em "Registrar ponto". */
-    capturedAt: v.number(),
-    latitude: v.optional(v.number()),
-    longitude: v.optional(v.number()),
-    accuracyMeters: v.optional(v.number()),
-    photoStorageId: v.optional(v.id("_storage")),
-    /** Quando a foto foi tirada (expira em 5 min). */
-    photoCapturedAt: v.optional(v.number()),
-    /** Marcação feita sem internet e enviada depois. */
-    offline: v.optional(v.boolean()),
-    deviceModel: v.optional(v.string()),
-    appVersion: v.optional(v.string()),
-    /** O que a pessoa respondeu quando o app perguntou (ex.: "saio e volto"). */
-    declaredRole: v.optional(timeClockDeclarableRole),
-    /** Horários esquecidos informados junto (minutos desde 00:00, Brasília). */
-    missed: v.optional(v.array(v.object({ role: timeClockPunchKind, minute: v.number() }))),
-    /** Justificativa dos horários esquecidos; sem ela, eles ficam de fora. */
-    missedReason: v.optional(v.string()),
-    /**
-     * Só sem internet: referência para conferir o relógio do aparelho (as
-     * versões antigas do app não mandam e a marcação fica "não conferida").
-     */
-    clockEvidence: v.optional(timeClockOfflineClockEvidence),
-  },
-  returns: receiptValidator,
+  args: registerPunchArgs,
+  returns: punchRegisterReceiptValidator,
   handler: async (ctx, args) => await registerPunch(ctx, ctx.user, args),
 });

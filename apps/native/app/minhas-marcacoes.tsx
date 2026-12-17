@@ -1,5 +1,4 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import {
   brtMinuteOfDay,
   PUNCH_ROLE_LABEL,
@@ -49,7 +48,7 @@ export default function MinhasMarcacoesScreen() {
   const requestMissed = useMutation(api.timeClockPunch.requestMissed);
   const cancelRequest = useMutation(api.timeClockPunch.cancelRequest);
   const [forgot, setForgot] = useState<Forgot | null>(null);
-  const [receiptOf, setReceiptOf] = useState<Id<"clockPunches"> | null>(null);
+  const [receiptOf, setReceiptOf] = useState<string | null>(null);
 
   const days = useMemo(
     () => (data?.days ?? []).map((detail) => ({ detail, day: fromDayDetail(detail) })),

@@ -1,29 +1,21 @@
 /**
- * Ponto (RH): configuração do módulo. Cercas das obras, quem bate ponto pelo
- * app e regras da marcação. Usado por `convex/timeClock.ts`.
- *
- * Cada pessoa do ponto é um usuário do app com a permissão `ponto.registrar`;
- * cada local é uma obra cadastrada com cerca (`projects.geofence`).
+ * Ponto (RH): o que é do app no módulo. Cercas das obras (`projects.geofence`),
+ * quem bate ponto (a permissão `ponto.registrar` dos usuários) e a
+ * localização em serviço (`ponto.localizacao`). O resto (regras, horários,
+ * CPF, marcações) é do componente REP-P (`model/hr/ponto.ts`).
  */
 
 import { normalizePermissionOverrides, resolveRoles } from "@rlpapp/shared/auth/permissions";
+import { MAX_GEOFENCE_RADIUS_METERS, MIN_GEOFENCE_RADIUS_METERS } from "@upcraft/ponto/punch";
 import type { WorkSchedule } from "@upcraft/ponto/pontoDay";
-import { missedRequestMaxAgeError } from "@upcraft/ponto/missedRequests";
-import { normalizeWeekdays, reminderTimeError } from "@upcraft/ponto/timeClockReminders";
+import { components } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
-import { hasPermission } from "../../lib/rbac";
-import { clearLiveLocation, getSettings, loginOf, saveSettings } from "./timeClockDb";
-import { assignmentOf, getCurrentUserChanges, latestChange } from "./timeClockScheduleHistory";
-import {
-  MAX_GEOFENCE_RADIUS_METERS,
-  MIN_GEOFENCE_RADIUS_METERS,
-} from "./timeClockPunch";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
-import { listPersonCpfs } from "./timeClockRepFiles";
+import { hasPermission } from "../../lib/rbac";
+import { clearLiveLocation, loginOf, syncClockPerson } from "./ponto";
 import { listNoticeTimes } from "./timeClockLocation";
-import { assertMayClockIn, clocksIn, syncRepEmployee } from "./timeClockArp";
 
 type ProjectGeofence = NonNullable<Doc<"projects">["geofence"]>;
 
@@ -46,7 +38,7 @@ export type ClockPerson = {
   login: string | null;
   clocksIn: boolean;
   /** Horário da pessoa de hoje em diante (sem ele, vale o padrão da empresa). */
-  workScheduleId: Id<"clockWorkSchedules"> | null;
+  workScheduleId: string | null;
   workScheduleName: string | null;
   /** Jornada própria antiga (de antes dos horários), enquanto ainda vale. */
   legacySchedule: WorkSchedule | null;
@@ -60,25 +52,6 @@ export type ClockPerson = {
 
 export type SetClocksInInput = { userId: Id<"users">; enabled: boolean };
 export type SetSharesLocationInput = { userId: Id<"users">; enabled: boolean };
-
-export type UpdateTimeClockSettingsInput = {
-  manDayCostCents?: number;
-  photoRequired?: boolean;
-  locationRequired?: boolean;
-  duplicateWindowMinutes?: number;
-  missedRequestMaxAgeDays?: number;
-  /** "HH:MM"; `null` desliga o lembrete. */
-  entryReminderTime?: string | null;
-  exitReminderTime?: string | null;
-  reminderWeekdays?: number[];
-};
-
-function reminderTime(value: string | null, label: string): string | null {
-  if (value === null) return null;
-  const error = reminderTimeError(value);
-  if (error) throw ruleViolation(`${label}: ${error.toLowerCase()}`);
-  return value.trim();
-}
 
 // ---------------------------------------------------------------------------
 // Cercas das obras
@@ -143,43 +116,40 @@ export async function setProjectTimeClockGeofence(
 // Quem bate ponto
 // ---------------------------------------------------------------------------
 
-/** Usuários ativos e se cada um bate ponto pelo app. */
+/** Usuários ativos e se cada um bate ponto pelo app, com o horário e o CPF do componente. */
 export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]> {
-  const users = await ctx.db
-    .query("users")
-    .withIndex("by_active", (q) => q.eq("isActive", true))
-    .take(2000);
-  const changes = await getCurrentUserChanges(ctx);
-  const scheduleNames = new Map(
-    (await ctx.db.query("clockWorkSchedules").take(500)).map((doc) => [doc._id, doc.name])
+  const users = (
+    await ctx.db
+      .query("users")
+      .withIndex("by_active", (q) => q.eq("isActive", true))
+      .take(2000)
+  ).filter((user) => !resolveRoles(user).includes("client"));
+  const info = new Map(
+    (
+      await ctx.runQuery(components.ponto.people.clockInfo, { userIds: users.map((user) => user._id) })
+    ).map((row) => [row.userId, row])
   );
-  const cpfs = await listPersonCpfs(ctx);
   const sharing = users.filter((user) => hasPermission(user, "ponto.localizacao"));
   const noticeTimes = await listNoticeTimes(
     ctx,
     sharing.map((user) => user._id)
   );
-  const people: ClockPerson[] = [];
-  for (const user of users) {
-    if (resolveRoles(user).includes("client")) continue;
-    const assignment = assignmentOf(
-      changes ? changes.get(user._id) : await latestChange(ctx, user._id)
-    );
-    const workScheduleId = assignment.kind === "schedule" ? assignment.workScheduleId : null;
-    people.push({
+  const people: ClockPerson[] = users.map((user) => {
+    const row = info.get(user._id);
+    return {
       userId: user._id,
       name: user.name,
       login: loginOf(user),
       clocksIn: hasPermission(user, "ponto.registrar"),
-      workScheduleId,
-      workScheduleName: workScheduleId ? (scheduleNames.get(workScheduleId) ?? null) : null,
-      legacySchedule: assignment.kind === "legacy" ? assignment.schedule : null,
-      cpf: cpfs.get(user._id) ?? null,
+      workScheduleId: row?.workScheduleId ?? null,
+      workScheduleName: row?.workScheduleName ?? null,
+      legacySchedule: row?.legacySchedule ?? null,
+      cpf: row?.cpf ?? null,
       sharesLocation:
         hasPermission(user, "ponto.registrar") && hasPermission(user, "ponto.localizacao"),
       locationNoticeAt: noticeTimes.get(user._id) ?? null,
-    });
-  }
+    };
+  });
   return people.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 
@@ -198,7 +168,6 @@ export async function setUserClocksIn(
   if (!user.isActive && input.enabled) throw ruleViolation("Usuário inativo");
   const before = hasPermission(user, "ponto.registrar");
   if (before === input.enabled) return;
-  if (input.enabled) await assertMayClockIn(ctx, user);
 
   // Sem ponto não há serviço a acompanhar: a localização sai junto.
   const dropped = input.enabled ? ["ponto.registrar"] : ["ponto.registrar", "ponto.localizacao"];
@@ -224,28 +193,23 @@ export async function setUserClocksIn(
     },
     snapshotAfter: { clocksIn: input.enabled },
   });
-  // Registro "5" da ARP: inclusão ou exclusão do empregado no REP.
-  await syncRepEmployee(ctx, actor, user._id);
+  // O componente confere o CPF de quem passa a bater ponto (sem ele, tudo
+  // volta atrás) e grava o registro "5" da ARP (inclusão ou exclusão no REP).
+  await syncClockPerson(ctx, actor, user._id);
 }
 
 /**
  * Depois de uma mudança no cadastro do usuário (acessos e ajustes, ativo ou
- * não, nome): quem passa a bater ponto precisa de CPF (a mudança inteira é
- * desfeita sem ele) e a ARP acompanha (registro "5"). `before` é o usuário
- * antes da mudança (`null` se não existia).
+ * não, nome, exclusão): o espelho do componente acompanha. Quem passa a bater
+ * ponto precisa de CPF (a mudança inteira é desfeita sem ele) e a ARP
+ * acompanha (registro "5").
  */
 export async function afterClockUserChange(
   ctx: MutationCtx,
   actor: Doc<"users"> | null,
-  before: Doc<"users"> | null,
   userId: Id<"users">
 ): Promise<void> {
-  const user = await ctx.db.get("users", userId);
-  // Reativar quem já batia ponto não é liberar de novo (fica na lista de
-  // quem bate ponto sem CPF, no painel): só a liberação exige o CPF.
-  const reactivated = before !== null && !before.isActive && hasPermission(before, "ponto.registrar");
-  if (user && clocksIn(user) && !clocksIn(before) && !reactivated) await assertMayClockIn(ctx, user);
-  await syncRepEmployee(ctx, actor, userId);
+  await syncClockPerson(ctx, actor, userId);
 }
 
 /**
@@ -291,70 +255,4 @@ export async function setUserSharesLocation(
     },
     snapshotAfter: { sharesLocation: input.enabled },
   });
-}
-
-// ---------------------------------------------------------------------------
-// Regras
-// ---------------------------------------------------------------------------
-
-export async function editTimeClockSettings(
-  ctx: MutationCtx,
-  user: Doc<"users">,
-  input: UpdateTimeClockSettingsInput
-): Promise<void> {
-  const current = await getSettings(ctx);
-  const next = { ...current };
-  if (input.manDayCostCents !== undefined) {
-    if (!Number.isFinite(input.manDayCostCents) || input.manDayCostCents < 0) {
-      throw ruleViolation("Custo do homem-dia inválido");
-    }
-    next.manDayCostCents = Math.round(input.manDayCostCents);
-  }
-  if (input.photoRequired !== undefined) next.photoRequired = input.photoRequired;
-  if (input.locationRequired !== undefined) next.locationRequired = input.locationRequired;
-  if (input.duplicateWindowMinutes !== undefined) {
-    if (
-      !Number.isFinite(input.duplicateWindowMinutes) ||
-      input.duplicateWindowMinutes < 0 ||
-      input.duplicateWindowMinutes > 60
-    ) {
-      throw ruleViolation("Janela de marcação repetida inválida (0 a 60 min)");
-    }
-    next.duplicateWindowMinutes = input.duplicateWindowMinutes;
-  }
-  if (input.missedRequestMaxAgeDays !== undefined) {
-    const error = missedRequestMaxAgeError(input.missedRequestMaxAgeDays);
-    if (error) throw ruleViolation(error);
-    next.missedRequestMaxAgeDays = input.missedRequestMaxAgeDays;
-  }
-  if (input.entryReminderTime !== undefined) {
-    next.entryReminderTime = reminderTime(input.entryReminderTime, "Lembrete de entrada");
-  }
-  if (input.exitReminderTime !== undefined) {
-    next.exitReminderTime = reminderTime(input.exitReminderTime, "Lembrete de saída");
-  }
-  if (input.reminderWeekdays !== undefined) {
-    next.reminderWeekdays = normalizeWeekdays(input.reminderWeekdays);
-  }
-  if (
-    next.entryReminderTime !== null &&
-    next.exitReminderTime !== null &&
-    next.exitReminderTime <= next.entryReminderTime
-  ) {
-    throw ruleViolation("O lembrete de saída precisa ser depois do de entrada");
-  }
-  await saveSettings(ctx, next, user._id);
-  await logAudit(ctx, user, {
-    action: "update",
-    tableName: "clockSettings",
-    recordId: "default",
-    entityLabel: "Ponto",
-    snapshotBefore: current,
-    snapshotAfter: next,
-  });
-}
-
-/** Regras do ponto (os horários ficam em `timeClockSchedules.ts`). */
-export async function getTimeClockSettingsView(ctx: QueryCtx) {
-  return await getSettings(ctx);
 }

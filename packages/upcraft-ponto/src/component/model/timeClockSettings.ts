@@ -103,6 +103,16 @@ export async function syncPerson(
   await syncRepEmployee(ctx, actor, input.userId);
 }
 
+/**
+ * Atualiza o espelho com o cadastro atual sem tratar como mudança (não
+ * exige o CPF): antes de uma operação sobre a pessoa, para o componente
+ * conhecer quem o app criou sem passar por `syncPerson`.
+ */
+export async function refreshPerson(ctx: MutationCtx, actor: Actor | null, input: PersonInput): Promise<void> {
+  await upsertPerson(ctx, input);
+  await syncRepEmployee(ctx, actor, input.userId);
+}
+
 // ---------------------------------------------------------------------------
 // Regras
 // ---------------------------------------------------------------------------

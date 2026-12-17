@@ -70,7 +70,7 @@ export const includeMissed = pontoMutation({
     minute: v.number(),
     reason: v.string(),
   },
-  returns: v.id("clockPunchRequests"),
+  returns: v.string(),
   handler: async (ctx, { actor, ...input }) => await includeMissedPunch(ctx, actor, input),
 });
 

@@ -23,6 +23,7 @@ import {
   listDaysInRange,
   listPunchesForDate,
   listRequestUserIdsForDate,
+  listUserDayPunches,
   type GeofencedProject,
 } from "./timeClockDb";
 import { findPunch } from "./timeClockIds";
@@ -423,4 +424,11 @@ export async function getTimeClockMonthStats(
  */
 export async function punchPhotoStorageId(ctx: QueryCtx, punchId: string): Promise<string | null> {
   return (await findPunch(ctx, punchId))?.photoStorageId ?? null;
+}
+
+/** A situação da pessoa no dia (em andamento) e o minuto da última marcação lida. */
+export async function readPersonNow(ctx: QueryCtx, userId: UserId, date: string) {
+  const punches = await listUserDayPunches(ctx, userId, date);
+  const { day } = await loadUserDay(ctx, { userId, date, open: true, punches });
+  return { status: day.status, lastMinute: day.last?.minute ?? null };
 }

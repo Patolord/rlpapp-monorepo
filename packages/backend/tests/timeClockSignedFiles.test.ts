@@ -11,7 +11,7 @@ import {
   verifyDetachedCms,
   verifyPades,
   type TestCertificate,
-} from "./signingFixtures";
+} from "@upcraft/ponto/testing/signing";
 
 const DAY = "2026-03-10";
 const CPF = "52998224725";

@@ -29,23 +29,9 @@ import { componentState } from "../lib/functions";
 import { upsertPerson, type PersonInput } from "./timeClockPeople";
 import { setChainEmployerId } from "./timeClockDb";
 
-/** Tabelas importadas, na ordem em que o app deve mandar (referências primeiro). */
-export const IMPORT_TABLES = [
-  "clockSettings",
-  "timeClockCounters",
-  "clockPersonCpfs",
-  "clockPersonDetails",
-  "clockWorkSchedules",
-  "clockWorkScheduleVersions",
-  "clockScheduleChanges",
-  "clockPunches",
-  "clockRepEvents",
-  "clockPunchRequests",
-  "clockPunchAdjustments",
-  "clockDays",
-  "clockServerTimeChecks",
-] as const;
-export type ImportTable = (typeof IMPORT_TABLES)[number];
+import { IMPORT_TABLES, type ImportTable } from "../importTables";
+
+export { IMPORT_TABLES, type ImportTable };
 
 /** Tabelas que ganham `createdAt` do `_creationTime` antigo. */
 const WITH_CREATED_AT: ReadonlySet<ImportTable> = new Set([
@@ -121,22 +107,41 @@ async function toComponentFields(ctx: MutationCtx, table: ImportTable, legacy: L
   return doc;
 }
 
+/** A tabela e o cursor do próximo lote (`null`: a importação das tabelas acabou). */
+export function nextImport(state: { importTable?: string; importCursor?: string | null }) {
+  const table = (state.importTable ?? IMPORT_TABLES[0]) as ImportTable | "done";
+  return table === "done" ? null : { table, cursor: state.importCursor ?? null };
+}
+
 /**
- * Grava um lote de registros antigos de uma tabela. O app guarda onde parou
- * na mesma transação (`migration.importBatch` é chamado de dentro da mutation
- * dele), então um lote nunca entra duas vezes.
+ * Grava um lote de registros antigos, o da tabela e do cursor que
+ * `nextImport` indica, e guarda onde parou (`nextCursor`, ou a próxima tabela
+ * quando `done`) na mesma transação: um lote nunca entra duas vezes e a
+ * importação retoma de onde parou.
  */
 export async function importBatch(
   ctx: MutationCtx,
-  input: { table: ImportTable; docs: LegacyDoc[] }
+  input: { table: ImportTable; cursor: string | null; docs: LegacyDoc[]; nextCursor: string; done: boolean }
 ): Promise<number> {
-  await requireImporting(ctx);
+  const state = await requireImporting(ctx);
+  const expected = nextImport(state);
+  if (!expected || expected.table !== input.table || expected.cursor !== input.cursor) {
+    throw ruleViolation("Lote fora de ordem: leia de novo onde a importação parou (migration.status).");
+  }
   if (input.docs.length > MAX_IMPORT_BATCH) throw ruleViolation(`Lote acima de ${MAX_IMPORT_BATCH} registros.`);
   for (const legacy of input.docs) {
     const doc = await toComponentFields(ctx, input.table, legacy);
     // O documento passa pela validação do esquema do componente na gravação.
     await ctx.db.insert(input.table, doc as never);
   }
+  const index = IMPORT_TABLES.indexOf(input.table);
+  const counts = { ...(state.importCounts ?? {}) };
+  counts[input.table] = (counts[input.table] ?? 0) + input.docs.length;
+  await ctx.db.patch("clockComponentState", state._id, {
+    importTable: input.done ? (IMPORT_TABLES[index + 1] ?? "done") : input.table,
+    importCursor: input.done ? null : input.nextCursor,
+    importCounts: counts,
+  });
   return input.docs.length;
 }
 
@@ -168,9 +173,24 @@ export async function clearBatch(
   return { deleted: docs.length, done: docs.length < MAX_IMPORT_BATCH };
 }
 
+/** Volta a importação ao começo (depois de apagar o que entrou com `clearBatch`). */
+export async function resetImport(ctx: MutationCtx): Promise<void> {
+  const state = await requireImporting(ctx);
+  for (const table of [...IMPORT_TABLES, "clockPeople" as const]) {
+    if (await ctx.db.query(table).first()) throw ruleViolation(`Apague antes os registros de ${table}.`);
+  }
+  await ctx.db.patch("clockComponentState", state._id, {
+    importTable: undefined,
+    importCursor: undefined,
+    importCounts: undefined,
+    verifiedAt: undefined,
+  });
+}
+
 /** A conferência do app passou: guarda quando. */
 export async function markVerified(ctx: MutationCtx): Promise<void> {
   const state = await requireImporting(ctx);
+  if (nextImport(state)) throw ruleViolation("A importação das tabelas ainda não acabou.");
   await ctx.db.patch("clockComponentState", state._id, { verifiedAt: Date.now() });
 }
 

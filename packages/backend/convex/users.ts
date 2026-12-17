@@ -41,6 +41,7 @@ import {
   userPickerValidator,
   userValidator,
 } from "./model/identity/userValidators";
+import { refreshClockPerson } from "./model/hr/ponto";
 import { afterClockUserChange } from "./model/hr/timeClockSettings";
 
 export const getCurrentUser = query({
@@ -58,7 +59,9 @@ export const ensureUser = mutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await ensureUserForIdentity(ctx, args);
+    const id = await ensureUserForIdentity(ctx, args);
+    await refreshClockPerson(ctx, null, id);
+    return id;
   },
 });
 
@@ -74,13 +77,9 @@ export const upsertFromClerk = internalMutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    const before = await ctx.db
-      .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
-      .first();
     const id = await upsertUserFromClerk(ctx, args);
     // Troca de nome de quem bate ponto vira alteração na ARP do ponto.
-    await afterClockUserChange(ctx, null, before, id);
+    await afterClockUserChange(ctx, null, id);
     return id;
   },
 });
@@ -95,7 +94,7 @@ export const deactivateFromClerk = internalMutation({
       .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
       .first();
     await deactivateUserFromClerk(ctx, args.clerkId);
-    if (before) await afterClockUserChange(ctx, null, before, before._id);
+    if (before) await afterClockUserChange(ctx, null, before._id);
     return null;
   },
 });
@@ -162,7 +161,9 @@ export const create = adminMutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await createUser(ctx, args);
+    const id = await createUser(ctx, args);
+    await refreshClockPerson(ctx, ctx.user, id);
+    return id;
   },
 });
 
@@ -185,10 +186,9 @@ export const update = adminMutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    const before = await ctx.db.get("users", args.id);
     const id = await updateUser(ctx, ctx.user, args);
     // Liberar o ponto exige CPF; a ARP do ponto acompanha (inclusão, alteração, exclusão).
-    await afterClockUserChange(ctx, ctx.user, before, id);
+    await afterClockUserChange(ctx, ctx.user, id);
     return id;
   },
 });
@@ -207,9 +207,8 @@ export const remove = adminMutation({
   args: { id: v.id("users") },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    const before = await ctx.db.get("users", args.id);
     const id = await deactivateUser(ctx, ctx.user, args.id);
-    await afterClockUserChange(ctx, ctx.user, before, id);
+    await afterClockUserChange(ctx, ctx.user, id);
     return id;
   },
 });
@@ -219,9 +218,8 @@ export const reactivate = adminMutation({
   args: { id: v.id("users") },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    const before = await ctx.db.get("users", args.id);
     const id = await reactivateUser(ctx, args.id);
-    await afterClockUserChange(ctx, ctx.user, before, id);
+    await afterClockUserChange(ctx, ctx.user, id);
     return id;
   },
 });
@@ -283,7 +281,9 @@ export const createWithClerkId = internalMutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await createUserWithClerkId(ctx, args);
+    const id = await createUserWithClerkId(ctx, args);
+    await refreshClockPerson(ctx, null, id);
+    return id;
   },
 });
 
@@ -324,7 +324,9 @@ export const upsertInvited = internalMutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await upsertInvitedUser(ctx, args);
+    const id = await upsertInvitedUser(ctx, args);
+    await refreshClockPerson(ctx, null, id);
+    return id;
   },
 });
 
@@ -354,6 +356,7 @@ export const deleteInvited = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await deleteInvitedUser(ctx, args.id);
+    await refreshClockPerson(ctx, null, args.id);
     return null;
   },
 });

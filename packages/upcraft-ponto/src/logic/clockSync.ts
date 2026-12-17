@@ -4,7 +4,7 @@
  * - Item 2: o REP-P precisa ter ou acessar um relógio sincronizado com a Hora
  *   Legal Brasileira (HLB) do Observatório Nacional, com variação de no máximo
  *   30 segundos. O relógio do REP-P é o do servidor (Convex); o servidor confere
- *   a diferença dele para a HLB de hora em hora (`model/hr/timeClockHoraLegal`).
+ *   a diferença dele para a HLB de hora em hora (`horaLegal.ts` do componente).
  * - Item 3: o coletor (o app) mostra um relógio com horas, minutos e segundos.
  *   O app mostra a hora do servidor: o relógio do aparelho corrigido pela
  *   diferença medida numa ida e volta ao servidor (`offsetFromRoundTrip`).

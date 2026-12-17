@@ -39,7 +39,7 @@ export function SchedulePeople({
   active,
   canWrite,
 }: {
-  workScheduleId: Id<"clockWorkSchedules">;
+  workScheduleId: string;
   scheduleName: string;
   active: boolean;
   canWrite: boolean;

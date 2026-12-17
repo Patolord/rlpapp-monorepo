@@ -21,13 +21,14 @@ import type { Actor, AuditEntry, DayChange, Effects } from "../component/lib/eff
 import type { FilesReader } from "../signing/files";
 
 export type { Actor, AuditEntry, DayChange, Effects, ComponentApi };
+export { IMPORT_TABLES, type ImportTable } from "../component/importTables";
 
 type RunQueryCtx = Pick<GenericQueryCtx<GenericDataModel>, "runQuery">;
 type RunMutationCtx = Pick<GenericMutationCtx<GenericDataModel>, "runQuery" | "runMutation">;
 type RunActionCtx = Pick<GenericActionCtx<GenericDataModel>, "runQuery" | "runMutation" | "runAction">;
 
 /** Uma mutation do componente que devolve `{ value, effects }`. */
-type EffectfulMutation = FunctionReference<
+export type EffectfulMutation = FunctionReference<
   "mutation",
   "internal",
   Record<string, unknown>,

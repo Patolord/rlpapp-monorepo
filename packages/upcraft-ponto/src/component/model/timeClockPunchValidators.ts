@@ -28,7 +28,7 @@ export const worksiteValidator = v.object({
 
 /** Uma marcação nas telas. A foto vai como id no armazenamento do app. */
 export const punchRowValidator = v.object({
-  _id: v.id("clockPunches"),
+  _id: v.string(),
   date: v.string(),
   punchedAt: v.number(),
   timeLabel: v.string(),
@@ -70,7 +70,7 @@ export const punchContextValidator = v.object({
   /** Horários esquecidos já informados hoje (pendentes ou aprovados). */
   requests: v.array(
     v.object({
-      _id: v.id("clockPunchRequests"),
+      _id: v.string(),
       role: timeClockPunchRole,
       minute: v.number(),
       status: timeClockRequestStatus,
@@ -79,7 +79,7 @@ export const punchContextValidator = v.object({
 });
 
 export const punchRegisterReceiptValidator = v.object({
-  punchId: v.id("clockPunches"),
+  punchId: v.string(),
   personName: v.string(),
   date: v.string(),
   punchedAt: v.number(),

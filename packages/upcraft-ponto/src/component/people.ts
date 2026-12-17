@@ -12,6 +12,7 @@ import {
   editTimeClockSettings,
   getTimeClockSettingsView,
   listPeopleClockInfo,
+  refreshPerson,
   syncPerson,
 } from "./model/timeClockSettings";
 import { timeClockSettingsValidator } from "./model/timeClockValidators";
@@ -42,13 +43,27 @@ export const sync = pontoMutation({
   },
 });
 
+/**
+ * O cadastro atual de uma pessoa antes de uma operação sobre ela (incluir
+ * horário, CPF, jornada, marcação): grava o espelho sem tratar como
+ * liberação, para quem o app criou sem avisar o componente.
+ */
+export const refresh = pontoMutation({
+  args: { actor: v.union(actorValidator, v.null()), person: personValidator },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await refreshPerson(ctx, args.actor, args.person);
+    return null;
+  },
+});
+
 /** Horário e CPF de cada pessoa pedida, para a lista "Quem bate ponto". */
 export const clockInfo = query({
   args: { userIds: v.array(v.string()) },
   returns: v.array(
     v.object({
       userId: v.string(),
-      workScheduleId: v.union(v.id("clockWorkSchedules"), v.null()),
+      workScheduleId: v.union(v.string(), v.null()),
       workScheduleName: v.union(v.string(), v.null()),
       legacySchedule: v.union(timeClockWorkSchedule, v.null()),
       cpf: v.union(v.string(), v.null()),
@@ -81,4 +96,19 @@ export const updateSettings = pontoMutation({
     await editTimeClockSettings(ctx, actor, input);
     return null;
   },
+});
+
+/**
+ * A pessoa tem horários informados ou incluídos no ponto? Um horário incluído
+ * pelo RH precisa da pessoa (nome e CPF nos arquivos fiscais): o app não
+ * apaga o cadastro dela.
+ */
+export const hasClockRecords = query({
+  args: { userId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) =>
+    (await ctx.db
+      .query("clockPunchRequests")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .first()) !== null,
 });

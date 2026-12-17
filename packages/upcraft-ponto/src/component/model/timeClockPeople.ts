@@ -79,7 +79,15 @@ export async function upsertPerson(
     removed: undefined,
     updatedAt: Date.now(),
   };
-  if (existing) await ctx.db.patch("clockPeople", existing._id, fields);
-  else await ctx.db.insert("clockPeople", fields);
+  if (!existing) await ctx.db.insert("clockPeople", fields);
+  else if (
+    existing.removed ||
+    existing.name !== fields.name ||
+    existing.login !== fields.login ||
+    existing.active !== fields.active ||
+    existing.permitted !== fields.permitted
+  ) {
+    await ctx.db.patch("clockPeople", existing._id, fields);
+  }
   return existing;
 }

@@ -12,6 +12,7 @@ import {
   measureServerTime,
   recordServerTimeCheck,
 } from "./model/timeClockHoraLegal";
+import { serverTimeStatusValidator } from "./model/timeClockValidators";
 import { withEffects } from "./lib/effects";
 import { timeClockServerTimeSource, timeClockServerTimeStatus } from "./validators";
 
@@ -24,16 +25,6 @@ const readingFields = {
   roundTripMs: v.optional(v.number()),
   error: v.optional(v.string()),
 };
-
-const checkRowValidator = v.object({
-  checkedAt: v.number(),
-  status: timeClockServerTimeStatus,
-  source: v.union(timeClockServerTimeSource, v.null()),
-  /** Servidor menos Hora Legal (positivo: servidor adiantado). */
-  serverOffsetMs: v.union(v.number(), v.null()),
-  uncertaintyMs: v.union(v.number(), v.null()),
-  error: v.union(v.string(), v.null()),
-});
 
 /** Mede a diferença do relógio do servidor e grava a conferência. */
 export const check = action({
@@ -54,23 +45,6 @@ export const record = internalMutation({
 
 export const status = query({
   args: {},
-  returns: v.object({
-    /** Variação máxima admitida (30 s). */
-    toleranceMs: v.number(),
-    intervalMinutes: v.number(),
-    /**
-     * `never`: nenhuma conferência ainda; `over_tolerance`: a última leitura
-     * passou da tolerância; `failing`: conferências seguidas sem leitura.
-     */
-    alert: v.union(v.literal("never"), v.literal("over_tolerance"), v.literal("failing"), v.null()),
-    consecutiveFailures: v.number(),
-    last: v.union(checkRowValidator, v.null()),
-    lastMeasured: v.union(checkRowValidator, v.null()),
-    /** Maior diferença das conferências lidas (até 31 dias). */
-    worst: v.union(checkRowValidator, v.null()),
-    windowCount: v.number(),
-    overToleranceCount: v.number(),
-    recent: v.array(checkRowValidator),
-  }),
+  returns: serverTimeStatusValidator,
   handler: async (ctx) => await getServerTimeStatus(ctx),
 });

@@ -47,7 +47,7 @@ domain's model functions.
 | `contracts` | Clientes, empreiteiros, contratos, medições | engineering, notifications |
 | `procurement` | Compras: materiais, fornecedores, preços, takeoffs, App Takeoff | engineering, notifications |
 | `inventory` | Estoque: locais, movimentações, saldos, reposição, pedidos de obra | engineering, procurement, notifications |
-| `hr` | RH: funcionários, folha de pagamento, ponto e seus lembretes | notifications |
+| `hr` | RH: funcionários, folha de pagamento e a ligação do app com o ponto (componente `@upcraft/ponto`) | notifications |
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
@@ -535,6 +535,39 @@ UI: "Pensão". Code: `employeeAlimonies`, `payrollAlimonyLines`.
 A monthly payment to a beneficiary on behalf of an employee, its own line of
 the payroll, not part of the employee's deductions or total.
 
+### REP-P component
+UI: not named (it is the "Ponto" of the panel and the app). Code: Convex
+component `ponto` from `@upcraft/ponto` (`packages/upcraft-ponto`, mounted in
+`convex/convex.config.ts`), its client `Ponto` and the app's glue in
+`model/hr/ponto.ts`.
+The electronic time clock (REP-P, Portaria 671) as a program of its own,
+developed by UpCraftCrew and licensed to RLP: it owns every table of the time
+clock (punches, NSR, REP events, schedules, treatment, settings, Hora Legal
+checks) and builds the fiscal files, the receipt and the timesheet. Users,
+permissions, notifications, worksites, photos and the audit log stay in the
+app: the app passes the person (`{ userId, name }`), the permission answers
+and the geofenced worksites, and receives back what to audit and which days
+changed. Ids of the component cross to the app as text.
+
+### Clock person
+UI: "Quem bate ponto" (Ponto → Configurar). Code: `clockPeople` (component).
+The component's copy of a user as the time clock needs it (name, login,
+active, has the permission to clock in, removed), kept by the app on every
+change to the user (`people.sync`, which demands the CPF from whoever starts
+to clock in and moves the ARP) and refreshed before operations on a person
+(`people.refresh`). The user stays the app's.
+
+### Time clock migration
+UI: not named (maintenance; the app keeps punches waiting for connection).
+Code: `clockComponentState` (component), `convex/timeClockMigration.ts`,
+`model/hr/timeClockMigration.ts`, component `migration.ts`.
+The one-time copy of the time clock that lived in the app's own tables (the
+`clock*` tables and `timeClockCounters` of `schema/hr.ts`, read-only after it)
+into the component, with the same NSRs, hashes and times; the old id stays in
+`legacyId` and the old `_creationTime` in `createdAt`. Until the switch
+(`goLive`) the component refuses to record, and the app keeps offline punches
+queued. Runbook in the README (Ponto → Migração para o componente).
+
 ### Time clock punch
 UI: "Ponto", "Marcação". Code: `clockPunches`; `kind`: `entrada`,
 `almoco_saida` ("Saída almoço"), `almoco_retorno` ("Retorno almoço"),
@@ -564,7 +597,7 @@ Avoid: rejected punch, invalid punch.
 UI: "Relógio do aparelho conferido / divergente / mexido / não conferido",
 "Hora estimada" (Ponto → Dia → pessoa; Mensal → Integridade). Code:
 `clockPunches.clockCheck` and `clockEvidence`, `@upcraft/ponto/clockSync`
-(`assessOfflineClock`), `model/hr/timeClockDeviceClock.ts`.
+(`assessOfflineClock`), component `model/timeClockDeviceClock.ts`.
 For a punch made without internet, the check of the device's clock done when
 it reaches the server, from what the app sends with it: the app's monotonic
 clock at capture and at sending (and whether the app reopened in between),
@@ -578,8 +611,8 @@ nothing, and their offline punches show as "não conferido".
 
 ### Hora Legal check
 UI: "Relógio do REP-P" (Ponto → Configurações, and a warning above every tab
-of the panel). Code: `clockServerTimeChecks`, `model/hr/timeClockHoraLegal.ts`,
-`convex/timeClockHoraLegal.ts`, cron "ponto: conferir hora legal".
+of the panel). Code: `clockServerTimeChecks`, component `horaLegal.ts` and
+`model/timeClockHoraLegal.ts`, `convex/timeClockHoraLegal.ts`, cron "ponto: conferir hora legal".
 The hourly measurement of the server clock (the REP-P's clock) against the
 Hora Legal Brasileira of the Observatório Nacional (Portaria 671, Anexo IX,
 item 2: at most 30 s), read over HTTP from the ON's legal time page, with
@@ -589,7 +622,7 @@ checks in a row fail.
 
 ### Punch chain
 UI: "Selo da cadeia", "Conferir cadeia" (Ponto → Mensal). Code:
-`clockPunches.hashVersion` 2 and `prevHash`; `model/hr/timeClockIntegrity.ts`.
+`clockPunches.hashVersion` 2 and `prevHash`; component `model/timeClockIntegrity.ts`.
 A version 2 punch's hash covers what was recorded (NSR, person, punch and
 capture times, position, photo, offline, the role answered in the app, flags)
 and the hash of the previous punch (by NSR; the NSRs in between belong to REP
@@ -602,7 +635,7 @@ month closes.
 
 ### REP event
 UI: "Eventos do REP" (Ponto → Configurar). Code: `clockRepEvents`,
-`model/hr/timeClockArp.ts`; records in `@upcraft/ponto/afd`.
+component `model/timeClockArp.ts`; records in `@upcraft/ponto/afd`.
 An operation of the REP-P other than a punch, kept in the ARP ("Armazenamento
 de Registro de Ponto") with the next NSR of the same sequence as the punches:
 the employer's identification (AFD record "2", when HR saves a change), an
@@ -615,12 +648,12 @@ so there are no clock adjustments (record "4").
 ### Punch receipt
 UI: "Comprovante de Registro de Ponto do Trabalhador" (app: after punching and
 in Minhas marcações). Code: `@upcraft/ponto/punchReceipt`,
-`model/hr/timeClockReceipt.ts`, `timeClockPunch.myReceipt`.
+component `model/timeClockReceipt.ts`, `timeClockPunch.myReceipt`.
 What Portaria 671 art. 79 requires for each punch: NSR, employer (as in the
 last record "2" before it), place, person and CPF, date and time, INPI number
 and the AFD hash. The PDF ("Baixar PDF" in the app, the download button in the
 person's day on the panel; `timeClockSigning.receiptPdf`,
-`model/hr/timeClockReceiptPdf.ts`) is built on request from the same rows and
+`@upcraft/ponto/signing`) is built on request from the same rows and
 signed in PAdES with the REP signing certificate; it is never stored.
 
 ### Clock day
@@ -689,7 +722,7 @@ stored link between the two.
 
 ### Fiscal time files
 UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:
-`@upcraft/ponto/repFiles`, `model/hr/timeClockRepFiles.ts`.
+`@upcraft/ponto/repFiles`, component `model/timeClockRepFiles.ts`.
 The files the labor inspection and the courts ask for (Portaria 671): the AFD
 lists every punch with its NSR and a SHA-256 chain, the AEJ lists the punches
 read as entry or exit, the informed times and the contracted hours. They are
@@ -704,7 +737,8 @@ period; a punch recorded without a CPF goes out with zeros and a warning.
 ### Timesheet
 UI: "Espelho de ponto" (Ponto → Mensal → Por pessoa → Espelho; app: Minhas
 marcações → Espelho do mês). Code: `@upcraft/ponto/timeSheet`,
-`model/hr/timeClockSheet.ts`, `convex/timeClockSheet.ts`.
+component `model/timeClockSheet.ts`, `model/hr/timeClockSheet.ts` (payroll fill),
+`convex/timeClockSheet.ts`.
 The monthly report of one person required by Portaria 671 (art. 84): employer
 and worker identification, the contracted hours, for each day the punches as
 registered (with NSR) and as treated (included and disregarded, with the
@@ -717,15 +751,16 @@ Avoid: folha de ponto, cartão de ponto.
 
 ### REP signing certificate
 UI: "Certificado de assinatura" (Ponto → Configurações). Code:
-`model/hr/timeClockSigning.ts`, `timeClockSigning.certificateStatus`,
-`@upcraft/ponto/repSignature`; the cryptography in `lib/cms.ts`,
-`lib/pades.ts`, `lib/signingCertificate.ts`.
+`@upcraft/ponto/signing` (`certificate.ts`; the cryptography in `cms.ts`,
+`pades.ts`, `signingCertificate.ts`), `timeClockSigning.certificateStatus`,
+`@upcraft/ponto/repSignature`.
 The ICP-Brasil A1 certificate (e-CNPJ) of the REP-P developer (UpCraftCrew)
 that signs the outputs of the REP (Portaria 671, arts. 86 to 88): the punch
 receipt PDF in PAdES, the AFD and the AEJ with a detached CAdES `.p7s`, and
 the timesheet PDF. It lives only in the deployment's environment variables
 (`PONTO_SIGNING_PFX_BASE64`, continued in `_2`/`_3`, and
-`PONTO_SIGNING_PFX_PASSWORD`) and is read only inside Node actions; the panel
+`PONTO_SIGNING_PFX_PASSWORD`) and is read only inside the app's Node actions
+(`convex/timeClockSigning.ts`; Convex components cannot run Node); the panel
 sees its holder, CNPJ, issuer and validity, never the key. Without it (or
 expired, or unreadable) every file still downloads, unsigned, with a warning
 ("Arquivo sem assinatura: ...").
