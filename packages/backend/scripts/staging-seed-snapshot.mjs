@@ -101,6 +101,7 @@ export const SKIPPED_TABLES = {
   payrollAlimonyLines: "dado pessoal de RH",
   clockSettings: "ponto",
   clockPersonCpfs: "dado pessoal de RH",
+  clockPersonDetails: "dado pessoal de RH",
   timeClockCounters: "ponto",
   clockPunches: "dado pessoal de RH",
   clockRepEvents: "dado pessoal de RH",
