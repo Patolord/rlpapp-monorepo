@@ -29,7 +29,13 @@ import {
 import { useCan } from "@/hooks/use-can";
 import { cn } from "@/lib/utils";
 
+type OrdensCompraSearch = { fila?: QueueKey };
+
 export const Route = createFileRoute("/compras/ordens/")({
+  // `?fila=` abre a tela numa fila (o aviso da conferência semanal das OCs usa).
+  validateSearch: (search: Record<string, unknown>): OrdensCompraSearch => ({
+    fila: parseQueue(search.fila),
+  }),
   component: OrdensCompraPage,
 });
 
@@ -74,6 +80,10 @@ const QUEUES: {
   { key: "all", label: "Todas", empty: "Nenhuma OC com esses filtros." },
 ];
 
+function parseQueue(value: unknown): QueueKey | undefined {
+  return QUEUES.find((q) => q.key === value)?.key;
+}
+
 const ALL_STATUSES = "__all__";
 const LIST_LIMIT = 200;
 
@@ -88,7 +98,10 @@ function OrdensCompraPage() {
 function OrdensCompraContent() {
   // Fixo enquanto a página está aberta: a assinatura não troca a cada render.
   const [now] = useState(() => Date.now());
-  const [queue, setQueue] = useState<QueueKey>("awaiting_authorization");
+  const { fila } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const queue: QueueKey = fila ?? "awaiting_authorization";
+  const setQueue = (key: QueueKey) => void navigate({ search: { fila: key }, replace: true });
   const [status, setStatus] = useState<PurchaseOrderStatus | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<Id<"purchaseOrders"> | null>(null);
