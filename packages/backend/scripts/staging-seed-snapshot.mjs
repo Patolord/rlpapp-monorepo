@@ -93,6 +93,8 @@ export const SKIPPED_TABLES = {
   aiChatSessions: "conversa pessoal",
   aiChatMessages: "conversa pessoal",
   // RH: salário, CPF, pensão, ponto com localização. Quem testa RH cadastra dados de teste.
+  // O ponto mora no componente @upcraft/ponto (`_components/ponto`, que não é copiado); as
+  // tabelas clock* e timeClockCounters daqui são as do app de antes dele, só lidas pela migração.
   employees: "dado pessoal de RH",
   payrollRuns: "dado pessoal de RH",
   payrollLines: "dado pessoal de RH",
