@@ -76,6 +76,16 @@ final e apaga a posição no almoço, na saída e no prazo.
   envio: `components/offline-sync.tsx`.
 - Leitura com cópia no aparelho: `lib/use-cached-query.ts` (devolve também a hora da cópia).
 
+## Publicação nas lojas
+
+- O perfil `production` do `eas.json` gera o build (`autoIncrement`) e o `submit.production`
+  define o destino: Android na faixa de produção da Play Store já liberado (`completed`), iOS no
+  App Store Connect / TestFlight.
+- `pnpm -F native build:prod` (ou `build:android:prod` / `build:ios:prod`) roda `eas build
+  --auto-submit`: o envio às lojas sai sozinho ao fim do build.
+- `pnpm -F native release:prod` dispara o workflow `.eas/workflows/production-release.yml`
+  (só manual; pergunta a plataforma), que encadeia build e submit na EAS.
+
 ## Verificação
 
 ```bash
