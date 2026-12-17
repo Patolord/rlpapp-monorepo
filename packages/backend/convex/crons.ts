@@ -25,6 +25,17 @@ crons.cron(
   {},
 );
 
+// Segunda 11:00 UTC = 08:00 America/Sao_Paulo: conferência semanal das OCs
+// (aviso N20 para quem tem compras.write): paradas aguardando autorização,
+// entregas atrasadas, sem NF, sem PDF e números em mais de uma obra. Só avisa
+// quando há algo a resolver.
+crons.cron(
+  "compras: conferencia semanal das OCs",
+  "0 11 * * 1",
+  internal.purchaseOrders.weeklyCheck,
+  {},
+);
+
 // Lembretes do ponto (N18 e N19) nos horários das Configurações do ponto.
 // Alinhado em múltiplos de 5 min: o lembrete sai até 5 min depois do horário.
 crons.cron(

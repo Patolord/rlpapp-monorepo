@@ -9,9 +9,8 @@ import { Pressable, SectionList, StyleSheet, Text, View } from "react-native";
 import { Chips, EmptyState, IconButton, LoadingState, Surface, useToast } from "@/components/ui";
 import {
   CATEGORY_META,
-  UNAVAILABLE_HREF,
   groupByDay,
-  hrefForNotification,
+  openNotificationTarget,
   timeLabel,
   type NotificationCategory,
 } from "@/lib/notifications";
@@ -41,8 +40,7 @@ export default function CentralScreen() {
 
   async function open(row: Row) {
     if (row.readAt === null) void markRead({ notificationId: row._id }).catch(() => undefined);
-    const href = me ? hrefForNotification(row.target, row.params, me.profile) : null;
-    router.push(href ?? UNAVAILABLE_HREF);
+    openNotificationTarget(router, row.target, row.params, me ? me.profile : null);
   }
 
   async function readAll() {

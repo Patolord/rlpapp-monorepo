@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 
+import { WEB_URL, openUrl } from "@/lib/links";
 import type { Profile } from "@/lib/profile";
 
 // ---------------------------------------------------------------------------
@@ -34,7 +35,7 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
   aprovacoes: { label: "Aprovações de estoque", description: "Envio que quebra regra e a decisão do engenheiro", icon: ClipboardCheck },
   obras_documentos: { label: "Obras e documentos", description: "Nova obra na sua lista e documento novo", icon: Building2 },
   equipamentos: { label: "Equipamentos", description: "Equipamento com erro e prazos vencidos", icon: Cpu },
-  compras_estoque: { label: "Compras e estoque", description: "Fila de revisão, orçamento do Takeoff e estoque baixo", icon: ShoppingCart },
+  compras_estoque: { label: "Compras e estoque", description: "Fila de revisão, orçamento do Takeoff, estoque baixo e conferência das OCs", icon: ShoppingCart },
   ponto: { label: "Ponto", description: "Lembrete de marcar a entrada e a saída", icon: Clock },
   medicoes: { label: "Medições", description: "Medição aprovada ou paga (só na central)", icon: Ruler },
   andamento: { label: "Andamento da obra", description: "Resumo semanal", icon: Bell },
@@ -80,9 +81,46 @@ export type NotificationTarget =
   | "takeoff"
   | "estoque_repor"
   | "medicao"
-  | "ponto";
+  | "ponto"
+  | "ordens_compra";
 
 export const UNAVAILABLE_HREF = "/notificacoes/indisponivel" as Href;
+
+/**
+ * Avisos cujo destino só existe no web (ex.: a conferência semanal das OCs,
+ * que abre Compras → Ordens de compra na fila de `params.fila`): o endereço a
+ * abrir no navegador. `null` para os que abrem uma tela do app.
+ */
+export function webUrlForNotification(target: string, params: Record<string, string> | null): string | null {
+  switch (target as NotificationTarget) {
+    case "ordens_compra": {
+      const fila = params?.fila;
+      return `${WEB_URL}/compras/ordens${fila ? `?fila=${encodeURIComponent(fila)}` : ""}`;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Abre o destino do aviso tocado (na central ou no push): a página do web
+ * para os avisos só do web, a tela do app para os demais e, sem destino,
+ * "Este item não está mais disponível".
+ */
+export function openNotificationTarget(
+  router: { push: (href: Href) => void },
+  target: string,
+  params: Record<string, string> | null,
+  profile: Profile | null
+): void {
+  const webUrl = webUrlForNotification(target, params);
+  if (webUrl) {
+    openUrl(webUrl);
+    return;
+  }
+  const href = profile ? hrefForNotification(target, params, profile) : null;
+  router.push(href ?? UNAVAILABLE_HREF);
+}
 
 /**
  * Tela que o aviso abre, dentro da aba do perfil (A3 §5). `null` quando falta
