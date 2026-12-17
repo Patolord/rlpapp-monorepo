@@ -296,6 +296,11 @@ describe("timeClock: configurações", () => {
     // Administração não bate ponto só por ter acesso total.
     expect(people.find((p) => p.userId === adminId)?.clocksIn).toBe(false);
 
+    // Sem CPF o ponto não é liberado: o CPF vai em cada marcação.
+    await expect(
+      hr.mutation(api.timeClock.setClocksIn, { userId: diegoId, enabled: true })
+    ).rejects.toThrow("Informe o CPF de Diego antes de liberar o ponto");
+    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: diegoId, cpf: "52998224725" });
     await hr.mutation(api.timeClock.setClocksIn, { userId: diegoId, enabled: true });
     people = await hr.query(api.timeClock.listClockPeople, {});
     expect(people.find((p) => p.userId === diegoId)?.clocksIn).toBe(true);

@@ -5,7 +5,9 @@
  * `ponto.registrar` (liberada pelo RH em Ponto → Configurações ou pela
  * administração em Configurações → Usuários). Não há vínculo com o cadastro de
  * funcionários. O servidor atribui o horário oficial, o NSR e o hash do
- * comprovante e classifica a posição contra as cercas das obras. O que cada
+ * comprovante (o do registro "7" do AFD) e classifica a posição contra as
+ * cercas das obras. O comprovante (art. 79 da Portaria 671) volta na
+ * marcação e fica disponível depois em `myReceipt`. O que cada
  * marcação é (entrada, almoço, saída) vem da leitura do dia; o app manda junto
  * o que a pessoa respondeu e os horários que ela esqueceu de marcar.
  */
@@ -18,8 +20,9 @@ import {
   listMyPunches,
   registerPunch,
 } from "./model/hr/timeClockRegister";
+import { getMyPunchReceipt } from "./model/hr/timeClockReceipt";
 import { cancelMyRequest, requestMissedPunch } from "./model/hr/timeClockReview";
-import { dayDetailValidator } from "./model/hr/timeClockValidators";
+import { dayDetailValidator, punchReceiptDataValidator } from "./model/hr/timeClockValidators";
 import {
   timeClockDeclarableRole,
   timeClockGeofenceStatus,
@@ -65,7 +68,8 @@ const punchValidator = v.object({
   photoUrl: v.union(v.string(), v.null()),
   offline: v.boolean(),
   nsr: v.number(),
-  hash: v.string(),
+  /** Hash do comprovante (registro "7" do AFD); `null` = ainda em cálculo. */
+  hash: v.union(v.string(), v.null()),
   /** Alertas da marcação (sem foto, sem localização...). */
   flags: v.array(timeClockPunchFlag),
   /** Horários esquecidos enviados junto que ficaram de fora. */
@@ -84,13 +88,16 @@ const receiptValidator = v.object({
   geofenceStatus: timeClockGeofenceStatus,
   worksiteName: v.union(v.string(), v.null()),
   nsr: v.number(),
-  hash: v.string(),
+  /** Hash do comprovante (registro "7" do AFD); `null` = ainda em cálculo. */
+  hash: v.union(v.string(), v.null()),
   /** Alertas da marcação: ela foi registrada, mas o RH vai conferir. */
   flags: v.array(timeClockPunchFlag),
   /** `true` quando o `clientPunchId` já existia (reenvio da fila offline). */
   duplicate: v.boolean(),
   /** Horários esquecidos enviados junto que não conferiam e ficaram de fora. */
   missedNotSent: v.number(),
+  /** Comprovante de Registro de Ponto do Trabalhador (art. 79). */
+  comprovante: punchReceiptDataValidator,
 });
 
 // ---------------------------------------------------------------------------
@@ -130,6 +137,16 @@ export const getContext = authedQuery({
     ),
   }),
   handler: async (ctx, args) => await getPunchContext(ctx, ctx.user, args.date),
+});
+
+/**
+ * Comprovante de uma marcação da própria pessoa (art. 80: acesso depois de
+ * cada marcação, sem pedir a ninguém). Também para quem não bate mais ponto.
+ */
+export const myReceipt = authedQuery({
+  args: { punchId: v.id("clockPunches") },
+  returns: punchReceiptDataValidator,
+  handler: async (ctx, args) => await getMyPunchReceipt(ctx, ctx.user, args.punchId),
 });
 
 /** Histórico das marcações do usuário autenticado no período. */

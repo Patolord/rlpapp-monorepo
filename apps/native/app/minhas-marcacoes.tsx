@@ -1,4 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import {
   brtMinuteOfDay,
   PUNCH_ROLE_LABEL,
@@ -16,6 +17,7 @@ import { CalendarClock } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { ComprovanteSheet } from "@/components/ponto/punch-comprovante";
 import { PunchPromptSheet } from "@/components/ponto/punch-prompt-sheet";
 import { TodaySlots } from "@/components/ponto/today-slots";
 import { Chips, EmptyState, LoadingState, useToast } from "@/components/ui";
@@ -32,7 +34,8 @@ type Forgot = { date: string; prompt: PunchPrompt; nowMinute: number };
  * Minhas marcações (ficha P2): os últimos dias em quatro quadros. O que
  * ficou sem marcação mostra "Esqueci" (só até o prazo do RH): a pessoa
  * confere o horário sugerido, justifica e manda para o RH. Pedido que o RH
- * ainda não viu pode ser desfeito.
+ * ainda não viu pode ser desfeito. Cada marcação abre o seu comprovante
+ * (art. 80 da Portaria 671: disponível depois de cada marcação).
  */
 export default function MinhasMarcacoesScreen() {
   const header = useNativeHeaderOptions();
@@ -45,6 +48,7 @@ export default function MinhasMarcacoesScreen() {
   const requestMissed = useMutation(api.timeClockPunch.requestMissed);
   const cancelRequest = useMutation(api.timeClockPunch.cancelRequest);
   const [forgot, setForgot] = useState<Forgot | null>(null);
+  const [receiptOf, setReceiptOf] = useState<Id<"clockPunches"> | null>(null);
 
   const days = useMemo(
     () => (data?.days ?? []).map((detail) => ({ detail, day: fromDayDetail(detail) })),
@@ -117,6 +121,7 @@ export default function MinhasMarcacoesScreen() {
         ) : (
           days.map(({ detail, day }) => {
             const pending = detail.items.filter((item) => item.basis === "pending" && item.requestId);
+            const punches = detail.items.filter((item) => item.punchId !== null);
             const worksites = [...new Set(detail.items.map((item) => item.worksiteName).filter(Boolean))];
             return (
               <View key={detail.date} style={{ gap: space.xs }}>
@@ -133,6 +138,22 @@ export default function MinhasMarcacoesScreen() {
                 />
                 {worksites.length > 0 ? (
                   <Text style={styles.foot}>{worksites.join(" · ")}</Text>
+                ) : null}
+                {punches.length > 0 ? (
+                  <View style={styles.receipts}>
+                    <Text style={styles.foot}>Comprovantes:</Text>
+                    {punches.map((item) => (
+                      <Pressable
+                        key={item.id}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Comprovante da marcação das ${item.timeLabel}`}
+                        onPress={() => setReceiptOf(item.punchId)}
+                      >
+                        <Text style={[type.label, { color: colors.primary }]}>{item.timeLabel}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
                 ) : null}
                 {pending.map((item) => (
                   <View key={item.id} style={styles.pendingRow}>
@@ -157,6 +178,7 @@ export default function MinhasMarcacoesScreen() {
           })
         )}
       </ScrollView>
+      <ComprovanteSheet punchId={receiptOf} onClose={() => setReceiptOf(null)} />
       <PunchPromptSheet
         prompt={forgot?.prompt ?? null}
         nowMinute={forgot?.nowMinute ?? 24 * 60}
@@ -171,4 +193,5 @@ const styles = StyleSheet.create({
   content: { padding: space.screen, paddingBottom: 48, gap: space.lg },
   foot: { ...type.caption, color: colors.textSecondary },
   pendingRow: { flexDirection: "row", alignItems: "center", gap: space.md },
+  receipts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md },
 });

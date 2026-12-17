@@ -1,14 +1,13 @@
 /**
  * Ponto: arquivos fiscais (AFD e AEJ). Os leiautes ficam em
- * `@rlpapp/shared/rh/repFiles`; aqui, a identificação do empregador, o CPF de
- * quem bate ponto e a leitura das marcações para os arquivos.
+ * `@rlpapp/shared/rh/repFiles` e `@rlpapp/shared/rh/afd`; aqui, a
+ * identificação do empregador, o CPF de quem bate ponto e a leitura das
+ * marcações para o AEJ. A leitura do AFD fica em `timeClockAfd.ts`.
  */
 
 import { classifyDay, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
 import {
   aejDayMarks,
-  afdPunchFields,
-  afdPunchHashInput,
   brtInstant,
   isValidCnpj,
   isValidCpf,
@@ -26,7 +25,7 @@ import { assertDateKey, toBrtDateKey } from "./timeClock";
 import { getRepIdentity, saveRepIdentity, type RepIdentity } from "./timeClockDb";
 import { buildDayItems } from "./timeClockDay";
 import { loadScheduleLookup } from "./timeClockScheduleHistory";
-import { sha256Hex } from "./timeClockPunch";
+import { clocksIn, recordEmployerIdentity, syncRepEmployee } from "./timeClockArp";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -40,6 +39,7 @@ export async function getRepIdentityView(ctx: Ctx): Promise<StoredRepIdentity> {
     employerDocument: identity?.employerDocument ?? null,
     employerName: identity?.employerName ?? null,
     cnoOrCaepf: identity?.cnoOrCaepf ?? null,
+    serviceLocation: identity?.serviceLocation ?? null,
     inpiNumber: identity?.inpiNumber ?? null,
     developerDocument: identity?.developerDocument ?? null,
     developerName: identity?.developerName ?? null,
@@ -73,6 +73,10 @@ export async function updateRepIdentity(
   if (cnoOrCaepf && cnoOrCaepf.length !== 12 && cnoOrCaepf.length !== 14) {
     throw ruleViolation("CNO tem 12 dígitos e CAEPF tem 14");
   }
+  const serviceLocation = text(input.serviceLocation);
+  if (serviceLocation && serviceLocation.length > 100) {
+    throw ruleViolation("Local da prestação do serviço com mais de 100 caracteres");
+  }
   const inpiNumber = digits(input.inpiNumber);
   if (inpiNumber && inpiNumber.length > 17) {
     throw ruleViolation("Número do INPI com mais de 17 dígitos");
@@ -95,6 +99,7 @@ export async function updateRepIdentity(
     employerDocument,
     employerName,
     cnoOrCaepf,
+    serviceLocation,
     inpiNumber,
     developerDocument,
     developerName,
@@ -110,6 +115,8 @@ export async function updateRepIdentity(
     snapshotBefore: before ?? undefined,
     snapshotAfter: identity,
   });
+  // Registro "2" da ARP quando a identificação do empregador mudou.
+  await recordEmployerIdentity(ctx, actor, identity);
 }
 
 // ---------------------------------------------------------------------------
@@ -136,7 +143,7 @@ type CpfHistory = { current: string | null; retired: Array<{ through: number; cp
 /** Cada CPF encerrado cobre os registros até seu limite, em ordem crescente.
  * O atual cobre o restante, inclusive pendências anteriores ao primeiro cadastro.
  * Lê só o histórico das pessoas dos registros exportados. */
-async function fiscalCpfLookup(ctx: Ctx, userIds: Iterable<Id<"users">>) {
+export async function fiscalCpfLookup(ctx: Ctx, userIds: Iterable<Id<"users">>) {
   const histories = new Map<Id<"users">, CpfHistory>();
   for (const userId of new Set(userIds)) {
     const rows = await ctx.db
@@ -153,6 +160,8 @@ async function fiscalCpfLookup(ctx: Ctx, userIds: Iterable<Id<"users">>) {
     histories.set(userId, history);
   }
   return (record: Doc<"clockPunches"> | Doc<"clockPunchRequests">) => {
+    // A marcação do REP-P grava o CPF que a pessoa tinha (o mesmo do AFD).
+    if ("punchedAt" in record && record.cpf) return record.cpf;
     const history = histories.get(record.userId);
     return (
       history?.retired.find((entry) => record._creationTime <= entry.through)?.cpf ??
@@ -210,6 +219,12 @@ export async function setPersonCpf(
   // Só `null` remove; qualquer texto precisa ser um CPF válido.
   const cpf = input.cpf === null ? "" : onlyDigits(input.cpf);
   if (input.cpf !== null && !isValidCpf(cpf)) throw ruleViolation("CPF inválido");
+  // Quem bate ponto precisa de CPF: troca pode, remoção não.
+  if (!cpf && existing && clocksIn(user)) {
+    throw ruleViolation(
+      `${personName} bate ponto e precisa de CPF. Retire antes a marcação de ponto ou informe outro CPF.`
+    );
+  }
 
   if ((existing?.cpf ?? "") === cpf) return;
   if (input.expectedCpf !== undefined && input.expectedCpf !== (existing?.cpf ?? null)) {
@@ -240,110 +255,15 @@ export async function setPersonCpf(
     snapshotBefore: { cpf: maskCpf(existing?.cpf) },
     snapshotAfter: { cpf: maskCpf(cpf || undefined) },
   });
-}
-
-// ---------------------------------------------------------------------------
-// AFD: registros "7" em lotes, pela cadeia inteira de NSR
-// ---------------------------------------------------------------------------
-
-export const MAX_AFD_PAGE = 1000;
-
-type MissingCpf = { userId: Id<"users">; personName: string };
-
-export type AfdPage = {
-  /** Registros "7" com data da marcação no período, prontos. */
-  records: string[];
-  lastNsr: number;
-  /** Hash do último registro lido (entra no hash do próximo). */
-  lastHash: string;
-  done: boolean;
-  /** CPFs que faltam para a cadeia até a última marcação do período. */
-  missingCpf: MissingCpf[];
-};
-
-/** Maior NSR com data de marcação no período. O NSR cresce na ordem de
- * gravação, então a última gravação de cada data é a de maior NSR; vale
- * também para marcações offline gravadas depois do período. */
-async function lastNsrInPeriod(ctx: QueryCtx, from: string, to: string): Promise<number> {
-  let highest = 0;
-  let before: string | undefined;
-  for (;;) {
-    const last = await ctx.db
-      .query("clockPunches")
-      .withIndex("by_date", (q) => {
-        const range = q.gte("date", from);
-        return before === undefined ? range.lte("date", to) : range.lt("date", before);
-      })
-      .order("desc")
-      .first();
-    if (!last) return highest;
-    highest = Math.max(highest, last.nsr);
-    if (last.date === from) return highest;
-    before = last.date;
-  }
-}
-
-/**
- * Lê as marcações depois de `afterNsr` e calcula o hash de cada registro "7"
- * (campos 1 a 7 + hash do anterior). A cadeia começa no NSR 1, então as
- * marcações antes do período também são lidas, só para o hash; saem no
- * arquivo as que têm a data no período. A leitura para no último NSR do
- * período: as marcações seguintes não entram no arquivo nem no hash dele.
- */
-export async function readAfdPage(
-  ctx: QueryCtx,
-  input: { from: string; to: string; afterNsr: number; previousHash: string; limit?: number }
-): Promise<AfdPage> {
-  assertDateKey(input.from, "Data inicial");
-  assertDateKey(input.to, "Data final");
-  if (input.to < input.from) throw ruleViolation("Período inválido");
-  if (!/^([0-9a-f]{64})?$/.test(input.previousHash)) throw ruleViolation("Hash anterior inválido");
-  const limit = Math.max(1, Math.min(Math.floor(input.limit ?? MAX_AFD_PAGE), MAX_AFD_PAGE));
-
-  const endNsr = await lastNsrInPeriod(ctx, input.from, input.to);
-  const punches =
-    endNsr > input.afterNsr
-      ? await ctx.db
-          .query("clockPunches")
-          .withIndex("by_nsr", (q) => q.gt("nsr", input.afterNsr).lte("nsr", endNsr))
-          .take(limit)
-      : [];
-  const cpfOf = await fiscalCpfLookup(ctx, punches.map((punch) => punch.userId));
-
-  const records: string[] = [];
-  const missing = new Map<Id<"users">, string>();
-  let previousHash = input.previousHash;
-  let lastNsr = input.afterNsr;
-  for (const punch of punches) {
-    const cpf = cpfOf(punch);
-    // Sem o hash anterior não existe continuação válida. Só liste pendências.
-    if (!cpf) missing.set(punch.userId, punch.personName);
-    if (!cpf || missing.size > 0) continue;
-    const fields = afdPunchFields({
-      nsr: punch.nsr,
-      punchedAt: punch.punchedAt,
-      cpf,
-      recordedAt: punch._creationTime,
-      offline: punch.offline,
-    });
-    const hash = sha256Hex(afdPunchHashInput(fields, previousHash));
-    if (punch.date >= input.from && punch.date <= input.to) records.push(fields + hash);
-    previousHash = hash;
-    lastNsr = punch.nsr;
-  }
-  const finished = punches.length < limit || punches[punches.length - 1]!.nsr >= endNsr;
-  return {
-    records,
-    lastNsr,
-    lastHash: previousHash,
-    done: finished || missing.size > 0,
-    missingCpf: [...missing].map(([userId, personName]) => ({ userId, personName })),
-  };
+  // Registro "5" da ARP: inclusão (primeiro CPF) ou troca de CPF.
+  if (user) await syncRepEmployee(ctx, actor, user._id);
 }
 
 // ---------------------------------------------------------------------------
 // AEJ: as marcações lidas (entrada, saída, desconsiderada) do período
 // ---------------------------------------------------------------------------
+
+export type MissingCpf = { userId: Id<"users">; personName: string };
 
 /** Período máximo de um AEJ gerado de uma vez. */
 const MAX_AEJ_DAYS = 62;

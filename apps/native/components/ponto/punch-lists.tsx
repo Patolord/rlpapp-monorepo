@@ -3,6 +3,7 @@ import { CloudOff, CloudUpload, RefreshCw, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { ComprovanteSheet } from "@/components/ponto/punch-comprovante";
 import { GEOFENCE_LABEL } from "@/components/ponto/punch-receipt";
 import { ConfirmDialog, Divider, Pill, SectionTitle, Surface } from "@/components/ui";
 import { formatDateKey, toBrtDateKey, toBrtTimeLabel } from "@/lib/brt-date";
@@ -77,7 +78,7 @@ export function PendingPunchList({ pending, online }: { pending: PendingPunch[];
   );
 }
 
-/** Marcações registradas hoje, com o que cada uma é, a obra e o NSR. */
+/** Marcações registradas hoje, com o que cada uma é, a obra e o NSR; tocar abre o comprovante. */
 export function TodayPunchList({
   punches,
   onOpenHistory,
@@ -85,8 +86,10 @@ export function TodayPunchList({
   punches: PunchContext["punches"];
   onOpenHistory: () => void;
 }) {
+  const [receiptOf, setReceiptOf] = useState<PunchContext["punches"][number]["_id"] | null>(null);
   return (
     <>
+      <ComprovanteSheet punchId={receiptOf} onClose={() => setReceiptOf(null)} />
       <SectionTitle
         title="Marcações de hoje"
         action="Minhas marcações"
@@ -104,7 +107,12 @@ export function TodayPunchList({
           {punches.map((punch, index) => (
             <View key={punch._id}>
               {index > 0 ? <Divider /> : null}
-              <View style={styles.row}>
+              <Pressable
+                style={styles.row}
+                onPress={() => setReceiptOf(punch._id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Comprovante da marcação das ${punch.timeLabel}`}
+              >
                 <Text style={styles.time}>{punch.timeLabel}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={[type.bodyStrong, { color: colors.text }]}>
@@ -126,7 +134,7 @@ export function TodayPunchList({
                         : "neutral"
                   }
                 />
-              </View>
+              </Pressable>
             </View>
           ))}
         </Surface>

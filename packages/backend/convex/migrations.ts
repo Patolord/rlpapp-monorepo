@@ -12,6 +12,7 @@ import { planSeedLaborPrices } from "./model/procurement/seedLaborPrices";
 import { rolesFromLegacy } from "@rlpapp/shared/auth/permissions";
 import { normalizeText } from "./model/kernel/text";
 import { migrateLegacyWorkSchedules } from "./model/hr/timeClockSchedules";
+import { backfillPunchAfdHashes as fillPunchAfdHashes, recordInitialRepState } from "./model/hr/timeClockAfd";
 
 /**
  * Backfill idempotente: cria, para cada obra que ainda não tem torres, uma
@@ -1073,4 +1074,46 @@ export const migrateWorkSchedules = internalMutation({
     peopleMigrated: v.number(),
   }),
   handler: async (ctx) => await migrateLegacyWorkSchedules(ctx),
+});
+
+/**
+ * Ponto vira REP-P (Portaria 671, Anexo IX): leva o que já existe para a ARP.
+ *
+ * 1. Grava o registro "2" do empregador (se a identificação já está em
+ *    Configurar) e a inclusão ("5") de quem bate ponto e tem CPF, com os NSR
+ *    seguintes aos das marcações que já existem (nenhum NSR muda).
+ * 2. Calcula o hash do registro "7" das marcações antigas, em ordem de NSR
+ *    desde o 1, com o CPF que o AFD já usava (histórico de CPFs), em lotes
+ *    agendados (`backfillPunchAfdHashes`). Marcações feitas enquanto ela
+ *    roda ficam com o hash "em cálculo" e entram no lote delas.
+ *
+ * Informe antes os CPFs que faltam (Ponto → Configurar → Quem bate ponto):
+ * a marcação antiga sem CPF fica com zeros no AFD para sempre. Idempotente.
+ * Rodar uma vez após o deploy:
+ *
+ *   npx convex run migrations:startRepRegistry
+ */
+export const startRepRegistry = internalMutation({
+  args: {},
+  returns: v.object({ employer: v.boolean(), people: v.number() }),
+  handler: async (ctx) => {
+    const state = await recordInitialRepState(ctx);
+    await ctx.scheduler.runAfter(0, internal.migrations.backfillPunchAfdHashes, { afterNsr: 0 });
+    return state;
+  },
+});
+
+/** Um lote do passo 2 de `startRepRegistry`; agenda o seguinte. */
+export const backfillPunchAfdHashes = internalMutation({
+  args: { afterNsr: v.number() },
+  returns: v.object({ filled: v.number(), nextAfterNsr: v.union(v.number(), v.null()) }),
+  handler: async (ctx, args) => {
+    const result = await fillPunchAfdHashes(ctx, args.afterNsr);
+    if (result.nextAfterNsr !== null) {
+      await ctx.scheduler.runAfter(0, internal.migrations.backfillPunchAfdHashes, {
+        afterNsr: result.nextAfterNsr,
+      });
+    }
+    return result;
+  },
 });

@@ -85,8 +85,10 @@ integração externa nem variável de ambiente para configurar.
 
 - **Quem bate ponto**: usuários com a permissão `ponto.registrar` ("Bater ponto pelo app"). Nenhum
   acesso a concede, nem diretoria e administração: o RH libera por usuário em **RH > Ponto >
-  Configurações** (ou a administração em Configurações → Usuários). O cadastro de funcionários
-  (`employees`) é só da folha e não tem vínculo com o ponto.
+  Configurações** (ou a administração em Configurações → Usuários), depois de informar o CPF da
+  pessoa (sem CPF o ponto não é liberado; quem já batia ponto sem CPF continua marcando, com zeros no
+  AFD, e aparece num aviso em Configurações). O cadastro de funcionários (`employees`) é só da
+  folha e não tem vínculo com o ponto.
 - **Onde**: as obras cadastradas. Cada obra pode ter uma cerca do ponto (`projects.geofence`, centro e
   raio), definida em **RH > Ponto > Configurações**; a marcação dentro da cerca conta para a obra.
 - **Painel** (`rh.ponto.read`): Agora (onde está cada pessoa), Dia, Mensal (homem-dia por obra e
@@ -111,6 +113,31 @@ integração externa nem variável de ambiente para configurar.
   mudar o tipo ou desconsiderar uma marcação. Recusar, incluir, mudar o tipo ou desconsiderar exige
   motivo; aprovar aceita observação opcional (`clockPunchAdjustments` e auditoria). A marcação
   registrada (horário, NSR, hash) nunca muda.
+- **REP-P** (Portaria MTP 671/2021, Anexo IX; programa registrado no INPI pela UpCraftCrew como
+  desenvolvedora): cada marcação grava, no momento em que é feita, o CPF da pessoa, a hora da
+  gravação e o hash SHA-256 do registro "7" do AFD, encadeado ao da marcação anterior
+  (`model/hr/timeClockArp.ts`, leiaute em `packages/shared/src/rh/afd.ts`). Esse é o hash do
+  comprovante e do AFD (a cadeia interna de conferência continua ao lado). Os demais eventos do REP
+  (`clockRepEvents`) usam a mesma sequência de NSR das marcações, iniciada em 1: registro "2" a
+  cada mudança da identificação do empregador (Configurações → Arquivos fiscais), "5" quando
+  alguém passa a bater ponto ou deixa de bater (I/E) ou muda de nome (A) ou de CPF (E + I) e "6"
+  para os eventos sensíveis que o RH registra em Configurações → Eventos do REP (serviço
+  indisponível "08", disponível "07", retorno de energia "02"). O relógio é o do servidor, então
+  não há registro "4". O AFD do período sai com tudo isso em ordem de NSR e o trailer conta cada
+  tipo.
+- **Comprovante** (art. 79): a resposta da marcação traz o "Comprovante de Registro de Ponto do
+  Trabalhador" (NSR, empregador com CNPJ e CNO/CAEPF como estava na marcação, local, pessoa e CPF,
+  data e hora com fuso, registro no INPI e o hash), mostrado no app logo depois de marcar; depois,
+  cada marcação abre o seu em Minhas marcações e nas marcações de hoje
+  (`timeClockPunch.myReceipt`). Os dados e o texto ficam em
+  `packages/shared/src/rh/punchReceipt.ts`; o PDF assinado (PAdES) é um passo à parte, que parte
+  desses mesmos dados.
+- **Passagem para o REP-P**: as marcações antigas mantêm o NSR. Depois do deploy, informe os CPFs
+  que faltam e rode `npx convex run migrations:startRepRegistry` (uma vez, idempotente): grava o
+  registro "2" e a inclusão ("5") de quem bate ponto, com os NSR seguintes, e agenda o cálculo do
+  hash do registro "7" das marcações antigas, em ordem de NSR, com o CPF que o AFD já usava.
+  Enquanto ele roda, o comprovante mostra o hash "em cálculo" e o AFD de um período com marcação
+  pendente espera.
 - **Horários** (RH > Ponto > Horários, `convex/timeClockSchedules.ts`, regras em
   `packages/shared/src/rh/workSchedules.ts`): horários semanais com nome ("Horário Comercial Obra"),
   ativos ou inativos. Cada dia da semana tem um período (Entrada 1 / Saída 1) ou dois (com
