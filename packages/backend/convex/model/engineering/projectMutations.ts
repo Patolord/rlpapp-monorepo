@@ -12,10 +12,19 @@ import { notFound, ruleViolation } from "../../lib/domainErrors";
 type ProjectStatus = NonNullable<Doc<"projects">["status"]>;
 type FloorInput = { number: number; label: string };
 
-export type CreateProjectInput = {
+/** Dados da obra no sistema legado e no SharePoint (P1 da carga de OCs). */
+export type ProjectLegacyFields = {
+  prcNumber?: string | null;
+  openedAt?: number | null;
+  sharePointFolderUrl?: string | null;
+  sharePointFolderItemId?: string | null;
+};
+
+export type CreateProjectInput = ProjectLegacyFields & {
   name: string;
   floors?: FloorInput[];
-  customerId: Id<"customers">;
+  /** Obrigatório no app; a carga por número (upsertByLegacyNumber) pode criar sem. */
+  customerId?: Id<"customers">;
   legacyNumber: number;
   client?: string;
   address?: string;
@@ -26,7 +35,7 @@ export type CreateProjectInput = {
   notes?: string;
 };
 
-export type UpdateProjectInput = {
+export type UpdateProjectInput = ProjectLegacyFields & {
   projectId: Id<"projects">;
   name?: string;
   floors?: FloorInput[];
@@ -58,6 +67,10 @@ function projectSnapshot(project: Doc<"projects">) {
     startDate: project.startDate,
     endDate: project.endDate,
     notes: project.notes,
+    prcNumber: project.prcNumber,
+    openedAt: project.openedAt,
+    sharePointFolderUrl: project.sharePointFolderUrl,
+    sharePointFolderItemId: project.sharePointFolderItemId,
     portalUserIds: project.portalUserIds,
     clientIds: project.clientIds,
     archivedAt: project.archivedAt,
@@ -75,6 +88,66 @@ function normalizeProjectNotes(notes: string | undefined): string | undefined {
     );
   }
   return trimmed;
+}
+
+function cleanPrcNumber(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim().toUpperCase();
+  if (!trimmed) return undefined;
+  if (trimmed.length > 40) {
+    throw ruleViolation("O número da proposta (PRC) deve ter até 40 caracteres");
+  }
+  return trimmed;
+}
+
+/** Datas antes de 1990 ou mais de um ano à frente são erro de digitação. */
+function cleanOpenedAt(value: number | null | undefined): number | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (
+    !Number.isFinite(value) ||
+    value < Date.UTC(1990, 0, 1) ||
+    value > Date.now() + 366 * 24 * 60 * 60 * 1000
+  ) {
+    throw ruleViolation("Data de abertura da obra fora do intervalo aceito (1990 até um ano à frente)");
+  }
+  return value;
+}
+
+function cleanSharePointFolderUrl(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    throw ruleViolation("Link da pasta do SharePoint inválido");
+  }
+  if (url.protocol !== "https:" || !url.hostname.endsWith(".sharepoint.com")) {
+    throw ruleViolation(
+      "A pasta da obra deve ser um link do SharePoint da empresa (https://….sharepoint.com/…)"
+    );
+  }
+  return trimmed;
+}
+
+function cleanFolderItemId(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length > 200) throw ruleViolation("Id do item do SharePoint longo demais");
+  return trimmed;
+}
+
+/** Os campos legados informados, tratados (omitido fica de fora; null apaga). */
+function legacyFieldUpdates(args: ProjectLegacyFields): Partial<Doc<"projects">> {
+  const updates: Record<string, unknown> = {};
+  if (args.prcNumber !== undefined) updates.prcNumber = cleanPrcNumber(args.prcNumber);
+  if (args.openedAt !== undefined) updates.openedAt = cleanOpenedAt(args.openedAt);
+  if (args.sharePointFolderUrl !== undefined) {
+    updates.sharePointFolderUrl = cleanSharePointFolderUrl(args.sharePointFolderUrl);
+  }
+  if (args.sharePointFolderItemId !== undefined) {
+    updates.sharePointFolderItemId = cleanFolderItemId(args.sharePointFolderItemId);
+  }
+  return updates as Partial<Doc<"projects">>;
 }
 
 async function assertActiveCustomer(
@@ -98,8 +171,9 @@ export async function createProject(
   const name = args.name.trim();
   if (!name) throw ruleViolation("O nome da obra é obrigatório");
 
-  await assertActiveCustomer(ctx, args.customerId);
+  if (args.customerId) await assertActiveCustomer(ctx, args.customerId);
   await assertUniqueLegacyNumber(ctx, args.legacyNumber);
+  const legacyFields = legacyFieldUpdates(args);
 
   const slug = await generateUniqueProjectSlug(ctx, name);
 
@@ -116,6 +190,7 @@ export async function createProject(
     startDate: args.startDate,
     endDate: args.endDate,
     notes: normalizeProjectNotes(args.notes),
+    ...legacyFields,
     createdAt: Date.now(),
   });
   if (args.address?.trim()) await onProjectAddressChanged(ctx, projectId);
@@ -193,6 +268,7 @@ export async function updateProject(
   if (args.notes !== undefined) {
     updates.notes = normalizeProjectNotes(args.notes ?? undefined);
   }
+  Object.assign(updates, legacyFieldUpdates(args));
 
   await ctx.db.patch("projects", args.projectId, updates);
   if ("address" in updates && updates.address !== project.address) {
@@ -215,6 +291,10 @@ export async function updateProject(
       "startDate",
       "endDate",
       "notes",
+      "prcNumber",
+      "openedAt",
+      "sharePointFolderUrl",
+      "sharePointFolderItemId",
       "portalUserIds",
       "clientIds",
       "archivedAt",
@@ -223,6 +303,50 @@ export async function updateProject(
     snapshotAfter: afterDoc ? projectSnapshot(afterDoc) : undefined,
   });
   return args.projectId;
+}
+
+export type UpsertProjectByLegacyNumberInput = ProjectLegacyFields & {
+  legacyNumber: number;
+  /** Obrigatório só para criar. */
+  name?: string;
+  customerId?: Id<"customers">;
+  client?: string;
+  address?: string;
+  status?: Exclude<ProjectStatus, "archived">;
+  responsibleId?: Id<"users">;
+  startDate?: number;
+  endDate?: number;
+  notes?: string;
+};
+
+/**
+ * Cria a obra deste número ou, se ela já existe, aplica os campos informados
+ * (os omitidos ficam como estão). O cliente é opcional: a carga do legado
+ * cadastra obras cujo cliente ainda não está no app, e ele é vinculado depois.
+ */
+export async function upsertProjectByLegacyNumber(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  args: UpsertProjectByLegacyNumberInput
+): Promise<{ projectId: Id<"projects">; created: boolean }> {
+  const matches = await ctx.db
+    .query("projects")
+    .withIndex("by_legacy_number", (q) => q.eq("legacyNumber", args.legacyNumber))
+    .take(2);
+  if (matches.length > 1) {
+    throw ruleViolation(`Há mais de uma obra com o número ${args.legacyNumber}; corrija o cadastro`);
+  }
+  const existing = matches[0];
+  if (!existing) {
+    if (!args.name?.trim()) {
+      throw ruleViolation(`Informe o nome para cadastrar a obra ${args.legacyNumber}`);
+    }
+    const projectId = await createProject(ctx, user, { ...args, name: args.name });
+    return { projectId, created: true };
+  }
+  const { legacyNumber: _legacyNumber, ...fields } = args;
+  await updateProject(ctx, user, { ...fields, projectId: existing._id });
+  return { projectId: existing._id, created: false };
 }
 
 // --- Acessos (portal e técnicos) ---

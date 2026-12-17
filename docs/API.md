@@ -140,6 +140,17 @@ existia):
 Registros criados antes desta referência existir podem ser marcados depois, com o `update` do
 recurso (ou `medicoes:setBilling`), passando `externalSource` e `externalId`.
 
+Ordens de compra são a exceção: o número da OC se repete entre obras (`25.35571CO` está na 1724
+e na 1733), então a chave de `purchaseOrders:upsert` e `purchaseOrders:bulkUpsert` é o par
+**número + obra**, e a referência externa (`"CO"` + número) é só informativa. Obras usam o
+número legado: `projects:upsertByLegacyNumber` cria ou atualiza a obra daquele número.
+
+| Função | Chave | Devolve |
+| --- | --- | --- |
+| `purchaseOrders:upsert` | `number` + obra (`projectId` ou `projectLegacyNumber`) | `{ purchaseOrderId, created, changed, warnings }` |
+| `purchaseOrders:bulkUpsert` | a mesma, até 100 por chamada | um resultado por item: `created`, `updated`, `unchanged` ou `error` com `message` |
+| `projects:upsertByLegacyNumber` | `legacyNumber` | `{ projectId, created }` |
+
 A auditoria guarda a referência (`source`) e o token de agente que fez cada gravação.
 
 ## Receitas
@@ -162,11 +173,15 @@ call mutation '{
     "direction": "client_sale", "kind": "base",
     "projectId": "<id da obra>", "customerId": "<id do cliente>",
     "contractNumber": "397/26", "retentionPercent": 5,
+    "materialsValueCents": 30000000, "laborValueCents": 18500000,
     "signedAt": 1781092800000,
     "serviceItems": [{ "description": "Instalação", "valueCents": 48500000 }]
   }
 }'
 ```
+
+`materialsValueCents` e `laborValueCents` repartem o valor como a proposta (PRC) faz; o de
+material é o teto das compras da obra em `purchaseOrders:projectSummary`.
 
 Um contrato precisa de pelo menos um item de serviço com valor maior que zero. Aditivo é
 `"kind": "addendum"` com `parentContractId`. Contratação de empreiteiro é
@@ -206,10 +221,45 @@ O status (`rascunho` → `aprovada` → `paga`) anda um passo por vez com
 `medicoes:setMedicaoStatus`, que exige a permissão de aprovar medições. A data do status "paga"
 é a da chamada; a data real do recebimento é `receivedAt`.
 
-### Pedido de compra
+### Ordem de compra (OC)
 
-Um pedido de compra entra como proposta com `"source": "purchase"`: os preços das linhas passam
-a valer como preço pago.
+A OC tem tabela própria. Número no formato `AA.NNNNNCO`, com o ano da emissão no prefixo;
+datas entre 2015 e um ano a partir de hoje; valor em centavos maior que zero; obra existente e
+não arquivada. Sem `status`, vale o que os dados provam (NF → `invoiced`, entrega →
+`delivered`, autorização → `authorized`, senão `awaiting_authorization`).
+
+```bash
+call mutation '{
+  "path": "purchaseOrders:upsert",
+  "args": {
+    "number": "26.37838CO", "projectLegacyNumber": 1779,
+    "supplierNameRaw": "Dufrio", "discipline": "VRF",
+    "description": "Condensadoras e evaporadoras",
+    "amountCents": 12500000, "billing": "direct", "deliveryLocation": "obra",
+    "issuedAt": 1773154800000, "authorizedAt": 1773241200000, "authorizedBy": "Rodrigo",
+    "expectedDeliveryAt": 1774450800000,
+    "pdfSharePointUrl": "https://<tenant>.sharepoint.com/sites/Projetos/.../26.37838CO.pdf"
+  }
+}'
+```
+
+`warnings` avisa sem impedir: o mesmo número em outra obra, entrega antes da emissão. A carga da
+planilha vai em lotes de até 100 com `purchaseOrders:bulkUpsert` (`{ "items": [...] }`, os mesmos
+campos), que só aceita OCs emitidas antes de 01/01/2027: dali em diante a OC nasce no app.
+
+Depois, o status anda com `purchaseOrders:setStatus` (`at` = data do evento, `by` = quem
+autorizou ou recebeu, `invoiceNumber` ao faturar). Para consultar: `purchaseOrders:list`
+(`projectId`, `status`, `number`, `view`: `awaiting_authorization`, `deliveries_week`,
+`without_invoice`, `overdue_delivery`, os dois últimos com `now`), `purchaseOrders:get`,
+`purchaseOrders:projectSummary` (contrato de material, comprado e saldo) e
+`purchaseOrders:reconciliation` (conferência semanal: paradas, atrasadas, sem NF, sem PDF,
+números em mais de uma obra).
+
+### Preços pagos de uma OC
+
+Quando a OC traz preço por material, as linhas podem entrar também como proposta com
+`"source": "purchase"`, para alimentar o histórico de preços. Não lance a OC só como proposta:
+uma linha "vb" com o total não é preço de material.
 
 ```bash
 call mutation '{

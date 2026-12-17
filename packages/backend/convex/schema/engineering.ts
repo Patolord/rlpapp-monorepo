@@ -130,6 +130,13 @@ export const engineeringTables = {
     customerId: v.optional(v.id("customers")),
     // Número da obra no sistema legado. Obrigatório nas novas obras.
     legacyNumber: v.optional(v.number()),
+    // Proposta comercial (PRC) que originou a obra, ex.: "26.37475APRC".
+    prcNumber: v.optional(v.string()),
+    // Abertura da obra no sistema legado (pode ser anterior ao cadastro no app).
+    openedAt: v.optional(v.number()),
+    // Pasta da obra no SharePoint (site Projetos): link e id do item no Graph.
+    sharePointFolderUrl: v.optional(v.string()),
+    sharePointFolderItemId: v.optional(v.string()),
     address: v.optional(v.string()),
     status: v.optional(projectStatus),
     responsibleId: v.optional(v.id("users")),

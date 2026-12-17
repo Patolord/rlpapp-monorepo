@@ -400,6 +400,26 @@ export const priceEventReviewStatus = v.union(
   v.literal("duplicate")
 );
 
+/** Status da ordem de compra (rótulos em @rlpapp/shared/compras/purchaseOrders). */
+export const purchaseOrderStatus = v.union(
+  v.literal("draft"),
+  v.literal("awaiting_authorization"),
+  v.literal("authorized"),
+  v.literal("delivered"),
+  v.literal("invoiced"),
+  v.literal("cancelled")
+);
+
+/** Quem o fornecedor fatura: o cliente da obra direto ou a RLP. */
+export const purchaseOrderBilling = v.union(v.literal("direct"), v.literal("rlp"));
+
+/** Onde o material é entregue. */
+export const purchaseOrderDeliveryLocation = v.union(
+  v.literal("obra"),
+  v.literal("rlp"),
+  v.literal("oficina")
+);
+
 export const materialDimensions = v.object({
   widthMm: v.optional(v.number()),
   heightMm: v.optional(v.number()),
@@ -1003,6 +1023,57 @@ export const procurementTables = {
       "supplierId",
       "receivedAt",
     ])
+    .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
+  // Ordem de compra (OC) emitida para uma obra. O número ("26.37838CO") se
+  // repete entre obras (a OC que atende duas obras tem um PDF em cada uma), então
+  // a OC é única pelo par número + obra: é a chave de `purchaseOrders:upsert`.
+  // A referência externa ("CO" + número) é informativa aqui e não é única.
+  purchaseOrders: defineTable({
+    number: v.string(),
+    projectId: v.id("projects"),
+    supplierId: v.optional(v.id("suppliers")),
+    // Fornecedor como está no documento, quando ainda não está no cadastro.
+    supplierNameRaw: v.optional(v.string()),
+    // Disciplina como a planilha registra ("Dutos", "Elétrica", "VRF"...).
+    discipline: v.optional(v.string()),
+    description: v.optional(v.string()),
+    amountCents: v.number(),
+    billing: v.optional(purchaseOrderBilling),
+    // Faturamento direto: o cliente faturado (padrão: o cliente da obra).
+    billedToCustomerId: v.optional(v.id("customers")),
+    deliveryLocation: v.optional(purchaseOrderDeliveryLocation),
+    issuedAt: v.number(),
+    authorizedAt: v.optional(v.number()),
+    // Quem autorizou, como registrado (nome); `authorizedByUserId` quando foi no app.
+    authorizedBy: v.optional(v.string()),
+    authorizedByUserId: v.optional(v.id("users")),
+    expectedDeliveryAt: v.optional(v.number()),
+    deliveredAt: v.optional(v.number()),
+    // Quem recebeu o material, como registrado (nome).
+    receivedBy: v.optional(v.string()),
+    // Número da nota fiscal do fornecedor.
+    invoiceNumber: v.optional(v.string()),
+    status: purchaseOrderStatus,
+    // PDF da OC: arquivo no storage do Convex ou link do SharePoint.
+    pdfFileId: v.optional(v.id("_storage")),
+    pdfSharePointUrl: v.optional(v.string()),
+    // OC reemitida: a que esta substitui (a anterior fica cancelada).
+    supersedesId: v.optional(v.id("purchaseOrders")),
+    notes: v.optional(v.string()),
+    ...externalRefFields,
+    createdAt: v.number(),
+    createdByUserId: v.optional(v.id("users")),
+    updatedAt: v.optional(v.number()),
+    updatedByUserId: v.optional(v.id("users")),
+  })
+    .index("by_number", ["number"])
+    .index("by_number_and_projectId", ["number", "projectId"])
+    .index("by_projectId_and_issuedAt", ["projectId", "issuedAt"])
+    .index("by_status_and_issuedAt", ["status", "issuedAt"])
+    .index("by_supplierId_and_issuedAt", ["supplierId", "issuedAt"])
+    .index("by_issuedAt", ["issuedAt"])
+    .index("by_expectedDeliveryAt", ["expectedDeliveryAt"])
+    .index("by_supersedesId", ["supersedesId"])
     .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
   // Proposals sent by the RLP Takeoff desktop app (`takeoffMaterials.proposeAsUser`).
   // One row per clientId so the app can retry the call safely.

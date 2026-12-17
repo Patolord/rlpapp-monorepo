@@ -70,6 +70,7 @@ export const COPIED_TABLES = [
   "takeoffItems",
   "priceEvents",
   "quoteProposals",
+  "purchaseOrders",
   "takeoffMaterialProposals",
   "materialAliases",
   "takeoffWorkspaces",

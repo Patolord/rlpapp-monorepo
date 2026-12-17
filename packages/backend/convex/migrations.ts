@@ -11,6 +11,10 @@ import type { Id } from "./_generated/dataModel";
 import { planSeedLaborPrices } from "./model/procurement/seedLaborPrices";
 import { rolesFromLegacy } from "@rlpapp/shared/auth/permissions";
 import { normalizeText } from "./model/kernel/text";
+import {
+  migrateQuoteProposalsToPurchaseOrders as migrateQuoteProposalsToOrders,
+  migrationItemValidator,
+} from "./model/procurement/purchaseOrderMigration";
 
 /**
  * Backfill idempotente: cria, para cada obra que ainda não tem torres, uma
@@ -1050,5 +1054,35 @@ export const clearEmployeeUserLinks = internalMutation({
     }
     console.log("clearEmployeeUserLinks", { cleared, done: page.isDone });
     return { cleared, done: page.isDone };
+  },
+});
+
+/**
+ * Uso único: as OCs que foram gravadas como propostas de fornecedor
+ * (`quoteProposals` com um preço "vb") viram ordens de compra
+ * (`purchaseOrders`). Simula por padrão; rode primeiro com `dryRun` e confira
+ * o relatório (número, valor, NF, datas lidas das observações). Com
+ * `dryRun: false` lança as OCs (upsert por número + obra: pode repetir) e, com
+ * `deleteSource: true`, apaga a proposta e o preço "vb" de cada OC lançada.
+ *
+ *   npx convex run --prod migrations:migrateQuoteProposalsToPurchaseOrders \
+ *     '{"legacyNumber":1779}' --identity '{"subject":"<clerkId de um admin>"}'
+ */
+export const migrateQuoteProposalsToPurchaseOrders = adminMutation({
+  args: {
+    legacyNumber: v.number(),
+    dryRun: v.optional(v.boolean()),
+    deleteSource: v.optional(v.boolean()),
+  },
+  returns: v.object({
+    projectId: v.id("projects"),
+    items: v.array(migrationItemValidator),
+  }),
+  handler: async (ctx, args) => {
+    return await migrateQuoteProposalsToOrders(ctx, ctx.user, {
+      legacyNumber: args.legacyNumber,
+      dryRun: args.dryRun ?? true,
+      deleteSource: args.deleteSource ?? false,
+    });
   },
 });

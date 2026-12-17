@@ -338,6 +338,14 @@ export const purchasingQuery = permissionQuery("compras.read");
 export const materiaisMutation = permissionMutation("materiais.write");
 export const fornecedoresMutation = permissionMutation("fornecedores.write");
 export const precosMutation = permissionMutation("precos.write");
+/**
+ * Ordens de compra (OCs). Compras vê as de todas as obras; quem vê os
+ * contratos de uma obra vê também o que se comprou para ela (o saldo do
+ * contrato de material depende disso).
+ */
+export const ordensCompraQuery = anyPermissionQuery("compras.read", "contratos.read");
+/** Emitir, editar, mudar o status e anexar o PDF de OCs. */
+export const ordensCompraMutation = permissionMutation("compras.write");
 /** Kits, pesos, preços base, marcas VRF e mão de obra do App Takeoff. */
 export const takeoffConfigMutation = permissionMutation("takeoff.config");
 /**
