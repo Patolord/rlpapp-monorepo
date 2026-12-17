@@ -1,6 +1,6 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
-import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
-import { PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
+import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
+import { PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
 import type { FunctionReturnType } from "convex/server";
 import { CheckCircle2 } from "lucide-react-native";
 import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { sendDueTimeClockReminders } from "../convex/model/hr/timeClockReminders";
-import { setup, withUser } from "./helpers";
+import { setup, withUser, runInPonto } from "./helpers";
 
 // Março de 2026: dia 8 e 15 são domingos, 9 segunda, 10 terça, 12 quinta.
 const SUNDAY = "2026-03-08";
@@ -345,7 +345,7 @@ describe("horários: migração da jornada antiga", () => {
       lunchWindowStartMinute: at("11:30"),
       lunchWindowEndMinute: at("13:30"),
     };
-    await t.run(async (ctx) => {
+    await runInPonto(t, async (ctx) => {
       await ctx.db.insert("clockScheduleChanges", {
         effectiveFrom: "2026-03-01",
         schedule: company,

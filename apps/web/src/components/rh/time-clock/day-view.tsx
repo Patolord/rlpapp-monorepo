@@ -1,6 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
+import { PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "convex/react";
@@ -75,7 +74,7 @@ export function TimeClockDayView({
   const day = useQuery(api.timeClock.getDay, isDateKey(date) ? { date, today } : "skip");
   const [filter, setFilter] = useState<PresenceFilter>("all");
   const [search, setSearch] = useState("");
-  const [selectedPerson, setSelectedPerson] = useState<Id<"users"> | null>(null);
+  const [selectedPerson, setSelectedPerson] = useState<string | null>(null);
   const isToday = date === today;
 
   const people = useMemo(() => {

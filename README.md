@@ -96,7 +96,7 @@ integração externa; a única configuração de servidor é o certificado de as
   pessoa, com custo estimado), Horários e Configurações (`rh.ponto.write`: regras da marcação,
   cercas, quem bate ponto e o horário de cada um, e lembretes).
 - **O que cada marcação é** (entrada, saída almoço, volta, saída, extra): não é gravado nem vem da
-  ordem do dia. É a leitura do dia (`packages/shared/src/rh/pontoDay.ts`), a partir da jornada
+  ordem do dia. É a leitura do dia (`packages/upcraft-ponto/src/logic/pontoDay.ts`), a partir da jornada
   daquele dia da semana no horário da pessoa (abaixo), do que a pessoa respondeu no app e do
   tratamento do RH. Esquecer uma marcação não empurra as outras.
 - **No app**: um botão só, que já diz o que vai registrar. Quando algo não bate (marcação
@@ -105,7 +105,7 @@ integração externa; a única configuração de servidor é o certificado de as
   esquecido vira pedido para o RH (`clockPunchRequests`), nunca uma marcação, e sempre leva uma
   justificativa (sem ela, o horário enviado junto com uma marcação fica de fora e o comprovante
   avisa). A pessoa só informa dias até o prazo do RH (Configurações → Horário esquecido, de 3 a 7
-  dias, padrão 5; `packages/shared/src/rh/missedRequests.ts`); depois disso, só o RH inclui.
+  dias, padrão 5; `packages/upcraft-ponto/src/logic/missedRequests.ts`); depois disso, só o RH inclui.
   Lembretes locais avisam da volta do almoço e da saída (além dos lembretes por push, abaixo).
 - **Esquecimentos no mês**: o painel Mensal conta, por pessoa, os horários esquecidos do mês
   (informados pela pessoa, recusados e incluídos pelo RH; pedido desfeito não conta) e destaca quem
@@ -117,7 +117,7 @@ integração externa; a única configuração de servidor é o certificado de as
 - **REP-P** (Portaria MTP 671/2021, Anexo IX; programa registrado no INPI pela UpCraftCrew como
   desenvolvedora): cada marcação grava, no momento em que é feita, o CPF da pessoa, a hora da
   gravação e o hash SHA-256 do registro "7" do AFD, encadeado ao da marcação anterior
-  (`model/hr/timeClockArp.ts`, leiaute em `packages/shared/src/rh/afd.ts`). Esse é o hash do
+  (`packages/upcraft-ponto/src/component/model/timeClockArp.ts`, leiaute em `packages/upcraft-ponto/src/logic/afd.ts`). Esse é o hash do
   comprovante e do AFD (a cadeia interna de conferência continua ao lado). Os demais eventos do REP
   (`clockRepEvents`) usam a mesma sequência de NSR das marcações, iniciada em 1: registro "2" a
   cada mudança da identificação do empregador (Configurações → Arquivos fiscais), "5" quando
@@ -126,12 +126,12 @@ integração externa; a única configuração de servidor é o certificado de as
   indisponível "08", disponível "07", retorno de energia "02"). O relógio é o do servidor, que o
   REP-P só confere (abaixo) e nunca ajusta, então não há registro "4". O AFD do período sai com
   tudo isso em ordem de NSR e o trailer conta cada tipo.
-- **Relógio e Hora Legal** (Anexo IX, itens 2 a 5; regras em `@rlpapp/shared/rh/clockSync`):
+- **Relógio e Hora Legal** (Anexo IX, itens 2 a 5; regras em `@upcraft/ponto/clockSync`):
   - *Servidor*: a Portaria pede relógio sincronizado com a Hora Legal Brasileira (HLB) do
     Observatório Nacional, com no máximo 30 s de diferença. O relógio do REP-P é o do servidor do
     Convex (sincronizado pela infraestrutura). O cron `ponto: conferir hora legal` lê a hora do
     ON de hora em hora e grava a diferença (`clockServerTimeChecks`, guardada 5 anos;
-    `model/hr/timeClockHoraLegal.ts`). Funções do Convex não falam NTP (UDP), então a leitura é
+    `packages/upcraft-ponto/src/component/model/timeClockHoraLegal.ts`). Funções do Convex não falam NTP (UDP), então a leitura é
     por HTTP: o relógio da página "Hora Legal Brasileira" da Divisão Serviço da Hora do ON
     (`http://www.horalegalbrasil.mct.on.br/RelogioServidor.php`, segundos Unix; o ON não tem
     HTTPS nesse serviço) e, se ele falhar, o cabeçalho `Date` do HTTPS do NTP.br. Erro da
@@ -162,7 +162,7 @@ integração externa; a única configuração de servidor é o certificado de as
   data e hora com fuso, registro no INPI e o hash), mostrado no app logo depois de marcar; depois,
   cada marcação abre o seu em Minhas marcações e nas marcações de hoje
   (`timeClockPunch.myReceipt`). Os dados e o texto ficam em
-  `packages/shared/src/rh/punchReceipt.ts`. O PDF (arts. 80 e 88, § 1º) sai dessas mesmas linhas,
+  `packages/upcraft-ponto/src/logic/punchReceipt.ts`. O PDF (arts. 80 e 88, § 1º) sai dessas mesmas linhas,
   assinado em PAdES: no app, "Baixar PDF" no comprovante logo depois de marcar e em Minhas
   marcações (abre o "Compartilhar" do celular, sem build novo); no painel, o botão de download de
   cada marcação no dia da pessoa (`timeClockSigning.receiptPdf`: a pessoa só baixa os seus, o RH
@@ -175,7 +175,7 @@ integração externa; a única configuração de servidor é o certificado de as
   Enquanto ele roda, o comprovante mostra o hash "em cálculo" e o AFD de um período com marcação
   pendente espera.
 - **Horários** (RH > Ponto > Horários, `convex/timeClockSchedules.ts`, regras em
-  `packages/shared/src/rh/workSchedules.ts`): horários semanais com nome ("Horário Comercial Obra"),
+  `packages/upcraft-ponto/src/logic/workSchedules.ts`): horários semanais com nome ("Horário Comercial Obra"),
   ativos ou inativos. Cada dia da semana tem um período (Entrada 1 / Saída 1) ou dois (com
   Entrada 2 / Saída 2), com o total do dia e da semana, ou fica de folga; "Almoço livre" deixa o
   almoço variar até 1 h antes ou depois do previsto (só a duração conta). Na aba Funcionários o RH
@@ -195,8 +195,8 @@ integração externa; a única configuração de servidor é o certificado de as
   horário. Depois do deploy, `npx convex run migrations:migrateWorkSchedules` (uma vez,
   idempotente) converte a jornada que vale hoje em horários ("Horário da empresa", o padrão, e
   "Jornada própria N"), de hoje em diante, com os dias dos lembretes como dias de trabalho.
-- **Espelho de ponto** (Portaria 671, art. 84; `@rlpapp/shared/rh/timeSheet`,
-  `model/hr/timeClockSheet.ts`, `convex/timeClockSheet.ts`): por pessoa e mês, o empregador, o
+- **Espelho de ponto** (Portaria 671, art. 84; `@upcraft/ponto/timeSheet`, o `sheet.ts` do
+  componente, `convex/timeClockSheet.ts`): por pessoa e mês, o empregador, o
   trabalhador (CPF, admissão, cargo), o horário contratual de cada dia, as marcações registradas
   com o NSR, as tratadas (incluídas com `*`, desconsideradas e tipo mudado pelo RH, com o motivo) e
   a jornada do dia (pares completos de entrada e saída, em horas de relógio, sem hora noturna
@@ -206,11 +206,12 @@ integração externa; a única configuração de servidor é o certificado de as
   pessoa ("Espelho do mês"), imprime (A4 deitado) ou baixa o PDF; quem bate ponto vê só o próprio
   no app (Minhas marcações → Espelho do mês) e compartilha o PDF, sem build novo. Admissão e cargo
   vêm do cadastro da folha com o mesmo CPF (`employees`) ou do que o RH grava no espelho
-  (`clockPersonDetails`, que prevalece). O PDF é gerado no servidor (`timeClockSheetPdf.ts`,
+  (`clockPersonDetails`, que prevalece). O PDF é gerado no servidor (`@upcraft/ponto/signing`,
   pdf-lib, action `timeClockSheet.sheetPdf`) e assinado em PAdES como o comprovante (o art. 84
   não exige).
 - **Assinatura eletrônica** (Portaria 671, arts. 86 a 88; `convex/timeClockSigning.ts`,
-  `model/hr/timeClockSigning.ts`): o certificado ICP-Brasil A1 (e-CNPJ) da UpCraftCrew, a
+  `@upcraft/ponto/signing`; componentes do Convex não rodam Node, então a assinatura é uma
+  biblioteca que a action do app chama com as variáveis dele): o certificado ICP-Brasil A1 (e-CNPJ) da UpCraftCrew, a
   desenvolvedora do REP-P, assina no servidor o comprovante em PDF (PAdES, SubFilter
   `ETSI.CAdES.detached`), o AFD e o AEJ (CAdES destacado: o `.p7s` com o nome do arquivo mais
   ".p7s", baixado junto, sobre os bytes exatos do arquivo) e o espelho. Por isso o AFD e o AEJ são
@@ -247,14 +248,14 @@ integração externa; a única configuração de servidor é o certificado de as
 
   Ao renovar o certificado, troque as variáveis: os PDFs e arquivos gerados dali em diante saem
   com o novo (nada é guardado assinado). O ICP-Brasil não entra em teste: nos testes o certificado
-  é gerado na hora (`packages/backend/tests/signingFixtures.ts`). A política de assinatura
+  é gerado na hora (`packages/upcraft-ponto/tests/signing/fixtures.ts`). A política de assinatura
   ICP-Brasil (AD-RB, atributo signature-policy-identifier) e o carimbo do tempo não são incluídos;
   a Portaria pede só os padrões CAdES e PAdES com certificado ICP-Brasil.
 - **Lembretes** (push no app, avisos N18/N19): em Configurações o RH define um horário para avisar
   quem bate ponto e ainda não marcou a entrada (menos quem está de folga pelo horário), outro para
   quem deixou o dia sem saída, e os dias da semana (padrão: segunda a sexta; feriados não
   contam). O cron `ponto: lembretes` roda a cada 5 min e dispara cada um uma vez por dia
-  (`convex/model/hr/timeClockReminders.ts`); ao marcar o ponto, o lembrete não lido sai do sino.
+  (o componente diz quem está na hora, `convex/model/hr/timeClockReminders.ts` avisa); ao marcar o ponto, o lembrete não lido sai do sino.
   Cada pessoa desliga em Mais › Notificações › Ponto.
 - **Localização em serviço** (opcional, por pessoa): em Configurações o RH liga o recurso para quem
   trabalha em campo (permissão pessoal `ponto.localizacao`). Depois que a pessoa lê o aviso no app e
@@ -285,6 +286,65 @@ avisar a equipe por escrito (política interna ou termo de ciência), registrar 
 interesse (LGPD, arts. 7º, IX, e 10) e, de preferência, um relatório de impacto, combinar o uso do
 celular pessoal com quem não tem aparelho da empresa, e dar a permissão de ver o mapa só a quem
 acompanha a equipe. A política de privacidade do app (`/politica-privacidade`) descreve o recurso.
+
+#### Componente REP-P (`@upcraft/ponto`)
+
+O ponto é um componente do Convex da UpCraftCrew (`packages/upcraft-ponto`, registrado no INPI
+como programa próprio e licenciado à RLP), montado em `convex/convex.config.ts`. Ele guarda todas
+as tabelas do ponto (marcações, NSR, eventos do REP, horários, tratamento, configurações,
+conferências da Hora Legal) e monta o AFD, o AEJ, o comprovante e o espelho. Usuários,
+permissões, avisos, obras, fotos e auditoria continuam no app: as funções públicas
+`convex/timeClock*.ts` são as mesmas de antes (nomes e argumentos, que os apps já instalados
+chamam), conferem a permissão e chamam o componente com quem pediu (`model/hr/ponto.ts`). O
+pacote não importa nada de `@rlpapp/*` nem do `convex/` do app:
+
+- `src/logic`: regras puras (dia, AFD/AEJ, comprovante, espelho, relógio), usadas também pelo web e
+  pelo app;
+- `src/component`: o componente (esquema, funções, `_generated` commitado);
+- `src/client`: a classe `Ponto`, que repassa ao app a auditoria e os dias que mudaram;
+- `src/signing`: CMS/PAdES e os PDFs, só em action Node do app;
+- `src/test.ts`: `register(t)` para o convex-test.
+
+Testes do pacote: `pnpm -F @upcraft/ponto test` (lógica, componente sozinho e assinatura); os do
+app, com o componente registrado, em `packages/backend/tests/timeClock*.test.ts`.
+
+#### Migração para o componente
+
+Produção tem marcações nas tabelas antigas do app (`clock*` e `timeClockCounters` em
+`schema/hr.ts`). Depois do deploy com o componente, o ponto fica em manutenção até a virada: o app
+recusa gravar (o app de ponto trata como falta de conexão e guarda as marcações no aparelho, que
+saem sozinhas depois), e o painel lê o componente, que só mostra tudo quando a cópia acaba
+(minutos). Cada passo é idempotente e retoma de
+onde parou; nada nas tabelas antigas muda (ficam só para leitura e saem num deploy futuro).
+
+1. Deploy (merge no `master`). A partir daqui o ponto não grava.
+2. `npx convex run --prod timeClockMigration:start`: o componente entra em importação, copia o
+   cadastro das pessoas e agenda a cópia das tabelas, em lotes de 200, na ordem de
+   `_creationTime` (`importNext` agenda o seguinte; o progresso fica no componente, na mesma
+   transação de cada lote). Os registros vão com os mesmos valores (NSR, hashes, horários,
+   `recordedAt`); o id antigo fica em `legacyId` (ids antigos que um aparelho ou uma tela
+   tenham continuam valendo) e o `_creationTime` antigo em `createdAt`. Referências entre tabelas
+   (horário, marcação tratada) são refeitas. Nenhum hash cobre id ou `_creationTime`, então as
+   cadeias continuam conferindo. As fotos ficam no storage do app, com o mesmo id.
+3. `npx convex run --prod timeClockMigration:status` até `component.next` virar `null` (parou no
+   meio? rode `start` de novo, ele continua dali).
+4. `npx convex run --prod timeClockMigration:verify`: copia de novo o cadastro das pessoas, confere
+   a contagem de cada tabela (antiga × componente), o NSR (contador antigo × do componente) e as
+   duas cadeias de hashes do NSR 1 ao último. Passando, marca a conferência; senão, devolve o que
+   não bateu (`problems`). Um problema que já existia antes da cópia (o mesmo `verifyPunchChain`
+   nas tabelas antigas) pode ser aceito com `timeClockMigration:markVerified`.
+5. `npx convex run --prod timeClockMigration:goLive`: fixa o empregador da cadeia interna ("RLP
+   ENGENHARIA", o das marcações antigas) e o componente passa a gravar. As marcações guardadas nos
+   aparelhos entram com o NSR seguinte.
+6. Se as tabelas antigas não tinham os dados do REP-P (horários e ARP): `migrations:migrateWorkSchedules`
+   e `migrations:startRepRegistry`, como abaixo de "Passagem para o REP-P" e "Jornada antiga".
+
+Para recomeçar do zero durante a importação, o componente tem `migration:clearBatch` e
+`migration:resetImport` (Dashboard → Functions → componente `ponto`). Num deployment sem
+tabelas antigas (dev, previews, staging), o ponto grava direto no componente, sem migração; se
+ele já tinha usuários (ou depois do `staging:seed`, que não copia dados do componente, que são de
+RH), rode `npx convex run timeClockMigration:refreshPeople` uma vez para o componente conhecer
+quem bate ponto.
 
 ### 4.2 Mapa
 

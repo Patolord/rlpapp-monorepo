@@ -1,12 +1,11 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import {
   PUNCH_RECEIPT_TITLE,
   punchReceiptMissing,
   punchReceiptRows,
   punchReceiptText,
   type PunchReceiptData,
-} from "@rlpapp/shared/rh/punchReceipt";
+} from "@upcraft/ponto/punchReceipt";
 import { useAction, useQuery } from "convex/react";
 import { useState } from "react";
 import { Platform, Share, StyleSheet, Text, View } from "react-native";
@@ -48,7 +47,7 @@ export function ComprovanteRows({ data }: { data: PunchReceiptData }) {
  * do celular (art. 80: a pessoa extrai o comprovante). Sem o certificado
  * configurado, sai sem assinatura e o app avisa.
  */
-export function ComprovantePdfButton({ punchId, block }: { punchId: Id<"clockPunches">; block?: boolean }) {
+export function ComprovantePdfButton({ punchId, block }: { punchId: string; block?: boolean }) {
   const toast = useToast();
   const renderReceipt = useAction(api.timeClockSigning.receiptPdf);
   const [busy, setBusy] = useState(false);
@@ -84,7 +83,7 @@ export function ComprovanteSheet({
   punchId,
   onClose,
 }: {
-  punchId: Id<"clockPunches"> | null;
+  punchId: string | null;
   onClose: () => void;
 }) {
   const data = useQuery(api.timeClockPunch.myReceipt, punchId ? { punchId } : "skip");

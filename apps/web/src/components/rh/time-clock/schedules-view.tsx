@@ -1,10 +1,9 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { describeWorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import { describeWorkSchedule } from "@upcraft/ponto/pontoDay";
 import {
   describeWeekSchedule,
   WORK_SCHEDULE_KIND_LABEL,
-} from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/workSchedules";
 import { useMutation, useQuery } from "convex/react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -44,7 +43,7 @@ export function TimeClockSchedulesView() {
   const [status, setStatus] = useState<StatusFilter>("active");
   const [search, setSearch] = useState("");
   const [target, setTarget] = useState<ScheduleEditorTarget | null>(null);
-  const [removing, setRemoving] = useState<Id<"clockWorkSchedules"> | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -55,7 +54,7 @@ export function TimeClockSchedulesView() {
     });
   }, [view, status, search]);
 
-  async function removeSchedule(id: Id<"clockWorkSchedules">, name: string) {
+  async function removeSchedule(id: string, name: string) {
     if (!window.confirm(`Apagar o horário "${name}"? Não dá para desfazer.`)) return;
     setRemoving(id);
     try {

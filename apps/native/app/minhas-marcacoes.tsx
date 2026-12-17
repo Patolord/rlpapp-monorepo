@@ -1,5 +1,4 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import {
   brtMinuteOfDay,
   PUNCH_ROLE_LABEL,
@@ -9,8 +8,8 @@ import {
   type PunchPromptOption,
   type PunchSlot,
   type WorkSchedule,
-} from "@rlpapp/shared/rh/pontoDay";
-import { canRequestMissed } from "@rlpapp/shared/rh/missedRequests";
+} from "@upcraft/ponto/pontoDay";
+import { canRequestMissed } from "@upcraft/ponto/missedRequests";
 import { useMutation, useQuery } from "convex/react";
 import { Stack, useRouter, type Href } from "expo-router";
 import { CalendarClock, FileText } from "lucide-react-native";
@@ -49,7 +48,7 @@ export default function MinhasMarcacoesScreen() {
   const requestMissed = useMutation(api.timeClockPunch.requestMissed);
   const cancelRequest = useMutation(api.timeClockPunch.cancelRequest);
   const [forgot, setForgot] = useState<Forgot | null>(null);
-  const [receiptOf, setReceiptOf] = useState<Id<"clockPunches"> | null>(null);
+  const [receiptOf, setReceiptOf] = useState<string | null>(null);
 
   const days = useMemo(
     () => (data?.days ?? []).map((detail) => ({ detail, day: fromDayDetail(detail) })),

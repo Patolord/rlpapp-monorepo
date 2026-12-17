@@ -1,11 +1,10 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import {
   sameWeekSchedule,
   WORK_SCHEDULE_KIND_LABEL,
   workScheduleNameError,
   type WeekSchedule,
-} from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/workSchedules";
 import { useMutation, useQuery } from "convex/react";
 import { Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -45,7 +44,7 @@ import { ScheduleWeekTable } from "./schedule-week-table";
 
 /** O que o editor abre: um horário existente, ou um novo (vazio ou cópia). */
 export type ScheduleEditorTarget =
-  | { mode: "edit"; workScheduleId: Id<"clockWorkSchedules"> }
+  | { mode: "edit"; workScheduleId: string }
   | { mode: "new"; copy?: { name: string; days: WeekSchedule } };
 
 type Draft = { name: string; active: boolean; makeDefault: boolean; week: WeekDraft };
@@ -124,7 +123,7 @@ export function ScheduleEditorDialog({
     setSaving(true);
     try {
       const fields = { name: draft.name, active: draft.active, days: parsed.days };
-      let id: Id<"clockWorkSchedules">;
+      let id: string;
       if (target.mode === "edit") {
         id = target.workScheduleId;
         await update({ workScheduleId: id, ...fields });

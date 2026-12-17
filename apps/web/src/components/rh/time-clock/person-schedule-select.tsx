@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import type { WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import type { WorkSchedule } from "@upcraft/ponto/pontoDay";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -30,7 +30,7 @@ export function PersonScheduleSelect({
   person: {
     userId: Id<"users">;
     name: string;
-    workScheduleId: Id<"clockWorkSchedules"> | null;
+    workScheduleId: string | null;
     workScheduleName: string | null;
     legacySchedule: WorkSchedule | null;
   };
@@ -50,7 +50,7 @@ export function PersonScheduleSelect({
     if (next === value || next === LEGACY_VALUE) return;
     setSaving(true);
     try {
-      const workScheduleId = next === DEFAULT_VALUE ? null : (next as Id<"clockWorkSchedules">);
+      const workScheduleId = next === DEFAULT_VALUE ? null : (next as string);
       await assign({ userId: person.userId, workScheduleId });
       toast.success(
         workScheduleId

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
-import { setup, withUser } from "./helpers";
+import { setup, withUser, runInPonto } from "./helpers";
 
 const DAY = "2026-03-10";
 const TODAY = "2026-04-02";
@@ -109,7 +109,7 @@ describe("ponto: espelho de ponto", () => {
     expect(day.marks.map(({ at, kind, seq, reason }) => ({ at, kind, seq, reason }))).toEqual(
       aej.people[0]!.marks.map(({ at, kind, seq, reason }) => ({ at, kind, seq, reason }))
     );
-    const nsrs = await t.run(async (ctx) =>
+    const nsrs = await runInPonto(t, async (ctx) =>
       (await ctx.db.query("clockPunches").collect()).map((item) => item.nsr).sort((a, b) => a - b)
     );
     expect(day.original.map((item) => item.nsr)).toEqual(nsrs);

@@ -1,6 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
+import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -22,7 +21,7 @@ export function PendingRequestsCard({
   onOpenDay,
 }: {
   canWrite: boolean;
-  onOpenDay: (userId: Id<"users">, date: string) => void;
+  onOpenDay: (userId: string, date: string) => void;
 }) {
   const pending = useQuery(api.timeClock.listPendingMissed, {});
   const review = useMutation(api.timeClock.reviewMissed);
@@ -31,7 +30,7 @@ export function PendingRequestsCard({
 
   if (!pending || pending.length === 0) return null;
 
-  async function approve(requestId: Id<"clockPunchRequests">, revision: number) {
+  async function approve(requestId: string, revision: number) {
     setBusy(requestId);
     try {
       await review({ requestId, revision, approve: true });

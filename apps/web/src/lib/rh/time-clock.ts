@@ -5,12 +5,12 @@ import {
   PUNCH_SLOTS,
   type PunchRole,
   type PunchSlot,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 
 export const BRT_TIME_ZONE = "America/Sao_Paulo";
 
 /**
- * O que uma marcação é na leitura do dia (`@rlpapp/shared/rh/pontoDay`): as
+ * O que uma marcação é na leitura do dia (`@upcraft/ponto/pontoDay`): as
  * quatro da jornada, extras, repetida ou desconsiderada.
  */
 export type PunchKind = PunchRole;

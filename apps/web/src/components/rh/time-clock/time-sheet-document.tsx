@@ -1,7 +1,7 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { formatMinute } from "@rlpapp/shared/rh/pontoDay";
-import { WEEKDAY_SHORT_LABELS } from "@rlpapp/shared/rh/timeClockReminders";
+import { formatMinute } from "@upcraft/ponto/pontoDay";
+import { WEEKDAY_SHORT_LABELS } from "@upcraft/ponto/timeClockReminders";
 import {
   describeContractual,
   describeTreatedPairs,
@@ -11,8 +11,8 @@ import {
   TIME_SHEET_STATUS_LABEL,
   timeSheetMonthLabel,
   treatmentNotes,
-} from "@rlpapp/shared/rh/timeSheet";
-import { formatDuration } from "@rlpapp/shared/rh/workSchedules";
+} from "@upcraft/ponto/timeSheet";
+import { formatDuration } from "@upcraft/ponto/workSchedules";
 import type { FunctionReturnType } from "convex/server";
 import type { ReactNode } from "react";
 

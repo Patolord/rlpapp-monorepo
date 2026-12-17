@@ -1,4 +1,3 @@
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { LatLngBoundsExpression } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Circle, Popup, Tooltip, useMap } from "react-leaflet";
@@ -24,7 +23,7 @@ export type MapMarker = {
   title: string;
   lines: string[];
   /** Marcação com foto (aberta sob demanda). */
-  photoPunchId?: Id<"clockPunches"> | null;
+  photoPunchId?: string | null;
   /** Posição em tempo real (localização em serviço): ganha um anel; `stale` é a antiga. */
   live?: "fresh" | "stale";
 };

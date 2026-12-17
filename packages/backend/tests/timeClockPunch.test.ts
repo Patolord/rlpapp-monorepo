@@ -2,17 +2,8 @@ import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { toBrtDateKey } from "../convex/model/hr/timeClock";
-import {
-  buildPunchHash,
-  classifyGeofence,
-  distanceMeters,
-  isDuplicatePunch,
-  isPunchPhotoType,
-  punchHashPayload,
-} from "../convex/model/hr/timeClockPunch";
-import { sha256Hex } from "@rlpapp/shared/sha256";
-import { setup, withUser } from "./helpers";
+import { toBrtDateKey } from "@upcraft/ponto/brt";
+import { setup, withUser, runInPonto } from "./helpers";
 
 /** Relógio fixo em Brasília (a leitura do dia depende do horário). */
 const DAY = "2026-03-10";
@@ -30,71 +21,6 @@ afterEach(() => {
 const WHY = "Esqueci o celular";
 const POS = { latitude: -23.5290093, longitude: -46.6738077 };
 const OBRA = { ...POS, radiusMeters: 500 };
-
-describe("timeClockPunch lib", () => {
-  test("sha256 bate com os vetores conhecidos", () => {
-    expect(sha256Hex("")).toBe(
-      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    );
-    expect(sha256Hex("abc")).toBe(
-      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-    // Entrada maior que um bloco (56+ bytes) exercita o padding em dois blocos.
-    expect(sha256Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")).toBe(
-      "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
-    );
-  });
-
-  test("hash do comprovante é determinístico e muda com o NSR", () => {
-    const input = {
-      nsr: 7,
-      employerId: "RLP",
-      personId: "user1",
-      cpf: "12345678909",
-      punchedAt: Date.UTC(2026, 0, 14, 10, 0, 0),
-    };
-    expect(punchHashPayload(input)).toBe("7|RLP|user1|12345678909|2026-01-14T10:00:00.000Z");
-    expect(buildPunchHash(input)).toBe(buildPunchHash({ ...input }));
-    expect(buildPunchHash(input)).not.toBe(buildPunchHash({ ...input, nsr: 8 }));
-    expect(buildPunchHash(input)).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  test("distância e classificação de cerca", () => {
-    expect(distanceMeters(OBRA.latitude, OBRA.longitude, OBRA.latitude, OBRA.longitude)).toBe(0);
-    // ~1 km ao norte.
-    const far = { latitude: OBRA.latitude + 0.009, longitude: OBRA.longitude };
-    expect(distanceMeters(far.latitude, far.longitude, OBRA.latitude, OBRA.longitude)).toBeGreaterThan(
-      900
-    );
-
-    const fences = [
-      { id: "a", ...OBRA },
-      { id: "b", latitude: -23.6, longitude: -46.7, radiusMeters: 200 },
-    ];
-    expect(classifyGeofence(OBRA, fences)).toMatchObject({ status: "inside", worksite: { id: "a" } });
-    expect(classifyGeofence(far, fences)).toMatchObject({
-      status: "outside",
-      worksite: { id: "a" },
-    });
-    expect(classifyGeofence(null, fences).status).toBe("not_controlled");
-    expect(classifyGeofence(OBRA, []).status).toBe("not_controlled");
-  });
-
-  test("só formatos raster valem como foto da marcação", () => {
-    expect(isPunchPhotoType("image/jpeg")).toBe(true);
-    expect(isPunchPhotoType("image/png; charset=binary")).toBe(true);
-    expect(isPunchPhotoType("image/svg+xml")).toBe(false);
-    expect(isPunchPhotoType(undefined)).toBe(false);
-  });
-
-  test("janela de repetição", () => {
-    const now = Date.now();
-    expect(isDuplicatePunch(now - 30_000, now, 1)).toBe(true);
-    expect(isDuplicatePunch(now - 90_000, now, 1)).toBe(false);
-    expect(isDuplicatePunch(null, now, 1)).toBe(false);
-    expect(isDuplicatePunch(now - 1, now, 0)).toBe(false);
-  });
-});
 
 async function seed() {
   const t = setup();
@@ -154,9 +80,9 @@ describe("timeClockPunch: registro pelo app", () => {
     expect(receipt.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(receipt.date).toBe(toBrtDateKey(receipt.punchedAt));
 
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored).toMatchObject({ userId, projectId, geofenceStatus: "inside" });
-    const day = await t.run((ctx) =>
+    const day = await runInPonto(t, (ctx) =>
       ctx.db
         .query("clockDays")
         .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", receipt.date))
@@ -271,7 +197,7 @@ describe("timeClockPunch: registro pelo app", () => {
       ...POS,
     });
     expect(oldPhoto.flags).toEqual(["photo_stale"]);
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", oldPhoto.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", oldPhoto.punchId));
     expect(stored?.photoStorageId).toBe(photoId);
 
     // Relógio do aparelho muito diferente: vale o do servidor, com alerta.
@@ -385,7 +311,7 @@ describe("timeClockPunch: registro pelo app", () => {
     expect(offline.punchedAt).toBe(now - 5 * 60 * 60 * 1000);
     expect(offline.kind).toBe("entrada");
     // A marcação já gravada não é reescrita: o papel vem da leitura do dia.
-    const later = await t.run((ctx) => ctx.db.get("clockPunches", online.punchId));
+    const later = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", online.punchId));
     expect(later?.kind).toBeUndefined();
     const context = await worker.query(api.timeClockPunch.getContext, { date: DAY });
     expect(context.punches.map((punch) => punch.kind)).toEqual(["entrada", "almoco_saida"]);
@@ -444,7 +370,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     expect((await punchAt(worker, "12:05")).kind).toBe("almoco_saida");
     const exit = await punchAt(worker, "17:10");
     expect(exit.kind).toBe("saida");
-    const day = await t.run((ctx) =>
+    const day = await runInPonto(t, (ctx) =>
       ctx.db
         .query("clockDays")
         .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", DAY))
@@ -675,7 +601,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     const entry = await punchAt(worker, "07:02");
     const stray = await punchAt(worker, "09:30");
     await punchAt(worker, "17:00");
-    const storedBefore = await t.run((ctx) => ctx.db.get("clockPunches", stray.punchId));
+    const storedBefore = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", stray.punchId));
 
     await expect(
       hr.mutation(api.timeClock.adjustPunch, {
@@ -729,7 +655,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     });
 
     // A marcação registrada continua igual, campo por campo.
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", stray.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", stray.punchId));
     expect(stored).toEqual(storedBefore);
     expect(stored).toMatchObject({ timeLabel: "09:30", nsr: stray.nsr, afdHash: stray.hash });
     expect(entry.kind).toBe("entrada");

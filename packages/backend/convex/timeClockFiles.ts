@@ -1,64 +1,42 @@
 /**
  * Ponto: arquivos fiscais (AFD e AEJ), a identificação do empregador que vai
- * neles, o CPF de quem bate ponto e os eventos da ARP do REP-P. Os arquivos
- * são montados (com `@rlpapp/shared/rh/afd` e `@rlpapp/shared/rh/repFiles`) e
- * assinados no servidor por `timeClockSigning.ts`, que lê os dados por aqui.
+ * neles, o CPF de quem bate ponto e os eventos da ARP do REP-P (componente
+ * `@upcraft/ponto`). Os arquivos são montados e assinados no servidor por
+ * `timeClockSigning.ts`, que lê os dados do componente.
  */
 
-import { v } from "convex/values";
-import { pontoMutation, pontoQuery } from "./lib/rbac";
-import { recordSensitiveEvent as saveSensitiveEvent } from "./model/hr/timeClockArp";
-import { listRecentRepEvents, readAfdPage } from "./model/hr/timeClockAfd";
 import {
-  getRepIdentityView,
-  readAejData,
-  setPersonCpf as savePersonCpf,
-  updateRepIdentity,
-} from "./model/hr/timeClockRepFiles";
-import { repEventValidator } from "./model/hr/timeClockValidators";
-import { timeClockWorkSchedule } from "./schema/hr";
-
-const nullableString = v.union(v.string(), v.null());
-
-const repIdentityFields = {
-  employerDocument: nullableString,
-  employerName: nullableString,
-  cnoOrCaepf: nullableString,
-  serviceLocation: nullableString,
-  inpiNumber: nullableString,
-  developerDocument: nullableString,
-  developerName: nullableString,
-  developerEmail: nullableString,
-};
-
-const missingCpfValidator = v.array(
-  v.object({ userId: v.id("users"), personName: v.string() })
-);
+  aejDataValidator,
+  afdPageValidator,
+  nullableString,
+  repEventValidator,
+  repIdentityFields,
+} from "@upcraft/ponto/returns";
+import { v } from "convex/values";
+import { components } from "./_generated/api";
+import { pontoMutation, pontoQuery } from "./lib/rbac";
+import { actorOf, mutatePonto } from "./model/hr/ponto";
 
 /** Empregador, INPI e desenvolvedor que vão no AFD e no AEJ. */
 export const getRepIdentity = pontoQuery({
   args: {},
   returns: v.object(repIdentityFields),
-  handler: async (ctx) => await getRepIdentityView(ctx),
+  handler: async (ctx) => await ctx.runQuery(components.ponto.files.getRepIdentity, {}),
 });
 
 export const saveRepIdentity = pontoMutation({
   args: repIdentityFields,
   returns: v.null(),
-  handler: async (ctx, args) => {
-    await updateRepIdentity(ctx, ctx.user, args);
-    return null;
-  },
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.files.saveRepIdentity, { actor: actorOf(ctx.user), ...args }),
 });
 
 /** Informa (ou remove, com `cpf: null`) o CPF de quem bate ponto. */
 export const setPersonCpf = pontoMutation({
-  args: { userId: v.id("users"), cpf: nullableString, expectedCpf: v.optional(nullableString) },
+  args: { userId: v.string(), cpf: nullableString, expectedCpf: v.optional(nullableString) },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    await savePersonCpf(ctx, ctx.user, args);
-    return null;
-  },
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.files.setPersonCpf, { actor: actorOf(ctx.user), ...args }, { person: args.userId, actor: ctx.user }),
 });
 
 /**
@@ -74,20 +52,15 @@ export const getAfdPage = pontoQuery({
     afterNsr: v.number(),
     limit: v.optional(v.number()),
   },
-  returns: v.object({
-    records: v.array(v.string()),
-    lastNsr: v.number(),
-    done: v.boolean(),
-    withoutCpf: missingCpfValidator,
-  }),
-  handler: async (ctx, args) => await readAfdPage(ctx, args),
+  returns: afdPageValidator,
+  handler: async (ctx, args) => await ctx.runQuery(components.ponto.files.getAfdPage, args),
 });
 
 /** Eventos mais recentes da ARP (empregador, empregados e eventos sensíveis). */
 export const listRepEvents = pontoQuery({
   args: { limit: v.optional(v.number()) },
   returns: v.array(repEventValidator),
-  handler: async (ctx, args) => await listRecentRepEvents(ctx, args.limit ?? 50),
+  handler: async (ctx, args) => await ctx.runQuery(components.ponto.files.listRepEvents, args),
 });
 
 /**
@@ -100,35 +73,14 @@ export const recordSensitiveEvent = pontoMutation({
     eventCode: v.union(v.literal("02"), v.literal("07"), v.literal("08")),
     note: v.optional(v.string()),
   },
-  returns: v.id("clockRepEvents"),
-  handler: async (ctx, args) => await saveSensitiveEvent(ctx, ctx.user, args),
+  returns: v.string(),
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.files.recordSensitiveEvent, { actor: actorOf(ctx.user), ...args }),
 });
 
 /** Marcações lidas do período (até 62 dias) para o AEJ. */
 export const getAejData = pontoQuery({
   args: { from: v.string(), to: v.string() },
-  returns: v.object({
-    from: v.string(),
-    to: v.string(),
-    schedules: v.array(v.object({ code: v.string(), schedule: timeClockWorkSchedule })),
-    people: v.array(
-      v.object({
-        userId: v.id("users"),
-        name: v.string(),
-        cpf: nullableString,
-        marks: v.array(
-          v.object({
-            at: v.number(),
-            kind: v.union(v.literal("E"), v.literal("S"), v.literal("D")),
-            seq: v.number(),
-            informed: v.boolean(),
-            scheduleCode: nullableString,
-            reason: nullableString,
-          })
-        ),
-      })
-    ),
-    missingCpf: missingCpfValidator,
-  }),
-  handler: async (ctx, args) => await readAejData(ctx, args),
+  returns: aejDataValidator,
+  handler: async (ctx, args) => await ctx.runQuery(components.ponto.files.getAejData, args),
 });

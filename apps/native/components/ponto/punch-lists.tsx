@@ -1,4 +1,4 @@
-import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
+import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
 import { CloudOff, CloudUpload, RefreshCw, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";

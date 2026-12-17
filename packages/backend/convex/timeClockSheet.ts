@@ -1,14 +1,15 @@
 /**
  * Ponto: espelho de ponto do mês (Portaria MTP 671/2021, art. 84). O RH vê o
- * de qualquer pessoa (`rh.ponto.read`); cada pessoa vê só o seu. O PDF é
- * montado no servidor (`sheetPdf`) e assinado em PAdES sobre os mesmos bytes
- * (`timeClockSigning.ts`). A lógica fica em `model/hr/timeClockSheet.ts` e
- * `model/hr/timeClockSheetPdf.ts`; a montagem, em `@rlpapp/shared/rh/timeSheet`.
+ * de qualquer pessoa (`rh.ponto.read`); cada pessoa vê só o seu. O espelho é
+ * montado pelo componente REP-P e completado com a folha
+ * (`model/hr/timeClockSheet.ts`); o PDF é montado e assinado em PAdES
+ * por `timeClockSigning.ts`.
  */
 
-import { timeSheetFileName } from "@rlpapp/shared/rh/timeSheet";
+import { toBrtDateKey } from "@upcraft/ponto/brt";
+import { timeSheetViewValidator } from "@upcraft/ponto/returns";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import { internalQuery } from "./_generated/server";
 import {
   authedAction,
@@ -18,25 +19,18 @@ import {
   requirePermission,
   requireUser,
 } from "./lib/rbac";
-import { toBrtDateKey } from "./model/hr/timeClock";
-import {
-  readTimeSheet,
-  setPersonDetails as savePersonDetails,
-  timeSheetViewValidator,
-  type TimeSheetView,
-} from "./model/hr/timeClockSheet";
-import { renderTimeSheetPdf } from "./model/hr/timeClockSheetPdf";
+import { actorOf, mutatePonto } from "./model/hr/ponto";
+import { readTimeSheet, type TimeSheetView } from "./model/hr/timeClockSheet";
 
 const monthArgs = {
   year: v.number(),
   month: v.number(),
-  /** Data de hoje em Brasília ("YYYY-MM-DD"), no aparelho ou no navegador. */
   today: v.string(),
 };
 
 /** Espelho de uma pessoa no mês (RH). */
 export const getSheet = pontoQuery({
-  args: { userId: v.id("users"), ...monthArgs },
+  args: { userId: v.string(), ...monthArgs },
   returns: timeSheetViewValidator,
   handler: async (ctx, args) => await readTimeSheet(ctx, args),
 });
@@ -51,15 +45,13 @@ export const mySheet = authedQuery({
 /** Admissão ("YYYY-MM-DD") e cargo da pessoa no espelho; `null` limpa o campo. */
 export const setPersonDetails = pontoMutation({
   args: {
-    userId: v.id("users"),
+    userId: v.string(),
     admissionDate: v.union(v.string(), v.null()),
     jobTitle: v.union(v.string(), v.null()),
   },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    await savePersonDetails(ctx, ctx.user, args);
-    return null;
-  },
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.sheet.setPersonDetails, { actor: actorOf(ctx.user), ...args }, { person: args.userId, actor: ctx.user }),
 });
 
 /**
@@ -67,7 +59,7 @@ export const setPersonDetails = pontoMutation({
  * sob a identidade de quem chamou `sheetPdf`.
  */
 export const readForPdf = internalQuery({
-  args: { userId: v.optional(v.id("users")), ...monthArgs },
+  args: { userId: v.optional(v.string()), ...monthArgs },
   returns: timeSheetViewValidator,
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
@@ -79,34 +71,23 @@ export const readForPdf = internalQuery({
 
 /**
  * PDF do espelho do mês, assinado em PAdES com o certificado do REP-P quando
- * configurado (`timeClockSigning.signTimeSheetPdf`; sem ele, sai sem
+ * configurado (`timeClockSigning.timeSheetPdf`; sem ele, sai sem
  * assinatura e com `warning`). Sem `userId`, o do próprio usuário; com ele, o
  * de outra pessoa (exige `rh.ponto.read`). A data de emissão é a hora do pedido.
  */
 export const sheetPdf = authedAction({
-  args: { userId: v.optional(v.id("users")), year: v.number(), month: v.number() },
+  args: { userId: v.optional(v.string()), year: v.number(), month: v.number() },
   returns: v.object({
     fileName: v.string(),
     bytes: v.bytes(),
     signed: v.boolean(),
     warning: v.union(v.string(), v.null()),
   }),
-  handler: async (ctx, args) => {
-    const issuedAt = Date.now();
+  handler: async (ctx, args): Promise<{ fileName: string; bytes: ArrayBuffer; signed: boolean; warning: string | null }> => {
     const view: TimeSheetView = await ctx.runQuery(internal.timeClockSheet.readForPdf, {
       ...args,
-      today: toBrtDateKey(issuedAt),
+      today: toBrtDateKey(Date.now()),
     });
-    const pdf = await renderTimeSheetPdf(view, { issuedAt });
-    const signed: { bytes: ArrayBuffer; signed: boolean; warning: string | null } = await ctx.runAction(
-      internal.timeClockSigning.signTimeSheetPdf,
-      {
-        bytes: pdf.slice().buffer,
-      }
-    );
-    return {
-      fileName: timeSheetFileName(view.worker.name, args.year, args.month),
-      ...signed,
-    };
+    return await ctx.runAction(internal.timeClockSigning.timeSheetPdf, { view });
   },
 });

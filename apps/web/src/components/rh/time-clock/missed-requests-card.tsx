@@ -2,7 +2,7 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import {
   MISSED_REQUEST_MAX_AGE_DAYS_MAX,
   MISSED_REQUEST_MAX_AGE_DAYS_MIN,
-} from "@rlpapp/shared/rh/missedRequests";
+} from "@upcraft/ponto/missedRequests";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";

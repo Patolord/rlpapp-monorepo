@@ -2,54 +2,45 @@
  * Ponto (RH): painel de presença ("agora", dia e mês), tratamento das
  * marcações (horários esquecidos, papel e desconsiderar), cercas das obras,
  * quem bate ponto pelo app e regras da marcação. A marcação em si fica em
- * `timeClockPunch.ts` e os horários em `timeClockSchedules.ts`; a lógica, em
- * `model/hr/timeClockPresence.ts`, `model/hr/timeClockReview.ts` e
- * `model/hr/timeClockSettings.ts`.
+ * `timeClockPunch.ts` e os horários em `timeClockSchedules.ts`.
  *
- * Cada pessoa do ponto é um usuário do app com a permissão `ponto.registrar`;
- * cada local é uma obra cadastrada com cerca (`projects.geofence`).
+ * Os registros são do componente REP-P (`@upcraft/ponto`, ver
+ * `model/hr/ponto.ts`); aqui ficam a permissão e o que é do app (obras,
+ * usuários, fotos). Cada pessoa do ponto é um usuário do app com a permissão
+ * `ponto.registrar`; cada local é uma obra cadastrada com cerca.
  */
 
+import {
+  monthMissedCountsValidator,
+  pendingRequestValidator,
+  personDayValidator,
+  timeClockChainCheckValidator,
+  timeClockDayValidator,
+  timeClockLiveStatusValidator,
+  timeClockMonthIntegrityValidator,
+  timeClockMonthStatsValidator,
+  timeClockSettingsValidator,
+} from "@upcraft/ponto/returns";
+import { timeClockDeclarableRole, timeClockWorkSchedule } from "@upcraft/ponto/validators";
 import { v } from "convex/values";
+import { components } from "./_generated/api";
 import { internalQuery } from "./_generated/server";
 import { pontoMutation, pontoQuery } from "./lib/rbac";
 import {
-  authorizeTimeClockPunchPhoto,
-  getTimeClockDay,
-  getTimeClockLiveStatus,
-  getTimeClockMonthStats,
-} from "./model/hr/timeClockPresence";
-import { getTimeClockMonthIntegrity, verifyPunchChain as checkPunchChain } from "./model/hr/timeClockIntegrity";
+  actorOf,
+  authorizePunchPhoto as authorizePhoto,
+  geofencedWorksites,
+  mutatePonto,
+  projectNames,
+} from "./model/hr/ponto";
 import {
-  adjustPunch as applyPunchAdjustment,
-  getPersonDay as readPersonDay,
-  includeMissedPunch,
-  listMonthMissedCounts,
-  listPendingRequests,
-  reviewMissedRequest,
-} from "./model/hr/timeClockReview";
-import {
-  editTimeClockSettings,
-  getTimeClockSettingsView,
   listTimeClockPeople,
   listTimeClockWorksites,
   setProjectTimeClockGeofence,
   setUserClocksIn,
   setUserSharesLocation,
 } from "./model/hr/timeClockSettings";
-import {
-  monthMissedCountsValidator,
-  pendingRequestValidator,
-  personDayValidator,
-  timeClockChainCheckValidator,
-  timeClockMonthIntegrityValidator,
-  timeClockDayValidator,
-  timeClockLiveStatusValidator,
-  timeClockMonthStatsValidator,
-  timeClockSettingsValidator,
-} from "./model/hr/timeClockValidators";
 import { projectGeofence } from "./schema/engineering";
-import { timeClockDeclarableRole, timeClockWorkSchedule } from "./schema/hr";
 
 // ---------------------------------------------------------------------------
 // Presença
@@ -62,9 +53,11 @@ import { timeClockDeclarableRole, timeClockWorkSchedule } from "./schema/hr";
 export const getDay = pontoQuery({
   args: { date: v.string(), today: v.optional(v.string()) },
   returns: timeClockDayValidator,
-  handler: async (ctx, args) => {
-    return await getTimeClockDay(ctx, args.date, args.today);
-  },
+  handler: async (ctx, args) =>
+    await ctx.runQuery(components.ponto.presence.getDay, {
+      ...args,
+      worksites: await geofencedWorksites(ctx),
+    }),
 });
 
 /**
@@ -74,17 +67,21 @@ export const getDay = pontoQuery({
 export const getLiveStatus = pontoQuery({
   args: { date: v.string() },
   returns: timeClockLiveStatusValidator,
-  handler: async (ctx, args) => {
-    return await getTimeClockLiveStatus(ctx, args.date);
-  },
+  handler: async (ctx, args) =>
+    await ctx.runQuery(components.ponto.presence.getLiveStatus, {
+      ...args,
+      worksites: await geofencedWorksites(ctx),
+    }),
 });
 
 export const getMonthStats = pontoQuery({
   args: { year: v.number(), month: v.number() },
   returns: timeClockMonthStatsValidator,
-  handler: async (ctx, args) => {
-    return await getTimeClockMonthStats(ctx, args);
-  },
+  handler: async (ctx, args) =>
+    await ctx.runQuery(components.ponto.presence.getMonthStats, {
+      ...args,
+      projectNames: await projectNames(ctx),
+    }),
 });
 
 /**
@@ -95,9 +92,7 @@ export const getMonthStats = pontoQuery({
 export const getMonthIntegrity = pontoQuery({
   args: { year: v.number(), month: v.number() },
   returns: timeClockMonthIntegrityValidator,
-  handler: async (ctx, args) => {
-    return await getTimeClockMonthIntegrity(ctx, args);
-  },
+  handler: async (ctx, args) => await ctx.runQuery(components.ponto.presence.getMonthIntegrity, args),
 });
 
 /**
@@ -107,9 +102,7 @@ export const getMonthIntegrity = pontoQuery({
 export const verifyPunchChain = pontoQuery({
   args: { fromNsr: v.number(), limit: v.optional(v.number()) },
   returns: timeClockChainCheckValidator,
-  handler: async (ctx, args) => {
-    return await checkPunchChain(ctx, args);
-  },
+  handler: async (ctx, args) => await ctx.runQuery(components.ponto.presence.verifyPunchChain, args),
 });
 
 /**
@@ -122,16 +115,10 @@ export const authorizePunchPhoto = internalQuery({
   returns: v.union(
     v.object({ status: v.literal("ok"), storageId: v.id("_storage") }),
     v.object({
-      status: v.union(
-        v.literal("unauthenticated"),
-        v.literal("forbidden"),
-        v.literal("not_found")
-      ),
+      status: v.union(v.literal("unauthenticated"), v.literal("forbidden"), v.literal("not_found")),
     })
   ),
-  handler: async (ctx, args) => {
-    return await authorizeTimeClockPunchPhoto(ctx, args.punchId);
-  },
+  handler: async (ctx, args) => await authorizePhoto(ctx, args.punchId),
 });
 
 // ---------------------------------------------------------------------------
@@ -142,7 +129,7 @@ export const authorizePunchPhoto = internalQuery({
 export const listPendingMissed = pontoQuery({
   args: {},
   returns: v.array(pendingRequestValidator),
-  handler: async (ctx) => await listPendingRequests(ctx),
+  handler: async (ctx) => await ctx.runQuery(components.ponto.review.listPendingMissed, {}),
 });
 
 /**
@@ -152,14 +139,14 @@ export const listPendingMissed = pontoQuery({
 export const getMonthMissedCounts = pontoQuery({
   args: { year: v.number(), month: v.number() },
   returns: monthMissedCountsValidator,
-  handler: async (ctx, args) => await listMonthMissedCounts(ctx, args),
+  handler: async (ctx, args) => await ctx.runQuery(components.ponto.review.getMonthMissedCounts, args),
 });
 
 /** O dia de uma pessoa lido, com o histórico de tratamento. */
 export const getPersonDay = pontoQuery({
-  args: { userId: v.id("users"), date: v.string(), today: v.optional(v.string()) },
+  args: { userId: v.string(), date: v.string(), today: v.optional(v.string()) },
   returns: personDayValidator,
-  handler: async (ctx, args) => await readPersonDay(ctx, args),
+  handler: async (ctx, args) => await ctx.runQuery(components.ponto.review.getPersonDay, args),
 });
 
 /**
@@ -168,30 +155,29 @@ export const getPersonDay = pontoQuery({
  */
 export const reviewMissed = pontoMutation({
   args: {
-    requestId: v.id("clockPunchRequests"),
+    requestId: v.string(),
     revision: v.number(),
     approve: v.boolean(),
     note: v.optional(v.string()),
   },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    await reviewMissedRequest(ctx, ctx.user, args);
-    return null;
-  },
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.review.reviewMissed, { actor: actorOf(ctx.user), ...args }),
 });
 
 /** Inclui um horário que faltou no dia de uma pessoa (com motivo). */
 export const includeMissed = pontoMutation({
   args: {
-    userId: v.id("users"),
+    userId: v.string(),
     date: v.string(),
     role: timeClockDeclarableRole,
     /** Minutos desde 00:00 (Brasília). */
     minute: v.number(),
     reason: v.string(),
   },
-  returns: v.id("clockPunchRequests"),
-  handler: async (ctx, args) => await includeMissedPunch(ctx, ctx.user, args),
+  returns: v.string(),
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.review.includeMissed, { actor: actorOf(ctx.user), ...args }, { person: args.userId, actor: ctx.user }),
 });
 
 /**
@@ -200,16 +186,14 @@ export const includeMissed = pontoMutation({
  */
 export const adjustPunch = pontoMutation({
   args: {
-    punchId: v.id("clockPunches"),
+    punchId: v.string(),
     action: v.union(v.literal("set_role"), v.literal("set_aside"), v.literal("clear")),
     role: v.optional(timeClockDeclarableRole),
     reason: v.string(),
   },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    await applyPunchAdjustment(ctx, ctx.user, args);
-    return null;
-  },
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.review.adjustPunch, { actor: actorOf(ctx.user), ...args }),
 });
 
 // ---------------------------------------------------------------------------
@@ -228,9 +212,7 @@ export const listWorksites = pontoQuery({
       geofence: v.union(projectGeofence, v.null()),
     })
   ),
-  handler: async (ctx) => {
-    return await listTimeClockWorksites(ctx);
-  },
+  handler: async (ctx) => await listTimeClockWorksites(ctx),
 });
 
 /** Define (ou remove, com `geofence: null`) a cerca do ponto de uma obra. */
@@ -260,7 +242,7 @@ export const listClockPeople = pontoQuery({
       login: v.union(v.string(), v.null()),
       clocksIn: v.boolean(),
       /** Horário da pessoa de hoje em diante (`null`: o padrão da empresa). */
-      workScheduleId: v.union(v.id("clockWorkSchedules"), v.null()),
+      workScheduleId: v.union(v.string(), v.null()),
       workScheduleName: v.union(v.string(), v.null()),
       /** Jornada própria antiga (de antes dos horários), enquanto ainda vale. */
       legacySchedule: v.union(timeClockWorkSchedule, v.null()),
@@ -272,9 +254,7 @@ export const listClockPeople = pontoQuery({
       locationNoticeAt: v.union(v.number(), v.null()),
     })
   ),
-  handler: async (ctx) => {
-    return await listTimeClockPeople(ctx);
-  },
+  handler: async (ctx) => await listTimeClockPeople(ctx),
 });
 
 /**
@@ -312,7 +292,7 @@ export const setSharesLocation = pontoMutation({
 export const getTimeClockSettings = pontoQuery({
   args: {},
   returns: timeClockSettingsValidator,
-  handler: async (ctx) => await getTimeClockSettingsView(ctx),
+  handler: async (ctx) => await ctx.runQuery(components.ponto.people.getSettings, {}),
 });
 
 export const updateTimeClockSettings = pontoMutation({
@@ -330,8 +310,6 @@ export const updateTimeClockSettings = pontoMutation({
     reminderWeekdays: v.optional(v.array(v.number())),
   },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    await editTimeClockSettings(ctx, ctx.user, args);
-    return null;
-  },
+  handler: async (ctx, args) =>
+    await mutatePonto(ctx, components.ponto.people.updateSettings, { actor: actorOf(ctx.user), ...args }),
 });

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
-import { setup, withUser } from "./helpers";
+import { setup, withUser, runInPonto } from "./helpers";
 
 // Marcação sem internet: a hora é a do aparelho (a do AFD, com o indicador
 // off-line), e o servidor confere o relógio do aparelho com a referência que
-// o app manda (`@rlpapp/shared/rh/clockSync`), sem mudar nem recusar nada.
+// o app manda (`@upcraft/ponto/clockSync`), sem mudar nem recusar nada.
 
 const DAY = "2026-03-10";
 const at = (label: string) => Date.parse(`${DAY}T${label}-03:00`);
@@ -76,7 +76,7 @@ describe("relógio do aparelho nas marcações sem internet", () => {
     expect(receipt.punchedAt).toBe(declared);
     expect(receipt.timeLabel).toBe("06:55");
     expect(receipt.flags).toEqual(["device_clock"]);
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored?.clockCheck).toMatchObject({
       status: "skewed",
       estimatedAt: at("07:00:00"),
@@ -108,7 +108,7 @@ describe("relógio do aparelho nas marcações sem internet", () => {
       ...POS,
     });
     expect(receipt.flags).toEqual([]);
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored?.clockCheck).toMatchObject({ status: "ok", deviceSkewMs: 0 });
   });
 
@@ -125,7 +125,7 @@ describe("relógio do aparelho nas marcações sem internet", () => {
     });
     expect(receipt.punchedAt).toBe(at("05:30:00"));
     expect(receipt.flags).toEqual(["device_clock"]);
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored?.clockCheck).toMatchObject({ status: "changed", reason: "out_of_bounds" });
   });
 
@@ -139,7 +139,7 @@ describe("relógio do aparelho nas marcações sem internet", () => {
       ...POS,
     });
     expect(receipt.flags).toEqual([]);
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored?.clockCheck).toMatchObject({ status: "unverified", reason: "no_reference" });
     const month = await hr.query(api.timeClock.getMonthIntegrity, { year: 2026, month: 3 });
     expect(month.offlineClock.unverified).toBe(1);
@@ -156,7 +156,7 @@ describe("relógio do aparelho nas marcações sem internet", () => {
     });
     expect(receipt.punchedAt).toBe(at("07:00:00"));
     expect(receipt.flags).toEqual([]);
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored?.clockEvidence).toBeUndefined();
     expect(stored?.clockCheck).toMatchObject({ status: "unverified", reason: "no_evidence" });
     const day = await hr.query(api.timeClock.getPersonDay, { userId, date: DAY, today: DAY });
@@ -177,7 +177,7 @@ describe("relógio do aparelho nas marcações sem internet", () => {
       clockEvidence: { ...evidence(0), capturedElapsedMs: Number.NaN },
       ...POS,
     });
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored?.clockEvidence).toBeUndefined();
     expect(stored?.clockCheck?.reason).toBe("no_evidence");
   });
@@ -192,7 +192,7 @@ describe("relógio do aparelho nas marcações sem internet", () => {
     });
     expect(receipt.punchedAt).toBe(Date.now());
     expect(receipt.flags).toEqual([]);
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored?.clockCheck).toBeUndefined();
     expect(stored?.clockEvidence).toBeUndefined();
     const day = await hr.query(api.timeClock.getPersonDay, { userId, date: DAY, today: DAY });

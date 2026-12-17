@@ -1,7 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { isValidCpf, onlyDigits, type StoredRepIdentity } from "@rlpapp/shared/rh/repFiles";
+import { isValidCpf, onlyDigits, type StoredRepIdentity } from "@upcraft/ponto/repFiles";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -176,8 +175,8 @@ export function PersonCpfDialog({
   onClose,
   onSaved,
 }: {
-  onSaved?: (userId: Id<"users">) => void;
-  person: { userId: Id<"users">; name: string; cpf: string | null } | null;
+  onSaved?: (userId: string) => void;
+  person: { userId: string; name: string; cpf: string | null } | null;
   onClose: () => void;
 }) {
   const setCpf = useMutation(api.timeClockFiles.setPersonCpf);

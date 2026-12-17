@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
+import pontoTest from "@upcraft/ponto/test";
 import schema from "../convex/schema";
 import { DOMAIN_DEPENDENCIES } from "../eslint.config.mjs";
 
@@ -20,6 +21,11 @@ describe("CONTEXT.md", () => {
   test("defines every table", () => {
     const missing = Object.keys(schema.tables).filter((table) => !glossary.includes(`\`${table}\``));
     expect(missing, "tabelas sem verbete em CONTEXT.md").toEqual([]);
+  });
+
+  test("defines every table of the time clock component", () => {
+    const missing = Object.keys(pontoTest.schema.tables).filter((table) => !glossary.includes(`\`${table}\``));
+    expect(missing, "tabelas do componente @upcraft/ponto sem verbete em CONTEXT.md").toEqual([]);
   });
 
   test("lists every model domain in the context map", () => {

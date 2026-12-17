@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { aggregateManDays, derivePosition, toBrtDateKey } from "../convex/model/hr/timeClock";
-import { setup, withUser } from "./helpers";
+import { toBrtDateKey } from "@upcraft/ponto/brt";
+import { setup, withUser, runInPonto } from "./helpers";
 
 /** Relógio fixo em Brasília (a leitura do dia depende do horário). */
 const DAY = "2026-03-10";
@@ -72,42 +72,6 @@ async function seed() {
   await hr.mutation(api.timeClock.updateTimeClockSettings, { duplicateWindowMinutes: 0 });
   return { t, hr, ana, bruno, projectA, projectB };
 }
-
-describe("timeClock lib", () => {
-  test("posição atual vem da última marcação e da obra dentro da cerca", () => {
-    const p = (punchedAt: number, inside: boolean) => ({
-      punchedAt,
-      projectId: "obra-a",
-      projectName: "Obra A",
-      geofenceStatus: inside ? ("inside" as const) : ("outside" as const),
-    });
-    expect(derivePosition([], "absent").status).toBe("absent");
-    expect(derivePosition([p(1, true)], "on_site")).toMatchObject({
-      status: "on_site",
-      projectId: "obra-a",
-      locationExact: true,
-    });
-    expect(derivePosition([p(1, true), p(2, false)], "lunch")).toMatchObject({
-      status: "lunch",
-      projectId: "obra-a",
-      locationExact: false,
-    });
-  });
-
-  test("homem-dia conta uma vez por pessoa e data", () => {
-    const aggregate = aggregateManDays([
-      { date: "2026-01-14", userId: "u1", personName: "Ana", projectId: "a", projectName: "A" },
-      { date: "2026-01-14", userId: "u1", personName: "Ana", projectId: "b", projectName: "B" },
-      { date: "2026-01-15", userId: "u1", personName: "Ana", projectId: "b", projectName: "B" },
-      { date: "2026-01-15", userId: "u2", personName: "Bruno" },
-    ]);
-    expect(aggregate.totalManDays).toBe(3);
-    expect(aggregate.uniquePeople).toBe(2);
-    expect(aggregate.uniqueProjects).toBe(2);
-    expect(aggregate.byPerson[0]).toMatchObject({ userId: "u1", totalDays: 2 });
-    expect(aggregate.byProject.find((row) => row.projectId === undefined)?.totalManDays).toBe(1);
-  });
-});
 
 describe("timeClock: presença", () => {
   test("getDay e getLiveStatus listam quem bate ponto, presentes, ausentes e obras", async () => {
@@ -179,7 +143,7 @@ describe("timeClock: presença", () => {
     const { t, hr, projectA } = await seed();
     const anaId = await userIdOf(t, "ana");
     const brunoId = await userIdOf(t, "bruno");
-    await t.run(async (ctx) => {
+    await runInPonto(t, async (ctx) => {
       const base = {
         firstPunchAt: 0,
         lastPunchAt: 0,

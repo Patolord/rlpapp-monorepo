@@ -8,7 +8,7 @@ import {
   brtMinuteOfDay,
   type ClassifiedDay,
   type WorkSchedule,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import * as Notifications from "expo-notifications";
 
 import { toBrtDateKey } from "@/lib/brt-date";

@@ -3,7 +3,7 @@ import {
   canRequestMissed,
   MISSED_REQUEST_MAX_AGE_DAYS_DEFAULT,
   missedRequestMaxAgeError,
-} from "@rlpapp/shared/rh/missedRequests";
+} from "@upcraft/ponto/missedRequests";
 import { api } from "../convex/_generated/api";
 import { setup, withUser } from "./helpers";
 
