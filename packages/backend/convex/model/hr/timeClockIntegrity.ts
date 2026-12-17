@@ -375,6 +375,19 @@ export async function getTimeClockMonthIntegrity(
     for (const flag of punch.flags) counts.set(flag, (counts.get(flag) ?? 0) + 1);
     flagCounts.set(punch.userId, counts);
   }
+  // Marcações sem internet: a conferência do relógio do aparelho. As de antes
+  // da conferência (sem `clockCheck`) contam como não conferidas.
+  const offlineClock = { total: 0, ok: 0, skewed: 0, changed: 0, unverified: 0 };
+  const clockUnverified = new Map<string, number>();
+  for (const punch of punches) {
+    if (!punch.offline) continue;
+    const status = punch.clockCheck?.status ?? "unverified";
+    offlineClock.total += 1;
+    offlineClock[status] += 1;
+    if (status === "unverified") {
+      clockUnverified.set(punch.userId, (clockUnverified.get(punch.userId) ?? 0) + 1);
+    }
+  }
   const informedCounts = new Map<string, number>();
   for (const request of requests) {
     informedCounts.set(request.userId, (informedCounts.get(request.userId) ?? 0) + 1);
@@ -391,7 +404,9 @@ export async function getTimeClockMonthIntegrity(
     if (user) names.set(userId, user.name);
   }
 
-  const people = [...new Set([...flagCounts.keys(), ...informedCounts.keys()])]
+  const people = [
+    ...new Set([...flagCounts.keys(), ...informedCounts.keys(), ...clockUnverified.keys()]),
+  ]
     .map((userId) => {
       const punchCount = punchCounts.get(userId) ?? 0;
       const informed = informedCounts.get(userId) ?? 0;
@@ -406,6 +421,7 @@ export async function getTimeClockMonthIntegrity(
           flag,
           count: counts!.get(flag)!,
         })),
+        clockUnverified: clockUnverified.get(userId) ?? 0,
       };
     })
     .sort(
@@ -440,6 +456,7 @@ export async function getTimeClockMonthIntegrity(
     punchCount: punches.length,
     informedCount: requests.length,
     flaggedCount: punches.filter((punch) => punch.flags?.length).length,
+    offlineClock,
     people,
     signals,
   };

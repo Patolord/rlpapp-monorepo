@@ -67,6 +67,9 @@ import { uploadPhotos } from "@/lib/upload-photos";
 import { cacheTimeLabel, useCachedQuery } from "@/lib/use-cached-query";
 import { useOnline } from "@/lib/use-online";
 import { usePendingPunches } from "@/lib/use-pending-punches";
+import { captureClock } from "@/lib/server-clock";
+import { useServerClock } from "@/lib/use-server-clock";
+import { ServerClockCaption } from "@/components/ponto/server-clock-caption";
 
 /** A foto vale 5 minutos. */
 const PHOTO_MAX_AGE_MS = 5 * 60 * 1000;
@@ -144,7 +147,9 @@ export function PunchScreen() {
   const toast = useToast();
   const online = useOnline();
   const { userId } = useAuth();
-  const [now, setNow] = useState(() => Date.now());
+  // Relógio da tela: a hora do servidor (o relógio do REP-P), não a do aparelho.
+  const serverClock = useServerClock(online);
+  const now = serverClock.now;
   const today = toBrtDateKey(now);
   // Sem sinal, a tela abre com o último contexto salvo (decisão 21).
   const cachedContext = useCachedQuery(userId ? `punch-context:${userId}` : null, api.timeClockPunch.getContext, { date: today });
@@ -196,12 +201,6 @@ export function PunchScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a assinatura cobre o dia e a jornada
   }, [reminderKey, context?.allowed]);
 
-  // Relógio da tela.
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
 
   const obtainLocation = useCallback(async (): Promise<Position> => {
     setLocation({ status: "loading" });
@@ -222,7 +221,8 @@ export function PunchScreen() {
     obtainLocation().catch(() => undefined);
   }, [rules, obtainLocation]);
 
-  const photoAgeMs = photo ? now - photo.capturedAt : 0;
+  // A foto guarda a hora do aparelho: a idade conta pelo mesmo relógio.
+  const photoAgeMs = photo ? Date.now() - photo.capturedAt : 0;
   const photoExpired = photo !== null && photoAgeMs > PHOTO_MAX_AGE_MS;
   const photoSecondsLeft = photo ? Math.max(0, Math.ceil((PHOTO_MAX_AGE_MS - photoAgeMs) / 1000)) : 0;
 
@@ -359,6 +359,9 @@ export function PunchScreen() {
 
     const clientPunchId = newClientPunchId();
     const capturedAt = Date.now();
+    // Referência para o servidor conferir o relógio do aparelho se a marcação
+    // for para a fila (sem internet).
+    const capturedClock = captureClock();
     const base = {
       clientPunchId,
       capturedAt,
@@ -379,6 +382,7 @@ export function PunchScreen() {
         ...base,
         userId,
         photoUri: photo ? persistPunchPhoto(photo.uri, clientPunchId) : undefined,
+        clock: capturedClock,
       });
       setPhoto(null);
       toast.show(
@@ -467,6 +471,7 @@ export function PunchScreen() {
           <Text style={[type.bodySm, { color: colors.textSecondary }]}>
             {formatDateKey(today)} · Horário de Brasília
           </Text>
+          <ServerClockCaption state={serverClock} />
           {!online ? (
             <Pill label="Sem conexão" tone="warning" icon={<CloudOff size={12} color={tone.warning.fg} />} />
           ) : null}

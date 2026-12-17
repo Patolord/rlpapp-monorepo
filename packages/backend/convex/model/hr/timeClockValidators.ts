@@ -11,6 +11,17 @@ import {
   timeClockWorkSchedule,
   timeClockWorkScheduleKind,
 } from "../../schema/hr";
+import { timeClockOfflineClockReason, timeClockOfflineClockStatus } from "../../schema/hrClock";
+
+/** Conferência do relógio do aparelho numa marcação sem internet (`PunchClockSummary`). */
+export const punchClockSummaryValidator = v.object({
+  status: timeClockOfflineClockStatus,
+  reason: v.union(timeClockOfflineClockReason, v.null()),
+  /** Hora real estimada, "HH:MM:SS" em Brasília. */
+  estimatedTimeLabel: v.union(v.string(), v.null()),
+  /** Hora do aparelho menos a estimada (positivo: aparelho adiantado). */
+  deviceSkewMs: v.union(v.number(), v.null()),
+});
 
 /**
  * Validadores de retorno do painel de ponto (`convex/timeClock.ts`): regras,
@@ -228,6 +239,8 @@ export const dayDetailValidator = v.object({
       hasPhoto: v.boolean(),
       /** Alertas da marcação (vazio nos horários informados). */
       flags: v.array(timeClockPunchFlag),
+      /** Sem internet: a conferência do relógio do aparelho (`null` nas demais). */
+      clockCheck: v.union(punchClockSummaryValidator, v.null()),
     })
   ),
   /** Horários esquecidos deste dia que ficaram de fora ao marcar. */
@@ -380,7 +393,18 @@ export const timeClockMonthIntegrityValidator = v.object({
   punchCount: v.number(),
   informedCount: v.number(),
   flaggedCount: v.number(),
-  /** Pessoas com horário informado ou marcação com alerta no mês. */
+  /**
+   * Marcações sem internet do mês pela conferência do relógio do aparelho
+   * (divergente e mexido também levam o alerta "Relógio do aparelho divergente").
+   */
+  offlineClock: v.object({
+    total: v.number(),
+    ok: v.number(),
+    skewed: v.number(),
+    changed: v.number(),
+    unverified: v.number(),
+  }),
+  /** Pessoas com horário informado, marcação com alerta ou relógio não conferido no mês. */
   people: v.array(
     v.object({
       userId: v.id("users"),
@@ -390,6 +414,8 @@ export const timeClockMonthIntegrityValidator = v.object({
       /** Horários informados sobre tudo o que conta (0 a 1). */
       informedShare: v.number(),
       flags: v.array(v.object({ flag: timeClockPunchFlag, count: v.number() })),
+      /** Marcações sem internet com o relógio do aparelho não conferido. */
+      clockUnverified: v.number(),
     })
   ),
   signals: v.array(

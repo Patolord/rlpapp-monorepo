@@ -4,6 +4,7 @@ import { CalendarDays, CalendarRange, Clock, Radio, Settings } from "lucide-reac
 import { AuthShell } from "@/components/auth-shell";
 import { cn } from "@/lib/utils";
 import { PermissionGate } from "@/components/role-area-gate";
+import { ServerClockAlert } from "@/components/rh/time-clock/server-clock-card";
 
 export const Route = createFileRoute("/rh/ponto")({
   component: () => (
@@ -52,6 +53,7 @@ function PontoLayout() {
             ))}
           </nav>
         </div>
+        <ServerClockAlert />
         <Outlet />
       </div>
     </AuthShell>

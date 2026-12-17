@@ -29,6 +29,7 @@ import { LocationSharingCell } from "./location-sharing-cell";
 import { MissedRequestsCard } from "./missed-requests-card";
 import { RemindersCard } from "./reminders-card";
 import { RepEventsCard } from "./rep-events-card";
+import { ServerClockCard } from "./server-clock-card";
 import { PersonCpfDialog, RepIdentityCard } from "./rep-identity-card";
 import { PersonScheduleSelect } from "./person-schedule-select";
 import { SigningCertificateCard } from "./signing-certificate-card";
@@ -52,6 +53,7 @@ export function TimeClockSettingsView() {
       <RepIdentityCard canWrite={canWrite} />
       <SigningCertificateCard />
       <RepEventsCard canWrite={canWrite} />
+      <ServerClockCard />
     </div>
   );
 }

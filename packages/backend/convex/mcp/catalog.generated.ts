@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 61 módulos, 480 funções públicas.
+// 62 módulos, 482 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -58,12 +58,13 @@ import * as m51 from "../technicianActivity";
 import * as m52 from "../technicianPortal";
 import * as m53 from "../timeClock";
 import * as m54 from "../timeClockFiles";
-import * as m55 from "../timeClockLocation";
-import * as m56 from "../timeClockPunch";
-import * as m57 from "../timeClockSchedules";
-import * as m58 from "../timeClockSheet";
-import * as m59 from "../towers";
-import * as m60 from "../users";
+import * as m55 from "../timeClockHoraLegal";
+import * as m56 from "../timeClockLocation";
+import * as m57 from "../timeClockPunch";
+import * as m58 from "../timeClockSchedules";
+import * as m59 from "../timeClockSheet";
+import * as m60 from "../towers";
+import * as m61 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -129,12 +130,13 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   technicianPortal: m52,
   timeClock: m53,
   timeClockFiles: m54,
-  timeClockLocation: m55,
-  timeClockPunch: m56,
-  timeClockSchedules: m57,
-  timeClockSheet: m58,
-  towers: m59,
-  users: m60,
+  timeClockHoraLegal: m55,
+  timeClockLocation: m56,
+  timeClockPunch: m57,
+  timeClockSchedules: m58,
+  timeClockSheet: m59,
+  towers: m60,
+  users: m61,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -571,6 +573,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockFiles:recordSensitiveEvent": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockFiles:saveRepIdentity": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockFiles:setPersonCpf": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockHoraLegal:status": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockLocation:acknowledgeNotice": { kind: "permission", permission: "ponto.registrar" },
   "timeClockLocation:getMine": { kind: "authenticated" },
   "timeClockLocation:listLive": { kind: "permission", permission: "rh.ponto.localizacao" },
@@ -584,6 +587,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockPunch:myReceipt": { kind: "authenticated" },
   "timeClockPunch:register": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:requestMissed": { kind: "permission", permission: "ponto.registrar" },
+  "timeClockPunch:serverTime": { kind: "authenticated" },
   "timeClockSchedules:assign": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockSchedules:create": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockSchedules:list": { kind: "permission", permission: "rh.ponto.read" },

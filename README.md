@@ -123,9 +123,40 @@ integração externa; a única configuração de servidor é o certificado de as
   cada mudança da identificação do empregador (Configurações → Arquivos fiscais), "5" quando
   alguém passa a bater ponto ou deixa de bater (I/E) ou muda de nome (A) ou de CPF (E + I) e "6"
   para os eventos sensíveis que o RH registra em Configurações → Eventos do REP (serviço
-  indisponível "08", disponível "07", retorno de energia "02"). O relógio é o do servidor, então
-  não há registro "4". O AFD do período sai com tudo isso em ordem de NSR e o trailer conta cada
-  tipo.
+  indisponível "08", disponível "07", retorno de energia "02"). O relógio é o do servidor, que o
+  REP-P só confere (abaixo) e nunca ajusta, então não há registro "4". O AFD do período sai com
+  tudo isso em ordem de NSR e o trailer conta cada tipo.
+- **Relógio e Hora Legal** (Anexo IX, itens 2 a 5; regras em `@rlpapp/shared/rh/clockSync`):
+  - *Servidor*: a Portaria pede relógio sincronizado com a Hora Legal Brasileira (HLB) do
+    Observatório Nacional, com no máximo 30 s de diferença. O relógio do REP-P é o do servidor do
+    Convex (sincronizado pela infraestrutura). O cron `ponto: conferir hora legal` lê a hora do
+    ON de hora em hora e grava a diferença (`clockServerTimeChecks`, guardada 5 anos;
+    `model/hr/timeClockHoraLegal.ts`). Funções do Convex não falam NTP (UDP), então a leitura é
+    por HTTP: o relógio da página "Hora Legal Brasileira" da Divisão Serviço da Hora do ON
+    (`http://www.horalegalbrasil.mct.on.br/RelogioServidor.php`, segundos Unix; o ON não tem
+    HTTPS nesse serviço) e, se ele falhar, o cabeçalho `Date` do HTTPS do NTP.br. Erro da
+    leitura: meia ida e volta mais meio segundo. Acima de 30 s, ou com 3 conferências seguidas
+    sem leitura, ou sem conferência há mais de 3 h, o painel do ponto mostra um aviso no topo de
+    todas as abas; o histórico fica em Configurações → Relógio do REP-P. Nada disso muda ou
+    bloqueia marcação. Como o sistema não ajusta o relógio (nem há quem o ajuste), não existe
+    evento de ajuste para o registro "4": uma diferença acima do limite é problema de
+    infraestrutura, tratado pelo suporte.
+  - *App*: o relógio da tela de marcação é a hora do servidor, o relógio do celular corrigido pela
+    diferença medida numa ida e volta (`timeClockPunch.serverTime`, ao abrir a tela, quando a
+    internet volta e a cada 5 min). Sem conferência desde que o app abriu, a tela avisa e usa a
+    última diferença salva no aparelho; sem nenhuma, mostra o relógio do celular e diz que não foi
+    conferido.
+  - *Marcação sem internet*: a hora continua a do celular (é o que o AFD grava, com o indicador
+    off-line). O app guarda com ela o relógio monotônico (`performance.now()`), a execução do app
+    e a última diferença para o servidor, e manda na hora do envio a hora do celular e o
+    monotônico de novo. O servidor estima a hora real e os limites em que ela cabe
+    (`clockPunches.clockCheck`, ao lado da marcação): relógio do celular mais de 30 s errado
+    ("divergente") ou hora fora dos limites ("mexido") ganham o alerta "Relógio do aparelho
+    divergente"; o RH vê a hora estimada no dia da pessoa e a contagem em Mensal → Integridade. O
+    monotônico pode parar com o celular dormindo, por isso só vale como limite (o tempo real nunca
+    é menor); um relógio que não para (`elapsedRealtime` do Android) exigiria módulo nativo e
+    build novo, e não foi preciso. Versões antigas do app não mandam a referência: a marcação
+    entra igual e aparece como "não conferida". Funciona por atualização OTA, sem build novo.
 - **Comprovante** (art. 79): a resposta da marcação traz o "Comprovante de Registro de Ponto do
   Trabalhador" (NSR, empregador com CNPJ e CNO/CAEPF como estava na marcação, local, pessoa e CPF,
   data e hora com fuso, registro no INPI e o hash), mostrado no app logo depois de marcar; depois,

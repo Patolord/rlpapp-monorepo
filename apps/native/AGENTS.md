@@ -75,6 +75,10 @@ final e apaga a posição no almoço, na saída e no prazo.
   catálogo em `lib/capture-catalog.ts` para conferir duplicatas sem sinal;
   envio: `components/offline-sync.tsx`.
 - Leitura com cópia no aparelho: `lib/use-cached-query.ts` (devolve também a hora da cópia).
+- Hora do servidor: `lib/server-clock.ts` (diferença servidor ↔ aparelho, relógio monotônico e
+  a referência que a marcação da fila leva para o servidor conferir o relógio do aparelho) e
+  `lib/use-server-clock.ts` (relógio da tela de marcação). Não use `Date.now()` para mostrar a
+  hora do ponto; o `capturedAt` da marcação continua sendo o relógio do aparelho.
 
 ## Verificação
 

@@ -11,6 +11,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { DeclarableRole, PunchSlot } from "@rlpapp/shared/rh/pontoDay";
 import { Directory, File, Paths } from "expo-file-system";
 
+import type { CapturedClock } from "@/lib/server-clock";
+
 export interface PendingPunch {
   clientPunchId: string;
   /** Usuário (Clerk `userId`) que fez a marcação. */
@@ -33,6 +35,12 @@ export interface PendingPunch {
   missed?: Array<{ role: PunchSlot; minute: number }>;
   /** Justificativa dos horários esquecidos (sem ela, o servidor os deixa de fora). */
   missedReason?: string;
+  /**
+   * Referência de horário na captura (relógio monotônico, execução do app e
+   * última diferença para o servidor). Itens gravados por versões antigas não
+   * têm; o servidor marca a marcação como "não conferida".
+   */
+  clock?: CapturedClock;
   error?: string;
 }
 

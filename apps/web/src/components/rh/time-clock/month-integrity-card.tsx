@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
 import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
+import { OFFLINE_CLOCK_STATUS_LABELS } from "@rlpapp/shared/rh/clockSync";
 import type { FunctionReturnType } from "convex/server";
 import { useConvex, useQuery } from "convex/react";
 import { Copy, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -264,6 +265,18 @@ function MonthIntegrityContent({ year, month }: { year: number; month: number })
                   : ""}{" "}
                 · {data.flaggedCount} com alerta
               </p>
+              {data.offlineClock.total > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {data.offlineClock.total} sem internet: {data.offlineClock.ok} com o relógio do
+                  aparelho conferido
+                  {data.offlineClock.skewed > 0 ? ` · ${data.offlineClock.skewed} com o relógio divergente` : ""}
+                  {data.offlineClock.changed > 0 ? ` · ${data.offlineClock.changed} com o relógio mexido` : ""}
+                  {data.offlineClock.unverified > 0
+                    ? ` · ${data.offlineClock.unverified} sem conferência (versão antiga do app ou sem referência)`
+                    : ""}
+                  . A hora dessas marcações é a do aparelho; a estimada aparece no dia da pessoa.
+                </p>
+              ) : null}
               {data.signals.length > 0 ? (
                 <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
                   <div className="flex items-center gap-2 text-sm font-medium">
@@ -318,6 +331,14 @@ function MonthIntegrityContent({ year, month }: { year: number; month: number })
                               {PUNCH_FLAG_LABELS[item.flag]} × {item.count}
                             </Badge>
                           ))}
+                          {person.clockUnverified > 0 ? (
+                            <Badge
+                              variant="muted"
+                              title="Marcações sem internet em que o relógio do aparelho não pôde ser conferido."
+                            >
+                              {OFFLINE_CLOCK_STATUS_LABELS.unverified} × {person.clockUnverified}
+                            </Badge>
+                          ) : null}
                         </div>
                       </TableCell>
                     </TableRow>

@@ -14,7 +14,7 @@
 
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
-import { authedQuery, registrarPontoMutation, requireUser } from "./lib/rbac";
+import { authedMutation, authedQuery, registrarPontoMutation, requireUser } from "./lib/rbac";
 import {
   getPunchContext,
   listMyDays,
@@ -34,6 +34,7 @@ import {
   timeClockRoleBasis,
   timeClockWorkSchedule,
 } from "./schema/hr";
+import { timeClockOfflineClockEvidence } from "./schema/hrClock";
 
 // ---------------------------------------------------------------------------
 // Validadores
@@ -214,6 +215,18 @@ export const cancelRequest = registrarPontoMutation({
   },
 });
 
+/**
+ * Hora do servidor (o relógio do REP-P), para o app mostrar a hora certa e
+ * guardar a diferença do relógio do aparelho (Anexo IX, item 3). Mutação, não
+ * query: a resposta de uma query fica em cache e a hora seria velha. Não grava
+ * nada.
+ */
+export const serverTime = authedMutation({
+  args: {},
+  returns: v.number(),
+  handler: async () => Date.now(),
+});
+
 /** URL de upload da foto da marcação (Convex Storage). */
 export const generatePhotoUploadUrl = registrarPontoMutation({
   args: {},
@@ -246,6 +259,11 @@ export const register = registrarPontoMutation({
     missed: v.optional(v.array(v.object({ role: timeClockPunchKind, minute: v.number() }))),
     /** Justificativa dos horários esquecidos; sem ela, eles ficam de fora. */
     missedReason: v.optional(v.string()),
+    /**
+     * Só sem internet: referência para conferir o relógio do aparelho (as
+     * versões antigas do app não mandam e a marcação fica "não conferida").
+     */
+    clockEvidence: v.optional(timeClockOfflineClockEvidence),
   },
   returns: receiptValidator,
   handler: async (ctx, args) => await registerPunch(ctx, ctx.user, args),
