@@ -13,8 +13,11 @@ import {
   updatePurchaseOrder,
   upsertPurchaseOrder,
 } from "./model/procurement/purchaseOrders";
-import { setPurchaseOrderPdf } from "./model/procurement/purchaseOrderPdf";
 import { setPurchaseOrderStatus } from "./model/procurement/purchaseOrderStatus";
+import {
+  discardPurchaseOrderPdfUpload,
+  setPurchaseOrderPdf,
+} from "./model/procurement/purchaseOrderPdf";
 import {
   getPurchaseOrder,
   listPurchaseOrders,
@@ -77,7 +80,10 @@ const keyedOrderArgs = {
   ...orderFieldArgs,
 };
 
-/** Emite uma OC no app. Sem `number`, recebe o próximo da sequência. */
+/**
+ * Emite uma OC no app. Sem `number`, recebe o próximo da sequência. Emitir já
+ * autorizada exige `compras.autorizar`.
+ */
 export const create = ordensCompraMutation({
   args: { ...orderFieldArgs, number: v.optional(v.string()) },
   returns: v.object({
@@ -93,7 +99,9 @@ export const create = ordensCompraMutation({
 /**
  * Cria a OC deste número nesta obra ou, se já existe, aplica os campos
  * informados (os omitidos ficam como estão). `warnings` avisa sem impedir:
- * o mesmo número em outra obra, datas fora de ordem.
+ * o mesmo número em outra obra, datas fora de ordem. Lançar a OC já autorizada
+ * exige `compras.autorizar`, exceto as emitidas antes de 01/01/2027 (carga
+ * da planilha, autorizadas fora do app).
  */
 export const upsert = ordensCompraMutation({
   args: keyedOrderArgs,
@@ -112,7 +120,8 @@ export const upsert = ordensCompraMutation({
  * Carga em lote, até 100 OCs por chamada, com o resultado de cada uma
  * (`created`, `updated`, `unchanged` ou `error` com a mensagem): um item
  * recusado não impede os outros. Só OCs emitidas antes de 01/01/2027; dali em
- * diante a OC nasce no app.
+ * diante a OC nasce no app. Por serem dessa época, entram já autorizadas sem
+ * pedir `compras.autorizar`.
  */
 export const bulkUpsert = ordensCompraMutation({
   args: { items: v.array(v.object(keyedOrderArgs)) },
@@ -136,7 +145,10 @@ export const bulkUpsert = ordensCompraMutation({
   },
 });
 
-/** Edição pelo app. Omitido mantém; `null` apaga o campo opcional. */
+/**
+ * Edição pelo app. Omitido mantém; `null` apaga o campo opcional. Preencher
+ * ou trocar a data ou o autor da autorização exige `compras.autorizar`.
+ */
 export const update = ordensCompraMutation({
   args: {
     purchaseOrderId: v.id("purchaseOrders"),
@@ -171,6 +183,7 @@ export const update = ordensCompraMutation({
 /**
  * Muda o status pelo fluxo: rascunho → aguardando autorização → autorizada →
  * entregue → faturada (cancelar antes de faturar; voltar um passo corrige).
+ * Autorizar exige também a permissão `compras.autorizar`.
  * `at` é a data do evento (padrão: agora) e `by` quem autorizou ou recebeu
  * (padrão: quem chama). Faturar exige `invoiceNumber`, se a OC ainda não tem.
  */
@@ -208,6 +221,20 @@ export const setPdf = ordensCompraMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await setPurchaseOrderPdf(ctx, ctx.user, args);
+    return null;
+  },
+});
+
+/**
+ * Apaga um PDF enviado por `generatePdfUploadUrl` que não chegou a ser
+ * anexado (o `setPdf` falhou). Recusa o arquivo que já é o PDF de uma OC e o
+ * enviado há mais de um dia.
+ */
+export const discardPdfUpload = ordensCompraMutation({
+  args: { storageId: v.id("_storage") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await discardPurchaseOrderPdfUpload(ctx, args.storageId);
     return null;
   },
 });

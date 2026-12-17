@@ -127,6 +127,7 @@ export const PERMISSIONS = [
   "suprimentos.read",
   "compras.read",
   "compras.write",
+  "compras.autorizar",
   "materiais.write",
   "fornecedores.write",
   "precos.write",
@@ -188,6 +189,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "suprimentos.read": "Ver catálogo de suprimentos",
   "compras.read": "Área de Compras",
   "compras.write": "Emitir ordens de compra",
+  "compras.autorizar": "Autorizar ordens de compra",
   "materiais.write": "Editar materiais",
   "fornecedores.write": "Editar fornecedores",
   "precos.write": "Registrar e revisar preços",
@@ -248,7 +250,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "compras.read":
     "Painel de Compras, fila de revisão de preços e as ordens de compra (OCs) de todas as obras.",
   "compras.write":
-    "Emitir, editar, autorizar e dar baixa em ordens de compra (OCs) e anexar o PDF da OC.",
+    "Emitir, editar e dar baixa em ordens de compra (OCs) e anexar o PDF da OC.",
+  "compras.autorizar":
+    "Autorizar ordens de compra (OCs): passar a OC para Autorizada e registrar quem autorizou.",
   "materiais.write":
     "Cadastrar, editar e mesclar materiais; políticas de reposição.",
   "fornecedores.write": "Cadastrar e editar fornecedores e o que oferecem.",
@@ -341,6 +345,7 @@ export const PERMISSION_GROUPS: readonly {
       "suprimentos.read",
       "compras.read",
       "compras.write",
+      "compras.autorizar",
       "materiais.write",
       "fornecedores.write",
       "precos.write",
@@ -415,6 +420,7 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "cadastros.write": ["cadastros.read"],
   "compras.read": ["suprimentos.read"],
   "compras.write": ["compras.read"],
+  "compras.autorizar": ["compras.write"],
   "materiais.write": ["suprimentos.read"],
   "fornecedores.write": ["suprimentos.read"],
   "precos.write": ["compras.read"],
@@ -486,6 +492,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: ALL_ACCESS,
   engenheiro: ENGINEERING,
   engenharia: ENGINEERING,
+  // Compras emite a OC, mas não a autoriza: "compras.autorizar" vem da
+  // diretoria/administração ou de ajuste individual (quem emite não aprova a
+  // própria compra).
   compras: [
     "suprimentos.read",
     "compras.read",
@@ -549,6 +558,7 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "suprimentos.read": "Acesso restrito à engenharia ou compras",
   "compras.read": "Acesso restrito à área de compras",
   "compras.write": "Seu usuário não pode emitir ou editar ordens de compra",
+  "compras.autorizar": "Seu usuário não pode autorizar ordens de compra",
   "materiais.write": "Seu usuário não pode editar materiais",
   "fornecedores.write": "Seu usuário não pode editar fornecedores",
   "precos.write": "Seu usuário não pode registrar ou revisar preços",

@@ -22,6 +22,7 @@ import {
   readExternalRef,
   type ExternalRefInput,
 } from "../kernel/externalRef";
+import { assertMayWritePurchaseOrderAuthorization } from "./purchaseOrderAuthorization";
 import {
   assertIssuedYearMatchesNumber,
   assertPurchaseOrderAmount,
@@ -41,8 +42,9 @@ import { resolveStatus } from "./purchaseOrderStatus";
 
 /**
  * Ordens de compra (OCs): emitir no app, carregar da planilha de compras
- * (`upsert`/`bulkUpsert`, chave número + obra), mudar o status e anexar o PDF.
- * As regras de cada campo estão em purchaseOrderRules.ts; a leitura, em
+ * (`upsert`/`bulkUpsert`, chave número + obra) e mudar o status. As regras de
+ * cada campo estão em purchaseOrderRules.ts; quem pode autorizar, em
+ * purchaseOrderAuthorization.ts; o PDF, em purchaseOrderPdf.ts; a leitura, em
  * purchaseOrderQueries.ts.
  */
 
@@ -404,6 +406,7 @@ export async function createPurchaseOrder(
     ? readPurchaseOrderNumber(input.number).number
     : await nextPurchaseOrderNumber(ctx, now);
   const { values, project, warnings } = await preparePurchaseOrder(ctx, input, number, null, now);
+  assertMayWritePurchaseOrderAuthorization(user, null, values, { historicalLoad: false });
   if (await findPurchaseOrder(ctx, values.number, project._id)) {
     throw alreadyExists(
       `A OC ${values.number} já está lançada na obra ${project.legacyNumber ?? project.name}`
@@ -441,6 +444,10 @@ export async function upsertPurchaseOrder(
     existing,
     now
   );
+  // Caminho de carga: OCs da época da planilha entram já autorizadas.
+  assertMayWritePurchaseOrderAuthorization(user, existing, prepared.values, {
+    historicalLoad: true,
+  });
   if (!existing) {
     const purchaseOrderId = await insertPurchaseOrder(ctx, user, prepared.values, now);
     return { purchaseOrderId, created: true, changed: true, warnings: prepared.warnings };
@@ -544,6 +551,7 @@ export async function updatePurchaseOrder(
     existing,
     now
   );
+  assertMayWritePurchaseOrderAuthorization(user, existing, values, { historicalLoad: false });
   const clash = await findPurchaseOrder(ctx, values.number, project._id);
   if (clash && clash._id !== existing._id) {
     throw alreadyExists(

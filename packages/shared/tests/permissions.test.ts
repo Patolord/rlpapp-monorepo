@@ -322,6 +322,29 @@ describe("ajustes individuais", () => {
     }
   });
 
+  test("autorizar OC: só diretoria e administração por padrão, ou ajuste individual", () => {
+    expect(hasPermission({ roles: ["compras"] }, "compras.autorizar")).toBe(false);
+    expect(hasPermission({ roles: ["admin"] }, "compras.autorizar")).toBe(true);
+    expect(hasPermission({ roles: ["director"] }, "compras.autorizar")).toBe(true);
+    expect(
+      hasPermission({ roles: ["compras"], permissionGrants: ["compras.autorizar"] }, "compras.autorizar")
+    ).toBe(true);
+    // Concedida a quem não é de compras, traz junto emitir e ver as OCs.
+    expect(getPermissions({ roles: [], permissionGrants: ["compras.autorizar"] })).toEqual([
+      "suprimentos.read",
+      "compras.read",
+      "compras.write",
+      "compras.autorizar",
+    ]);
+    // Sem poder emitir, também não autoriza.
+    expect(
+      hasPermission(
+        { roles: ["admin"], permissionDenials: ["compras.write"] },
+        "compras.autorizar"
+      )
+    ).toBe(false);
+  });
+
   test("técnico com uma funcionalidade de engenharia", () => {
     const subject: AccessSubject = {
       roles: ["qr_operator"],
