@@ -7,11 +7,14 @@ import {
   punchReceiptText,
   type PunchReceiptData,
 } from "@rlpapp/shared/rh/punchReceipt";
-import { useQuery } from "convex/react";
+import { useAction, useQuery } from "convex/react";
+import { useState } from "react";
 import { Platform, Share, StyleSheet, Text, View } from "react-native";
 
-import { AppButton, LoadingState, Sheet } from "@/components/ui";
+import { AppButton, LoadingState, Sheet, useToast } from "@/components/ui";
+import { getErrorMessage } from "@/lib/errors";
 import { colors, space, type } from "@/lib/theme";
+import { sharePunchReceiptPdf } from "@/lib/time-sheet-pdf";
 
 /**
  * Comprovante de Registro de Ponto do Trabalhador (art. 79 da Portaria 671):
@@ -40,6 +43,42 @@ export function ComprovanteRows({ data }: { data: PunchReceiptData }) {
   );
 }
 
+/**
+ * O comprovante em PDF assinado (PAdES) pelo servidor, aberto no "Compartilhar"
+ * do celular (art. 80: a pessoa extrai o comprovante). Sem o certificado
+ * configurado, sai sem assinatura e o app avisa.
+ */
+export function ComprovantePdfButton({ punchId, block }: { punchId: Id<"clockPunches">; block?: boolean }) {
+  const toast = useToast();
+  const renderReceipt = useAction(api.timeClockSigning.receiptPdf);
+  const [busy, setBusy] = useState(false);
+
+  async function share() {
+    setBusy(true);
+    try {
+      const { fileName, bytes, warning } = await renderReceipt({ punchId });
+      await sharePunchReceiptPdf(bytes, fileName);
+      if (warning) toast.show(warning);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Não foi possível gerar o PDF do comprovante"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AppButton
+      label="Baixar PDF"
+      variant="secondary"
+      trailing={null}
+      loading={busy}
+      loadingLabel="Gerando PDF…"
+      block={block}
+      onPress={() => void share()}
+    />
+  );
+}
+
 /** O comprovante de uma marcação já feita (Minhas marcações e marcações de hoje). */
 export function ComprovanteSheet({
   punchId,
@@ -55,13 +94,21 @@ export function ComprovanteSheet({
       onClose={onClose}
       title="Comprovante"
       footer={
-        data ? (
-          <AppButton
-            label="Compartilhar"
-            variant="secondary"
-            trailing={null}
-            onPress={() => void Share.share({ message: punchReceiptText(data) })}
-          />
+        data && punchId ? (
+          <View style={styles.footer}>
+            <View style={styles.footerButton}>
+              <ComprovantePdfButton punchId={punchId} block />
+            </View>
+            <View style={styles.footerButton}>
+              <AppButton
+                label="Compartilhar texto"
+                variant="ghost"
+                trailing={null}
+                block
+                onPress={() => void Share.share({ message: punchReceiptText(data) })}
+              />
+            </View>
+          </View>
         ) : undefined
       }
     >
@@ -72,6 +119,8 @@ export function ComprovanteSheet({
 
 const styles = StyleSheet.create({
   row: { gap: 1 },
+  footer: { flexDirection: "row", gap: space.sm },
+  footerButton: { flex: 1 },
   hash: {
     ...type.caption,
     color: colors.textMuted,

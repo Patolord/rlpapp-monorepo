@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { CheckCircle2 } from "lucide-react-native";
 import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { ComprovanteRows } from "@/components/ponto/punch-comprovante";
+import { ComprovantePdfButton, ComprovanteRows } from "@/components/ponto/punch-comprovante";
 
 import { AppButton } from "@/components/ui";
 import { formatDateKey } from "@/lib/brt-date";
@@ -67,6 +67,7 @@ export function ReceiptModal({ receipt, onClose }: { receipt: Receipt | null; on
                 ) : null}
               </View>
               <ComprovanteRows data={receipt.comprovante} />
+              <ComprovantePdfButton punchId={receipt.punchId} />
             </ScrollView>
           ) : null}
           <AppButton label="Ok" onPress={onClose} trailing={null} />

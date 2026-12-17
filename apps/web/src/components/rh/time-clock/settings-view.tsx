@@ -31,6 +31,7 @@ import { RemindersCard } from "./reminders-card";
 import { RepEventsCard } from "./rep-events-card";
 import { PersonCpfDialog, RepIdentityCard } from "./rep-identity-card";
 import { PersonScheduleSelect } from "./person-schedule-select";
+import { SigningCertificateCard } from "./signing-certificate-card";
 import { WorksitesCard } from "./worksites-card";
 
 export function TimeClockSettingsView() {
@@ -49,6 +50,7 @@ export function TimeClockSettingsView() {
       <MissedRequestsCard canWrite={canWrite} />
       <RemindersCard canWrite={canWrite} />
       <RepIdentityCard canWrite={canWrite} />
+      <SigningCertificateCard />
       <RepEventsCard canWrite={canWrite} />
     </div>
   );

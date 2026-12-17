@@ -202,9 +202,8 @@ export function resolveRepIdentity(stored: StoredRepIdentity | null): {
   if (!developerEmail) aejBlocking.push("Para o AEJ, informe o e-mail do desenvolvedor do programa em Configurar.");
   const inpiNumber = onlyDigits(stored?.inpiNumber);
   if (!inpiNumber) unofficial.push("Sem o número de registro do programa no INPI.");
-  unofficial.push(
-    "O fabricante ou desenvolvedor do REP assina o AFD e o desenvolvedor do programa de tratamento de ponto assina o AEJ. Cada responsável usa seu certificado ICP-Brasil e gera a assinatura em arquivo separado (.p7s)."
-  );
+  // A assinatura (.p7s com o certificado da desenvolvedora) é feita no servidor
+  // a cada download; o estado do certificado fica em `@rlpapp/shared/rh/repSignature`.
   if (!employerDocument || !employerName) {
     return { employer: null, developer: null, blocking, aejBlocking, unofficial };
   }

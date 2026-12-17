@@ -589,7 +589,10 @@ in Minhas marcações). Code: `@rlpapp/shared/rh/punchReceipt`,
 `model/hr/timeClockReceipt.ts`, `timeClockPunch.myReceipt`.
 What Portaria 671 art. 79 requires for each punch: NSR, employer (as in the
 last record "2" before it), place, person and CPF, date and time, INPI number
-and the AFD hash. The signed PDF (PAdES) is built from the same data.
+and the AFD hash. The PDF ("Baixar PDF" in the app, the download button in the
+person's day on the panel; `timeClockSigning.receiptPdf`,
+`model/hr/timeClockReceiptPdf.ts`) is built on request from the same rows and
+signed in PAdES with the REP signing certificate; it is never stored.
 
 ### Clock day
 UI: not named ("homem-dia" report). Code: `clockDays`.
@@ -661,10 +664,11 @@ UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:
 The files the labor inspection and the courts ask for (Portaria 671): the AFD
 lists every punch with its NSR and a SHA-256 chain, the AEJ lists the punches
 read as entry or exit, the informed times and the contracted hours. They are
-official only with the program registered at the INPI and a `.p7s` signature
-made outside the app with an ICP-Brasil certificate. The REP manufacturer
-or developer signs the AFD and the time processing software developer signs
-the AEJ. The AFD carries, in NSR order, the punches (record "7", with the
+official only with the program registered at the INPI and signed by the
+developer: the server builds each file (`timeClockSigning.afdFile`,
+`aejFile`) and delivers it with a detached CAdES signature (`.p7s`, the file
+name plus ".p7s") made with the REP signing certificate over the exact bytes
+downloaded. The AFD carries, in NSR order, the punches (record "7", with the
 hash stored at punch time) and the REP events (records "2", "5", "6") of the
 period; a punch recorded without a CPF goes out with zeros and a warning.
 
@@ -678,8 +682,25 @@ registered (with NSR) and as treated (included and disregarded, with the
 reason), the worked duration and the month totals. The treated punches come
 from the same reading as the AEJ (`fiscalDayItems`, `aejDayMarks`), so the two
 never disagree. HR sees anyone's; each person sees only their own. The PDF is
-built on the server so an electronic signature can be added to it later.
+built on the server and signed in PAdES with the REP signing certificate (art.
+84 does not require it).
 Avoid: folha de ponto, cartão de ponto.
+
+### REP signing certificate
+UI: "Certificado de assinatura" (Ponto → Configurações). Code:
+`model/hr/timeClockSigning.ts`, `timeClockSigning.certificateStatus`,
+`@rlpapp/shared/rh/repSignature`; the cryptography in `lib/cms.ts`,
+`lib/pades.ts`, `lib/signingCertificate.ts`.
+The ICP-Brasil A1 certificate (e-CNPJ) of the REP-P developer (UpCraftCrew)
+that signs the outputs of the REP (Portaria 671, arts. 86 to 88): the punch
+receipt PDF in PAdES, the AFD and the AEJ with a detached CAdES `.p7s`, and
+the timesheet PDF. It lives only in the deployment's environment variables
+(`PONTO_SIGNING_PFX_BASE64`, continued in `_2`/`_3`, and
+`PONTO_SIGNING_PFX_PASSWORD`) and is read only inside Node actions; the panel
+sees its holder, CNPJ, issuer and validity, never the key. Without it (or
+expired, or unreadable) every file still downloads, unsigned, with a warning
+("Arquivo sem assinatura: ...").
+Avoid: certificado da empresa (it is the developer's, not RLP's).
 
 ### Live location
 UI: "Localização em serviço" (app: card na tela de ponto; painel: Ponto →

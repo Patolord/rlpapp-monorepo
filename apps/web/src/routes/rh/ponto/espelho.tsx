@@ -85,8 +85,9 @@ function TimeSheetPage() {
     if (!userId) return;
     setDownloading(true);
     try {
-      const { fileName, bytes } = await renderPdf({ userId, year, month });
+      const { fileName, bytes, warning } = await renderPdf({ userId, year, month });
       downloadBlob(new Blob([bytes], { type: "application/pdf" }), fileName);
+      if (warning) toast.warning(warning);
     } catch (error) {
       toast.error(getErrorMessage(error, "Não foi possível gerar o PDF"));
     } finally {

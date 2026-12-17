@@ -14,6 +14,7 @@ import type { PunchReceiptData } from "@rlpapp/shared/rh/punchReceipt";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { notFound } from "../../lib/domainErrors";
+import { hasPermission } from "../../lib/rbac";
 import { latestEmployerEvent } from "./timeClockArp";
 import { getRepIdentity } from "./timeClockDb";
 
@@ -52,6 +53,32 @@ export async function buildPunchReceiptData(
     punchedAt: punch.punchedAt,
     inpiNumber: identity?.inpiNumber ?? null,
     hash: punch.afdHash ?? null,
+  };
+}
+
+/**
+ * Dados do PDF do comprovante: a própria pessoa vê só as suas marcações; o RH
+ * (`rh.ponto.read`) vê o de qualquer marcação. Vai junto a desenvolvedora do
+ * REP-P (configurada em Arquivos fiscais), para o rodapé do PDF.
+ */
+export async function getPunchReceiptForPdf(
+  ctx: QueryCtx,
+  user: Doc<"users">,
+  punchId: Id<"clockPunches">
+): Promise<{
+  receipt: PunchReceiptData;
+  developer: { name: string; document: string | null } | null;
+}> {
+  const punch = await ctx.db.get("clockPunches", punchId);
+  if (!punch || (punch.userId !== user._id && !hasPermission(user, "rh.ponto.read"))) {
+    throw notFound("Marcação não encontrada");
+  }
+  const identity = await getRepIdentity(ctx);
+  const developerName = identity?.developerName?.trim() || identity?.employerName?.trim() || null;
+  const developerDocument = identity?.developerDocument || identity?.employerDocument || null;
+  return {
+    receipt: await buildPunchReceiptData(ctx, punch),
+    developer: developerName ? { name: developerName, document: developerDocument } : null,
   };
 }
 
