@@ -133,6 +133,17 @@ describe("purchaseOrders: upsert e validações", () => {
     ).rejects.toThrow(/nota fiscal/);
   });
 
+  test("recarregar com NF avança a OC; sem dados novos ela não volta", async () => {
+    const { buyer } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    await buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
+    // A planilha ainda sem autorização não faz a OC voltar.
+    await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    expect((await buyer.query(api.purchaseOrders.get, { purchaseOrderId }))?.status).toBe("authorized");
+    await buyer.mutation(api.purchaseOrders.upsert, { ...baseOrder, invoiceNumber: "2031" });
+    expect((await buyer.query(api.purchaseOrders.get, { purchaseOrderId }))?.status).toBe("invoiced");
+  });
+
   test("faturamento direto fica com o cliente da obra", async () => {
     const { buyer, ids } = await seed();
     const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, {

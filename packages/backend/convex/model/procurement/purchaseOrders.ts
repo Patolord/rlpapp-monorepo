@@ -134,6 +134,17 @@ function pick<T, R>(
 
 const same = <T>(value: T) => value;
 
+/** Ordem do fluxo que os dados provam (rascunho e cancelada ficam de fora). */
+const FLOW_RANK: Partial<Record<PurchaseOrderStatus, number>> & Record<
+  "awaiting_authorization" | "authorized" | "delivered" | "invoiced",
+  number
+> = {
+  awaiting_authorization: 1,
+  authorized: 2,
+  delivered: 3,
+  invoiced: 4,
+};
+
 export async function findPurchaseOrder(
   ctx: QueryCtx,
   number: string,
@@ -215,10 +226,14 @@ async function preparePurchaseOrder(
   const invoiceNumber = pick(input.invoiceNumber, existing?.invoiceNumber, (value) =>
     cleanText(value, "O número da nota fiscal", 60)
   );
+  const inferred = inferPurchaseOrderStatus({ invoiceNumber, deliveredAt, authorizedAt });
+  // Sem status informado, os dados podem avançar a OC (a carga da semana traz
+  // a NF de uma OC que estava entregue), nunca fazê-la voltar.
   const status =
     input.status ??
-    existing?.status ??
-    inferPurchaseOrderStatus({ invoiceNumber, deliveredAt, authorizedAt });
+    (existing && (FLOW_RANK[inferred] ?? 0) <= (FLOW_RANK[existing.status] ?? Infinity)
+      ? existing.status
+      : inferred);
   assertStatusFields(status, { invoiceNumber });
 
   const billing = pick(input.billing, existing?.billing, same);
