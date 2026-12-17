@@ -334,6 +334,10 @@ export const timeClockChainCheckValidator = v.object({
   checked: v.number(),
   /** Marcações antigas (hash sem cadeia): o hash confere, o elo não existe. */
   legacy: v.number(),
+  /** Marcações ainda sem o hash do registro "7" do AFD (migração em andamento). */
+  afdPending: v.number(),
+  /** Eventos da ARP (registros "2", "5" e "6") no lote: ocupam os NSR entre as marcações. */
+  events: v.number(),
   lastNsr: v.union(v.number(), v.null()),
   lastHash: v.union(v.string(), v.null()),
   /** Onde continuar; `null` quando a cadeia acabou. */
@@ -344,11 +348,13 @@ export const timeClockChainCheckValidator = v.object({
        * gap: NSR faltando (marcação apagada); hash_mismatch: marcação
        * alterada; time_mismatch: data ou hora divergente do instante;
        * broken_link: não aponta para a anterior; duplicate_nsr:
-       * NSR repetido.
+       * NSR repetido; afd_hash_mismatch: o hash do registro "7" (o do
+       * comprovante) não confere com os campos e o hash anterior.
        */
       kind: v.union(
         v.literal("gap"),
         v.literal("hash_mismatch"),
+        v.literal("afd_hash_mismatch"),
         v.literal("time_mismatch"),
         v.literal("broken_link"),
         v.literal("duplicate_nsr")
@@ -426,4 +432,37 @@ export const workSchedulesViewValidator = v.object({
   defaultScheduleId: v.union(v.id("clockWorkSchedules"), v.null()),
   /** Jornada antiga da empresa, enquanto nenhum horário for o padrão. */
   legacyCompanySchedule: v.union(timeClockWorkSchedule, v.null()),
+});
+
+// ---------------------------------------------------------------------------
+// Comprovante (art. 79) e ARP
+// ---------------------------------------------------------------------------
+
+const nullableString = v.union(v.string(), v.null());
+
+/** `PunchReceiptData` de `@rlpapp/shared/rh/punchReceipt`. */
+export const punchReceiptDataValidator = v.object({
+  nsr: v.number(),
+  employerName: nullableString,
+  employerDocument: nullableString,
+  employerCnoOrCaepf: nullableString,
+  serviceLocation: nullableString,
+  employeeName: v.string(),
+  employeeCpf: nullableString,
+  punchedAt: v.number(),
+  inpiNumber: nullableString,
+  hash: nullableString,
+});
+
+/** Um evento da ARP como o painel lista. */
+export const repEventValidator = v.object({
+  nsr: v.number(),
+  recordType: v.union(v.literal("2"), v.literal("5"), v.literal("6")),
+  recordedAt: v.number(),
+  actorName: nullableString,
+  /** O que aconteceu, em texto ("Inclusão de empregado", "Indisponibilidade de serviço"...). */
+  label: v.string(),
+  /** Pessoa ou empregador do registro. */
+  subject: nullableString,
+  note: nullableString,
 });

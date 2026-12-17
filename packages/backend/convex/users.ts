@@ -41,6 +41,7 @@ import {
   userPickerValidator,
   userValidator,
 } from "./model/identity/userValidators";
+import { afterClockUserChange } from "./model/hr/timeClockSettings";
 
 export const getCurrentUser = query({
   args: {},
@@ -73,7 +74,14 @@ export const upsertFromClerk = internalMutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await upsertUserFromClerk(ctx, args);
+    const before = await ctx.db
+      .query("users")
+      .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
+      .first();
+    const id = await upsertUserFromClerk(ctx, args);
+    // Troca de nome de quem bate ponto vira alteração na ARP do ponto.
+    await afterClockUserChange(ctx, null, before, id);
+    return id;
   },
 });
 
@@ -82,7 +90,12 @@ export const deactivateFromClerk = internalMutation({
   args: { clerkId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const before = await ctx.db
+      .query("users")
+      .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
+      .first();
     await deactivateUserFromClerk(ctx, args.clerkId);
+    if (before) await afterClockUserChange(ctx, null, before, before._id);
     return null;
   },
 });
@@ -172,7 +185,11 @@ export const update = adminMutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await updateUser(ctx, ctx.user, args);
+    const before = await ctx.db.get("users", args.id);
+    const id = await updateUser(ctx, ctx.user, args);
+    // Liberar o ponto exige CPF; a ARP do ponto acompanha (inclusão, alteração, exclusão).
+    await afterClockUserChange(ctx, ctx.user, before, id);
+    return id;
   },
 });
 
@@ -190,7 +207,10 @@ export const remove = adminMutation({
   args: { id: v.id("users") },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await deactivateUser(ctx, ctx.user, args.id);
+    const before = await ctx.db.get("users", args.id);
+    const id = await deactivateUser(ctx, ctx.user, args.id);
+    await afterClockUserChange(ctx, ctx.user, before, id);
+    return id;
   },
 });
 
@@ -199,7 +219,10 @@ export const reactivate = adminMutation({
   args: { id: v.id("users") },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await reactivateUser(ctx, args.id);
+    const before = await ctx.db.get("users", args.id);
+    const id = await reactivateUser(ctx, args.id);
+    await afterClockUserChange(ctx, ctx.user, before, id);
+    return id;
   },
 });
 

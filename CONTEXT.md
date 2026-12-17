@@ -540,8 +540,13 @@ UI: "Ponto", "Marcação". Code: `clockPunches`; `kind`: `entrada`,
 `almoco_saida` ("Saída almoço"), `almoco_retorno` ("Retorno almoço"),
 `saida`.
 One clock-in or clock-out of a user, with photo and/or position, a sequential
-number (NSR, from `timeClockCounters`) and a hash for the receipt. The kind
-comes from its position in the day.
+number (NSR, from `timeClockCounters`, shared with the REP events) and, as
+the AFD record "7" requires, the CPF the person had (`cpf`), the server's
+recording time (`recordedAt`) and the legal SHA-256 hash (`afdHash`),
+chained to the previous punch's, all stored when the punch is made. That hash
+is the one on the receipt and in the AFD. A person without a CPF still
+punches (zeros in the AFD); enabling someone to clock in requires a CPF. The
+kind comes from the reading of the day.
 
 ### Punch flag
 UI: "Alerta" of a punch ("Sem localização", "Sem foto", "Foto antiga",
@@ -559,12 +564,32 @@ UI: "Selo da cadeia", "Conferir cadeia" (Ponto → Mensal). Code:
 `clockPunches.hashVersion` 2 and `prevHash`; `model/hr/timeClockIntegrity.ts`.
 A version 2 punch's hash covers what was recorded (NSR, person, punch and
 capture times, position, photo, offline, the role answered in the app, flags)
-and the hash of the punch with the previous NSR, so changing one of those or
-deleting a punch breaks the chain. Fields derived later (worksite name,
+and the hash of the previous punch (by NSR; the NSRs in between belong to REP
+events), so changing one of those or deleting a punch or event breaks the
+chain. The check also recomputes each punch's AFD hash. Fields derived later (worksite name,
 geofence status, time label) are not covered. Punches from before version 2
 are checked by their own hash but have no link to the previous one. The seal
 is the NSR and hash of the latest punch, kept outside the system when the
 month closes.
+
+### REP event
+UI: "Eventos do REP" (Ponto → Configurar). Code: `clockRepEvents`,
+`model/hr/timeClockArp.ts`; records in `@rlpapp/shared/rh/afd`.
+An operation of the REP-P other than a punch, kept in the ARP ("Armazenamento
+de Registro de Ponto") with the next NSR of the same sequence as the punches:
+the employer's identification (AFD record "2", when HR saves a change), an
+employee included, changed or excluded (record "5", following who clocks in,
+their CPF and name) and sensitive events (record "6": service unavailable or
+back, registered by HR). Never changed or deleted. The clock is the server's,
+so there are no clock adjustments (record "4").
+
+### Punch receipt
+UI: "Comprovante de Registro de Ponto do Trabalhador" (app: after punching and
+in Minhas marcações). Code: `@rlpapp/shared/rh/punchReceipt`,
+`model/hr/timeClockReceipt.ts`, `timeClockPunch.myReceipt`.
+What Portaria 671 art. 79 requires for each punch: NSR, employer (as in the
+last record "2" before it), place, person and CPF, date and time, INPI number
+and the AFD hash. The signed PDF (PAdES) is built from the same data.
 
 ### Clock day
 UI: not named ("homem-dia" report). Code: `clockDays`.
@@ -616,7 +641,8 @@ fiscal files.
 ### Clock person CPF
 UI: "CPF" (Ponto → Configurar → Quem bate ponto). Code: `clockPersonCpfs`.
 The CPF of a user who clocks in, entered by HR. Users have no CPF of their own
-and are not linked to payroll employees. The first CPF covers unassigned
+and are not linked to payroll employees. Required before enabling someone to
+clock in and never removed while they clock in (only changed). The first CPF covers unassigned
 records, including those of inactive users. When HR changes or removes it,
 `through` preserves the old CPF up to the last punch or request recorded
 on the server. Later offline submissions use the CPF in effect on receipt.
@@ -630,7 +656,9 @@ read as entry or exit, the informed times and the contracted hours. They are
 official only with the program registered at the INPI and a `.p7s` signature
 made outside the app with an ICP-Brasil certificate. The REP manufacturer
 or developer signs the AFD and the time processing software developer signs
-the AEJ. Missing CPFs block the AFD through the last NSR in the period.
+the AEJ. The AFD carries, in NSR order, the punches (record "7", with the
+hash stored at punch time) and the REP events (records "2", "5", "6") of the
+period; a punch recorded without a CPF goes out with zeros and a warning.
 
 ### Live location
 UI: "Localização em serviço" (app: card na tela de ponto; painel: Ponto →

@@ -23,6 +23,7 @@ import {
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { listPersonCpfs } from "./timeClockRepFiles";
 import { listNoticeTimes } from "./timeClockLocation";
+import { assertMayClockIn, clocksIn, syncRepEmployee } from "./timeClockArp";
 
 type ProjectGeofence = NonNullable<Doc<"projects">["geofence"]>;
 
@@ -197,6 +198,7 @@ export async function setUserClocksIn(
   if (!user.isActive && input.enabled) throw ruleViolation("Usuário inativo");
   const before = hasPermission(user, "ponto.registrar");
   if (before === input.enabled) return;
+  if (input.enabled) await assertMayClockIn(ctx, user);
 
   // Sem ponto não há serviço a acompanhar: a localização sai junto.
   const dropped = input.enabled ? ["ponto.registrar"] : ["ponto.registrar", "ponto.localizacao"];
@@ -222,6 +224,28 @@ export async function setUserClocksIn(
     },
     snapshotAfter: { clocksIn: input.enabled },
   });
+  // Registro "5" da ARP: inclusão ou exclusão do empregado no REP.
+  await syncRepEmployee(ctx, actor, user._id);
+}
+
+/**
+ * Depois de uma mudança no cadastro do usuário (acessos e ajustes, ativo ou
+ * não, nome): quem passa a bater ponto precisa de CPF (a mudança inteira é
+ * desfeita sem ele) e a ARP acompanha (registro "5"). `before` é o usuário
+ * antes da mudança (`null` se não existia).
+ */
+export async function afterClockUserChange(
+  ctx: MutationCtx,
+  actor: Doc<"users"> | null,
+  before: Doc<"users"> | null,
+  userId: Id<"users">
+): Promise<void> {
+  const user = await ctx.db.get("users", userId);
+  // Reativar quem já batia ponto não é liberar de novo (fica na lista de
+  // quem bate ponto sem CPF, no painel): só a liberação exige o CPF.
+  const reactivated = before !== null && !before.isActive && hasPermission(before, "ponto.registrar");
+  if (user && clocksIn(user) && !clocksIn(before) && !reactivated) await assertMayClockIn(ctx, user);
+  await syncRepEmployee(ctx, actor, userId);
 }
 
 /**

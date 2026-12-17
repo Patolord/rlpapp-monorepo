@@ -10,8 +10,8 @@ import {
   isDuplicatePunch,
   isPunchPhotoType,
   punchHashPayload,
-  sha256Hex,
 } from "../convex/model/hr/timeClockPunch";
+import { sha256Hex } from "@rlpapp/shared/sha256";
 import { setup, withUser } from "./helpers";
 
 /** Relógio fixo em Brasília (a leitura do dia depende do horário). */
@@ -731,7 +731,7 @@ describe("timeClockPunch: leitura do dia e horários esquecidos", () => {
     // A marcação registrada continua igual, campo por campo.
     const stored = await t.run((ctx) => ctx.db.get("clockPunches", stray.punchId));
     expect(stored).toEqual(storedBefore);
-    expect(stored).toMatchObject({ timeLabel: "09:30", nsr: stray.nsr, hash: stray.hash });
+    expect(stored).toMatchObject({ timeLabel: "09:30", nsr: stray.nsr, afdHash: stray.hash });
     expect(entry.kind).toBe("entrada");
   });
 });

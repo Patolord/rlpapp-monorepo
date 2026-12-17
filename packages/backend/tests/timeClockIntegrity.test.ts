@@ -71,11 +71,21 @@ describe("ponto: cadeia de hashes", () => {
     );
     expect(stored.map((punch) => punch?.hashVersion)).toEqual([2, 2, 2]);
     expect(stored[0]?.prevHash).toBe("");
-    expect(stored[1]?.prevHash).toBe(a!.hash);
-    expect(stored[2]?.prevHash).toBe(b!.hash);
+    expect(stored[1]?.prevHash).toBe(stored[0]?.hash);
+    expect(stored[2]?.prevHash).toBe(stored[1]?.hash);
+    // O comprovante mostra o hash do registro "7" do AFD, não o interno.
+    expect([a!.hash, b!.hash, c!.hash]).toEqual(stored.map((punch) => punch?.afdHash));
+    expect(a!.hash).not.toBe(stored[0]?.hash);
 
     const check = await verifyAll(hr);
-    expect(check).toMatchObject({ checked: 3, legacy: 0, lastNsr: 3, lastHash: c!.hash, nextNsr: null });
+    expect(check).toMatchObject({
+      checked: 3,
+      legacy: 0,
+      afdPending: 0,
+      lastNsr: 3,
+      lastHash: stored[2]?.hash,
+      nextNsr: null,
+    });
     expect(check.issues).toEqual([]);
   });
 
@@ -247,7 +257,8 @@ describe("ponto: integridade do mês", () => {
     }
 
     const month = await hr.query(api.timeClock.getMonthIntegrity, { year: 2026, month: 3 });
-    expect(month.chainHead).toEqual({ nsr: 4, hash: last!.hash, punchedAt: last!.punchedAt });
+    const head = await t.run((ctx) => ctx.db.get("clockPunches", last!.punchId));
+    expect(month.chainHead).toEqual({ nsr: 4, hash: head!.hash, punchedAt: last!.punchedAt });
     expect(month).toMatchObject({ punchCount: 4, informedCount: 4, flaggedCount: 1 });
     expect(month.people).toEqual([
       {
