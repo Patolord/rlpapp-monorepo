@@ -274,6 +274,30 @@ describe("migração do ponto para o componente", () => {
     await expect(t.mutation(internal.timeClockMigration.goLive, {})).rejects.toThrow("Confira");
   });
 
+  test("deployment com usuários e sem tabelas antigas: refreshPeople monta o espelho", async () => {
+    const t = setup();
+    // Usuário gravado direto no banco, como um seed: o componente não o conhece.
+    const userId = await t.run((ctx) =>
+      ctx.db.insert("users", {
+        name: "Seed",
+        clerkId: "seed",
+        roles: [],
+        permissionGrants: ["ponto.registrar"],
+        isActive: true,
+        createdAt: Date.now(),
+      })
+    );
+    await t.mutation(internal.timeClockMigration.refreshPeople, {});
+    await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+    const mirrored = await runInPonto(t, (ctx) =>
+      ctx.db
+        .query("clockPeople")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique()
+    );
+    expect(mirrored).toMatchObject({ name: "Seed", active: true, permitted: true });
+  });
+
   test("ponto novo (sem tabelas antigas) grava direto no componente", async () => {
     const t = setup();
     const { worker, workerId, hr } = await people(t);

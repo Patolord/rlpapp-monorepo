@@ -340,9 +340,11 @@ onde parou; nada nas tabelas antigas muda (ficam só para leitura e saem num dep
    e `migrations:startRepRegistry`, como abaixo de "Passagem para o REP-P" e "Jornada antiga".
 
 Para recomeçar do zero durante a importação, o componente tem `migration:clearBatch` e
-`migration:resetImport` (Dashboard → Functions → componente `ponto`). Num deployment novo, sem
-tabelas antigas (dev, previews, staging), o ponto grava direto no componente, sem migração. O
-staging não recebe dados do componente no `staging:seed` (é RH).
+`migration:resetImport` (Dashboard → Functions → componente `ponto`). Num deployment sem
+tabelas antigas (dev, previews, staging), o ponto grava direto no componente, sem migração; se
+ele já tinha usuários (ou depois do `staging:seed`, que não copia dados do componente, que são de
+RH), rode `npx convex run timeClockMigration:refreshPeople` uma vez para o componente conhecer
+quem bate ponto.
 
 ### 4.2 Mapa
 
