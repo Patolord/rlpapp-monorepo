@@ -31,6 +31,8 @@ export interface PendingPunch {
   declaredRole?: DeclarableRole;
   /** Horários esquecidos informados junto (minutos desde 00:00, Brasília). */
   missed?: Array<{ role: PunchSlot; minute: number }>;
+  /** Justificativa dos horários esquecidos (sem ela, o servidor os deixa de fora). */
+  missedReason?: string;
   error?: string;
 }
 

@@ -2,7 +2,8 @@
  * Ponto: horários esquecidos e tratamento do RH.
  *
  * - A pessoa informa no app o horário que esqueceu de marcar (junto com a
- *   marcação, quando o app pergunta, ou depois, em "Minhas marcações"). O
+ *   marcação, quando o app pergunta, ou depois, em "Minhas marcações"),
+ *   sempre com justificativa e só até alguns dias atrás (Configurações). O
  *   pedido fica pendente até o RH aprovar ou recusar.
  * - O RH inclui um horário, muda o papel de uma marcação ou a desconsidera,
  *   sempre com motivo. A marcação registrada nunca muda nem some (Portaria
@@ -15,11 +16,12 @@ import {
   PUNCH_ROLE_LABEL,
   type DeclarableRole,
 } from "@rlpapp/shared/rh/pontoDay";
+import { canRequestMissed, MISSED_REASON_MAX_LENGTH } from "@rlpapp/shared/rh/missedRequests";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
-import { assertDateKey, toBrtDateKey } from "./timeClock";
-import { listUserDayPunches, recomputeDaySummary } from "./timeClockDb";
+import { assertDateKey, monthRange, toBrtDateKey } from "./timeClock";
+import { getSettings, listUserDayPunches, recomputeDaySummary } from "./timeClockDb";
 import {
   isOpenDate,
   listDayRequests,
@@ -28,9 +30,24 @@ import {
 } from "./timeClockDay";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
-/** Até quantos dias para trás a pessoa pode informar um horário esquecido. */
-export const MISSED_REQUEST_MAX_AGE_DAYS = 45;
-const MAX_TEXT = 500;
+const MAX_TEXT = MISSED_REASON_MAX_LENGTH;
+
+/**
+ * Justificativa do horário esquecido, limpa; `null` quando falta ou passa do
+ * tamanho (quem chama decide se recusa ou deixa o horário de fora).
+ */
+export function missedReason(value: string | undefined): string | null {
+  const text = value?.trim() ?? "";
+  return text && text.length <= MAX_TEXT ? text : null;
+}
+
+function requiredMissedReason(value: string): string {
+  const text = missedReason(value);
+  if (text) return text;
+  throw ruleViolation(
+    value.trim() ? "Justificativa muito longa" : "Informe a justificativa do horário esquecido"
+  );
+}
 
 function cleanText(value: string | undefined, label: string, required: boolean): string | undefined {
   const text = value?.trim() ?? "";
@@ -43,12 +60,6 @@ function assertMinute(minute: number): void {
   if (!Number.isInteger(minute) || minute < 0 || minute >= 24 * 60) {
     throw ruleViolation("Horário inválido");
   }
-}
-
-function shiftDate(date: string, days: number): string {
-  const base = new Date(`${date}T12:00:00Z`);
-  base.setUTCDate(base.getUTCDate() + days);
-  return base.toISOString().slice(0, 10);
 }
 
 // ---------------------------------------------------------------------------
@@ -70,7 +81,8 @@ export async function upsertMissedRequest(
     minute: number;
     origin: "app_prompt" | "app_manual";
     clientPunchId?: string;
-    note?: string;
+    /** Justificativa da pessoa (obrigatória). */
+    note: string;
   }
 ): Promise<Id<"clockPunchRequests">> {
   assertMinute(input.minute);
@@ -82,7 +94,7 @@ export async function upsertMissedRequest(
     if (input.origin === "app_prompt" && pending.origin === "app_manual") return pending._id;
     await ctx.db.patch("clockPunchRequests", pending._id, {
       minute: input.minute,
-      note: input.note ?? pending.note,
+      note: input.note,
       origin: input.origin,
       revision: (pending.revision ?? 0) + 1,
     });
@@ -105,7 +117,7 @@ export async function upsertMissedRequest(
 export async function requestMissedPunch(
   ctx: MutationCtx,
   user: Doc<"users">,
-  input: { date: string; role: DeclarableRole; minute: number; note?: string }
+  input: { date: string; role: DeclarableRole; minute: number; reason: string }
 ): Promise<Id<"clockPunchRequests">> {
   assertDateKey(input.date);
   assertMinute(input.minute);
@@ -114,15 +126,18 @@ export async function requestMissedPunch(
   if (input.date > today || (input.date === today && input.minute > brtMinuteOfDay(now))) {
     throw ruleViolation("O horário informado ainda não aconteceu");
   }
-  if (input.date < shiftDate(today, -MISSED_REQUEST_MAX_AGE_DAYS)) {
-    throw ruleViolation(`Só dá para informar até ${MISSED_REQUEST_MAX_AGE_DAYS} dias atrás. Fale com o RH.`);
+  const { missedRequestMaxAgeDays } = await getSettings(ctx);
+  if (!canRequestMissed(input.date, today, missedRequestMaxAgeDays)) {
+    throw ruleViolation(
+      `Só dá para informar horário esquecido até ${missedRequestMaxAgeDays} dias atrás. Fale com o RH.`
+    );
   }
   const id = await upsertMissedRequest(ctx, user, {
     date: input.date,
     role: input.role,
     minute: input.minute,
     origin: "app_manual",
-    note: cleanText(input.note, "comentário", false),
+    note: requiredMissedReason(input.reason),
   });
   await recomputeDaySummary(ctx, user._id, input.date);
   return id;
@@ -286,13 +301,51 @@ export async function adjustPunch(
 // Painel do RH
 // ---------------------------------------------------------------------------
 
-/** Horários informados esperando o RH, mais recentes primeiro. */
+/**
+ * Esquecimento: horário que a pessoa não marcou e depois informou (pendente,
+ * aprovado ou recusado) ou que o RH incluiu. Pedido desfeito pela pessoa não
+ * conta.
+ */
+function countsAsMissed(request: Doc<"clockPunchRequests">): boolean {
+  return request.status !== "canceled";
+}
+
+/** Limite de leitura de um mês (35 pessoas × 4 posições × 31 dias ≈ 4.300). */
+const MAX_MONTH_REQUESTS = 12_000;
+
+/** Esquecimentos de uma pessoa no mês de `date`. */
+async function countPersonMonthMissed(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  date: string
+): Promise<number> {
+  const range = monthRange(Number(date.slice(0, 4)), Number(date.slice(5, 7)));
+  const requests = await ctx.db
+    .query("clockPunchRequests")
+    .withIndex("by_user_and_date", (q) =>
+      q.eq("userId", userId).gte("date", range.from).lte("date", range.to)
+    )
+    .take(MAX_MONTH_REQUESTS);
+  return requests.filter(countsAsMissed).length;
+}
+
+/**
+ * Horários informados esperando o RH, mais recentes primeiro, cada um com
+ * quantos esquecimentos a pessoa já tem no mês dele (para o alerta).
+ */
 export async function listPendingRequests(ctx: QueryCtx) {
   const requests = await ctx.db
     .query("clockPunchRequests")
     .withIndex("by_status_and_date", (q) => q.eq("status", "pending"))
     .order("desc")
     .take(200);
+  const monthCounts = new Map<string, number>();
+  for (const request of requests) {
+    const key = `${request.userId}|${request.date.slice(0, 7)}`;
+    if (!monthCounts.has(key)) {
+      monthCounts.set(key, await countPersonMonthMissed(ctx, request.userId, request.date));
+    }
+  }
   return requests.map((request) => ({
     _id: request._id,
     userId: request.userId,
@@ -305,7 +358,75 @@ export async function listPendingRequests(ctx: QueryCtx) {
     note: request.note ?? null,
     revision: request.revision ?? 0,
     createdAt: request._creationTime,
+    monthMissedCount: monthCounts.get(`${request.userId}|${request.date.slice(0, 7)}`) ?? 0,
   }));
+}
+
+/**
+ * Esquecimentos de cada pessoa no mês, quem tem mais primeiro: os que a
+ * pessoa informou (e quantos o RH recusou) e os que o RH incluiu.
+ */
+export async function listMonthMissedCounts(ctx: QueryCtx, input: { year: number; month: number }) {
+  const range = monthRange(input.year, input.month);
+  const requests: Doc<"clockPunchRequests">[] = [];
+  for (const status of ["pending", "approved", "rejected"] as const) {
+    requests.push(
+      ...(await ctx.db
+        .query("clockPunchRequests")
+        .withIndex("by_status_and_date", (q) =>
+          q.eq("status", status).gte("date", range.from).lte("date", range.to)
+        )
+        .take(MAX_MONTH_REQUESTS + 1))
+    );
+  }
+  if (requests.length > MAX_MONTH_REQUESTS) {
+    throw ruleViolation("Horários informados demais no mês para contar de uma vez.");
+  }
+
+  type Row = {
+    userId: Id<"users">;
+    personName: string;
+    total: number;
+    informed: number;
+    rejected: number;
+    pending: number;
+    includedByRh: number;
+    dates: Set<string>;
+  };
+  const byUser = new Map<Id<"users">, Row>();
+  for (const request of requests.filter(countsAsMissed)) {
+    const row = byUser.get(request.userId) ?? {
+      userId: request.userId,
+      personName: request.personName,
+      total: 0,
+      informed: 0,
+      rejected: 0,
+      pending: 0,
+      includedByRh: 0,
+      dates: new Set<string>(),
+    };
+    row.total += 1;
+    row.dates.add(request.date);
+    if (request.origin === "rh") row.includedByRh += 1;
+    else row.informed += 1;
+    if (request.status === "rejected") row.rejected += 1;
+    if (request.status === "pending") row.pending += 1;
+    byUser.set(request.userId, row);
+  }
+  const rows = [];
+  for (const row of byUser.values()) {
+    // Nome atual (o pedido guarda o nome do momento).
+    const user = await ctx.db.get("users", row.userId);
+    const { dates, ...rest } = row;
+    rows.push({ ...rest, personName: user?.name ?? row.personName, days: dates.size });
+  }
+  return {
+    from: range.from,
+    to: range.to,
+    people: rows.sort(
+      (a, b) => b.total - a.total || a.personName.localeCompare(b.personName, "pt-BR")
+    ),
+  };
 }
 
 /** O dia de uma pessoa lido, com o histórico de tratamento, para o RH. */

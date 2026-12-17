@@ -9,6 +9,7 @@ import {
   type PunchSlot,
   type WorkSchedule,
 } from "@rlpapp/shared/rh/pontoDay";
+import { canRequestMissed } from "@rlpapp/shared/rh/missedRequests";
 import { useMutation, useQuery } from "convex/react";
 import { Stack } from "expo-router";
 import { CalendarClock } from "lucide-react-native";
@@ -29,8 +30,9 @@ type Forgot = { date: string; prompt: PunchPrompt; nowMinute: number };
 
 /**
  * Minhas marcações (ficha P2): os últimos dias em quatro quadros. O que
- * ficou sem marcação mostra "Esqueci": a pessoa confere o horário sugerido e
- * manda para o RH. Pedido que o RH ainda não viu pode ser desfeito.
+ * ficou sem marcação mostra "Esqueci" (só até o prazo do RH): a pessoa
+ * confere o horário sugerido, justifica e manda para o RH. Pedido que o RH
+ * ainda não viu pode ser desfeito.
  */
 export default function MinhasMarcacoesScreen() {
   const header = useNativeHeaderOptions();
@@ -71,13 +73,13 @@ export default function MinhasMarcacoesScreen() {
     });
   }
 
-  async function send(option: PunchPromptOption) {
+  async function send(option: PunchPromptOption, reason: string) {
     const current = forgot;
     setForgot(null);
     if (!current || option.cancel) return;
     try {
       for (const item of option.missed) {
-        await requestMissed({ date: current.date, role: item.slot, minute: item.minute });
+        await requestMissed({ date: current.date, role: item.slot, minute: item.minute, reason });
       }
       toast.show("Horário enviado para o RH.");
     } catch (error) {
@@ -98,6 +100,12 @@ export default function MinhasMarcacoesScreen() {
           onChange={setRange}
           style={{ paddingHorizontal: 0 }}
         />
+        {data ? (
+          <Text style={styles.foot}>
+            Esqueceu de marcar? Dá para informar até {data.missedRequestMaxAgeDays} dias atrás, com
+            justificativa. Depois disso, fale com o RH.
+          </Text>
+        ) : null}
         {data === undefined ? (
           <LoadingState />
         ) : days.length === 0 ? (
@@ -115,7 +123,12 @@ export default function MinhasMarcacoesScreen() {
                 <Text style={[type.bodyStrong, { color: colors.text }]}>{formatDateKey(detail.date)}</Text>
                 <TodaySlots
                   day={day}
-                  onForgot={(slot) => openForgot(detail.date, day, slot, detail.schedule)}
+                  // Depois do prazo do RH, o "Esqueci" some: só o RH inclui o horário.
+                  onForgot={
+                    canRequestMissed(detail.date, today, data.missedRequestMaxAgeDays)
+                      ? (slot) => openForgot(detail.date, day, slot, detail.schedule)
+                      : undefined
+                  }
                   missedNotSent={detail.missedNotSent > 0}
                 />
                 {worksites.length > 0 ? (
@@ -147,7 +160,7 @@ export default function MinhasMarcacoesScreen() {
       <PunchPromptSheet
         prompt={forgot?.prompt ?? null}
         nowMinute={forgot?.nowMinute ?? 24 * 60}
-        onChoose={(option) => void send(option)}
+        onChoose={(option, reason) => void send(option, reason)}
         onClose={() => setForgot(null)}
       />
     </>

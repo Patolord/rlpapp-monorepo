@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getErrorMessage } from "@/lib/errors";
 import { formatDateKeyShort } from "@/lib/rh/time-clock";
 
+import { MonthMissedBadge } from "./month-missed-card";
 import { TreatDialog, type TreatRequest } from "./treat-dialog";
 
 /**
@@ -59,14 +60,23 @@ export function PendingRequestsCard({
             <li key={request._id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <button
                 type="button"
-                className="min-w-0 text-left hover:underline"
+                className="min-w-0 text-left"
                 onClick={() => onOpenDay(request.userId, request.date)}
               >
-                <span className="font-medium">{request.personName}</span>{" "}
-                <span className="text-muted-foreground">
-                  · {formatDateKeyShort(request.date)} · {PUNCH_ROLE_LABEL[request.role]} às{" "}
-                  {request.timeLabel}
-                  {request.note ? ` · "${request.note}"` : ""}
+                <span className="hover:underline">
+                  <span className="font-medium">{request.personName}</span>{" "}
+                  <span className="text-muted-foreground">
+                    · {formatDateKeyShort(request.date)} · {PUNCH_ROLE_LABEL[request.role]} às{" "}
+                    {request.timeLabel}
+                  </span>
+                </span>
+                <MonthMissedBadge count={request.monthMissedCount} />
+                <span className="block text-xs text-muted-foreground">
+                  {request.note ? (
+                    <>Justificativa: {request.note}</>
+                  ) : (
+                    <>Sem justificativa (enviado por uma versão antiga do app)</>
+                  )}
                 </span>
               </button>
               {canWrite ? (

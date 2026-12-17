@@ -131,6 +131,7 @@ export function OfflineSync() {
         appVersion: punch.appVersion,
         declaredRole: punch.declaredRole,
         missed: punch.missed,
+        missedReason: punch.missedReason,
       });
       // A marcação entrou, mas um horário esquecido enviado junto não conferia.
       if (receipt.missedNotSent > 0) await notifyMissedNotSent(receipt.missedNotSent);

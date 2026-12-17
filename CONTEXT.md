@@ -583,7 +583,11 @@ HR). Code:
 `clockPunchRequests`.
 A time a person says they clocked in or out without punching, or that HR
 adds. It never becomes a punch: the timesheet shows it apart from the
-registered punches.
+registered punches. The person always gives a justification ("Justificativa",
+stored in `note`) and can only inform days up to `missedRequestMaxAgeDays`
+back (3 to 7, in the clock settings); older days only HR can add. HR sees how
+many forgotten punches each person had in the month ("Esquecimentos no mês",
+`getMonthMissedCounts`); canceled requests do not count.
 Avoid: correction, edited punch.
 
 ### Punch adjustment
@@ -594,9 +598,10 @@ effect, and all of them are kept.
 
 ### Clock settings
 UI: "Configurar ponto". Code: `clockSettings`.
-Whether photo and position are required, the duplicate window and the
-man-day cost. `repIdentity` holds the employer, INPI number and developer that
-go in the fiscal files.
+Whether photo and position are required, the duplicate window, how many days
+back a person can inform a forgotten punch and the man-day cost.
+`repIdentity` holds the employer, INPI number and developer that go in the
+fiscal files.
 
 ### Clock person CPF
 UI: "CPF" (Ponto → Configurar → Quem bate ponto). Code: `clockPersonCpfs`.

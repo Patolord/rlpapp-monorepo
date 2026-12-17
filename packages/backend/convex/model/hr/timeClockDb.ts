@@ -5,6 +5,7 @@
  */
 
 import { sharesLocationWhen } from "@rlpapp/shared/rh/liveLocation";
+import { MISSED_REQUEST_MAX_AGE_DAYS_DEFAULT } from "@rlpapp/shared/rh/missedRequests";
 import { DEFAULT_REMINDER_WEEKDAYS } from "@rlpapp/shared/rh/timeClockReminders";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -38,6 +39,8 @@ export type TimeClockSettings = {
   photoRequired: boolean;
   locationRequired: boolean;
   duplicateWindowMinutes: number;
+  /** Até quantos dias atrás a pessoa informa um horário esquecido. */
+  missedRequestMaxAgeDays: number;
   /** "HH:MM" do lembrete de entrada; `null` = desligado. */
   entryReminderTime: string | null;
   /** "HH:MM" do lembrete de saída; `null` = desligado. */
@@ -52,6 +55,7 @@ export function defaultSettings(): TimeClockSettings {
     photoRequired: false,
     locationRequired: true,
     duplicateWindowMinutes: DEFAULT_DUPLICATE_WINDOW_MINUTES,
+    missedRequestMaxAgeDays: MISSED_REQUEST_MAX_AGE_DAYS_DEFAULT,
     entryReminderTime: null,
     exitReminderTime: null,
     reminderWeekdays: [...DEFAULT_REMINDER_WEEKDAYS],
@@ -73,6 +77,7 @@ export async function getSettings(ctx: Ctx): Promise<TimeClockSettings> {
     photoRequired: doc.photoRequired,
     locationRequired: doc.locationRequired,
     duplicateWindowMinutes: doc.duplicateWindowMinutes,
+    missedRequestMaxAgeDays: doc.missedRequestMaxAgeDays ?? MISSED_REQUEST_MAX_AGE_DAYS_DEFAULT,
     entryReminderTime: doc.entryReminderTime ?? null,
     exitReminderTime: doc.exitReminderTime ?? null,
     reminderWeekdays: doc.reminderWeekdays ?? [...DEFAULT_REMINDER_WEEKDAYS],

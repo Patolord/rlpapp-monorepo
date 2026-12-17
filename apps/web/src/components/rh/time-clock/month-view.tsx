@@ -32,6 +32,7 @@ import { downloadCsv, formatDateKeyShort } from "@/lib/rh/time-clock";
 
 import { FiscalFilesCard } from "./fiscal-files-card";
 import { MonthIntegrityCard } from "./month-integrity-card";
+import { MonthMissedCard } from "./month-missed-card";
 
 
 type MonthStats = FunctionReturnType<typeof api.timeClock.getMonthStats>;
@@ -192,6 +193,7 @@ export function TimeClockMonthView({
         <PersonTable stats={stats} />
       </div>
 
+      <MonthMissedCard year={year} month={month} />
       <MonthIntegrityCard year={year} month={month} />
       <FiscalFilesCard key={year * 100 + month} year={year} month={month} />
     </div>
