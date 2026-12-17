@@ -644,4 +644,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   workflow: import("@convex-dev/workflow/_generated/component.js").ComponentApi<"workflow">;
+  ponto: import("@upcraft/ponto/_generated/component.js").ComponentApi<"ponto">;
 };
