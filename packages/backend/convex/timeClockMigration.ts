@@ -23,6 +23,7 @@ import {
   importNextBatch,
   importPeoplePage,
   legacyNsr,
+  refreshPeoplePage,
   startImport,
   verifyImport,
 } from "./model/hr/timeClockMigration";
@@ -140,6 +141,24 @@ export const goLive = internalMutation({
   returns: v.null(),
   handler: async (ctx) => {
     await ctx.runMutation(components.ponto.migration.goLive, {});
+    return null;
+  },
+});
+
+/**
+ * Copia o cadastro de todos os usuários para o espelho do componente, sem
+ * tratar como liberação (`people.refresh`). Para um deployment que já tinha
+ * usuários quando o componente chegou sem tabelas antigas (dev, staging
+ * depois do `staging:seed`): `npx convex run timeClockMigration:refreshPeople`.
+ */
+export const refreshPeople = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const page = await refreshPeoplePage(ctx, args.cursor ?? null);
+    if (!page.done) {
+      await ctx.scheduler.runAfter(0, internal.timeClockMigration.refreshPeople, { cursor: page.cursor });
+    }
     return null;
   },
 });

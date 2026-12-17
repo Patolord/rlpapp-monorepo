@@ -16,7 +16,7 @@
 import { IMPORT_TABLES, type ImportTable } from "@upcraft/ponto/client";
 import { components, internal } from "../../_generated/api";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../../_generated/server";
-import { clockPersonOf } from "./ponto";
+import { clockPersonOf, refreshClockPerson } from "./ponto";
 
 /** Empregador que entrou no hash da cadeia interna das marcações do app. */
 export const LEGACY_CHAIN_EMPLOYER_ID = "RLP ENGENHARIA";
@@ -65,6 +65,16 @@ export async function importNextBatch(
     done: page.isDone,
   });
   return { table: next.table, count: page.page.length, done: page.isDone };
+}
+
+/** Uma página de usuários para `refreshPeople` (espelho sem liberação). */
+export async function refreshPeoplePage(
+  ctx: MutationCtx,
+  cursor: string | null
+): Promise<{ cursor: string; done: boolean }> {
+  const page = await ctx.db.query("users").paginate({ cursor, numItems: PEOPLE_BATCH });
+  for (const user of page.page) await refreshClockPerson(ctx, null, user._id);
+  return { cursor: page.continueCursor, done: page.isDone };
 }
 
 /** Quantos registros uma página da tabela antiga tem (para a conferência). */
