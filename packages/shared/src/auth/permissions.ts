@@ -482,19 +482,29 @@ export const PERSONAL_PERMISSIONS: readonly Permission[] = [
   "ponto.localizacao",
 ];
 
-/** Tudo o que diretoria e administração recebem: o catálogo menos os deveres pessoais. */
+/** Tudo o que a diretoria recebe: o catálogo menos os deveres pessoais. */
 const ALL_ACCESS: readonly Permission[] = PERMISSIONS.filter(
   (permission) => !PERSONAL_PERMISSIONS.includes(permission)
 );
 
+/**
+ * Decisões que são da diretoria: a administração cuida do sistema, mas não
+ * aprova compra. Outro usuário só as recebe por ajuste individual.
+ */
+export const DIRECTOR_ONLY_PERMISSIONS: readonly Permission[] = ["compras.autorizar"];
+
+/** O que a administração recebe: o da diretoria menos as decisões da diretoria. */
+const ADMIN_ACCESS: readonly Permission[] = ALL_ACCESS.filter(
+  (permission) => !DIRECTOR_ONLY_PERMISSIONS.includes(permission)
+);
+
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   director: ALL_ACCESS,
-  admin: ALL_ACCESS,
+  admin: ADMIN_ACCESS,
   engenheiro: ENGINEERING,
   engenharia: ENGINEERING,
   // Compras emite a OC, mas não a autoriza: "compras.autorizar" vem da
-  // diretoria/administração ou de ajuste individual (quem emite não aprova a
-  // própria compra).
+  // diretoria ou de ajuste individual (quem emite não aprova a própria compra).
   compras: [
     "suprimentos.read",
     "compras.read",

@@ -368,7 +368,8 @@ sequence that runs across years) can repeat across projects, so an order is
 identified by number + project (`purchaseOrders:upsert`, `bulkUpsert`). From
 01/01/2027 every order is born in the app; the purchasing spreadsheet becomes
 read-only and only orders issued before that date can be bulk loaded.
-Authorizing an order ("Autorizar") needs `compras.autorizar` on top of `compras.write`;
+Authorizing an order ("Autorizar") needs `compras.autorizar` on top of `compras.write`
+(by default only the director role; anyone else by an individual grant);
 orders issued before that date load already authorized without it.
 Avoid: pedido (alone: a material request is "Pedido de material"), quote
 proposal (orders were stored as proposals before this table existed).

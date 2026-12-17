@@ -258,8 +258,8 @@ Depois, o status anda com `purchaseOrders:setStatus` (`at` = data do evento, `by
 autorizou ou recebeu, `invoiceNumber` ao faturar).
 
 **Autorizar** pede, além de `compras.write`, a permissão `compras.autorizar` ("Autorizar ordens
-de compra": diretoria e administração, ou ajuste individual em Configurações → Usuários; o acesso
-Compras emite, mas não autoriza). Sem ela, o dono do token recebe `FORBIDDEN` (403) com
+de compra": por padrão só a diretoria; os demais, administração inclusive, por ajuste individual
+em Configurações → Usuários; o acesso Compras emite, mas não autoriza). Sem ela, o dono do token recebe `FORBIDDEN` (403) com
 `permission: "compras.autorizar"` quando a escrita autoriza a OC: `setStatus` para `authorized`
 vindo de `draft` ou `awaiting_authorization`, e `create`, `update` ou `upsert` cujo resultado
 está autorizado (status `authorized` ou adiante, informado ou inferido, ou `authorizedAt` /
