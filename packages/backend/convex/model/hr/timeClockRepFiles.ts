@@ -4,11 +4,7 @@
  * quem bate ponto e a leitura das marcações para os arquivos.
  */
 
-import {
-  classifyDay,
-  DEFAULT_WORK_SCHEDULE,
-  type WorkSchedule,
-} from "@rlpapp/shared/rh/pontoDay";
+import { classifyDay, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
 import {
   aejDayMarks,
   afdPunchFields,
@@ -29,6 +25,7 @@ import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { assertDateKey, toBrtDateKey } from "./timeClock";
 import { getRepIdentity, saveRepIdentity, type RepIdentity } from "./timeClockDb";
 import { buildDayItems } from "./timeClockDay";
+import { loadScheduleLookup } from "./timeClockScheduleHistory";
 import { sha256Hex } from "./timeClockPunch";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -352,7 +349,6 @@ export async function readAfdPage(
 const MAX_AEJ_DAYS = 62;
 const MAX_AEJ_PUNCHES = 12_000;
 const MAX_AEJ_REQUESTS = 4_000;
-const MAX_SCHEDULE_CHANGES = 4_000;
 const MAX_AEJ_ADJUSTMENTS = 4_000;
 
 export type AejData = {
@@ -367,26 +363,6 @@ export type AejData = {
   }>;
   missingCpf: MissingCpf[];
 };
-
-/** Jornada de cada pessoa na data, a partir de todas as mudanças (lidas uma vez). */
-function scheduleLookup(rows: Doc<"clockScheduleChanges">[]) {
-  const sorted = [...rows].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
-  const company = sorted.filter((row) => row.userId === undefined);
-  return (userId: Id<"users">, date: string): WorkSchedule => {
-    let own: Doc<"clockScheduleChanges"> | undefined;
-    for (const row of sorted) {
-      if (row.effectiveFrom > date) break;
-      if (row.userId === userId) own = row;
-    }
-    if (own?.schedule) return own.schedule;
-    let companyRow = company[0];
-    for (const row of company) {
-      if (row.effectiveFrom > date) break;
-      companyRow = row;
-    }
-    return companyRow?.schedule ?? { ...DEFAULT_WORK_SCHEDULE };
-  };
-}
 
 function daySpan(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
@@ -420,9 +396,9 @@ export async function readAejData(
     .take(MAX_AEJ_REQUESTS + 1);
   if (requests.length > MAX_AEJ_REQUESTS) throw ruleViolation("Horários informados demais no período");
 
-  const scheduleRows = await ctx.db.query("clockScheduleChanges").take(MAX_SCHEDULE_CHANGES + 1);
-  if (scheduleRows.length > MAX_SCHEDULE_CHANGES) throw ruleViolation("Histórico de jornadas grande demais");
-  const scheduleOn = scheduleLookup(scheduleRows);
+  // Jornada de cada pessoa em cada dia (o horário do dia da semana).
+  const scheduleOn = await loadScheduleLookup(ctx);
+  if (!scheduleOn) throw ruleViolation("Histórico de horários grande demais");
   const cpfOf = await fiscalCpfLookup(ctx, [
     ...punches.map((punch) => punch.userId),
     ...requests.map((request) => request.userId),
@@ -481,7 +457,9 @@ export async function readAejData(
     for (const date of [...days.keys()].sort()) {
       const day = days.get(date)!;
       day.punches.sort((a, b) => a.punchedAt - b.punchedAt);
-      const schedule = scheduleOn(userId, date);
+      // Na folga trabalhada, o horário contratual é a entrada e a saída do
+      // primeiro dia de trabalho da semana, sem intervalo.
+      const { schedule } = scheduleOn(userId, date);
       const classified = classifyDay({
         items: buildDayItems(day.punches, effective, day.requests),
         schedule,

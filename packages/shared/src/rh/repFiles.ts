@@ -416,15 +416,13 @@ export function contractualHours(schedule: WorkSchedule): {
   };
 }
 
-/** Código do horário contratual de uma jornada (igual para jornadas iguais). */
+/**
+ * Chave do horário contratual de uma jornada: jornadas com o mesmo horário
+ * contratual (duração e pares de entrada e saída) dividem um código só.
+ */
 export function scheduleKey(schedule: WorkSchedule): string {
-  return [
-    schedule.startMinute,
-    schedule.endMinute,
-    schedule.lunchMinutes,
-    schedule.lunchWindowStartMinute,
-    schedule.lunchWindowEndMinute,
-  ].join("-");
+  const hours = contractualHours(schedule);
+  return [hours.durationMinutes, ...hours.pairs.flat()].join("-");
 }
 
 export type AejPerson = {

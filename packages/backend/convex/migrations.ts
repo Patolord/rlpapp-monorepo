@@ -11,6 +11,7 @@ import type { Id } from "./_generated/dataModel";
 import { planSeedLaborPrices } from "./model/procurement/seedLaborPrices";
 import { rolesFromLegacy } from "@rlpapp/shared/auth/permissions";
 import { normalizeText } from "./model/kernel/text";
+import { migrateLegacyWorkSchedules } from "./model/hr/timeClockSchedules";
 
 /**
  * Backfill idempotente: cria, para cada obra que ainda não tem torres, uma
@@ -1051,4 +1052,25 @@ export const clearEmployeeUserLinks = internalMutation({
     console.log("clearEmployeeUserLinks", { cleared, done: page.isDone });
     return { cleared, done: page.isDone };
   },
+});
+
+/**
+ * Converte a jornada antiga do ponto (a da empresa e as próprias das pessoas)
+ * em horários com nome, de hoje em diante (Ponto → Horários). Os dias de
+ * trabalho são os dias dos lembretes (padrão segunda a sexta); os outros ficam
+ * de folga. As linhas antigas de `clockScheduleChanges` ficam: os dias
+ * anteriores continuam lidos pela jornada da época. Sem rodar, nada muda: a
+ * jornada antiga continua valendo até o RH escolher um horário. Idempotente.
+ * Rodar uma vez após o deploy:
+ *
+ *   npx convex run migrations:migrateWorkSchedules
+ */
+export const migrateWorkSchedules = internalMutation({
+  args: {},
+  returns: v.object({
+    created: v.number(),
+    companyMigrated: v.boolean(),
+    peopleMigrated: v.number(),
+  }),
+  handler: async (ctx) => await migrateLegacyWorkSchedules(ctx),
 });

@@ -69,8 +69,10 @@ export const timeClockRoleBasis = v.union(
   v.literal("approved")
 );
 
-// Jornada em minutos desde 00:00 (Brasília): entrada e saída fixas, almoço
-// livre dentro de uma faixa.
+// Jornada de um dia em minutos desde 00:00 (Brasília), como a leitura do dia a
+// usa: entrada, saída, duração do almoço (0 = sem intervalo) e a faixa em que
+// ele acontece. Também é a forma da jornada antiga (`clockScheduleChanges.schedule`),
+// uma só para todos os dias.
 export const timeClockWorkSchedule = v.object({
   startMinute: v.number(),
   endMinute: v.number(),
@@ -78,6 +80,20 @@ export const timeClockWorkSchedule = v.object({
   lunchWindowStartMinute: v.number(),
   lunchWindowEndMinute: v.number(),
 });
+
+// Um dia de um horário (`@rlpapp/shared/rh/workSchedules`): um período (sem
+// intervalo) ou dois (Entrada 1 / Saída 1, Entrada 2 / Saída 2).
+export const timeClockScheduleDay = v.object({
+  periods: v.array(v.object({ startMinute: v.number(), endMinute: v.number() })),
+  // Almoço livre: o horário do almoço varia, só a duração conta.
+  freeLunch: v.boolean(),
+});
+
+// A semana de um horário: 7 posições como `Date#getDay()` (0 = domingo);
+// `null` = folga.
+export const timeClockWeekSchedule = v.array(v.union(timeClockScheduleDay, v.null()));
+
+export const timeClockWorkScheduleKind = v.literal("weekly");
 
 export const timeClockRequestStatus = v.union(
   v.literal("pending"),
@@ -389,17 +405,44 @@ export const hrTables = {
   })
     .index("by_date", ["date"])
     .index("by_user_and_date", ["userId", "date"]),
-  // Histórico da jornada: cada linha vale a partir de `effectiveFrom`
-  // ("YYYY-MM-DD"), para os dias anteriores continuarem lidos pela jornada da
-  // época. Sem `userId`, é a jornada da empresa; com `userId`, a própria da
-  // pessoa (sem `schedule`, volta a valer a da empresa).
+  // Histórico de qual horário vale para quem: cada linha vale a partir de
+  // `effectiveFrom` ("YYYY-MM-DD"), para os dias anteriores continuarem lidos
+  // pelo horário da época. Sem `userId`, é o horário padrão da empresa; com
+  // `userId`, o da pessoa (sem `workScheduleId` nem `schedule`, volta a valer o
+  // padrão). `schedule` é a jornada antiga (uma só para todos os dias), de
+  // antes dos horários: as linhas antigas ficam e continuam lidas assim.
   clockScheduleChanges: defineTable({
     userId: v.optional(v.id("users")),
     effectiveFrom: v.string(),
+    workScheduleId: v.optional(v.id("clockWorkSchedules")),
     schedule: v.optional(timeClockWorkSchedule),
     updatedAt: v.number(),
     updatedByUserId: v.optional(v.id("users")),
-  }).index("by_user_and_effective_from", ["userId", "effectiveFrom"]),
+  })
+    .index("by_user_and_effective_from", ["userId", "effectiveFrom"])
+    .index("by_work_schedule", ["workScheduleId"]),
+  // Horários com nome ("Horário Comercial Obra"): a semana atual de cada um.
+  // Quem segue cada horário está em `clockScheduleChanges`; as semanas de
+  // antes de cada mudança, em `clockWorkScheduleVersions`.
+  clockWorkSchedules: defineTable({
+    name: v.string(),
+    nameNormalized: v.string(),
+    kind: timeClockWorkScheduleKind,
+    active: v.boolean(),
+    days: timeClockWeekSchedule,
+    updatedAt: v.number(),
+    updatedByUserId: v.optional(v.id("users")),
+  }).index("by_name_normalized", ["nameNormalized"]),
+  // Semana de um horário a partir de `effectiveFrom`: mudar os horários vale
+  // de hoje em diante e os dias anteriores seguem lidos pela semana da época.
+  // Duas mudanças no mesmo dia: a última substitui a anterior.
+  clockWorkScheduleVersions: defineTable({
+    workScheduleId: v.id("clockWorkSchedules"),
+    effectiveFrom: v.string(),
+    days: timeClockWeekSchedule,
+    updatedAt: v.number(),
+    updatedByUserId: v.optional(v.id("users")),
+  }).index("by_work_schedule_and_effective_from", ["workScheduleId", "effectiveFrom"]),
   // Horário esquecido: informado pela pessoa no app (o RH aprova) ou incluído
   // pelo RH. Nunca vira uma marcação: aparece no espelho como horário
   // informado, separado das marcações registradas.

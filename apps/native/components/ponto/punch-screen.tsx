@@ -180,7 +180,7 @@ export function PunchScreen() {
   // Lembretes locais acompanham o dia (volta do almoço, almoço, saída).
   // Assinatura do que os lembretes usam (data, jornada, papéis e horários do
   // dia lido): muda quando o dia muda, não a cada segundo do relógio.
-  const schedule = scheduleOf(context);
+  const schedule = scheduleOf(context, today);
   const reminderKey = [
     today,
     schedule.startMinute,
@@ -192,7 +192,7 @@ export function PunchScreen() {
   ].join("|");
   useEffect(() => {
     if (!context?.allowed) return;
-    void syncPunchReminders(readToday(context, pending, Date.now()), scheduleOf(context));
+    void syncPunchReminders(readToday(context, pending, Date.now()), scheduleOf(context, today));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a assinatura cobre o dia e a jornada
   }, [reminderKey, context?.allowed]);
 
@@ -278,7 +278,7 @@ export function PunchScreen() {
   function handleForgot(slot: PunchSlot) {
     const at = Date.now();
     const nowMinute = brtMinuteOfDay(at);
-    const missed = suggestMissed(todayRead, scheduleOf(context), [slot], nowMinute);
+    const missed = suggestMissed(todayRead, scheduleOf(context, today), [slot], nowMinute);
     if (missed.length === 0) {
       toast.error("Não cabe um horário entre as marcações de hoje. Fale com o RH.");
       return;

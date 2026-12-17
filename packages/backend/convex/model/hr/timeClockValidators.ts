@@ -7,7 +7,9 @@ import {
   timeClockPunchRole,
   timeClockRequestStatus,
   timeClockRoleBasis,
+  timeClockWeekSchedule,
   timeClockWorkSchedule,
+  timeClockWorkScheduleKind,
 } from "../../schema/hr";
 
 /**
@@ -21,7 +23,6 @@ export const timeClockSettingsValidator = v.object({
   locationRequired: v.boolean(),
   duplicateWindowMinutes: v.number(),
   missedRequestMaxAgeDays: v.number(),
-  schedule: timeClockWorkSchedule,
   entryReminderTime: v.union(v.string(), v.null()),
   exitReminderTime: v.union(v.string(), v.null()),
   reminderWeekdays: v.array(v.number()),
@@ -204,8 +205,12 @@ export const timeClockMonthStatsValidator = v.object({
 export const dayDetailValidator = v.object({
   date: v.string(),
   open: v.boolean(),
-  /** Jornada que valia neste dia. */
+  /** Jornada que valia neste dia (na folga, sem almoço previsto). */
   schedule: timeClockWorkSchedule,
+  /** Folga pelo horário da pessoa. */
+  dayOff: v.boolean(),
+  /** Nome do horário que valia (`null`: jornada antiga). */
+  scheduleName: v.union(v.string(), v.null()),
   status: liveStatusValidator,
   items: v.array(
     v.object({
@@ -397,4 +402,28 @@ export const timeClockMonthIntegrityValidator = v.object({
       share: v.union(v.number(), v.null()),
     })
   ),
+});
+
+// ---------------------------------------------------------------------------
+// Horários (`convex/timeClockSchedules.ts`)
+// ---------------------------------------------------------------------------
+
+export const workSchedulesViewValidator = v.object({
+  schedules: v.array(
+    v.object({
+      _id: v.id("clockWorkSchedules"),
+      name: v.string(),
+      kind: timeClockWorkScheduleKind,
+      active: v.boolean(),
+      days: timeClockWeekSchedule,
+      /** Horário padrão da empresa (vale para quem não tem horário próprio). */
+      isDefault: v.boolean(),
+      /** Quem bate ponto e segue este horário de hoje em diante. */
+      peopleCount: v.number(),
+      updatedAt: v.number(),
+    })
+  ),
+  defaultScheduleId: v.union(v.id("clockWorkSchedules"), v.null()),
+  /** Jornada antiga da empresa, enquanto nenhum horário for o padrão. */
+  legacyCompanySchedule: v.union(timeClockWorkSchedule, v.null()),
 });
