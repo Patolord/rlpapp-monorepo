@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 59 módulos, 464 funções públicas.
+// 60 módulos, 469 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -60,8 +60,9 @@ import * as m53 from "../timeClock";
 import * as m54 from "../timeClockFiles";
 import * as m55 from "../timeClockLocation";
 import * as m56 from "../timeClockPunch";
-import * as m57 from "../towers";
-import * as m58 from "../users";
+import * as m57 from "../timeClockSchedules";
+import * as m58 from "../towers";
+import * as m59 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -129,8 +130,9 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   timeClockFiles: m54,
   timeClockLocation: m55,
   timeClockPunch: m56,
-  towers: m57,
-  users: m58,
+  timeClockSchedules: m57,
+  towers: m58,
+  users: m59,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -558,7 +560,6 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:setClocksIn": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setProjectGeofence": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:setSharesLocation": { kind: "permission", permission: "rh.ponto.write" },
-  "timeClock:setUserSchedule": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:updateTimeClockSettings": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:verifyPunchChain": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockFiles:getAejData": { kind: "permission", permission: "rh.ponto.read" },
@@ -578,6 +579,12 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockPunch:myPunches": { kind: "authenticated" },
   "timeClockPunch:register": { kind: "permission", permission: "ponto.registrar" },
   "timeClockPunch:requestMissed": { kind: "permission", permission: "ponto.registrar" },
+  "timeClockSchedules:assign": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockSchedules:create": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockSchedules:list": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClockSchedules:remove": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockSchedules:setDefault": { kind: "permission", permission: "rh.ponto.write" },
+  "timeClockSchedules:update": { kind: "permission", permission: "rh.ponto.write" },
   "towers:create": { kind: "permission", permission: "obras.write" },
   "towers:duplicate": { kind: "permission", permission: "obras.write" },
   "towers:list": { kind: "permission", permission: "obras.read" },

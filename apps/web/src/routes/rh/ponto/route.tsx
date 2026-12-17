@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { CalendarDays, CalendarRange, Radio, Settings } from "lucide-react";
+import { CalendarDays, CalendarRange, Clock, Radio, Settings } from "lucide-react";
 
 import { AuthShell } from "@/components/auth-shell";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,7 @@ const TABS = [
   { to: "/rh/ponto", label: "Agora", icon: Radio, exact: true },
   { to: "/rh/ponto/dia", label: "Dia", icon: CalendarDays, exact: false },
   { to: "/rh/ponto/mensal", label: "Mensal", icon: CalendarRange, exact: false },
+  { to: "/rh/ponto/horarios", label: "Horários", icon: Clock, exact: false },
   { to: "/rh/ponto/configuracoes", label: "Configurações", icon: Settings, exact: false },
 ] as const;
 

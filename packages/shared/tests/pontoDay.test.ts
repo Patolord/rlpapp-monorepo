@@ -6,7 +6,6 @@ import {
   formatMinute,
   parseClockLabel,
   planNextPunch,
-  workScheduleError,
   type DayItemInput,
   type PunchRole,
 } from "../src/rh/pontoDay";
@@ -274,11 +273,9 @@ describe("planNextPunch", () => {
 });
 
 describe("jornada", () => {
-  test("valida e descreve", () => {
-    expect(workScheduleError(schedule)).toBeNull();
-    expect(workScheduleError({ ...schedule, endMinute: schedule.startMinute })).toMatch(/saída/);
-    expect(workScheduleError({ ...schedule, lunchWindowEndMinute: at("11:30") })).toMatch(/faixa/);
+  test("descreve", () => {
     expect(describeWorkSchedule(schedule)).toBe("07:00 às 17:00 · almoço 1 h entre 11:00 e 14:00");
+    expect(describeWorkSchedule({ ...schedule, lunchMinutes: 0 })).toBe("07:00 às 17:00 · sem almoço");
   });
 
   test("lê horários digitados", () => {
