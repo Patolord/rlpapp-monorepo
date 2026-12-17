@@ -45,11 +45,15 @@ export function ProjectPurchaseSummary({ projectId }: { projectId: Id<"projects"
         }
       />
       <SummaryCard
-        label="Comprado"
+        label={summary.complete ? "Comprado" : "Comprado (parcial)"}
         value={formatCurrency(summary.purchasedCents)}
-        detail={`Direto ${formatCurrency(summary.purchasedDirectCents)} · RLP ${formatCurrency(
-          summary.purchasedRlpCents
-        )}`}
+        detail={
+          summary.complete
+            ? `Direto ${formatCurrency(summary.purchasedDirectCents)} · RLP ${formatCurrency(
+                summary.purchasedRlpCents
+              )}`
+            : `Soma das primeiras ${summary.orderCount} OCs: a obra tem mais do que o resumo lê`
+        }
       />
       <SummaryCard
         label="Saldo"
@@ -61,11 +65,13 @@ export function ProjectPurchaseSummary({ projectId }: { projectId: Id<"projects"
           )
         }
         detail={
-          balance === null
-            ? "Sem valor de material no contrato"
-            : balance < 0
-              ? "Compras acima do contrato de material"
-              : "Contrato de material menos o comprado"
+          !summary.complete
+            ? "Sem saldo: o resumo da obra está parcial"
+            : balance === null
+              ? "Sem valor de material no contrato"
+              : balance < 0
+                ? "Compras acima do contrato de material"
+                : "Contrato de material menos o comprado"
         }
       />
     </div>

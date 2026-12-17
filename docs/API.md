@@ -250,7 +250,9 @@ Se o número da obra estiver em mais de uma obra, a OC é recusada: informe `pro
 
 Recarregar uma OC que já existe nunca a faz voltar no fluxo: um `status` anterior ao atual é
 ignorado (com um aviso em `warnings`), e os dados só a avançam quando trazem algo novo (a NF,
-a data de entrega). Para voltar um passo, use `purchaseOrders:setStatus`.
+a data de entrega). Para voltar um passo, use `purchaseOrders:setStatus`. Voltar de faturada para
+entregue apaga a NF da OC: corrija também a planilha, senão a próxima carga traz a NF de volta
+(para a OC ela é um dado novo) e a OC volta a faturada.
 
 Depois, o status anda com `purchaseOrders:setStatus` (`at` = data do evento, `by` = quem
 autorizou ou recebeu, `invoiceNumber` ao faturar).
@@ -287,15 +289,17 @@ Se o `setPdf` falhar, apague o arquivo enviado com `purchaseOrders:discardPdfUpl
 
 Quando a OC traz preço por material, as linhas podem entrar também como proposta com
 `"source": "purchase"`, para alimentar o histórico de preços. Não lance a OC só como proposta:
-uma linha "vb" com o total não é preço de material.
+uma linha "vb" com o total não é preço de material. O número da OC se repete entre obras, então
+`externalId` e `reference` levam também o número da obra: com só o número da OC, a proposta da
+segunda obra acharia a da primeira e a levaria para lá.
 
 ```bash
 call mutation '{
   "path": "quoteProposals:upsert",
   "args": {
-    "externalSource": "CO", "externalId": "26.37787",
+    "externalSource": "CO", "externalId": "1779/26.37787",
     "supplierId": "<id do fornecedor>", "projectId": "<id da obra>",
-    "receivedAt": 1781092800000, "reference": "26.37787CO",
+    "receivedAt": 1781092800000, "reference": "26.37787CO (obra 1779)",
     "source": "purchase", "paymentTerms": "28 ddl",
     "lines": [
       { "materialId": "<id do material>", "unitPriceCents": 12990, "unit": "m", "quantity": 120 },

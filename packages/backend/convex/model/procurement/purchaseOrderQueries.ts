@@ -27,6 +27,7 @@ const MAX_LIMIT = 500;
 const MAX_SCAN = 4000;
 /** Compras de uma obra cabem folgadas nisto (a maior tem poucas centenas). */
 const MAX_PROJECT_ORDERS = 2000;
+const MAX_PROJECT_CONTRACTS = 200;
 
 export const purchaseOrderListView = v.union(
   v.literal("awaiting_authorization"),
@@ -364,6 +365,11 @@ export const projectPurchaseSummaryValidator = v.object({
   /** Contrato de material menos o comprado; null sem valor de material no contrato. */
   balanceCents: v.union(v.number(), v.null()),
   orderCount: v.number(),
+  /**
+   * false quando a obra passa do limite de OCs ou de contratos lidos: os
+   * totais são parciais e o saldo vem null.
+   */
+  complete: v.boolean(),
   byStatus: v.array(
     v.object({ status: purchaseOrderStatus, count: v.number(), amountCents: v.number() })
   ),
@@ -385,7 +391,9 @@ export async function projectPurchaseSummary(
   const orders = await ctx.db
     .query("purchaseOrders")
     .withIndex("by_projectId_and_issuedAt", (q) => q.eq("projectId", projectId))
-    .take(MAX_PROJECT_ORDERS);
+    .take(MAX_PROJECT_ORDERS + 1);
+  const ordersTruncated = orders.length > MAX_PROJECT_ORDERS;
+  if (ordersTruncated) orders.pop();
   // Uma OC reemitida (outra aponta para ela em supersedesId) sai do total
   // quando a que a substitui foi emitida: uma substituta em rascunho ou
   // cancelada ainda não tira a original.
@@ -412,7 +420,10 @@ export async function projectPurchaseSummary(
   const contracts = await ctx.db
     .query("contracts")
     .withIndex("by_project", (q) => q.eq("projectId", projectId))
-    .take(200);
+    .take(MAX_PROJECT_CONTRACTS + 1);
+  const contractsTruncated = contracts.length > MAX_PROJECT_CONTRACTS;
+  if (contractsTruncated) contracts.pop();
+  const complete = !ordersTruncated && !contractsTruncated;
   const sales = contracts.filter((c) => (c.direction ?? "client_sale") === "client_sale");
   const sumOptional = (values: (number | undefined)[]) =>
     values.some((value) => value !== undefined)
@@ -429,8 +440,10 @@ export async function projectPurchaseSummary(
     purchasedCents,
     purchasedDirectCents,
     purchasedRlpCents,
-    balanceCents: materialsContractCents === null ? null : materialsContractCents - purchasedCents,
+    balanceCents:
+      !complete || materialsContractCents === null ? null : materialsContractCents - purchasedCents,
     orderCount: orders.length,
+    complete,
     byStatus: PURCHASE_ORDER_STATUSES.flatMap((status) => {
       const entry = byStatus.get(status);
       return entry ? [{ status, ...entry }] : [];
