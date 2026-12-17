@@ -9,11 +9,12 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Search, X } from "lucide-react";
-import { useState } from "react";
+import { Plus, Search, X } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
 import { PurchaseOrderDetailSheet } from "@/components/compras/purchase-order-detail-sheet";
+import { PurchaseOrderFormDialog } from "@/components/compras/purchase-order-form-dialog";
 import { PurchaseOrdersTable } from "@/components/compras/purchase-orders-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -25,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useCan } from "@/hooks/use-can";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/compras/ordens/")({
@@ -90,6 +92,8 @@ function OrdensCompraContent() {
   const [status, setStatus] = useState<PurchaseOrderStatus | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<Id<"purchaseOrders"> | null>(null);
+  const [creating, setCreating] = useState(false);
+  const canWrite = useCan("compras.write");
 
   const searchedNumber = parsePurchaseOrderNumber(search)?.number ?? null;
   const overview = useQuery(api.purchaseOrders.overview, { now });
@@ -102,15 +106,30 @@ function OrdensCompraContent() {
         : { view: queue, now, limit: LIST_LIMIT }
   );
   const current = QUEUES.find((q) => q.key === queue) ?? QUEUES[0];
+  const disciplines = useMemo(
+    () =>
+      [...new Set((orders ?? []).flatMap((o) => (o.discipline ? [o.discipline] : [])))].sort(
+        (a, b) => a.localeCompare(b, "pt-BR")
+      ),
+    [orders]
+  );
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Ordens de compra</h1>
-        <p className="text-sm text-muted-foreground">
-          OCs de todas as obras. A partir de 01/01/2027 toda OC é emitida no app, na aba Compras da
-          obra.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Ordens de compra</h1>
+          <p className="text-sm text-muted-foreground">
+            OCs de todas as obras. A partir de 01/01/2027 toda OC é emitida no app: aqui, em Nova
+            OC, ou na aba Compras da obra.
+          </p>
+        </div>
+        {canWrite ? (
+          <Button className="shrink-0" onClick={() => setCreating(true)}>
+            <Plus />
+            Nova OC
+          </Button>
+        ) : null}
       </div>
 
       <div role="group" aria-label="Filas de OCs" className="flex flex-wrap gap-2">
@@ -225,7 +244,16 @@ function OrdensCompraContent() {
           if (!open) setSelectedId(null);
         }}
         onSelect={setSelectedId}
+        disciplineSuggestions={disciplines}
       />
+      {canWrite ? (
+        <PurchaseOrderFormDialog
+          open={creating}
+          onOpenChange={setCreating}
+          disciplineSuggestions={disciplines}
+          onCreated={setSelectedId}
+        />
+      ) : null}
     </div>
   );
 }

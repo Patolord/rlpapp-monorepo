@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { can, type Permission } from "@rlpapp/shared/auth/permissions";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { useEffect } from "react";
 
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import {
   AREA_PERMISSIONS,
   UNIVERSAL_HOME_PATH,
+  canOpenPage,
   resolveHomePath,
   type DepartmentArea,
 } from "@/lib/areas";
@@ -17,7 +18,9 @@ import {
 //   que um ajuste individual liberou para ele (ex.: medições)
 // - quem não tem permissão na área vai para a própria página inicial
 //   (`resolveHomePath`: a área inicial, se abrir, ou o início pessoal em
-//   /conta, que todo usuário abre), nunca para outra área sem acesso.
+//   /conta, que todo usuário abre), nunca para outra área sem acesso. Exceção:
+//   as páginas que abrem com outras permissões (`PAGE_PERMISSIONS`, ex.:
+//   Ordens de compra para quem vê contratos).
 export function RoleAreaGate({
   area,
   children,
@@ -27,8 +30,11 @@ export function RoleAreaGate({
 }) {
   const currentUser = useQuery(api.users.getCurrentUser);
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
 
-  const areaAllowed = !!area && can(currentUser, ...AREA_PERMISSIONS[area]);
+  const areaAllowed =
+    !!area &&
+    (can(currentUser, ...AREA_PERMISSIONS[area]) || canOpenPage(currentUser, pathname));
   const isQrOperator =
     currentUser?.homeArea === "qr-operador" && !areaAllowed;
   const denied = !!currentUser && !!area && !isQrOperator && !areaAllowed;
