@@ -149,7 +149,9 @@ export function parsePurchaseOrderForm(values: PurchaseOrderFormValues): ParseRe
     number = parsed.number;
   }
 
-  const amount = values.amount.replace(/R\$/i, "").replace(/\s/g, "");
+  // Só o "R$" do começo e os espaços das pontas saem; um espaço no meio
+  // ("10 50") é recusado, não juntado.
+  const amount = values.amount.trim().replace(/^R\$\s*/i, "");
   if (amount && !PT_BR_AMOUNT.test(amount)) {
     return { ok: false, error: "Valor no formato 1.234,56 (vírgula para os centavos)" };
   }
