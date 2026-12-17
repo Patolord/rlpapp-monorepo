@@ -13,6 +13,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { PurchaseOrderPdfFields } from "@/components/compras/purchase-order-pdf-fields";
+import { PurchaseOrderProjectPicker } from "@/components/compras/purchase-order-project-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,8 +55,10 @@ export type EditablePurchaseOrder = PurchaseOrderFormSource & {
 };
 
 /**
- * Emissão (com a obra) ou edição (com a OC) de uma ordem de compra. O status
- * da OC emitida muda pelas ações do detalhe, não por aqui.
+ * Emissão ou edição (com a OC) de uma ordem de compra. A OC nova sai na obra
+ * informada (aba Compras da obra) ou, sem ela, na obra escolhida no próprio
+ * formulário (Compras → Ordens de compra). O status da OC emitida muda pelas
+ * ações do detalhe, não por aqui.
  */
 export function PurchaseOrderFormDialog({
   open,
@@ -67,7 +70,7 @@ export function PurchaseOrderFormDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Obra da OC nova (ignorado na edição). */
+  /** Obra da OC nova (ignorado na edição); sem ela, o formulário pede a obra. */
   projectId?: Id<"projects">;
   order?: EditablePurchaseOrder;
   disciplineSuggestions?: string[];
@@ -125,6 +128,8 @@ function PurchaseOrderForm({
   const [form, setForm] = useState(initial);
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  const [chosenProjectId, setChosenProjectId] = useState<Id<"projects"> | null>(null);
+  const choosesProject = !order && !projectId;
   const set = (patch: Partial<PurchaseOrderFormValues>) => setForm((f) => ({ ...f, ...patch }));
 
   async function attachPdf(purchaseOrderId: Id<"purchaseOrders">, number: string) {
@@ -145,6 +150,11 @@ function PurchaseOrderForm({
       toast.error(parsed.error);
       return;
     }
+    const targetProjectId = projectId ?? chosenProjectId;
+    if (!order && !targetProjectId) {
+      toast.error("Escolha a obra da OC");
+      return;
+    }
     setSaving(true);
     try {
       if (order) {
@@ -159,8 +169,11 @@ function PurchaseOrderForm({
         for (const warning of warnings) toast.warning(warning);
         onDone(order._id);
       } else {
-        if (!projectId) throw new Error("Escolha a obra da OC");
-        const result = await createOrder({ projectId, ...toCreateArgs(parsed.value) });
+        if (!targetProjectId) return;
+        const result = await createOrder({
+          projectId: targetProjectId,
+          ...toCreateArgs(parsed.value),
+        });
         await attachPdf(result.purchaseOrderId, result.number);
         toast.success(`OC ${result.number} emitida`);
         for (const warning of result.warnings) toast.warning(warning);
@@ -175,6 +188,16 @@ function PurchaseOrderForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {choosesProject ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="po-project">Obra</Label>
+          <PurchaseOrderProjectPicker
+            id="po-project"
+            value={chosenProjectId}
+            onChange={setChosenProjectId}
+          />
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1.5">
           <Label htmlFor="po-number">Número</Label>

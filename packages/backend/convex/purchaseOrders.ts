@@ -31,6 +31,10 @@ import {
   purchaseOrderReconciliation,
   purchaseOrderReconciliationValidator,
 } from "./model/procurement/purchaseOrderQueries";
+import {
+  listPurchaseOrderProjectOptions,
+  purchaseOrderProjectOptionValidator,
+} from "./model/procurement/purchaseOrderProjectOptions";
 
 /**
  * Ordens de compra (OCs) das obras. O número ("26.37838CO") se repete entre
@@ -277,6 +281,19 @@ export const get = ordensCompraQuery({
   returns: v.union(purchaseOrderDetailValidator, v.null()),
   handler: async (ctx, args) => {
     return await getPurchaseOrder(ctx, args.purchaseOrderId);
+  },
+});
+
+/**
+ * Obras abertas (não arquivadas) para escolher a obra de uma OC nova, da de
+ * número mais alto para a mais antiga. Abre com a mesma permissão das OCs:
+ * quem compra pode não ler obras (obras.read).
+ */
+export const projectOptions = ordensCompraQuery({
+  args: {},
+  returns: v.array(purchaseOrderProjectOptionValidator),
+  handler: async (ctx) => {
+    return await listPurchaseOrderProjectOptions(ctx);
   },
 });
 
