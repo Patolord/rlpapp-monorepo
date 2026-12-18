@@ -35,7 +35,7 @@ jobs:
   # The public repository has no copy of this commit, so the release (and its tag) is created
   # there first, pointing at its own main; the build jobs then upload into it by id.
   create-release:
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest
     outputs:
       id: ${{ steps.rel.outputs.id }}
     steps:
@@ -74,6 +74,8 @@ jobs:
           fi
           echo "id=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id)" >> "$GITHUB_OUTPUT"
 
+  # Windows and macOS stay on GitHub-hosted runners until Avrea's labels for them are confirmed
+  # (README → CI → Runners); the Linux jobs run on Avrea.
   build:
     needs: create-release
     strategy:
@@ -138,7 +140,7 @@ jobs:
   updater-json:
     needs: [create-release, build]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
