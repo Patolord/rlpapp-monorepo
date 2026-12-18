@@ -349,7 +349,7 @@ O app desktop (`apps/takeoff`) tem mais dois workflows: `takeoff-rust.yml` (`car
 
 ### Runners
 
-Os jobs Linux de todos os workflows rodam nos runners gerenciados da [Avrea](https://docs.avrea.com/runners/) (uma VM isolada por job), escolhidos pelo rótulo do `runs-on`: `avrea-ubuntu-latest` (2 vCPU, 8 GB) nos jobs curtos e `avrea-ubuntu-latest-4-vcpu` no `ci.yml` e no `takeoff-rust.yml`. Para mudar o tamanho, troque o sufixo (`-8-vcpu`, `-16-vcpu`...). Os jobs só saem da fila com o GitHub App da Avrea instalado no repositório. Os builds Windows e macOS do `takeoff-release.yml` continuam nos runners do GitHub. O `actions/cache` (pnpm, Turbo, Cargo) funciona igual, pelo serviço de cache do GitHub.
+Todos os jobs dos workflows rodam nos runners gerenciados da [Avrea](https://docs.avrea.com/runners/) (uma VM isolada por job), escolhidos pelo rótulo do `runs-on`: `avrea-ubuntu-latest` (2 vCPU, 8 GB) nos jobs curtos e `avrea-ubuntu-latest-4-vcpu` no `ci.yml` e no `takeoff-rust.yml`. Para mudar o tamanho, troque o sufixo (`-8-vcpu`, `-16-vcpu`...). Os builds do `takeoff-release.yml` usam `avrea-windows-2025-8-vcpu` e `avrea-macos-latest-8-vcpu`. Os jobs só saem da fila com o GitHub App da Avrea instalado no repositório. O `actions/cache` (pnpm, Turbo, Cargo) funciona igual, pelo serviço de cache do GitHub.
 
 ### Previews do Convex
 

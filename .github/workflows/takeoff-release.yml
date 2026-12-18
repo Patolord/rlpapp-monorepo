@@ -74,21 +74,22 @@ jobs:
           fi
           echo "id=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id)" >> "$GITHUB_OUTPUT"
 
-  # Windows and macOS stay on GitHub-hosted runners until Avrea's labels for them are confirmed
-  # (README → CI → Runners); the Linux jobs run on Avrea.
+  # Avrea managed runners (README → CI → Runners), 8 vCPU: the Rust release build is the slow part.
   build:
     needs: create-release
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - platform: windows
+            runner: avrea-windows-2025-8-vcpu
             args: --bundles nsis
             targets: ""
-          - os: macos-latest
+          - platform: macos
+            runner: avrea-macos-latest-8-vcpu
             args: --target universal-apple-darwin --bundles app dmg
             targets: aarch64-apple-darwin,x86_64-apple-darwin
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -110,7 +111,7 @@ jobs:
       # only the takeoff app and the workspace packages it depends on
       - run: pnpm install --frozen-lockfile --filter takeoff...
 
-      - if: matrix.os == 'windows-latest'
+      - if: matrix.platform == 'windows'
         run: pnpm -F takeoff check-types && pnpm -F takeoff test
 
       - uses: tauri-apps/tauri-action@v0
@@ -119,7 +120,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # no Apple Developer account: ad-hoc signature, enough for internal distribution
-          APPLE_SIGNING_IDENTITY: ${{ matrix.os == 'macos-latest' && '-' || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ matrix.platform == 'macos' && '-' || '' }}
         with:
           projectPath: apps/takeoff
           tauriScript: pnpm tauri
