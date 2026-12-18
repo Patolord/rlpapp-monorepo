@@ -1,7 +1,7 @@
 {
   "name": "@upcraft/ponto",
-  "version": "0.2.0",
-  "description": "UpCraft Time: núcleo de ponto (REP-P, Portaria MTP 671/2021) como componente Convex e a lógica pura do ponto",
+  "version": "1.0.0",
+  "description": "Upcraft Time REP-P: núcleo de ponto (REP-P, Portaria MTP 671/2021) como componente Convex e a lógica pura do ponto",
   "private": true,
   "license": "UNLICENSED",
   "author": "UpCraftCrew",

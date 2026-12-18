@@ -51,8 +51,8 @@ export async function renderPunchReceiptPdf(input: ReceiptPdfInput): Promise<Uin
   doc.setTitle(pdfText(`${PUNCH_RECEIPT_TITLE} - NSR ${receipt.nsr}`));
   doc.setAuthor(pdfText(receipt.employerName ?? ""));
   doc.setSubject("Comprovante de Registro de Ponto do Trabalhador (Portaria MTP 671/2021, art. 79)");
-  doc.setCreator(`REP-P ${PRODUCT_NAME} ${PRODUCT_VERSION}`);
-  doc.setProducer(`REP-P ${PRODUCT_NAME} ${PRODUCT_VERSION}`);
+  doc.setCreator(`${PRODUCT_NAME} ${PRODUCT_VERSION}`);
+  doc.setProducer(`${PRODUCT_NAME} ${PRODUCT_VERSION}`);
   doc.setCreationDate(issued);
   doc.setModificationDate(issued);
   const regular = await doc.embedFont(StandardFonts.Helvetica);

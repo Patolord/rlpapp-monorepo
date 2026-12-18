@@ -1,6 +1,6 @@
-# UpCraft Time (`@upcraft/ponto`)
+# Upcraft Time REP-P (`@upcraft/ponto`)
 
-Núcleo de ponto eletrônico da UpCraftCrew, versão 0.2.0: o REP-P (Portaria MTP nº 671/2021) como
+Núcleo de ponto eletrônico da UpCraftCrew, versão 1.0.0: o REP-P (Portaria MTP nº 671/2021) como
 componente Convex, a lógica pura do ponto e a biblioteca de assinatura ICP-Brasil. Hoje só a RLP
 o usa, montado no backend do monorepo.
 
@@ -14,6 +14,7 @@ Este pacote **não** é um REP-P certificado nem declara conformidade com a Port
   com a do `package.json`.
 - O pacote continua `@upcraft/ponto` e o componente continua `defineComponent("ponto")`: trocar o
   nome do componente mudaria o caminho das tabelas e exigiria migrar os dados já gravados.
+- Titularidade: arquivo `NOTICE` deste pacote.
 
 ## Partes
 

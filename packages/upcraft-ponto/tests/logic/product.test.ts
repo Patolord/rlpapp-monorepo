@@ -8,13 +8,13 @@ const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.me
 };
 
 describe("identidade do produto", () => {
-  test("a versão do UpCraft Time é a do package.json", () => {
+  test("a versão do Upcraft Time REP-P é a do package.json", () => {
     expect(PRODUCT_VERSION).toBe(manifest.version);
   });
 
-  test("o registro 08 do AEJ identifica o UpCraft Time", () => {
+  test("o registro 08 do AEJ identifica o Upcraft Time REP-P", () => {
     expect(PTRP_NAME).toBe(PRODUCT_NAME);
     expect(PTRP_VERSION).toBe(PRODUCT_VERSION);
-    expect(PRODUCT_NAME).toBe("UpCraft Time");
+    expect(PRODUCT_NAME).toBe("Upcraft Time REP-P");
   });
 });

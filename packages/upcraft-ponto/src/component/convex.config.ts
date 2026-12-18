@@ -1,7 +1,7 @@
 import { defineComponent } from "convex/server";
 
 /**
- * UpCraft Time: o REP-P (Portaria MTP nº 671/2021) como componente Convex.
+ * Upcraft Time REP-P: o REP-P (Portaria MTP nº 671/2021) como componente Convex.
  * Tem tabelas próprias e não lê nada do app que o instala: quem marca é
  * identificado por um id externo (o usuário do app), com o nome e o CPF que o
  * app informa; as obras com cerca chegam como dados; a autenticação, as
