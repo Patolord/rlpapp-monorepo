@@ -6,8 +6,8 @@
  * cobre as marcações (`clockPunches`, registro "7") e as demais operações
  * (`clockRepEvents`): identificação do empregador ("2"), inclusão, alteração
  * e exclusão de empregado ("5") e eventos sensíveis ("6"). O relógio é o do
- * servidor, então não há ajuste de relógio ("4"). A RLP é um estabelecimento
- * só, então a sequência é uma só. Nada aqui muda nem apaga um registro gravado.
+ * servidor, então não há ajuste de relógio ("4"). Cada instância do componente
+ * tem a sua sequência. Nada aqui muda nem apaga um registro gravado.
  *
  * - A marcação grava, no momento em que acontece, o CPF que a pessoa tinha, a
  *   hora da gravação e o hash SHA-256 do registro "7" (encadeado ao da

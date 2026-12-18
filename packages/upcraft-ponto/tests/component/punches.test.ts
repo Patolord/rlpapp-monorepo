@@ -56,7 +56,7 @@ describe("componente: marcação", () => {
 
   test("durante a importação recusa com a mensagem de conexão (o app guarda no aparelho)", async () => {
     const t = setupComponent();
-    await t.mutation(api.migration.start, { chainEmployerId: "RLP ENGENHARIA" });
+    await t.mutation(api.migration.start, { chainEmployerId: "EMPREGADOR TESTE" });
     await expect(
       t.mutation(api.punches.register, {
         user: WORKER,

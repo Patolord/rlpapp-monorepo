@@ -18,6 +18,7 @@ import {
   punchReceiptRows,
   type PunchReceiptData,
 } from "../logic/punchReceipt";
+import { PRODUCT_NAME, PRODUCT_VERSION } from "../logic/product";
 import { formatSheetDateTime } from "../logic/timeSheet";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { pdfText, wrap } from "./sheetPdf";
@@ -50,8 +51,8 @@ export async function renderPunchReceiptPdf(input: ReceiptPdfInput): Promise<Uin
   doc.setTitle(pdfText(`${PUNCH_RECEIPT_TITLE} - NSR ${receipt.nsr}`));
   doc.setAuthor(pdfText(receipt.employerName ?? ""));
   doc.setSubject("Comprovante de Registro de Ponto do Trabalhador (Portaria MTP 671/2021, art. 79)");
-  doc.setCreator("REP-P RLP App - Ponto");
-  doc.setProducer("REP-P RLP App - Ponto");
+  doc.setCreator(`REP-P ${PRODUCT_NAME} ${PRODUCT_VERSION}`);
+  doc.setProducer(`REP-P ${PRODUCT_NAME} ${PRODUCT_VERSION}`);
   doc.setCreationDate(issued);
   doc.setModificationDate(issued);
   const regular = await doc.embedFont(StandardFonts.Helvetica);
