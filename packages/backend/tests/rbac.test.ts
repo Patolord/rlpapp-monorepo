@@ -73,6 +73,7 @@ describe("acessos combináveis (roles)", () => {
     expect(me?.permissions).toEqual([
       "suprimentos.read",
       "compras.read",
+      "compras.write",
       "materiais.write",
       "fornecedores.write",
       "precos.write",
@@ -205,6 +206,7 @@ describe("users.getCurrentUser", () => {
       "orcamentos.quadro.write",
       "suprimentos.read",
       "compras.read",
+      "compras.write",
       "materiais.write",
       "fornecedores.write",
       "precos.write",

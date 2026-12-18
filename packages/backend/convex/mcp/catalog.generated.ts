@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 59 módulos, 463 funções públicas.
+// 60 módulos, 477 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -36,32 +36,33 @@ import * as m29 from "../projectDocuments";
 import * as m30 from "../projectEquipment";
 import * as m31 from "../projectUnits";
 import * as m32 from "../projects";
-import * as m33 from "../qrCodes";
-import * as m34 from "../quoteProposals";
-import * as m35 from "../reports";
-import * as m36 from "../sharepoint";
-import * as m37 from "../suppliers";
-import * as m38 from "../systems";
-import * as m39 from "../takeoffAgent";
-import * as m40 from "../takeoffAgentMemory";
-import * as m41 from "../takeoffAgentPass";
-import * as m42 from "../takeoffAgentReading";
-import * as m43 from "../takeoffAuth";
-import * as m44 from "../takeoffCatalog";
-import * as m45 from "../takeoffEstimates";
-import * as m46 from "../takeoffKits";
-import * as m47 from "../takeoffMaterials";
-import * as m48 from "../takeoffSettings";
-import * as m49 from "../takeoffWorkspaces";
-import * as m50 from "../takeoffs";
-import * as m51 from "../technicianActivity";
-import * as m52 from "../technicianPortal";
-import * as m53 from "../timeClock";
-import * as m54 from "../timeClockFiles";
-import * as m55 from "../timeClockLocation";
-import * as m56 from "../timeClockPunch";
-import * as m57 from "../towers";
-import * as m58 from "../users";
+import * as m33 from "../purchaseOrders";
+import * as m34 from "../qrCodes";
+import * as m35 from "../quoteProposals";
+import * as m36 from "../reports";
+import * as m37 from "../sharepoint";
+import * as m38 from "../suppliers";
+import * as m39 from "../systems";
+import * as m40 from "../takeoffAgent";
+import * as m41 from "../takeoffAgentMemory";
+import * as m42 from "../takeoffAgentPass";
+import * as m43 from "../takeoffAgentReading";
+import * as m44 from "../takeoffAuth";
+import * as m45 from "../takeoffCatalog";
+import * as m46 from "../takeoffEstimates";
+import * as m47 from "../takeoffKits";
+import * as m48 from "../takeoffMaterials";
+import * as m49 from "../takeoffSettings";
+import * as m50 from "../takeoffWorkspaces";
+import * as m51 from "../takeoffs";
+import * as m52 from "../technicianActivity";
+import * as m53 from "../technicianPortal";
+import * as m54 from "../timeClock";
+import * as m55 from "../timeClockFiles";
+import * as m56 from "../timeClockLocation";
+import * as m57 from "../timeClockPunch";
+import * as m58 from "../towers";
+import * as m59 from "../users";
 
 export type AccessHint =
   | { kind: "public" }
@@ -105,32 +106,33 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   projectEquipment: m30,
   projectUnits: m31,
   projects: m32,
-  qrCodes: m33,
-  quoteProposals: m34,
-  reports: m35,
-  sharepoint: m36,
-  suppliers: m37,
-  systems: m38,
-  takeoffAgent: m39,
-  takeoffAgentMemory: m40,
-  takeoffAgentPass: m41,
-  takeoffAgentReading: m42,
-  takeoffAuth: m43,
-  takeoffCatalog: m44,
-  takeoffEstimates: m45,
-  takeoffKits: m46,
-  takeoffMaterials: m47,
-  takeoffSettings: m48,
-  takeoffWorkspaces: m49,
-  takeoffs: m50,
-  technicianActivity: m51,
-  technicianPortal: m52,
-  timeClock: m53,
-  timeClockFiles: m54,
-  timeClockLocation: m55,
-  timeClockPunch: m56,
-  towers: m57,
-  users: m58,
+  purchaseOrders: m33,
+  qrCodes: m34,
+  quoteProposals: m35,
+  reports: m36,
+  sharepoint: m37,
+  suppliers: m38,
+  systems: m39,
+  takeoffAgent: m40,
+  takeoffAgentMemory: m41,
+  takeoffAgentPass: m42,
+  takeoffAgentReading: m43,
+  takeoffAuth: m44,
+  takeoffCatalog: m45,
+  takeoffEstimates: m46,
+  takeoffKits: m47,
+  takeoffMaterials: m48,
+  takeoffSettings: m49,
+  takeoffWorkspaces: m50,
+  takeoffs: m51,
+  technicianActivity: m52,
+  technicianPortal: m53,
+  timeClock: m54,
+  timeClockFiles: m55,
+  timeClockLocation: m56,
+  timeClockPunch: m57,
+  towers: m58,
+  users: m59,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -409,9 +411,23 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projects:setPortalUsers": { kind: "permission", permission: "obras.gestao" },
   "projects:setTechnicians": { kind: "permission", permission: "obras.gestao" },
   "projects:update": { kind: "permission", permission: "obras.write" },
+  "projects:upsertByLegacyNumber": { kind: "permission", permission: "obras.gestao" },
   "projectUnits:remove": { kind: "permission", permission: "obras.write" },
   "projectUnits:setDeadline": { kind: "permission", permission: "obras.write" },
   "projectUnits:upsert": { kind: "permission", permission: "obras.write" },
+  "purchaseOrders:bulkUpsert": { kind: "permission", permission: "compras.write" },
+  "purchaseOrders:create": { kind: "permission", permission: "compras.write" },
+  "purchaseOrders:generatePdfUploadUrl": { kind: "permission", permission: "compras.write" },
+  "purchaseOrders:get": { kind: "anyPermission", permissions: ["compras.read","contratos.read"] },
+  "purchaseOrders:list": { kind: "anyPermission", permissions: ["compras.read","contratos.read"] },
+  "purchaseOrders:overview": { kind: "anyPermission", permissions: ["compras.read","contratos.read"] },
+  "purchaseOrders:projectSummary": { kind: "anyPermission", permissions: ["compras.read","contratos.read"] },
+  "purchaseOrders:reconciliation": { kind: "anyPermission", permissions: ["compras.read","contratos.read"] },
+  "purchaseOrders:remove": { kind: "permission", permission: "compras.write" },
+  "purchaseOrders:setPdf": { kind: "permission", permission: "compras.write" },
+  "purchaseOrders:setStatus": { kind: "permission", permission: "compras.write" },
+  "purchaseOrders:update": { kind: "permission", permission: "compras.write" },
+  "purchaseOrders:upsert": { kind: "permission", permission: "compras.write" },
   "qrCodes:assignEquipment": { kind: "authenticated" },
   "qrCodes:batchCreate": { kind: "permission", permission: "obras.write" },
   "qrCodes:create": { kind: "permission", permission: "obras.write" },

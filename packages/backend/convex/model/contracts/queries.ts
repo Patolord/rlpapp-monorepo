@@ -87,6 +87,8 @@ async function resolveContractRow(
     title: contract.title,
     contractNumber: contract.contractNumber ?? null,
     valueCents: contract.valueCents,
+    materialsValueCents: contract.materialsValueCents ?? null,
+    laborValueCents: contract.laborValueCents ?? null,
     retentionPercent: contract.retentionPercent ?? null,
     notes: contract.notes ?? null,
     signedAt: contract.signedAt ?? null,

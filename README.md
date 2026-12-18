@@ -232,7 +232,7 @@ npx convex env set --prod API_JWT_PRIVATE_KEY '<jwk impresso>'
 npx convex deploy
 ```
 
-Contrato completo (endpoints, erros, descoberta de funções, receitas para automações) em [`docs/API.md`](docs/API.md). Para uma automação repetir uma carga sem duplicar, contratos, medições, propostas, fornecedores e documentos de obra aceitam uma referência externa (`externalSource` + `externalId`, única por tabela) e têm um `upsert` por ela: cria o registro ou, se a referência já existe, atualiza-o. Em documentos de obra, `projectDocuments:upsert` cria ou devolve o documento existente sem alterá-lo (o PDF novo é descartado); nome, descrição e acesso mudam com `projectDocuments:update`.
+Contrato completo (endpoints, erros, descoberta de funções, receitas para automações) em [`docs/API.md`](docs/API.md). Para uma automação repetir uma carga sem duplicar, contratos, medições, propostas, fornecedores e documentos de obra aceitam uma referência externa (`externalSource` + `externalId`, única por tabela) e têm um `upsert` por ela: cria o registro ou, se a referência já existe, atualiza-o. Ordens de compra (`purchaseOrders:upsert`/`bulkUpsert`) usam número + obra como chave, porque o número da OC se repete entre obras; obras entram pelo número legado (`projects:upsertByLegacyNumber`). Em documentos de obra, `projectDocuments:upsert` cria ou devolve o documento existente sem alterá-lo (o PDF novo é descartado); nome, descrição e acesso mudam com `projectDocuments:update`.
 
 ## MCP (agentes de IA)
 

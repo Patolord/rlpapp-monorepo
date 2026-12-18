@@ -26,6 +26,7 @@ import {
   Map as MapIcon,
   Package,
   Receipt,
+  ReceiptText,
   Scale,
   ShoppingCart,
   Truck,
@@ -108,6 +109,7 @@ function getNavGroups(): NavGroup[] {
       label: "Compras",
       items: [
         { to: "/compras", label: "Painel", icon: ShoppingCart, exact: true },
+        { to: "/compras/ordens", label: "Ordens de compra", icon: ReceiptText },
         { to: "/compras/materiais", label: "Materiais", icon: Package },
         { to: "/compras/fornecedores", label: "Fornecedores", icon: Truck },
         { to: "/compras/takeoffs", label: "Takeoffs", icon: ClipboardList },

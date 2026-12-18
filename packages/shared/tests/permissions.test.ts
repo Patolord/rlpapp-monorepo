@@ -68,6 +68,7 @@ const ENGINEERING: Permission[] = [
 const PURCHASING: Permission[] = [
   "suprimentos.read",
   "compras.read",
+  "compras.write",
   "materiais.write",
   "fornecedores.write",
   "precos.write",
