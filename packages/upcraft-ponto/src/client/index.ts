@@ -1,5 +1,5 @@
 /**
- * Cliente do componente UpCraft Time para o app que o instala.
+ * Cliente do componente Upcraft Time REP-P para o app que o instala.
  *
  * O app autentica, confere as permissões dele e chama o componente com quem
  * fez a operação (`actor`). As mutations do componente devolvem

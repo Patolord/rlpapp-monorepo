@@ -177,7 +177,7 @@ describe("AEJ", () => {
       "04|J1|540|0700|1200|1300|1700",
       "05|1|2026-03-10T07:02:00-0300|1|E|1|O|J1|",
       "05|1|2026-03-10T17:00:00-0300||S|1|I||Esqueceu",
-      "08|UpCraft Time|0.2.0|1|11222333000181|RLP Engenharia Ltda|ti@example.com",
+      "08|Upcraft Time REP-P|1.0.0|1|11222333000181|RLP Engenharia Ltda|ti@example.com",
       "99|1|1|1|1|2|0|0|1",
       REP_SIGNATURE_LINE,
       "",
