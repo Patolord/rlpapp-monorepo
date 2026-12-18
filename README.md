@@ -99,8 +99,14 @@ integração externa nem variável de ambiente para configurar.
 - **No app**: um botão só, que já diz o que vai registrar. Quando algo não bate (marcação
   esquecida, toque repetido, almoço fora de hora, volta depois da saída) o app pergunta antes, com
   os horários sugeridos; nenhuma marcação é bloqueada ou limitada (Portaria MTP 671/2021). Horário
-  esquecido vira pedido para o RH (`clockPunchRequests`), nunca uma marcação. Lembretes locais avisam
-  da volta do almoço e da saída (além dos lembretes por push, abaixo).
+  esquecido vira pedido para o RH (`clockPunchRequests`), nunca uma marcação, e sempre leva uma
+  justificativa (sem ela, o horário enviado junto com uma marcação fica de fora e o comprovante
+  avisa). A pessoa só informa dias até o prazo do RH (Configurações → Horário esquecido, de 3 a 7
+  dias, padrão 5; `packages/shared/src/rh/missedRequests.ts`); depois disso, só o RH inclui.
+  Lembretes locais avisam da volta do almoço e da saída (além dos lembretes por push, abaixo).
+- **Esquecimentos no mês**: o painel Mensal conta, por pessoa, os horários esquecidos do mês
+  (informados pela pessoa, recusados e incluídos pelo RH; pedido desfeito não conta) e destaca quem
+  chega a 3. Cada pedido pendente mostra a justificativa e o "Nº esquecimento no mês".
 - **Tratamento do RH** (Dia → pessoa): aprovar ou recusar horários informados, incluir horário,
   mudar o tipo ou desconsiderar uma marcação. Recusar, incluir, mudar o tipo ou desconsiderar exige
   motivo; aprovar aceita observação opcional (`clockPunchAdjustments` e auditoria). A marcação

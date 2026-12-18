@@ -23,6 +23,7 @@ import {
   adjustPunch as applyPunchAdjustment,
   getPersonDay as readPersonDay,
   includeMissedPunch,
+  listMonthMissedCounts,
   listPendingRequests,
   reviewMissedRequest,
 } from "./model/hr/timeClockReview";
@@ -37,6 +38,7 @@ import {
   setUserWorkSchedule,
 } from "./model/hr/timeClockSettings";
 import {
+  monthMissedCountsValidator,
   pendingRequestValidator,
   personDayValidator,
   timeClockChainCheckValidator,
@@ -141,6 +143,16 @@ export const listPendingMissed = pontoQuery({
   args: {},
   returns: v.array(pendingRequestValidator),
   handler: async (ctx) => await listPendingRequests(ctx),
+});
+
+/**
+ * Esquecimentos de cada pessoa no mês (horários informados pela pessoa ou
+ * incluídos pelo RH), para o contador e o alerta do painel.
+ */
+export const getMonthMissedCounts = pontoQuery({
+  args: { year: v.number(), month: v.number() },
+  returns: monthMissedCountsValidator,
+  handler: async (ctx, args) => await listMonthMissedCounts(ctx, args),
 });
 
 /** O dia de uma pessoa lido, com o histórico de tratamento. */
@@ -315,6 +327,8 @@ export const updateTimeClockSettings = pontoMutation({
     photoRequired: v.optional(v.boolean()),
     locationRequired: v.optional(v.boolean()),
     duplicateWindowMinutes: v.optional(v.number()),
+    /** Até quantos dias atrás a pessoa informa um horário esquecido (3 a 7). */
+    missedRequestMaxAgeDays: v.optional(v.number()),
     /** Jornada padrão da empresa. */
     schedule: v.optional(timeClockWorkSchedule),
     // Lembretes por push ("HH:MM" em Brasília; `null` desliga).

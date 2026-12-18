@@ -12,6 +12,7 @@ import {
   workScheduleError,
   type WorkSchedule,
 } from "@rlpapp/shared/rh/pontoDay";
+import { missedRequestMaxAgeError } from "@rlpapp/shared/rh/missedRequests";
 import { normalizeWeekdays, reminderTimeError } from "@rlpapp/shared/rh/timeClockReminders";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -71,6 +72,7 @@ export type UpdateTimeClockSettingsInput = {
   photoRequired?: boolean;
   locationRequired?: boolean;
   duplicateWindowMinutes?: number;
+  missedRequestMaxAgeDays?: number;
   schedule?: WorkSchedule;
   /** "HH:MM"; `null` desliga o lembrete. */
   entryReminderTime?: string | null;
@@ -300,6 +302,11 @@ export async function editTimeClockSettings(
       throw ruleViolation("Janela de marcação repetida inválida (0 a 60 min)");
     }
     next.duplicateWindowMinutes = input.duplicateWindowMinutes;
+  }
+  if (input.missedRequestMaxAgeDays !== undefined) {
+    const error = missedRequestMaxAgeError(input.missedRequestMaxAgeDays);
+    if (error) throw ruleViolation(error);
+    next.missedRequestMaxAgeDays = input.missedRequestMaxAgeDays;
   }
   if (input.schedule !== undefined) {
     const error = workScheduleError(input.schedule);

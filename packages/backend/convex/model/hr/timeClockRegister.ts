@@ -47,7 +47,7 @@ import {
   PUNCH_EMPLOYER_ID,
 } from "./timeClockPunch";
 import { clearTimeClockReminders } from "./timeClockReminders";
-import { upsertMissedRequest } from "./timeClockReview";
+import { missedReason, upsertMissedRequest } from "./timeClockReview";
 import { ruleViolation } from "../../lib/domainErrors";
 
 /** Horários esquecidos que podem ir junto com uma marcação. */
@@ -249,7 +249,12 @@ export async function listMyDays(
     });
     days.push(toDayDetail(loaded, date, open, crossDay.get(date) ?? 0));
   }
-  return { schedule, days: days.sort((a, b) => (a.date < b.date ? 1 : -1)) };
+  const { missedRequestMaxAgeDays } = await getSettings(ctx);
+  return {
+    schedule,
+    missedRequestMaxAgeDays,
+    days: days.sort((a, b) => (a.date < b.date ? 1 : -1)),
+  };
 }
 
 export type RegisterPunchInput = {
@@ -270,6 +275,8 @@ export type RegisterPunchInput = {
   declaredRole?: DeclarableRole;
   /** Horários esquecidos informados junto (vão para o RH). */
   missed?: Array<{ role: PunchSlot; minute: number }>;
+  /** Justificativa dos horários esquecidos (sem ela, eles ficam de fora). */
+  missedReason?: string;
 };
 
 /**
@@ -324,16 +331,18 @@ export async function registerPunch(
 
   // Horários esquecidos: são do dia em que o aparelho os pediu (o da captura,
   // que pode ser o anterior quando a marcação chega depois da meia-noite) e
-  // antes do toque. Um horário que não confere não impede a marcação: fica de
-  // fora e o comprovante avisa, para a pessoa informar de novo.
+  // antes do toque, sempre com justificativa. Um horário que não confere (ou
+  // sem justificativa, como os de uma versão antiga do app) não impede a
+  // marcação: fica de fora e o comprovante avisa, para a pessoa informar de novo.
   const requested = input.missed ?? [];
+  const reason = missedReason(input.missedReason);
   const missedDate = toBrtDateKey(input.capturedAt);
   const latestMinute =
     missedDate === date
       ? Math.min(brtMinuteOfDay(punchedAt), brtMinuteOfDay(input.capturedAt))
       : brtMinuteOfDay(input.capturedAt);
   const missed =
-    missedDate <= date
+    reason && missedDate <= date
       ? requested
           .filter((item) => Number.isInteger(item.minute) && item.minute >= 0 && item.minute < latestMinute)
           .slice(0, MAX_MISSED_PER_PUNCH)
@@ -455,6 +464,7 @@ export async function registerPunch(
     prevHash,
   });
 
+  // `missed` só tem itens quando há justificativa.
   for (const item of missed) {
     await upsertMissedRequest(ctx, user, {
       date: missedDate,
@@ -462,6 +472,7 @@ export async function registerPunch(
       minute: item.minute,
       origin: "app_prompt",
       clientPunchId,
+      note: reason ?? "",
     });
   }
 

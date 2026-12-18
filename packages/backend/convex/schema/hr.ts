@@ -264,6 +264,9 @@ export const hrTables = {
     locationRequired: v.boolean(),
     // Janela (min) em que uma nova marcação do mesmo usuário é recusada.
     duplicateWindowMinutes: v.number(),
+    // Até quantos dias atrás a pessoa informa um horário esquecido (3 a 7);
+    // ausente = padrão (`MISSED_REQUEST_MAX_AGE_DAYS_DEFAULT`).
+    missedRequestMaxAgeDays: v.optional(v.number()),
     // Lembretes por push ("HH:MM" em Brasília; ausente = desligado): quem
     // ainda não marcou a entrada e quem deixou o dia sem saída.
     entryReminderTime: v.optional(v.string()),
