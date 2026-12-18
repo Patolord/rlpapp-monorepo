@@ -12,15 +12,16 @@
  */
 
 import type { PunchRole, WorkSchedule } from "./pontoDay";
+import { PRODUCT_NAME, PRODUCT_VERSION } from "./product";
 
 export const AEJ_LAYOUT_VERSION = "002";
 
 /** Última linha dos dois arquivos no REP-P (a assinatura vai no .p7s). */
 export const REP_SIGNATURE_LINE = "ASSINATURA_DIGITAL_EM_ARQUIVO_P7S".padEnd(100, " ");
 
-/** Identificação do programa (registro "08" do AEJ). */
-export const PTRP_NAME = "RLP App - Ponto";
-export const PTRP_VERSION = "1.0";
+/** Identificação do programa (registro "08" do AEJ): a do UpCraft Time. */
+export const PTRP_NAME = PRODUCT_NAME;
+export const PTRP_VERSION = PRODUCT_VERSION;
 
 // ---------------------------------------------------------------------------
 // CPF / CNPJ
