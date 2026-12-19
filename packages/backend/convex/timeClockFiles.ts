@@ -1,14 +1,14 @@
 /**
  * Ponto: arquivos fiscais (AFD e AEJ), a identificação do empregador que vai
- * neles, o CPF de quem bate ponto e os eventos da ARP do REP-P (componente
+ * neles e os eventos da ARP do REP-P (componente
  * `@upcraft/ponto`). Os arquivos são montados e assinados no servidor por
- * `timeClockSigning.ts`, que lê os dados do componente.
+ * `timeClockSigning.ts`, que lê os dados do componente. O CPF de quem bate
+ * ponto vem da ficha do funcionário (`model/hr/employeePonto.ts`).
  */
 
 import {
   aejDataValidator,
   afdPageValidator,
-  nullableString,
   repEventValidator,
   repIdentityFields,
 } from "@upcraft/ponto/returns";
@@ -29,14 +29,6 @@ export const saveRepIdentity = pontoMutation({
   returns: v.null(),
   handler: async (ctx, args) =>
     await mutatePonto(ctx, components.ponto.files.saveRepIdentity, { actor: actorOf(ctx.user), ...args }),
-});
-
-/** Informa (ou remove, com `cpf: null`) o CPF de quem bate ponto. */
-export const setPersonCpf = pontoMutation({
-  args: { userId: v.string(), cpf: nullableString, expectedCpf: v.optional(nullableString) },
-  returns: v.null(),
-  handler: async (ctx, args) =>
-    await mutatePonto(ctx, components.ponto.files.setPersonCpf, { actor: actorOf(ctx.user), ...args }, { person: args.userId, actor: ctx.user }),
 });
 
 /**

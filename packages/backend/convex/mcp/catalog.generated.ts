@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 62 módulos, 482 funções públicas.
+// 62 módulos, 484 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -221,8 +221,12 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "dashboard:getDirectorOverview": { kind: "permission", permission: "obras.read" },
   "employees:archive": { kind: "permission", permission: "rh.funcionarios.write" },
   "employees:create": { kind: "permission", permission: "rh.funcionarios.write" },
+  "employees:createLogin": { kind: "permission", permission: "rh.funcionarios.login" },
   "employees:get": { kind: "permission", permission: "rh.funcionarios.read" },
+  "employees:linkableUsers": { kind: "permission", permission: "rh.funcionarios.login" },
+  "employees:linkUser": { kind: "permission", permission: "rh.funcionarios.login" },
   "employees:list": { kind: "permission", permission: "rh.funcionarios.read" },
+  "employees:loginInfo": { kind: "permission", permission: "rh.funcionarios.read" },
   "employees:restore": { kind: "permission", permission: "rh.funcionarios.write" },
   "employees:update": { kind: "permission", permission: "rh.funcionarios.write" },
   "environments:create": { kind: "permission", permission: "obras.write" },
@@ -572,7 +576,6 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockFiles:listRepEvents": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockFiles:recordSensitiveEvent": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockFiles:saveRepIdentity": { kind: "permission", permission: "rh.ponto.write" },
-  "timeClockFiles:setPersonCpf": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockHoraLegal:status": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockLocation:acknowledgeNotice": { kind: "permission", permission: "ponto.registrar" },
   "timeClockLocation:getMine": { kind: "authenticated" },
@@ -596,7 +599,6 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClockSchedules:update": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockSheet:getSheet": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockSheet:mySheet": { kind: "authenticated" },
-  "timeClockSheet:setPersonDetails": { kind: "permission", permission: "rh.ponto.write" },
   "timeClockSheet:sheetPdf": { kind: "authenticated" },
   "timeClockSigning:aejFile": { kind: "permission", permission: "rh.ponto.read" },
   "timeClockSigning:afdFile": { kind: "permission", permission: "rh.ponto.read" },

@@ -149,6 +149,7 @@ function FuncionariosContent() {
                   <TableHead className="text-right">Sal. base</TableHead>
                   <TableHead>Pagamento</TableHead>
                   <TableHead>Situação</TableHead>
+                  <TableHead>Login</TableHead>
                   <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
@@ -156,7 +157,7 @@ function FuncionariosContent() {
                 {employees.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={8}
+                      colSpan={9}
                       className="py-8 text-center text-muted-foreground"
                     >
                       {search.trim()
@@ -189,6 +190,17 @@ function FuncionariosContent() {
                       >
                         {STATUS_LABEL[employee.status]}
                       </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {employee.login ? (
+                        <span className="text-muted-foreground">{employee.login}</span>
+                      ) : employee.archivedAt ? (
+                        <span className="text-muted-foreground">—</span>
+                      ) : (
+                        <Badge variant="outline" className="text-amber-700 dark:text-amber-400">
+                          Sem login
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <EmployeeDetailDialog employee={employee} />

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { sendDueTimeClockReminders } from "../convex/model/hr/timeClockReminders";
-import { setup, withUser, runInPonto } from "./helpers";
+import { setup, withUser, runInPonto, setPontoCpf } from "./helpers";
 
 // Março de 2026: dia 8 e 15 são domingos, 9 segunda, 10 terça, 12 quinta.
 const SUNDAY = "2026-03-08";
@@ -261,7 +261,7 @@ describe("horários: leitura pelo dia da semana", () => {
   });
 
   test("o horário contratual do AEJ é o da tabela do dia", async () => {
-    const { hr, worker, userId } = await seed();
+    const { t, hr, worker, userId } = await seed();
     const escritorio = await hr.mutation(api.timeClockSchedules.create, {
       name: "Escritório",
       active: true,
@@ -269,7 +269,7 @@ describe("horários: leitura pelo dia da semana", () => {
     });
     await hr.mutation(api.timeClockSchedules.setDefault, { workScheduleId: escritorio });
     await hr.mutation(api.timeClock.updateTimeClockSettings, { locationRequired: false });
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId, cpf: "11144477735" });
+    await setPontoCpf(t, hr, userId, "11144477735");
     for (const [date, label] of [
       [TUESDAY, "08:00"],
       [TUESDAY, "18:00"],

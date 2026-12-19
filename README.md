@@ -86,10 +86,18 @@ integração externa; a única configuração de servidor é o certificado de as
 
 - **Quem bate ponto**: usuários com a permissão `ponto.registrar` ("Bater ponto pelo app"). Nenhum
   acesso a concede, nem diretoria e administração: o RH libera por usuário em **RH > Ponto >
-  Configurações** (ou a administração em Configurações → Usuários), depois de informar o CPF da
-  pessoa (sem CPF o ponto não é liberado; quem já batia ponto sem CPF continua marcando, com zeros no
-  AFD, e aparece num aviso em Configurações). O cadastro de funcionários (`employees`) é só da
-  folha e não tem vínculo com o ponto.
+  Configurações** (ou a administração em Configurações → Usuários). Quem bate ponto é funcionário:
+  o usuário precisa estar ligado a uma ficha (`employees.userId`, RH > Funcionários → detalhe →
+  "Login e ponto") com CPF, e o CPF, a admissão e o cargo vão da ficha para o ponto
+  (`model/hr/employeePonto.ts`); o ponto não tem cópia editável. Sem CPF o ponto não é liberado;
+  quem já batia ponto sem CPF continua marcando, com zeros no AFD, e aparece num aviso em
+  Configurações.
+- **Login do funcionário** (`rh.funcionarios.login`, `convex/employees.ts`): todo funcionário ativo
+  deve ter um login; um usuário pode não ter ficha. Pela ficha o RH liga um usuário que já existe
+  (os de nome igual vêm sugeridos) ou cria a conta no Clerk só com login e senha, sem e-mail e sem
+  acessos, com o ponto liberado se a ficha tem CPF (`employees.createLogin`; se a gravação falhar,
+  a conta do Clerk é apagada). A lista de funcionários marca quem está "Sem login". Arquivar a
+  ficha retira o ponto do login.
 - **Onde**: as obras cadastradas. Cada obra pode ter uma cerca do ponto (`projects.geofence`, centro e
   raio), definida em **RH > Ponto > Configurações**; a marcação dentro da cerca conta para a obra.
 - **Painel** (`rh.ponto.read`): Agora (onde está cada pessoa), Dia, Mensal (homem-dia por obra e
@@ -168,8 +176,8 @@ integração externa; a única configuração de servidor é o certificado de as
   cada marcação no dia da pessoa (`timeClockSigning.receiptPdf`: a pessoa só baixa os seus, o RH
   qualquer um). É gerado a cada pedido, não guardado: os dados gravados da marcação não mudam, e a
   assinatura sai com o certificado vigente.
-- **Passagem para o REP-P**: as marcações antigas mantêm o NSR. Depois do deploy, informe os CPFs
-  que faltam e rode `npx convex run migrations:startRepRegistry` (uma vez, idempotente): grava o
+- **Passagem para o REP-P**: as marcações antigas mantêm o NSR. Depois do deploy, ligue cada
+  usuário que bate ponto à ficha dele (que leva o CPF ao ponto) e rode `npx convex run migrations:startRepRegistry` (uma vez, idempotente): grava o
   registro "2" e a inclusão ("5") de quem bate ponto, com os NSR seguintes, e agenda o cálculo do
   hash do registro "7" das marcações antigas, em ordem de NSR, com o CPF que o AFD já usava.
   Enquanto ele roda, o comprovante mostra o hash "em cálculo" e o AFD de um período com marcação
@@ -205,8 +213,8 @@ integração externa; a única configuração de servidor é o certificado de as
   `timeClockRepFiles.ts`). O RH abre em Mensal (botão "Espelho" na linha da pessoa) ou no dia da
   pessoa ("Espelho do mês"), imprime (A4 deitado) ou baixa o PDF; quem bate ponto vê só o próprio
   no app (Minhas marcações → Espelho do mês) e compartilha o PDF, sem build novo. Admissão e cargo
-  vêm do cadastro da folha com o mesmo CPF (`employees`) ou do que o RH grava no espelho
-  (`clockPersonDetails`, que prevalece). O PDF é gerado no servidor (`@upcraft/ponto/signing`,
+  vêm da ficha do funcionário ligada ao usuário (gravados no ponto em `clockPersonDetails` a cada
+  edição da ficha). O PDF é gerado no servidor (`@upcraft/ponto/signing`,
   pdf-lib, action `timeClockSheet.sheetPdf`) e assinado em PAdES como o comprovante (o art. 84
   não exige).
 - **Assinatura eletrônica** (Portaria 671, arts. 86 a 88; `convex/timeClockSigning.ts`,

@@ -397,6 +397,10 @@ export const inventoryRulesMutation = permissionMutation("estoque.rules");
 // Recursos humanos
 export const funcionariosQuery = permissionQuery("rh.funcionarios.read");
 export const funcionariosMutation = permissionMutation("rh.funcionarios.write");
+/** Criar o login de um funcionário e ligar a ficha a um usuário. */
+export const funcionariosLoginQuery = permissionQuery("rh.funcionarios.login");
+export const funcionariosLoginMutation = permissionMutation("rh.funcionarios.login");
+export const funcionariosLoginAction = permissionAction("rh.funcionarios.login", { writes: true });
 export const folhaQuery = permissionQuery("rh.folha.read");
 export const folhaMutation = permissionMutation("rh.folha.write");
 export const pontoQuery = permissionQuery("rh.ponto.read");

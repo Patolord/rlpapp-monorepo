@@ -2,7 +2,7 @@ import { afdPunchFields, afdPunchHash } from "@upcraft/ponto/afd";
 import { PUNCH_RECEIPT_TITLE, punchReceiptText } from "@upcraft/ponto/punchReceipt";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
-import { mirrorClockPerson, runInPonto, setup, withUser } from "./helpers";
+import { mirrorClockPerson, runInPonto, setup, withUser, setPontoCpf } from "./helpers";
 
 const DAY = "2026-03-10";
 const CPF = "52998224725";
@@ -60,8 +60,8 @@ async function seed() {
 }
 type Seeded = Awaited<ReturnType<typeof seed>>;
 
-async function enable({ hr, workerId }: Seeded) {
-  await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+async function enable({ t, hr, workerId }: Seeded) {
+  await setPontoCpf(t, hr, workerId, CPF);
   await hr.mutation(api.timeClock.setClocksIn, { userId: workerId, enabled: true });
 }
 
@@ -88,7 +88,7 @@ describe("REP-P: CPF para bater ponto", () => {
     const user = await t.run((ctx) => ctx.db.get("users", workerId));
     expect(user?.permissionGrants ?? []).toEqual([]);
 
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    await setPontoCpf(t, hr, workerId, CPF);
     await admin.mutation(api.users.update, { id: workerId, permissionGrants: ["ponto.registrar"] });
     expect((await repEvents(t)).map((e) => [e.nsr, e.recordType])).toEqual([[1, "5"]]);
   });
@@ -119,7 +119,7 @@ describe("REP-P: ARP e NSR", () => {
     // Salvar a mesma identificação não grava outro registro "2".
     await hr.mutation(api.timeClockFiles.saveRepIdentity, IDENTITY);
     await hr.mutation(api.timeClockFiles.saveRepIdentity, { ...IDENTITY, employerName: "RLP Engenharia S.A." }); // 4: "2"
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: OTHER_CPF }); // 5: E, 6: I
+    await setPontoCpf(t, hr, workerId, OTHER_CPF); // 5: E, 6: I
     await admin.mutation(api.users.update, { id: workerId, name: "Edilson B. Santos" }); // 7: A
     await hr.mutation(api.timeClockFiles.recordSensitiveEvent, { eventCode: "08", note: "Fora do ar" }); // 8
     await hr.mutation(api.timeClockFiles.recordSensitiveEvent, { eventCode: "07" }); // 9
@@ -233,7 +233,7 @@ describe("REP-P: migração", () => {
     const { t, hr, worker, workerId } = seeded;
     // O ponto de antes do REP-P: CPF informado, ponto liberado sem passar pela
     // ARP e marcações sem cpf/recordedAt/afdHash.
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    await setPontoCpf(t, hr, workerId, CPF);
     const granted = await t.run(async (ctx) => {
       await ctx.db.patch("users", workerId, { permissionGrants: ["ponto.registrar"] });
       return (await ctx.db.get("users", workerId))!;

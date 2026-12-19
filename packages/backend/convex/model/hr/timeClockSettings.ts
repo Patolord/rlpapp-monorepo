@@ -1,8 +1,9 @@
 /**
  * Ponto (RH): o que é do app no módulo. Cercas das obras (`projects.geofence`),
  * quem bate ponto (a permissão `ponto.registrar` dos usuários) e a
- * localização em serviço (`ponto.localizacao`). O resto (regras, horários,
- * CPF, marcações) é do componente REP-P (`model/hr/ponto.ts`).
+ * localização em serviço (`ponto.localizacao`). O CPF vem da ficha do
+ * funcionário (`employeePonto.ts`). O resto (regras, horários, marcações) é
+ * do componente REP-P (`model/hr/ponto.ts`).
  */
 
 import { normalizePermissionOverrides, resolveRoles } from "@rlpapp/shared/auth/permissions";
@@ -14,6 +15,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { hasPermission } from "../../lib/rbac";
+import { linkedEmployee, pushEmployeeToPonto } from "./employeePonto";
 import { clearLiveLocation, loginOf, syncClockPerson } from "./ponto";
 import { listNoticeTimes } from "./timeClockLocation";
 
@@ -42,8 +44,10 @@ export type ClockPerson = {
   workScheduleName: string | null;
   /** Jornada própria antiga (de antes dos horários), enquanto ainda vale. */
   legacySchedule: WorkSchedule | null;
-  /** CPF (só dígitos) para os arquivos fiscais. */
+  /** CPF (só dígitos) que o ponto tem, vindo da ficha, para os arquivos fiscais. */
   cpf: string | null;
+  /** Ficha de funcionário ligada ao usuário (de onde vêm o CPF, a admissão e o cargo). */
+  employeeId: Id<"employees"> | null;
   /** Compartilha a localização em serviço (`ponto.localizacao`). */
   sharesLocation: boolean;
   /** Quando deu ciência do aviso atual de localização em serviço. */
@@ -134,6 +138,10 @@ export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]>
     ctx,
     sharing.map((user) => user._id)
   );
+  const employeeByUser = new Map<Id<"users">, Id<"employees">>();
+  for (const employee of await ctx.db.query("employees").take(2000)) {
+    if (employee.userId && !employee.archivedAt) employeeByUser.set(employee.userId, employee._id);
+  }
   const people: ClockPerson[] = users.map((user) => {
     const row = info.get(user._id);
     return {
@@ -145,6 +153,7 @@ export async function listTimeClockPeople(ctx: QueryCtx): Promise<ClockPerson[]>
       workScheduleName: row?.workScheduleName ?? null,
       legacySchedule: row?.legacySchedule ?? null,
       cpf: row?.cpf ?? null,
+      employeeId: employeeByUser.get(user._id) ?? null,
       sharesLocation:
         hasPermission(user, "ponto.registrar") && hasPermission(user, "ponto.localizacao"),
       locationNoticeAt: noticeTimes.get(user._id) ?? null,
@@ -168,6 +177,19 @@ export async function setUserClocksIn(
   if (!user.isActive && input.enabled) throw ruleViolation("Usuário inativo");
   const before = hasPermission(user, "ponto.registrar");
   if (before === input.enabled) return;
+  if (input.enabled) {
+    // O CPF do ponto vem da ficha: quem bate ponto é funcionário com CPF.
+    const employee = await linkedEmployee(ctx, user._id);
+    if (!employee) {
+      throw ruleViolation(
+        `Ligue antes ${user.name} a uma ficha de funcionário (RH → Funcionários): o CPF do ponto vem da ficha.`
+      );
+    }
+    if (!employee.cpf) {
+      throw ruleViolation(`Informe o CPF na ficha de ${employee.name} (RH → Funcionários) antes de liberar o ponto.`);
+    }
+    await pushEmployeeToPonto(ctx, actor, employee);
+  }
 
   // Sem ponto não há serviço a acompanhar: a localização sai junto.
   const dropped = input.enabled ? ["ponto.registrar"] : ["ponto.registrar", "ponto.localizacao"];

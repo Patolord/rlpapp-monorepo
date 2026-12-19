@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import { formatTaxId } from "@rlpapp/shared/formatters";
+import { EMPLOYMENT_TYPE_LABELS, formatPis } from "@rlpapp/shared/rh/employeeDocuments";
 import { STAFF_GROUP_LABELS } from "@rlpapp/shared/rh/staffGroups";
-import { useMutation } from "convex/react";
+import { normalizeUsername } from "@rlpapp/shared/usernames";
+import { useAction, useMutation } from "convex/react";
 import { Archive, Pencil, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,13 +14,24 @@ import {
   PAYMENT_METHOD_LABEL,
   STATUS_LABEL,
   describeBenefits,
+  describeCtps,
   emptyEmployeeForm,
   employeeToForm,
   formPayload,
+  updatePayload,
   type EmployeeForm,
   type EmployeeSummary,
 } from "@/components/rh/employee-detail/employee-form";
 import { LoansSection } from "@/components/rh/employee-detail/loans-section";
+import {
+  LoginFields,
+  LoginSection,
+  emptyLoginForm,
+  loginFormValid,
+  type LoginForm,
+} from "@/components/rh/employee-detail/login-section";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useCan } from "@/hooks/use-can";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,26 +56,67 @@ export function EmployeeCreateDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const createEmployee = useMutation(api.employees.create);
+  const createLogin = useAction(api.employees.createLogin);
+  const canCreateLogin = useCan("rh.funcionarios.login");
   const [form, setForm] = useState<EmployeeForm>(emptyEmployeeForm);
+  const [withLogin, setWithLogin] = useState(true);
+  const [login, setLogin] = useState<LoginForm>(() => emptyLoginForm("", false));
+  // Login sugerido pelo nome até a pessoa mexer nele.
+  const [loginTouched, setLoginTouched] = useState(false);
 
   function handleOpenChange(next: boolean) {
-    if (next) setForm(emptyEmployeeForm);
+    if (next) {
+      setForm(emptyEmployeeForm);
+      setWithLogin(true);
+      setLogin(emptyLoginForm("", false));
+      setLoginTouched(false);
+    }
     onOpenChange(next);
   }
   const [submitting, setSubmitting] = useState(false);
+  const hasCpf = form.cpf.trim() !== "";
+  const loginForm: LoginForm = loginTouched
+    ? login
+    : { ...emptyLoginForm(form.name, hasCpf), password: login.password };
+  const creatingLogin = canCreateLogin && withLogin;
 
   async function handleCreate() {
     if (!form.name.trim()) {
       toast.error("Informe o nome");
       return;
     }
+    if (creatingLogin && !loginFormValid(loginForm)) {
+      toast.error("Informe o login e uma senha com pelo menos 8 caracteres");
+      return;
+    }
     setSubmitting(true);
+    let employeeId;
     try {
-      await createEmployee(formPayload(form));
-      toast.success("Funcionário criado");
-      onOpenChange(false);
+      employeeId = await createEmployee(formPayload(form));
     } catch (error) {
       toast.error(getErrorMessage(error, "Erro ao criar funcionário"));
+      setSubmitting(false);
+      return;
+    }
+    try {
+      if (creatingLogin) {
+        await createLogin({
+          employeeId,
+          username: normalizeUsername(loginForm.username),
+          password: loginForm.password,
+          clocksIn: loginForm.clocksIn && hasCpf,
+        });
+        toast.success("Funcionário e login criados");
+      } else {
+        toast.success("Funcionário criado");
+      }
+      onOpenChange(false);
+    } catch (error) {
+      // A ficha ficou: o login pode ser criado de novo pelo detalhe dela.
+      toast.error(
+        `Funcionário criado, mas o login não: ${getErrorMessage(error, "erro ao criar o login")}. Crie pelo detalhe da ficha.`
+      );
+      onOpenChange(false);
     } finally {
       setSubmitting(false);
     }
@@ -74,6 +129,33 @@ export function EmployeeCreateDialog({
           <DialogTitle>Novo funcionário</DialogTitle>
         </DialogHeader>
         <EmployeeFields form={form} setForm={setForm} />
+        {canCreateLogin ? (
+          <div className="grid gap-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <Checkbox
+                checked={withLogin}
+                onCheckedChange={(checked) => setWithLogin(checked === true)}
+              />
+              Criar o login junto
+            </label>
+            {withLogin ? (
+              <LoginFields
+                idPrefix="new-employee-login"
+                form={loginForm}
+                setForm={(next) => {
+                  setLoginTouched(true);
+                  setLogin(next);
+                }}
+                hasCpf={hasCpf}
+              />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Todo funcionário precisa de um login para bater ponto e usar o app. Dá para criar
+                depois, pelo detalhe da ficha.
+              </p>
+            )}
+          </div>
+        ) : null}
         <DialogFooter>
           <Button onClick={() => void handleCreate()} disabled={submitting}>
             Criar
@@ -108,19 +190,7 @@ export function EmployeeDetailDialog({
   async function handleSave() {
     setSubmitting(true);
     try {
-      const payload = formPayload(form);
-      await updateEmployee({
-        employeeId: employee._id,
-        ...payload,
-        code: payload.code ?? null,
-        cpf: payload.cpf ?? null,
-        jobTitle: payload.jobTitle ?? null,
-        email: payload.email ?? null,
-        phone: payload.phone ?? null,
-        hiredAt: payload.hiredAt ?? null,
-        notes: payload.notes ?? null,
-        pixKey: payload.pixKey ?? null,
-      });
+      await updateEmployee({ employeeId: employee._id, ...updatePayload(form) });
       toast.success("Funcionário atualizado");
       setEditing(false);
     } catch (error) {
@@ -165,7 +235,23 @@ export function EmployeeDetailDialog({
             </p>
             <p>
               <span className="text-muted-foreground">CPF:</span>{" "}
-              {employee.cpf ?? "—"}
+              {formatTaxId(employee.cpf) ?? "—"}
+            </p>
+            <p>
+              <span className="text-muted-foreground">Vínculo:</span>{" "}
+              {employee.employmentType
+                ? EMPLOYMENT_TYPE_LABELS[employee.employmentType]
+                : "—"}
+            </p>
+            <p>
+              <span className="text-muted-foreground">PIS:</span>{" "}
+              {formatPis(employee.pis) ?? "—"}
+              <span className="ml-4 text-muted-foreground">RG:</span>{" "}
+              {employee.rg ?? "—"}
+            </p>
+            <p>
+              <span className="text-muted-foreground">CTPS:</span>{" "}
+              {describeCtps(employee) ?? "—"}
             </p>
             <p>
               <span className="text-muted-foreground">Pagamento:</span>{" "}
@@ -181,6 +267,7 @@ export function EmployeeDetailDialog({
             </p>
             {!employee.archivedAt ? (
               <>
+                <LoginSection employee={employee} />
                 <LoansSection employee={employee} />
                 <AlimonySection employee={employee} />
               </>

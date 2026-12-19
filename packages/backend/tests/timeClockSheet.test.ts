@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
-import { setup, withUser, runInPonto } from "./helpers";
+import { setup, withUser, runInPonto, setPontoCpf } from "./helpers";
 
 const DAY = "2026-03-10";
 const TODAY = "2026-04-02";
@@ -88,7 +88,7 @@ describe("ponto: espelho de ponto", () => {
 
   test("as marcações tratadas são as mesmas do AEJ, com NSR, motivo e jornada", async () => {
     const { t, worker, hr, workerId } = await seed();
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    await setPontoCpf(t, hr, workerId, CPF);
     await punch(worker, DAY, "07:02");
     await punch(worker, DAY, "07:03");
     await punch(worker, DAY, "12:00");
@@ -144,7 +144,7 @@ describe("ponto: espelho de ponto", () => {
     expect(view.sheet.totals.pendingDays).toBe(2);
   });
 
-  test("admissão e cargo: os do ponto valem sobre os da folha com o mesmo CPF", async () => {
+  test("admissão e cargo vêm da ficha do funcionário ligada ao usuário", async () => {
     const { t, worker, hr, workerId } = await seed();
     setClock(TODAY, "09:00");
     let view = await worker.query(api.timeClockSheet.mySheet, MONTH);
@@ -152,54 +152,24 @@ describe("ponto: espelho de ponto", () => {
       expect.arrayContaining([expect.stringContaining("CPF"), "Data de admissão da pessoa.", "Cargo ou função da pessoa."])
     );
 
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
-    await t.run(async (ctx) => {
-      await ctx.db.insert("employees", {
-        name: "Edilson Bispo",
-        nameNormalized: "edilson bispo",
-        cpf: "529.982.247-25",
-        cpfNormalized: CPF,
-        jobTitle: "Ajudante",
-        hiredAt: Date.parse("2025-02-03T00:00:00-03:00"),
-        status: "active",
-        paymentMethod: "pix",
-        baseSalaryCents: 0,
-        receivesFoodBasket: false,
-        dailyTransitCents: 0,
-        defaultTransportFoodDays: 0,
-        createdAt: Date.now(),
-      });
-    });
-    view = await worker.query(api.timeClockSheet.mySheet, MONTH);
-    expect(view.worker).toMatchObject({
-      admissionDate: "2025-02-03",
+    const employeeId = await setPontoCpf(t, hr, workerId, CPF);
+    await hr.mutation(api.employees.update, {
+      employeeId,
       jobTitle: "Ajudante",
-      admissionFromPayroll: true,
-      jobTitleFromPayroll: true,
-    });
-
-    await expect(
-      worker.mutation(api.timeClockSheet.setPersonDetails, {
-        userId: workerId,
-        admissionDate: "2025-01-01",
-        jobTitle: "Encarregado",
-      })
-    ).rejects.toThrow();
-    await expect(
-      hr.mutation(api.timeClockSheet.setPersonDetails, { userId: workerId, admissionDate: "03/02/2025", jobTitle: null })
-    ).rejects.toThrow("Data de admissão inválida");
-    await hr.mutation(api.timeClockSheet.setPersonDetails, {
-      userId: workerId,
-      admissionDate: null,
-      jobTitle: "  Técnico   de refrigeração ",
+      hiredAt: Date.parse("2025-02-03T00:00:00-03:00"),
     });
     view = await worker.query(api.timeClockSheet.mySheet, MONTH);
-    expect(view.worker).toMatchObject({
-      admissionDate: "2025-02-03",
-      jobTitle: "Técnico de refrigeração",
-      admissionFromPayroll: true,
-      jobTitleFromPayroll: false,
-    });
+    expect(view.worker).toMatchObject({ cpf: CPF, admissionDate: "2025-02-03", jobTitle: "Ajudante" });
+    expect(view.missing).not.toEqual(expect.arrayContaining(["Data de admissão da pessoa."]));
+
+    // Editar a ficha regrava o espelho; desligar a ficha tira os dados do ponto.
+    await hr.mutation(api.employees.update, { employeeId, jobTitle: "  Técnico de refrigeração " });
+    view = await worker.query(api.timeClockSheet.mySheet, MONTH);
+    expect(view.worker.jobTitle).toBe("Técnico de refrigeração");
+    await hr.mutation(api.timeClock.setClocksIn, { userId: workerId, enabled: false });
+    await hr.mutation(api.employees.linkUser, { employeeId, userId: null });
+    view = await worker.query(api.timeClockSheet.mySheet, MONTH);
+    expect(view.worker).toMatchObject({ cpf: null, admissionDate: null, jobTitle: null });
   });
 
   test("PDF: a pessoa baixa o próprio e só o RH baixa o de outra pessoa", async () => {

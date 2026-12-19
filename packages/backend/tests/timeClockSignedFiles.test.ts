@@ -2,7 +2,7 @@ import { REP_SIGNATURE_LINE } from "@upcraft/ponto/repFiles";
 import { Buffer } from "node:buffer";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
-import { setup, withUser } from "./helpers";
+import { setup, withUser, setPontoCpf } from "./helpers";
 import {
   concatChunks,
   createTestCertificate,
@@ -82,7 +82,7 @@ async function seed() {
     [workerId, CPF],
     [otherId, OTHER_CPF],
   ] as const) {
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId, cpf });
+    await setPontoCpf(t, hr, userId, cpf);
     await hr.mutation(api.timeClock.setClocksIn, { userId, enabled: true });
   }
   return { t, worker, other, hr, workerId };
