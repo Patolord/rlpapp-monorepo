@@ -12,7 +12,7 @@ export type EmployeeSummary = {
   code: string | null;
   name: string;
   cpf: string | null;
-  /** Equipe: obra, escritório ou diretoria. Define os padrões da folha. */
+  /** Equipe: obra, manutenção ou escritório. Define os padrões da folha. */
   staffGroup: StaffGroup;
   jobTitle: string | null;
   email: string | null;

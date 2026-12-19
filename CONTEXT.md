@@ -516,8 +516,8 @@ Avoid: purchase order.
 ## HR
 
 ### Employee
-UI: "Funcionário". Code: `employees`; `staffGroup`: `obra`, `escritorio`,
-`diretoria` ("Equipe"); `status`: `active`, `on_leave` ("Afastado"),
+UI: "Funcionário". Code: `employees`; `staffGroup`: `obra`, `manutencao`,
+`escritorio` ("Equipe"; sócios não são equipe, entram pelo vínculo); `status`: `active`, `on_leave` ("Afastado"),
 `terminated` ("Desligado").
 A person on the payroll. Not a user, but linked to one (Employee login). Holds
 the CPF, admission date and job title that the time clock uses, plus PIS, RG,

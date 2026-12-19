@@ -89,7 +89,7 @@ function FuncionariosContent() {
         <div>
           <h1 className="text-2xl font-bold">Funcionários</h1>
           <p className="text-sm text-muted-foreground">
-            Pessoal de obra, escritório e diretoria, com os padrões usados na
+            Pessoal de obra, manutenção e escritório, com os padrões usados na
             folha mensal.
           </p>
         </div>

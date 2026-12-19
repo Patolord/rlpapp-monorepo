@@ -13,7 +13,7 @@ export const RH_TOOLS: readonly ToolSpec[] = [
     function: "employees:list",
     title: "List employees",
     description:
-      "Employees (funcionários) with staff group (obra, escritorio, diretoria), job title, status and payroll parameters. Filter by staffGroup.",
+      "Employees (funcionários) with staff group (obra, manutencao, escritorio), job title, status and payroll parameters. Filter by staffGroup.",
   },
   {
     name: "get_employee",
@@ -26,7 +26,7 @@ export const RH_TOOLS: readonly ToolSpec[] = [
     function: "employees:create",
     title: "Create employee",
     description:
-      "Create an employee. staffGroup (obra, escritorio or diretoria; default obra) sets the default food basket, daily transit and voucher days when they are omitted. Salary and allowance fields are in BRL cents. Returns the employee id.",
+      "Create an employee. staffGroup (obra, manutencao or escritorio; default obra) sets the default food basket, daily transit and voucher days when they are omitted. Salary and allowance fields are in BRL cents. Returns the employee id.",
   },
   {
     name: "update_employee",
