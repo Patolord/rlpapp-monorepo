@@ -8,6 +8,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
+import {
+  EMPLOYMENT_TYPES,
+  EMPLOYMENT_TYPE_LABELS,
+  type EmploymentType,
+  employmentTypeOf,
+} from "@rlpapp/shared/rh/employeeDocuments";
 
 import { AuthShell } from "@/components/auth-shell";
 import {
@@ -49,12 +55,24 @@ function FuncionariosContent() {
   const [createOpen, setCreateOpen] = useState(false);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
+  const [typeFilter, setTypeFilter] = useState<EmploymentType | "all">("all");
   const allEmployees = useQuery(api.employees.list, {
     includeArchived,
     search: search.trim() || undefined,
   });
-  const countByGroup = new Map<StaffGroup, number>();
+  const countByType = new Map<EmploymentType, number>();
   for (const employee of allEmployees ?? []) {
+    const type = employmentTypeOf(employee.employmentType);
+    countByType.set(type, (countByType.get(type) ?? 0) + 1);
+  }
+  const byType =
+    typeFilter === "all"
+      ? allEmployees
+      : allEmployees?.filter(
+          (employee) => employmentTypeOf(employee.employmentType) === typeFilter
+        );
+  const countByGroup = new Map<StaffGroup, number>();
+  for (const employee of byType ?? []) {
     countByGroup.set(
       employee.staffGroup,
       (countByGroup.get(employee.staffGroup) ?? 0) + 1
@@ -62,8 +80,8 @@ function FuncionariosContent() {
   }
   const employees =
     groupFilter === "all"
-      ? allEmployees
-      : allEmployees?.filter((employee) => employee.staffGroup === groupFilter);
+      ? byType
+      : byType?.filter((employee) => employee.staffGroup === groupFilter);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -111,12 +129,41 @@ function FuncionariosContent() {
           <div
             className="flex flex-wrap gap-2"
             role="group"
+            aria-label="Filtrar por vínculo"
+          >
+            {(["all", ...EMPLOYMENT_TYPES] as const).map((type) => {
+              const count =
+                type === "all"
+                  ? (allEmployees?.length ?? 0)
+                  : (countByType.get(type) ?? 0);
+              if (type !== "all" && type !== "clt" && count === 0) return null;
+              const selected = typeFilter === type;
+              return (
+                <Button
+                  key={type}
+                  size="sm"
+                  variant={selected ? "secondary" : "outline"}
+                  aria-pressed={selected}
+                  onClick={() => setTypeFilter(type)}
+                  className={cn(selected && "border-transparent")}
+                >
+                  {type === "all" ? "Todos os vínculos" : EMPLOYMENT_TYPE_LABELS[type]}
+                  <span className="text-muted-foreground tabular-nums">
+                    {count}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
             aria-label="Filtrar por equipe"
           >
             {(["all", ...STAFF_GROUPS] as const).map((group) => {
               const count =
                 group === "all"
-                  ? (allEmployees?.length ?? 0)
+                  ? (byType?.length ?? 0)
                   : (countByGroup.get(group) ?? 0);
               const selected = groupFilter === group;
               return (
@@ -173,7 +220,14 @@ function FuncionariosContent() {
                     <TableCell className="text-muted-foreground">
                       {employee.code ?? "—"}
                     </TableCell>
-                    <TableCell className="font-medium">{employee.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {employee.name}
+                      {employmentTypeOf(employee.employmentType) !== "clt" ? (
+                        <Badge variant="outline" className="ml-2 font-normal">
+                          {EMPLOYMENT_TYPE_LABELS[employmentTypeOf(employee.employmentType)]}
+                        </Badge>
+                      ) : null}
+                    </TableCell>
                     <TableCell className="text-muted-foreground">
                       {STAFF_GROUP_LABELS[employee.staffGroup]}
                     </TableCell>

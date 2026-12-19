@@ -306,7 +306,7 @@ function EmployeeDocumentFields({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NONE}>Não informado</SelectItem>
+                <SelectItem value={NONE}>Não informado (conta como CLT)</SelectItem>
                 {EMPLOYMENT_TYPES.map((type) => (
                   <SelectItem key={type} value={type}>
                     {EMPLOYMENT_TYPE_LABELS[type]}
@@ -314,6 +314,9 @@ function EmployeeDocumentFields({
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              Sócio e PJ ficam fora da folha mensal.
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="employee-pis">PIS/PASEP</Label>

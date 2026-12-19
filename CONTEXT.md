@@ -521,8 +521,12 @@ UI: "Funcionário". Code: `employees`; `staffGroup`: `obra`, `escritorio`,
 `terminated` ("Desligado").
 A person on the payroll. Not a user, but linked to one (Employee login). Holds
 the CPF, admission date and job title that the time clock uses, plus PIS, RG,
-CTPS and `employmentType` ("Vínculo": `clt`, `pro_labore`), the documents the
-directors' payroll sheet tracks.
+CTPS and `employmentType` ("Vínculo": `clt`, `pro_labore` "Sócio / Pró-labore",
+`pj`; absent counts as CLT), the documents the directors' payroll sheet tracks.
+Only CLT employees enter the payroll run (`entersPayroll` in the shared package):
+partners and contractors may have an employee record for their documents and a
+login, but stay out of the payroll and its counts. A partner who only needs to
+sign in gets just a user, with no employee record.
 
 ### Employee login
 UI: "Login e ponto" (RH → Funcionários → detalhe). Code: `employees.userId`,

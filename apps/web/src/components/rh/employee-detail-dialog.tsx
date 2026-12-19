@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { EMPLOYMENT_TYPE_LABELS, formatPis } from "@rlpapp/shared/rh/employeeDocuments";
+import { EMPLOYMENT_TYPE_LABELS, entersPayroll, formatPis } from "@rlpapp/shared/rh/employeeDocuments";
 import { STAFF_GROUP_LABELS } from "@rlpapp/shared/rh/staffGroups";
 import { normalizeUsername } from "@rlpapp/shared/usernames";
 import { useAction, useMutation } from "convex/react";
@@ -241,7 +241,10 @@ export function EmployeeDetailDialog({
               <span className="text-muted-foreground">Vínculo:</span>{" "}
               {employee.employmentType
                 ? EMPLOYMENT_TYPE_LABELS[employee.employmentType]
-                : "—"}
+                : "CLT (não informado)"}
+              {!entersPayroll(employee.employmentType) ? (
+                <span className="ml-2 text-muted-foreground">fora da folha</span>
+              ) : null}
             </p>
             <p>
               <span className="text-muted-foreground">PIS:</span>{" "}

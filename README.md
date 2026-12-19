@@ -98,6 +98,11 @@ integração externa; a única configuração de servidor é o certificado de as
   acessos, com o ponto liberado se a ficha tem CPF (`employees.createLogin`; se a gravação falhar,
   a conta do Clerk é apagada). A lista de funcionários marca quem está "Sem login". Arquivar a
   ficha retira o ponto do login.
+- **Vínculo** (`employees.employmentType`: CLT, Sócio / Pró-labore, PJ; vazio conta como CLT): só
+  CLT entra na folha mensal (criação, cópia do mês anterior e inclusão manual,
+  `entersPayroll` em `@rlpapp/shared/rh/employeeDocuments`), como a contabilidade separa a folha
+  CLT do pró-labore. Sócio que só precisa entrar no app fica só com usuário (Configurações →
+  Usuários), sem ficha; a lista de Funcionários filtra por vínculo.
 - **Onde**: as obras cadastradas. Cada obra pode ter uma cerca do ponto (`projects.geofence`, centro e
   raio), definida em **RH > Ponto > Configurações**; a marcação dentro da cerca conta para a obra.
 - **Painel** (`rh.ponto.read`): Agora (onde está cada pessoa), Dia, Mensal (homem-dia por obra e

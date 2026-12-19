@@ -28,8 +28,13 @@ export const employeeStaffGroup = v.union(
   v.literal("diretoria")
 );
 
-// Vínculo do funcionário: CLT ou pró-labore (sócios). EMPLOYMENT_TYPES no shared.
-export const employeeEmploymentType = v.union(v.literal("clt"), v.literal("pro_labore"));
+// Vínculo do funcionário: CLT, sócio (pró-labore) ou PJ. Só CLT entra na folha.
+// Ausente = CLT. EMPLOYMENT_TYPES no shared.
+export const employeeEmploymentType = v.union(
+  v.literal("clt"),
+  v.literal("pro_labore"),
+  v.literal("pj")
+);
 
 export const payrollRunStatus = v.union(
   v.literal("draft"),

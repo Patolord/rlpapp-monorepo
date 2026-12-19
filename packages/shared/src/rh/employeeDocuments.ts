@@ -4,14 +4,29 @@
  * validações que o web e o backend compartilham.
  */
 
-export const EMPLOYMENT_TYPES = ["clt", "pro_labore"] as const;
+/**
+ * Vínculo: CLT, sócio (pró-labore) ou PJ. Só CLT entra na folha mensal; ficha
+ * sem vínculo informado conta como CLT (os cadastros anteriores ao campo).
+ */
+export const EMPLOYMENT_TYPES = ["clt", "pro_labore", "pj"] as const;
 
 export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
 
 export const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
   clt: "CLT",
-  pro_labore: "Pró-labore",
+  pro_labore: "Sócio / Pró-labore",
+  pj: "PJ",
 };
+
+/** Vínculo da ficha, com o padrão dos cadastros anteriores ao campo. */
+export function employmentTypeOf(type: EmploymentType | null | undefined): EmploymentType {
+  return type ?? "clt";
+}
+
+/** Entra na folha mensal (e nos encargos): só CLT. Sócio e PJ ficam fora. */
+export function entersPayroll(type: EmploymentType | null | undefined): boolean {
+  return employmentTypeOf(type) === "clt";
+}
 
 /** Siglas das UFs, para a CTPS. */
 export const BRAZIL_STATES = [
