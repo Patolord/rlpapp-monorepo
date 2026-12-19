@@ -22,13 +22,17 @@ import { useCan } from "@/hooks/use-can";
 import { getErrorMessage } from "@/lib/errors";
 
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { describeWorkSchedule, type WorkSchedule } from "@rlpapp/shared/rh/pontoDay";
+import { describeWorkSchedule } from "@upcraft/ponto/pontoDay";
 
 import { LiveLocationCard } from "./live-location-card";
 import { LocationSharingCell } from "./location-sharing-cell";
+import { MissedRequestsCard } from "./missed-requests-card";
 import { RemindersCard } from "./reminders-card";
+import { RepEventsCard } from "./rep-events-card";
+import { ServerClockCard } from "./server-clock-card";
 import { PersonCpfDialog, RepIdentityCard } from "./rep-identity-card";
-import { PersonScheduleDialog, WorkScheduleCard } from "./work-schedule";
+import { PersonScheduleSelect } from "./person-schedule-select";
+import { SigningCertificateCard } from "./signing-certificate-card";
 import { WorksitesCard } from "./worksites-card";
 
 export function TimeClockSettingsView() {
@@ -40,13 +44,16 @@ export function TimeClockSettingsView() {
           Você pode ver as configurações do ponto, mas só quem configura o ponto pode alterá-las.
         </p>
       ) : null}
-      <WorkScheduleCard canWrite={canWrite} />
       <ClockPeopleCard canWrite={canWrite} />
       <LiveLocationCard />
       <WorksitesCard canWrite={canWrite} />
       <PunchRulesCard canWrite={canWrite} />
+      <MissedRequestsCard canWrite={canWrite} />
       <RemindersCard canWrite={canWrite} />
       <RepIdentityCard canWrite={canWrite} />
+      <SigningCertificateCard />
+      <RepEventsCard canWrite={canWrite} />
+      <ServerClockCard />
     </div>
   );
 }
@@ -61,11 +68,6 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
   const [search, setSearch] = useState("");
   const [onlyClocking, setOnlyClocking] = useState(false);
   const [pending, setPending] = useState<Id<"users"> | null>(null);
-  const [scheduleOf, setScheduleOf] = useState<{
-    userId: Id<"users">;
-    name: string;
-    schedule: WorkSchedule | null;
-  } | null>(null);
   const [cpfOf, setCpfOf] = useState<{
     userId: Id<"users">;
     name: string;
@@ -84,8 +86,20 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
     });
   }, [people, search, onlyClocking]);
   const clockingCount = (people ?? []).filter((person) => person.clocksIn).length;
+  // Liberados antes do REP-P sem CPF: continuam marcando, com zeros no AFD.
+  const withoutCpf = (people ?? []).filter((person) => person.clocksIn && !person.cpf);
 
-  async function toggle(userId: Id<"users">, name: string, enabled: boolean) {
+  async function toggle(
+    person: { userId: Id<"users">; name: string; cpf: string | null },
+    enabled: boolean
+  ) {
+    const { userId, name } = person;
+    if (enabled && !person.cpf) {
+      // O CPF vai em cada marcação: sem ele o ponto não é liberado.
+      toast.info(`Informe o CPF de ${name} antes de liberar o ponto`);
+      setCpfOf(person);
+      return;
+    }
     setPending(userId);
     try {
       await setClocksIn({ userId, enabled });
@@ -110,8 +124,15 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
           O ponto é do próprio usuário do app: quem está marcado aqui registra a marcação pelo
           celular e aparece no painel (inclusive como ausente). O cadastro de funcionários continua
           servindo só para a folha. Para quem trabalha em campo, dá para ligar também a
-          localização em serviço (as regras estão no quadro abaixo).
+          localização em serviço (as regras estão no quadro abaixo). Para liberar o ponto, informe
+          antes o CPF: ele vai em cada marcação e no comprovante.
         </p>
+        {withoutCpf.length > 0 ? (
+          <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            Batem ponto sem CPF (as marcações saem com zeros no AFD e no comprovante até o CPF ser
+            informado): {withoutCpf.map((person) => person.name).join(", ")}.
+          </p>
+        ) : null}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative max-w-sm flex-1">
             <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -142,7 +163,7 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
               <TableRow>
                 <TableHead>Usuário</TableHead>
                 <TableHead>Login</TableHead>
-                <TableHead>Jornada</TableHead>
+                <TableHead>Horário</TableHead>
                 <TableHead>CPF</TableHead>
                 <TableHead>Bate ponto</TableHead>
                 <TableHead>Localização em serviço</TableHead>
@@ -153,16 +174,12 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                 <TableRow key={person.userId}>
                   <TableCell className="font-medium">{person.name}</TableCell>
                   <TableCell className="text-muted-foreground">{person.login ?? "—"}</TableCell>
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={!canWrite}
-                      onClick={() => setScheduleOf(person)}
-                      title={person.schedule ? describeWorkSchedule(person.schedule) : undefined}
-                    >
-                      {person.schedule ? "Própria" : "Da empresa"}
-                    </Button>
+                  <TableCell
+                    title={
+                      person.legacySchedule ? describeWorkSchedule(person.legacySchedule) : undefined
+                    }
+                  >
+                    <PersonScheduleSelect person={person} canWrite={canWrite && person.clocksIn} />
                   </TableCell>
                   <TableCell>
                     <Button
@@ -181,7 +198,7 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                       checked={person.clocksIn}
                       disabled={!canWrite || pending === person.userId}
                       onCheckedChange={(checked) =>
-                        void toggle(person.userId, person.name, checked === true)
+                        void toggle(person, checked === true)
                       }
                     />
                   </TableCell>
@@ -193,7 +210,6 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
             </TableBody>
           </Table>
         )}
-        <PersonScheduleDialog person={scheduleOf} onClose={() => setScheduleOf(null)} />
         <PersonCpfDialog person={cpfOf} onClose={() => setCpfOf(null)} />
       </CardContent>
     </Card>

@@ -16,6 +16,11 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
+    "paths": {
+      // Uma cópia só dos tipos do Convex: o backend e o @upcraft/ponto resolvem
+      // instâncias diferentes do pacote (peers do pnpm), como no apps/web.
+      "convex/*": ["./node_modules/convex/dist/esm-types/*/index.d.ts"],
+    },
   },
   "include": ["src", "vite.config.ts"]
 }

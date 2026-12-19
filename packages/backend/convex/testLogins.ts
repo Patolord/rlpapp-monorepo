@@ -7,6 +7,7 @@ import {
   upsertClerkUserByUsername,
 } from "./lib/clerkBackendApi";
 import { ruleViolation } from "./lib/domainErrors";
+import { refreshClockPerson } from "./model/hr/ponto";
 import { testLogins, upsertTestLogin } from "./model/identity/testLogins";
 import { accessRoles } from "./schema/identity";
 
@@ -96,6 +97,8 @@ export const upsert = internalMutation({
   },
   returns: v.id("users"),
   handler: async (ctx, args) => {
-    return await upsertTestLogin(ctx, args);
+    const id = await upsertTestLogin(ctx, args);
+    await refreshClockPerson(ctx, null, id);
+    return id;
   },
 });

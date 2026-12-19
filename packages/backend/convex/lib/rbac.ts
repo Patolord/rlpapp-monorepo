@@ -264,6 +264,18 @@ export const authedMutation = customMutation(
   customCtx(async (ctx) => ({ user: await requireUser(ctx) }))
 );
 
+/**
+ * Qualquer usuário autenticado e ativo, numa action (sem `ctx.db`, a checagem
+ * roda numa query interna sob a mesma identidade antes do handler).
+ */
+export const authedAction = customAction(
+  action,
+  customCtx(async (ctx) => {
+    await ctx.runQuery(internal.users.assertSignedIn, {});
+    return {};
+  })
+);
+
 /** Roles internas (exclui qr_operator). */
 export const staffQuery = customQuery(
   query,
@@ -389,6 +401,8 @@ export const folhaQuery = permissionQuery("rh.folha.read");
 export const folhaMutation = permissionMutation("rh.folha.write");
 export const pontoQuery = permissionQuery("rh.ponto.read");
 export const pontoMutation = permissionMutation("rh.ponto.write");
+/** Arquivos fiscais assinados (AFD, AEJ) e o certificado de assinatura do REP-P. */
+export const pontoReadAction = permissionAction("rh.ponto.read", { writes: false });
 /** Mapa com a última posição de quem está em serviço. */
 export const localizacaoEquipeQuery = permissionQuery("rh.ponto.localizacao");
 /** Bater o próprio ponto pelo app (dever pessoal, liberado por usuário). */

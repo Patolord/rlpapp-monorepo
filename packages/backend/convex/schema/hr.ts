@@ -1,5 +1,10 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import {
+  hrClockTables,
+  timeClockOfflineClockCheck,
+  timeClockOfflineClockEvidence,
+} from "./hrClock";
 
 // Funcionários, folha de pagamento, empréstimos, pensões e ponto.
 
@@ -29,7 +34,7 @@ export const payrollRunStatus = v.union(
 );
 
 // As quatro marcações da jornada. O papel de cada marcação não é gravado: é a
-// leitura do dia (`@rlpapp/shared/rh/pontoDay`), feita a partir da jornada, do
+// leitura do dia (`@upcraft/ponto/pontoDay`), feita a partir da jornada, do
 // que a pessoa respondeu no app e do tratamento do RH.
 export const timeClockPunchKind = v.union(
   v.literal("entrada"),
@@ -60,7 +65,7 @@ export const timeClockPunchRole = v.union(
   v.literal("desconsiderada")
 );
 
-// Como o papel foi decidido (`RoleBasis` em `@rlpapp/shared/rh/pontoDay`).
+// Como o papel foi decidido (`RoleBasis` em `@upcraft/ponto/pontoDay`).
 export const timeClockRoleBasis = v.union(
   v.literal("auto"),
   v.literal("employee"),
@@ -69,8 +74,10 @@ export const timeClockRoleBasis = v.union(
   v.literal("approved")
 );
 
-// Jornada em minutos desde 00:00 (Brasília): entrada e saída fixas, almoço
-// livre dentro de uma faixa.
+// Jornada de um dia em minutos desde 00:00 (Brasília), como a leitura do dia a
+// usa: entrada, saída, duração do almoço (0 = sem intervalo) e a faixa em que
+// ele acontece. Também é a forma da jornada antiga (`clockScheduleChanges.schedule`),
+// uma só para todos os dias.
 export const timeClockWorkSchedule = v.object({
   startMinute: v.number(),
   endMinute: v.number(),
@@ -79,6 +86,20 @@ export const timeClockWorkSchedule = v.object({
   lunchWindowEndMinute: v.number(),
 });
 
+// Um dia de um horário (`@upcraft/ponto/workSchedules`): um período (sem
+// intervalo) ou dois (Entrada 1 / Saída 1, Entrada 2 / Saída 2).
+export const timeClockScheduleDay = v.object({
+  periods: v.array(v.object({ startMinute: v.number(), endMinute: v.number() })),
+  // Almoço livre: o horário do almoço varia, só a duração conta.
+  freeLunch: v.boolean(),
+});
+
+// A semana de um horário: 7 posições como `Date#getDay()` (0 = domingo);
+// `null` = folga.
+export const timeClockWeekSchedule = v.array(v.union(timeClockScheduleDay, v.null()));
+
+export const timeClockWorkScheduleKind = v.literal("weekly");
+
 export const timeClockRequestStatus = v.union(
   v.literal("pending"),
   v.literal("approved"),
@@ -86,7 +107,7 @@ export const timeClockRequestStatus = v.union(
   v.literal("canceled")
 );
 
-// Alertas da marcação (ver @rlpapp/shared/rh/punchFlags): o que fugiu da regra.
+// Alertas da marcação (ver @upcraft/ponto/punchFlags): o que fugiu da regra.
 // A marcação é registrada mesmo assim, com o horário real.
 export const timeClockPunchFlag = v.union(
   v.literal("no_location"),
@@ -264,6 +285,9 @@ export const hrTables = {
     locationRequired: v.boolean(),
     // Janela (min) em que uma nova marcação do mesmo usuário é recusada.
     duplicateWindowMinutes: v.number(),
+    // Até quantos dias atrás a pessoa informa um horário esquecido (3 a 7);
+    // ausente = padrão (`MISSED_REQUEST_MAX_AGE_DAYS_DEFAULT`).
+    missedRequestMaxAgeDays: v.optional(v.number()),
     // Lembretes por push ("HH:MM" em Brasília; ausente = desligado): quem
     // ainda não marcou a entrada e quem deixou o dia sem saída.
     entryReminderTime: v.optional(v.string()),
@@ -280,6 +304,9 @@ export const hrTables = {
         employerName: v.string(),
         // CNO (12 dígitos) ou CAEPF (14 dígitos), quando existir.
         cnoOrCaepf: v.optional(v.string()),
+        // Local da prestação do serviço ou endereço do estabelecimento (registro
+        // "2" do AFD; no comprovante, quando a marcação não é numa obra).
+        serviceLocation: v.optional(v.string()),
         // Registro do programa no INPI (REP-P); sem ele os arquivos não são oficiais.
         inpiNumber: v.optional(v.string()),
         // Desenvolvedor do programa; ausente = o próprio empregador.
@@ -305,7 +332,19 @@ export const hrTables = {
     .index("by_user_and_through", ["userId", "through"])
     .index("by_through", ["through"])
     .index("by_cpf", ["cpf"]),
-  // Contadores monotônicos do ponto (ex.: NSR das marcações).
+  // Admissão e cargo de quem bate ponto (vão no espelho de ponto). O RH
+  // informa aqui; sem eles, o espelho usa os do cadastro da folha com o mesmo
+  // CPF do ponto (`employees.cpfNormalized`), sem vínculo gravado.
+  clockPersonDetails: defineTable({
+    userId: v.id("users"),
+    // "YYYY-MM-DD".
+    admissionDate: v.optional(v.string()),
+    jobTitle: v.optional(v.string()),
+    updatedAt: v.number(),
+    updatedByUserId: v.id("users"),
+  }).index("by_user", ["userId"]),
+  // Contadores monotônicos do ponto. "nsr": o NSR do REP-P, uma sequência só
+  // para as marcações (`clockPunches`) e os eventos da ARP (`clockRepEvents`).
   timeClockCounters: defineTable({
     key: v.string(),
     value: v.number(),
@@ -352,21 +391,85 @@ export const hrTables = {
     appVersion: v.optional(v.string()),
     // Alertas da marcação (sem foto, sem localização, relógio divergente...).
     flags: v.optional(v.array(timeClockPunchFlag)),
-    // Comprovante: número sequencial e hash SHA-256 da marcação.
+    // NSR (sequência única com `clockRepEvents`) e hash da cadeia interna.
     nsr: v.number(),
     hash: v.string(),
+    // Registro "7" do AFD, gravado na marcação (Anexo IX, item 10): o CPF que
+    // a pessoa tinha (ausente = sem CPF cadastrado; zeros no AFD), a hora da
+    // gravação no servidor e o hash SHA-256 legal, encadeado ao `afdHash` da
+    // marcação de NSR anterior. É o hash do comprovante. Nas marcações de antes
+    // do REP-P os três vêm da migração `backfillPunchAfdHashes`; `afdHash`
+    // ausente = ainda não calculado.
+    cpf: v.optional(v.string()),
+    recordedAt: v.optional(v.number()),
+    afdHash: v.optional(v.string()),
     // Cadeia: com `hashVersion` 2, o hash cobre o conteúdo da marcação e o
     // hash da marcação de NSR anterior (`prevHash`), então mudar ou apagar
     // uma marcação quebra a cadeia. Sem versão: hash antigo, só do NSR,
     // pessoa e horário.
     hashVersion: v.optional(v.literal(2)),
     prevHash: v.optional(v.string()),
+    // Só nas marcações sem internet: a referência de horário que o app mandou
+    // (ausente nas versões antigas) e a conferência do relógio do aparelho
+    // feita na chegada (`schema/hrClock.ts`). Informação ao lado da marcação:
+    // a hora dela continua a do aparelho.
+    clockEvidence: v.optional(timeClockOfflineClockEvidence),
+    clockCheck: v.optional(timeClockOfflineClockCheck),
   })
     .index("by_nsr", ["nsr"])
     .index("by_user", ["userId"])
     .index("by_date", ["date"])
     .index("by_user_and_date", ["userId", "date"])
     .index("by_client_punch_id", ["clientPunchId"]),
+  // ARP (Armazenamento de Registro de Ponto, Anexo IX, itens 6.1 a 6.4): as
+  // operações do REP-P que não são marcação, cada uma com o NSR seguinte da
+  // mesma sequência das marcações. Nunca mudam nem são apagadas. Viram os
+  // registros "2", "5" e "6" do AFD.
+  clockRepEvents: defineTable(
+    v.union(
+      v.object({
+        nsr: v.number(),
+        // Registro "2": inclusão ou alteração da identificação do empregador.
+        recordType: v.literal("2"),
+        recordedAt: v.number(),
+        // Quem fez a operação; ausente = o sistema (migração).
+        actorUserId: v.optional(v.id("users")),
+        // CPF do responsável no ponto (só dígitos), quando ele tem; senão, zeros.
+        responsibleCpf: v.optional(v.string()),
+        employerDocument: v.string(),
+        cnoOrCaepf: v.optional(v.string()),
+        employerName: v.string(),
+        serviceLocation: v.optional(v.string()),
+      }),
+      v.object({
+        nsr: v.number(),
+        // Registro "5": inclusão (I), alteração (A) ou exclusão (E) de empregado
+        // no REP (liberar ou retirar a marcação, trocar CPF ou nome).
+        recordType: v.literal("5"),
+        recordedAt: v.number(),
+        actorUserId: v.optional(v.id("users")),
+        responsibleCpf: v.optional(v.string()),
+        operation: v.union(v.literal("I"), v.literal("A"), v.literal("E")),
+        userId: v.id("users"),
+        cpf: v.string(),
+        name: v.string(),
+      }),
+      v.object({
+        nsr: v.number(),
+        // Registro "6": evento sensível ("02" retorno de energia, "07"
+        // disponibilidade e "08" indisponibilidade de serviço).
+        recordType: v.literal("6"),
+        recordedAt: v.number(),
+        actorUserId: v.optional(v.id("users")),
+        eventCode: v.union(v.literal("02"), v.literal("07"), v.literal("08")),
+        // Observação de quem registrou (não vai no AFD).
+        note: v.optional(v.string()),
+      })
+    )
+  )
+    .index("by_nsr", ["nsr"])
+    .index("by_recordType_and_nsr", ["recordType", "nsr"])
+    .index("by_userId_and_nsr", ["userId", "nsr"]),
   // Resumo diário por usuário (só dias com marcação), recalculado a cada
   // marcação. Base do relatório mensal de homem-dia.
   clockDays: defineTable({
@@ -386,17 +489,44 @@ export const hrTables = {
   })
     .index("by_date", ["date"])
     .index("by_user_and_date", ["userId", "date"]),
-  // Histórico da jornada: cada linha vale a partir de `effectiveFrom`
-  // ("YYYY-MM-DD"), para os dias anteriores continuarem lidos pela jornada da
-  // época. Sem `userId`, é a jornada da empresa; com `userId`, a própria da
-  // pessoa (sem `schedule`, volta a valer a da empresa).
+  // Histórico de qual horário vale para quem: cada linha vale a partir de
+  // `effectiveFrom` ("YYYY-MM-DD"), para os dias anteriores continuarem lidos
+  // pelo horário da época. Sem `userId`, é o horário padrão da empresa; com
+  // `userId`, o da pessoa (sem `workScheduleId` nem `schedule`, volta a valer o
+  // padrão). `schedule` é a jornada antiga (uma só para todos os dias), de
+  // antes dos horários: as linhas antigas ficam e continuam lidas assim.
   clockScheduleChanges: defineTable({
     userId: v.optional(v.id("users")),
     effectiveFrom: v.string(),
+    workScheduleId: v.optional(v.id("clockWorkSchedules")),
     schedule: v.optional(timeClockWorkSchedule),
     updatedAt: v.number(),
     updatedByUserId: v.optional(v.id("users")),
-  }).index("by_user_and_effective_from", ["userId", "effectiveFrom"]),
+  })
+    .index("by_user_and_effective_from", ["userId", "effectiveFrom"])
+    .index("by_work_schedule", ["workScheduleId"]),
+  // Horários com nome ("Horário Comercial Obra"): a semana atual de cada um.
+  // Quem segue cada horário está em `clockScheduleChanges`; as semanas de
+  // antes de cada mudança, em `clockWorkScheduleVersions`.
+  clockWorkSchedules: defineTable({
+    name: v.string(),
+    nameNormalized: v.string(),
+    kind: timeClockWorkScheduleKind,
+    active: v.boolean(),
+    days: timeClockWeekSchedule,
+    updatedAt: v.number(),
+    updatedByUserId: v.optional(v.id("users")),
+  }).index("by_name_normalized", ["nameNormalized"]),
+  // Semana de um horário a partir de `effectiveFrom`: mudar os horários vale
+  // de hoje em diante e os dias anteriores seguem lidos pela semana da época.
+  // Duas mudanças no mesmo dia: a última substitui a anterior.
+  clockWorkScheduleVersions: defineTable({
+    workScheduleId: v.id("clockWorkSchedules"),
+    effectiveFrom: v.string(),
+    days: timeClockWeekSchedule,
+    updatedAt: v.number(),
+    updatedByUserId: v.optional(v.id("users")),
+  }).index("by_work_schedule_and_effective_from", ["workScheduleId", "effectiveFrom"]),
   // Horário esquecido: informado pela pessoa no app (o RH aprova) ou incluído
   // pelo RH. Nunca vira uma marcação: aparece no espelho como horário
   // informado, separado das marcações registradas.
@@ -471,4 +601,5 @@ export const hrTables = {
     deviceModel: v.optional(v.string()),
     appVersion: v.optional(v.string()),
   }).index("by_user_and_version", ["userId", "version"]),
+  ...hrClockTables,
 };

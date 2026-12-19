@@ -1,9 +1,11 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
-import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
-import { PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
+import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
+import { PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
 import type { FunctionReturnType } from "convex/server";
 import { CheckCircle2 } from "lucide-react-native";
-import { Modal, Platform, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { ComprovantePdfButton, ComprovanteRows } from "@/components/ponto/punch-comprovante";
 
 import { AppButton } from "@/components/ui";
 import { formatDateKey } from "@/lib/brt-date";
@@ -17,7 +19,11 @@ export const GEOFENCE_LABEL = {
   not_controlled: "Sem cerca",
 } as const;
 
-/** "Ponto registrado": nome, horário oficial, o que foi registrado, obra, NSR e hash. */
+/**
+ * "Ponto registrado": o que foi registrado e onde, e o Comprovante de Registro
+ * de Ponto do Trabalhador (NSR, empregador, CPF, INPI, hash do AFD). Depois,
+ * o mesmo comprovante fica em Minhas marcações.
+ */
 export function ReceiptModal({ receipt, onClose }: { receipt: Receipt | null; onClose: () => void }) {
   return (
     <Modal visible={receipt !== null} transparent animationType="fade" onRequestClose={onClose}>
@@ -30,39 +36,39 @@ export function ReceiptModal({ receipt, onClose }: { receipt: Receipt | null; on
             {receipt ? `${PUNCH_ROLE_LABEL[receipt.kind]} registrada` : "Ponto registrado"}
           </Text>
           {receipt ? (
-            <View style={{ gap: space.xs, alignItems: "center" }}>
-              <Text style={[type.bodyStrong, { color: colors.text }]}>{receipt.personName}</Text>
-              <Text style={[type.body, { color: colors.text }]}>
-                {formatDateKey(receipt.date)} às {receipt.timeLabel}
-              </Text>
-              <Text style={[type.bodySm, { color: colors.textSecondary }]}>
-                {receipt.worksiteName
-                  ? `${GEOFENCE_LABEL[receipt.geofenceStatus]} · ${receipt.worksiteName}`
-                  : GEOFENCE_LABEL[receipt.geofenceStatus]}
-              </Text>
-              <Text style={[type.caption, { color: colors.textSecondary }]}>NSR {receipt.nsr}</Text>
-              <Text selectable style={styles.hash}>
-                {receipt.hash}
-              </Text>
-              {receipt.duplicate ? (
-                <Text style={[type.caption, { color: colors.warning }]}>
-                  Esta marcação já havia sido registrada.
+            <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: space.md }}>
+              <View style={{ gap: space.xs, alignItems: "center" }}>
+                <Text style={[type.bodyStrong, { color: colors.text }]}>{receipt.personName}</Text>
+                <Text style={[type.body, { color: colors.text }]}>
+                  {formatDateKey(receipt.date)} às {receipt.timeLabel}
                 </Text>
-              ) : null}
-              {receipt.flags.length > 0 ? (
-                <Text style={[type.caption, { color: colors.warning, textAlign: "center" }]}>
-                  Registrada com alerta para o RH:{" "}
-                  {receipt.flags.map((flag) => PUNCH_FLAG_LABELS[flag].toLowerCase()).join(", ")}.
+                <Text style={[type.bodySm, { color: colors.textSecondary }]}>
+                  {receipt.worksiteName
+                    ? `${GEOFENCE_LABEL[receipt.geofenceStatus]} · ${receipt.worksiteName}`
+                    : GEOFENCE_LABEL[receipt.geofenceStatus]}
                 </Text>
-              ) : null}
-              {receipt.missedNotSent > 0 ? (
-                <Text style={[type.caption, { color: colors.warning }]}>
-                  {receipt.missedNotSent === 1
-                    ? "O horário esquecido não foi enviado. Informe de novo em Minhas marcações."
-                    : "Os horários esquecidos não foram enviados. Informe de novo em Minhas marcações."}
-                </Text>
-              ) : null}
-            </View>
+                {receipt.duplicate ? (
+                  <Text style={[type.caption, { color: colors.warning }]}>
+                    Esta marcação já havia sido registrada.
+                  </Text>
+                ) : null}
+                {receipt.flags.length > 0 ? (
+                  <Text style={[type.caption, { color: colors.warning, textAlign: "center" }]}>
+                    Registrada com alerta para o RH:{" "}
+                    {receipt.flags.map((flag) => PUNCH_FLAG_LABELS[flag].toLowerCase()).join(", ")}.
+                  </Text>
+                ) : null}
+                {receipt.missedNotSent > 0 ? (
+                  <Text style={[type.caption, { color: colors.warning }]}>
+                    {receipt.missedNotSent === 1
+                      ? "O horário esquecido não foi enviado. Informe de novo em Minhas marcações."
+                      : "Os horários esquecidos não foram enviados. Informe de novo em Minhas marcações."}
+                  </Text>
+                ) : null}
+              </View>
+              <ComprovanteRows data={receipt.comprovante} />
+              <ComprovantePdfButton punchId={receipt.punchId} />
+            </ScrollView>
           ) : null}
           <AppButton label="Ok" onPress={onClose} trailing={null} />
         </View>
@@ -89,10 +95,4 @@ const styles = StyleSheet.create({
     alignItems: "stretch",
   },
   receiptIcon: { alignItems: "center" },
-  hash: {
-    ...type.caption,
-    color: colors.textMuted,
-    textAlign: "center",
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-  },
 });

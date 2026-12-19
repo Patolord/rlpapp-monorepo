@@ -1,5 +1,4 @@
 import { useAuth } from "@clerk/tanstack-react-start";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { env } from "@rlpapp/env/web";
 import { Camera } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -14,7 +13,7 @@ import {
 import { convexSiteUrl } from "@/lib/project-documents";
 import { cn } from "@/lib/utils";
 
-type PunchId = Id<"clockPunches">;
+type PunchId = string;
 
 /** Mesmos formatos aceitos pelo backend (PUNCH_PHOTO_TYPES): nada de SVG. */
 const PUNCH_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];

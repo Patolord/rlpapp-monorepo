@@ -34,6 +34,16 @@ crons.cron(
   {},
 );
 
+// Relógio do REP-P × Hora Legal Brasileira (Portaria 671, Anexo IX, item 2):
+// grava a diferença do relógio do servidor para a hora do Observatório
+// Nacional; o painel do ponto avisa o RH acima de 30 s ou com falhas seguidas.
+crons.interval(
+  "ponto: conferir hora legal",
+  { minutes: 60 },
+  internal.timeClockHoraLegal.check,
+  {},
+);
+
 // Recibos do Expo: desliga o token de aparelho que desinstalou o app.
 crons.interval(
   "avisos: recibos de push",

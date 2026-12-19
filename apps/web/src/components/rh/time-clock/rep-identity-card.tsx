@@ -1,7 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { isValidCpf, onlyDigits, type StoredRepIdentity } from "@rlpapp/shared/rh/repFiles";
+import { isValidCpf, onlyDigits, type StoredRepIdentity } from "@upcraft/ponto/repFiles";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -36,6 +35,12 @@ const FIELDS: Array<{
     hint: "Só se existir (CNO tem 12 dígitos, CAEPF tem 14).",
   },
   {
+    key: "serviceLocation",
+    label: "Local da prestação do serviço",
+    placeholder: "Endereço do estabelecimento",
+    hint: "Vai no AFD e no comprovante de quem marca fora das obras (até 100 caracteres).",
+  },
+  {
     key: "inpiNumber",
     label: "Registro do programa no INPI",
     hint: "Sem ele os arquivos saem, mas não valem como oficiais.",
@@ -54,6 +59,7 @@ function toDraft(identity: StoredRepIdentity): Draft {
     employerDocument: formatTaxId(identity.employerDocument) ?? "",
     employerName: identity.employerName ?? "",
     cnoOrCaepf: identity.cnoOrCaepf ?? "",
+    serviceLocation: identity.serviceLocation ?? "",
     inpiNumber: identity.inpiNumber ?? "",
     developerDocument: formatTaxId(identity.developerDocument) ?? "",
     developerName: identity.developerName ?? "",
@@ -106,6 +112,7 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
         employerDocument: value("employerDocument"),
         employerName: value("employerName"),
         cnoOrCaepf: value("cnoOrCaepf"),
+        serviceLocation: value("serviceLocation"),
         inpiNumber: value("inpiNumber"),
         developerDocument: value("developerDocument"),
         developerName: value("developerName"),
@@ -125,8 +132,9 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
       <CardHeader>
         <CardTitle className="text-base">Arquivos fiscais (AFD e AEJ)</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Identificação que vai nos arquivos que a fiscalização e a Justiça pedem (Ponto → Mensal).
-          O CPF de cada pessoa é informado em "Quem bate ponto".
+          Identificação que vai nos arquivos que a fiscalização e a Justiça pedem (Ponto → Mensal)
+          e no comprovante de cada marcação. Cada mudança do empregador fica registrada no REP. O
+          CPF de cada pessoa é informado em "Quem bate ponto".
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -167,8 +175,8 @@ export function PersonCpfDialog({
   onClose,
   onSaved,
 }: {
-  onSaved?: (userId: Id<"users">) => void;
-  person: { userId: Id<"users">; name: string; cpf: string | null } | null;
+  onSaved?: (userId: string) => void;
+  person: { userId: string; name: string; cpf: string | null } | null;
   onClose: () => void;
 }) {
   const setCpf = useMutation(api.timeClockFiles.setPersonCpf);
@@ -203,8 +211,9 @@ export function PersonCpfDialog({
         <DialogHeader>
           <DialogTitle>CPF de {person?.name}</DialogTitle>
           <DialogDescription>
-            O CPF vale para as marcações e os horários informados que ainda estão sem CPF e para
-            os próximos registros. Alterar ou remover o CPF preserva os vínculos anteriores.
+            O CPF vai em cada marcação a partir de agora (no AFD e no comprovante); as já gravadas
+            ficam como estão. No AEJ, vale também para os registros ainda sem CPF. Quem bate ponto
+            não fica sem CPF: só troca.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5">
