@@ -1,6 +1,16 @@
 import { diffFields, logAudit } from "../../lib/audit";
 
 import { assertNonNegativeCents } from "./payroll";
+import { pushEmployeeToPonto } from "./employeePonto";
+import { loginOf } from "./ponto";
+import { setUserClocksIn } from "./timeClockSettings";
+import {
+  BRAZIL_STATES,
+  isValidPis,
+  onlyDigits,
+  type EmploymentType,
+} from "@rlpapp/shared/rh/employeeDocuments";
+import { hasPermission } from "../../lib/rbac";
 import {
   DEFAULT_STAFF_GROUP,
   STAFF_GROUP_PAYROLL_DEFAULTS,
@@ -13,6 +23,8 @@ import { normalizeTaxId, optionalTaxIdDigits, validateTaxIdForPersonType } from 
 import { normalizeText } from "../kernel/text";
 
 // Cadastro de funcionários (RH): listagem, criação, edição, arquivamento.
+// O login (`userId`) é ligado em `employeeLogin.ts`; CPF, admissão e cargo
+// seguem para o ponto do login a cada edição (`employeePonto.ts`).
 
 export type EmployeeRow = {
   _id: Id<"employees">;
@@ -34,6 +46,15 @@ export type EmployeeRow = {
   receivesFoodBasket: boolean;
   dailyTransitCents: number;
   defaultTransportFoodDays: number;
+  pis: string | null;
+  rg: string | null;
+  ctpsNumber: string | null;
+  ctpsSeries: string | null;
+  ctpsState: string | null;
+  employmentType: EmploymentType | null;
+  /** Login do funcionário (usuário do app). */
+  userId: Id<"users"> | null;
+  login: string | null;
   createdAt: number;
   updatedAt: number | null;
 };
@@ -45,7 +66,10 @@ export function employeeStaffGroupOf(
   return employee.staffGroup ?? DEFAULT_STAFF_GROUP;
 }
 
-export function toEmployeeRow(employee: Doc<"employees">): EmployeeRow {
+export function toEmployeeRow(
+  employee: Doc<"employees">,
+  user: Doc<"users"> | null = null
+): EmployeeRow {
   return {
     _id: employee._id,
     _creationTime: employee._creationTime,
@@ -66,9 +90,26 @@ export function toEmployeeRow(employee: Doc<"employees">): EmployeeRow {
     receivesFoodBasket: employee.receivesFoodBasket,
     dailyTransitCents: employee.dailyTransitCents,
     defaultTransportFoodDays: employee.defaultTransportFoodDays,
+    pis: employee.pis ?? null,
+    rg: employee.rg ?? null,
+    ctpsNumber: employee.ctpsNumber ?? null,
+    ctpsSeries: employee.ctpsSeries ?? null,
+    ctpsState: employee.ctpsState ?? null,
+    employmentType: employee.employmentType ?? null,
+    userId: employee.userId ?? null,
+    login: employee.userId && user?._id === employee.userId ? loginOf(user) ?? user.name : null,
     createdAt: employee.createdAt,
     updatedAt: employee.updatedAt ?? null,
   };
+}
+
+/** A linha da ficha com o login dela. */
+export async function readEmployeeRow(
+  ctx: QueryCtx,
+  employee: Doc<"employees">
+): Promise<EmployeeRow> {
+  const user = employee.userId ? await ctx.db.get("users", employee.userId) : null;
+  return toEmployeeRow(employee, user);
 }
 
 function employeeSnapshot(employee: Doc<"employees">) {
@@ -90,7 +131,54 @@ function employeeSnapshot(employee: Doc<"employees">) {
     receivesFoodBasket: employee.receivesFoodBasket,
     dailyTransitCents: employee.dailyTransitCents,
     defaultTransportFoodDays: employee.defaultTransportFoodDays,
+    pis: employee.pis,
+    rg: employee.rg,
+    ctpsNumber: employee.ctpsNumber,
+    ctpsSeries: employee.ctpsSeries,
+    ctpsState: employee.ctpsState,
+    employmentType: employee.employmentType,
   };
+}
+
+/** Documentos e vínculo da ficha, já validados e normalizados. */
+type EmployeeDocuments = Pick<
+  Doc<"employees">,
+  "pis" | "rg" | "ctpsNumber" | "ctpsSeries" | "ctpsState" | "employmentType"
+>;
+
+export type EmployeeDocumentsInput = {
+  pis?: string | null;
+  rg?: string | null;
+  ctpsNumber?: string | null;
+  ctpsSeries?: string | null;
+  ctpsState?: string | null;
+  employmentType?: EmploymentType | null;
+};
+
+function optionalText(value: string | null | undefined): string | undefined {
+  return value?.replace(/\s+/g, " ").trim() || undefined;
+}
+
+/** Só os campos informados (`undefined` = não mexe; `null` ou vazio = apaga). */
+function normalizeDocuments(input: EmployeeDocumentsInput): Partial<EmployeeDocuments> {
+  const result: Partial<EmployeeDocuments> = {};
+  if (input.pis !== undefined) {
+    const pis = input.pis ? onlyDigits(input.pis) : "";
+    if (pis && !isValidPis(pis)) throw ruleViolation("PIS inválido");
+    result.pis = pis || undefined;
+  }
+  if (input.rg !== undefined) result.rg = optionalText(input.rg);
+  if (input.ctpsNumber !== undefined) result.ctpsNumber = optionalText(input.ctpsNumber);
+  if (input.ctpsSeries !== undefined) result.ctpsSeries = optionalText(input.ctpsSeries);
+  if (input.ctpsState !== undefined) {
+    const state = optionalText(input.ctpsState)?.toUpperCase();
+    if (state && !(BRAZIL_STATES as readonly string[]).includes(state)) {
+      throw ruleViolation("UF da CTPS inválida");
+    }
+    result.ctpsState = state;
+  }
+  if (input.employmentType !== undefined) result.employmentType = input.employmentType ?? undefined;
+  return result;
 }
 
 function normalizeCode(value: string | undefined | null): string | undefined {
@@ -189,12 +277,11 @@ export async function listEmployees(
         (digits && row.cpfNormalized?.includes(digits))
     );
   }
-  return employees
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-    .map(toEmployeeRow);
+  const sorted = employees.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  return await Promise.all(sorted.map((employee) => readEmployeeRow(ctx, employee)));
 }
 
-export type CreateEmployeeInput = {
+export type CreateEmployeeInput = EmployeeDocumentsInput & {
   code?: string;
   name: string;
   cpf?: string;
@@ -260,6 +347,7 @@ export async function createEmployee(
         input.defaultTransportFoodDays ?? defaults.defaultTransportFoodDays
       )
     ),
+    ...normalizeDocuments(input),
     createdAt: now,
     updatedAt: now,
     createdByUserId: user._id,
@@ -277,7 +365,7 @@ export async function createEmployee(
   return employeeId;
 }
 
-export type UpdateEmployeeInput = {
+export type UpdateEmployeeInput = EmployeeDocumentsInput & {
   employeeId: Id<"employees">;
   code?: string | null;
   name?: string;
@@ -328,6 +416,8 @@ export async function updateEmployee(
       input.cpf === null || input.cpf.trim() === ""
         ? undefined
         : optionalTaxIdDigits(input.cpf);
+    // Só vazio (ou `null`) apaga: texto sem dígitos é um CPF errado.
+    if (!cpf && input.cpf?.trim()) throw ruleViolation("CPF inválido");
     if (cpf) validateTaxIdForPersonType(cpf, "pf");
     updates.cpf = cpf;
     updates.cpfNormalized = cpf ? normalizeTaxId(cpf) : undefined;
@@ -377,6 +467,8 @@ export async function updateEmployee(
     );
   }
 
+  Object.assign(updates, normalizeDocuments(input));
+
   const nextName = updates.name ?? employee.name;
   const nextCode = input.code === undefined ? employee.code : updates.code;
   const nextCpf = input.cpf === undefined ? employee.cpf : updates.cpf;
@@ -411,10 +503,26 @@ export async function updateEmployee(
       "receivesFoodBasket",
       "dailyTransitCents",
       "defaultTransportFoodDays",
+      "pis",
+      "rg",
+      "ctpsNumber",
+      "ctpsSeries",
+      "ctpsState",
+      "employmentType",
     ]),
     snapshotBefore: before,
     snapshotAfter: after ? employeeSnapshot(after) : undefined,
   });
+  // O ponto do login acompanha a ficha (o componente recusa tirar o CPF de
+  // quem bate ponto, e a edição inteira volta atrás).
+  if (
+    after &&
+    (after.cpf !== employee.cpf ||
+      after.hiredAt !== employee.hiredAt ||
+      after.jobTitle !== employee.jobTitle)
+  ) {
+    await pushEmployeeToPonto(ctx, user, after);
+  }
 }
 
 /** Arquiva (desliga) o funcionário; idempotente se já arquivado. */
@@ -426,6 +534,12 @@ export async function archiveEmployee(
   const employee = await ctx.db.get("employees", employeeId);
   if (!employee) throw notFound("Funcionário não encontrado");
   if (employee.archivedAt) return;
+
+  // Desligado não bate ponto: a marcação do login sai antes do arquivamento.
+  const login = employee.userId ? await ctx.db.get("users", employee.userId) : null;
+  if (login && hasPermission(login, "ponto.registrar")) {
+    await setUserClocksIn(ctx, user, { userId: login._id, enabled: false });
+  }
 
   const now = Date.now();
   const before = employeeSnapshot(employee);

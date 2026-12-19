@@ -248,6 +248,7 @@ export const listClockPeople = pontoQuery({
       legacySchedule: v.union(timeClockWorkSchedule, v.null()),
       /** CPF (só dígitos) para os arquivos fiscais. */
       cpf: v.union(v.string(), v.null()),
+      employeeId: v.union(v.id("employees"), v.null()),
       /** Compartilha a localização em serviço. */
       sharesLocation: v.boolean(),
       /** Quando deu ciência do aviso atual de localização em serviço. */

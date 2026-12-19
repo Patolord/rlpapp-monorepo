@@ -1,7 +1,7 @@
 import { afdPunchFields, afdPunchHash } from "@upcraft/ponto/afd";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
-import { setup, withUser } from "./helpers";
+import { setup, withUser, setPontoCpf } from "./helpers";
 
 const DAY = "2026-03-10";
 const CPF = "52998224725";
@@ -88,36 +88,36 @@ describe("ponto: CPF de quem bate ponto", () => {
   test("valida, não repete entre usuários e aparece na lista", async () => {
     const { t, hr, workerId } = await seed();
     await expect(
-      hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: "123.456.789-00" })
+      setPontoCpf(t, hr, workerId, "123.456.789-00")
     ).rejects.toThrow("CPF inválido");
 
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: "529.982.247-25" });
+    await setPontoCpf(t, hr, workerId, "529.982.247-25");
     const people = await hr.query(api.timeClock.listClockPeople, {});
     expect(people.find((person) => person.userId === workerId)?.cpf).toBe(CPF);
 
     await withUser(t, { clerkId: "worker-2", name: "Outro", roles: ["qr_operator"] });
     const otherId = await userIdOf(t, "worker-2");
     await expect(
-      hr.mutation(api.timeClockFiles.setPersonCpf, { userId: otherId, cpf: CPF })
-    ).rejects.toThrow("Este CPF já está com Edilson Bispo");
+      setPontoCpf(t, hr, otherId, CPF)
+    ).rejects.toThrow("Já existe um funcionário com este CPF");
 
     // Quem bate ponto não fica sem CPF; sem o ponto liberado, o CPF sai.
     await expect(
-      hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: null })
+      setPontoCpf(t, hr, workerId, null)
     ).rejects.toThrow("bate ponto e precisa de CPF");
     await hr.mutation(api.timeClock.setClocksIn, { userId: workerId, enabled: false });
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: null });
+    await setPontoCpf(t, hr, workerId, null);
     expect(
       (await hr.query(api.timeClock.listClockPeople, {})).find((person) => person.userId === workerId)?.cpf
     ).toBeNull();
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: otherId, cpf: OTHER_CPF });
+    await setPontoCpf(t, hr, otherId, OTHER_CPF);
   });
 
   test("texto sem CPF é recusado (só null remove) e a auditoria guarda o CPF mascarado", async () => {
     const { t, hr, workerId } = await seed();
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    await setPontoCpf(t, hr, workerId, CPF);
     await expect(
-      hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: "abc" })
+      setPontoCpf(t, hr, workerId, "abc")
     ).rejects.toThrow("CPF inválido");
     const people = await hr.query(api.timeClock.listClockPeople, {});
     expect(people.find((person) => person.userId === workerId)?.cpf).toBe(CPF);
@@ -134,9 +134,9 @@ describe("ponto: CPF de quem bate ponto", () => {
 
 describe("ponto: AFD", () => {
   test("registros do período em ordem de NSR, com o hash gravado em cada marcação", async () => {
-    const { hr, worker, workerId } = await seed();
+    const { t, hr, worker, workerId } = await seed();
     await hr.mutation(api.timeClockFiles.saveRepIdentity, IDENTITY); // NSR 1: registro "2"
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF }); // NSR 2: "5" (I)
+    await setPontoCpf(t, hr, workerId, CPF); // NSR 2: "5" (I)
     const before = await punch(worker, "2026-03-09", "07:00"); // NSR 3, fora do período
     const first = await punch(worker, DAY, "07:02"); // NSR 4
     const second = await punch(worker, DAY, "12:00"); // NSR 5
@@ -183,12 +183,12 @@ describe("ponto: AFD", () => {
   });
 
   test("marcação sem CPF é gravada com zeros, avisa e não muda depois do cadastro", async () => {
-    const { hr, worker, workerId } = await seed();
+    const { t, hr, worker, workerId } = await seed();
     const receipt = await punch(worker, DAY, "07:00");
     expect(receipt.comprovante.employeeCpf).toBeNull();
     expect(receipt.hash).toMatch(/^[0-9a-f]{64}$/);
 
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    await setPontoCpf(t, hr, workerId, CPF);
     const page = await hr.query(api.timeClockFiles.getAfdPage, afdDay);
     const punches = page.records.filter((record) => record.charAt(9) === "7");
     expect(punches).toHaveLength(1);
@@ -201,8 +201,8 @@ describe("ponto: AFD", () => {
   });
 
   test("período sem nada gravado sai vazio", async () => {
-    const { hr, worker, workerId } = await seed();
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    const { t, hr, worker, workerId } = await seed();
+    await setPontoCpf(t, hr, workerId, CPF);
     await punch(worker, DAY, "07:00");
     const empty = await hr.query(api.timeClockFiles.getAfdPage, { ...afdDay, from: "2026-02-01", to: "2026-02-28" });
     expect(empty).toMatchObject({ records: [], done: true });
@@ -211,8 +211,8 @@ describe("ponto: AFD", () => {
 
 describe("ponto: AEJ", () => {
   test("entradas e saídas em pares, repetida desconsiderada e horário incluído pelo RH", async () => {
-    const { hr, worker, workerId } = await seed();
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    const { t, hr, worker, workerId } = await seed();
+    await setPontoCpf(t, hr, workerId, CPF);
     await punch(worker, DAY, "07:02");
     await punch(worker, DAY, "07:03");
     await punch(worker, DAY, "12:00");
@@ -257,9 +257,9 @@ describe("ponto: AEJ", () => {
 
 describe("ponto: CPF histórico nos arquivos fiscais", () => {
   test("cada marcação guarda o CPF da época; quem bate ponto não fica sem CPF", async () => {
-    const { hr, worker, workerId } = await seed();
+    const { t, hr, worker, workerId } = await seed();
     const save = (cpf: string | null) =>
-      hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf });
+      setPontoCpf(t, hr, workerId, cpf);
     await save(CPF);
     await punch(worker, DAY, "07:00");
     const original = await hr.query(api.timeClockFiles.getAfdPage, afdDay);
@@ -287,10 +287,10 @@ describe("ponto: CPF histórico nos arquivos fiscais", () => {
   });
 
   test("o AEJ lê o dia inteiro antes de separar por CPF: a repetida continua repetida", async () => {
-    const { hr, worker, workerId } = await seed();
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    const { t, hr, worker, workerId } = await seed();
+    await setPontoCpf(t, hr, workerId, CPF);
     await punch(worker, DAY, "07:00");
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: OTHER_CPF });
+    await setPontoCpf(t, hr, workerId, OTHER_CPF);
     await punch(worker, DAY, "07:01");
     const aej = await hr.query(api.timeClockFiles.getAejData, { from: DAY, to: DAY });
     expect(aej.people.map((person) => [person.cpf, person.marks.map((mark) => mark.kind)])).toEqual([
@@ -324,39 +324,13 @@ describe("ponto: CPF histórico nos arquivos fiscais", () => {
     expect(await t.run((ctx) => ctx.db.get("users", invitedId))).not.toBeNull();
   });
 
-  test("horário informado de um convite apagado antes da trava ainda recebe CPF e sai no AEJ", async () => {
-    const { t, hr } = await seed();
-    const invitedId = await t.mutation(internal.users.upsertInvited, {
-      email: "antigo@example.com", roles: ["qr_operator"], clerkInvitationId: "inv_2",
-    });
-    await hr.mutation(api.timeClock.includeMissed, {
-      userId: invitedId, date: DAY, role: "entrada", minute: 420, reason: "Esquecimento",
-    });
-    // Como acontecia antes da trava: o cadastro sumiu e o horário ficou.
-    await t.run((ctx) => ctx.db.delete("users", invitedId));
-    const range = { from: DAY, to: DAY };
-    expect((await hr.query(api.timeClockFiles.getAejData, range)).missingCpf.map((p) => p.userId)).toEqual([
-      invitedId,
-    ]);
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: invitedId, cpf: CPF });
-    const aej = await hr.query(api.timeClockFiles.getAejData, range);
-    expect(aej.missingCpf).toEqual([]);
-    expect(aej.people.map((p) => p.cpf)).toEqual([CPF]);
-
-    const workerId = await userIdOf(t, "worker-1");
-    await t.run((ctx) => ctx.db.delete("users", workerId));
-    await expect(
-      hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: OTHER_CPF })
-    ).rejects.toThrow("Usuário não encontrado");
-  });
-
   test("o AEJ preserva o CPF de um horário informado mesmo sem marcação no app", async () => {
-    const { hr, workerId } = await seed();
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    const { t, hr, workerId } = await seed();
+    await setPontoCpf(t, hr, workerId, CPF);
     await hr.mutation(api.timeClock.includeMissed, {
       userId: workerId, date: DAY, role: "entrada", minute: 420, reason: "Esquecimento",
     });
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: OTHER_CPF });
+    await setPontoCpf(t, hr, workerId, OTHER_CPF);
     const aej = await hr.query(api.timeClockFiles.getAejData, { from: DAY, to: DAY });
     expect(aej.people[0]?.cpf).toBe(CPF);
   });

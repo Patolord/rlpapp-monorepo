@@ -28,6 +28,14 @@ export const employeeStaffGroup = v.union(
   v.literal("diretoria")
 );
 
+// Vínculo do funcionário: CLT, sócio (pró-labore) ou PJ. Só CLT entra na folha.
+// Ausente = CLT. EMPLOYMENT_TYPES no shared.
+export const employeeEmploymentType = v.union(
+  v.literal("clt"),
+  v.literal("pro_labore"),
+  v.literal("pj")
+);
+
 export const payrollRunStatus = v.union(
   v.literal("draft"),
   v.literal("closed")
@@ -148,11 +156,20 @@ export const hrTables = {
     receivesFoodBasket: v.boolean(),
     dailyTransitCents: v.number(),
     defaultTransportFoodDays: v.number(),
-    // Descontinuado: vínculo antigo com o usuário que batia ponto. O ponto agora
-    // é do próprio usuário e nada lê este campo. A migração
-    // `migrations:clearEmployeeUserLinks` o apaga; remover do schema depois
-    // que ela rodar em produção.
+    // Login do funcionário (no máximo uma ficha não arquivada por usuário).
+    // Todo funcionário ativo deve ter um; um usuário pode não ter ficha. O
+    // CPF, a admissão e o cargo da ficha vão para o ponto desse usuário
+    // (`model/hr/employeeLogin.ts`): o ponto não guarda cópia editável.
     userId: v.optional(v.id("users")),
+    // Documentos e vínculo (o que a folha da Diretoria controla).
+    // PIS/PASEP/NIT, só dígitos (11).
+    pis: v.optional(v.string()),
+    rg: v.optional(v.string()),
+    ctpsNumber: v.optional(v.string()),
+    ctpsSeries: v.optional(v.string()),
+    // Sigla da UF de emissão da CTPS.
+    ctpsState: v.optional(v.string()),
+    employmentType: v.optional(employeeEmploymentType),
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
     createdByUserId: v.optional(v.id("users")),
@@ -162,7 +179,8 @@ export const hrTables = {
     .index("by_code", ["code"])
     .index("by_cpf_normalized", ["cpfNormalized"])
     .index("by_status", ["status"])
-    .index("by_email", ["email"]),
+    .index("by_email", ["email"])
+    .index("by_user", ["userId"]),
   payrollRuns: defineTable({
     year: v.number(),
     paymentMonth: v.number(),

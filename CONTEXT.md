@@ -62,7 +62,9 @@ and is not a domain.
 ### User
 UI: "Usuário". Code: `users`.
 A person who signs in (Clerk). Not an employee record: payroll lives in
-Employee, and the time clock belongs to the user.
+Employee, and the time clock belongs to the user. A user may have no employee
+record (an outside partner, a consultant); every active employee should have a
+user (Employee login).
 
 ### Access role
 UI: the role names in Configurações → Usuários ("Engenharia", "Compras",
@@ -517,7 +519,24 @@ Avoid: purchase order.
 UI: "Funcionário". Code: `employees`; `staffGroup`: `obra`, `escritorio`,
 `diretoria` ("Equipe"); `status`: `active`, `on_leave` ("Afastado"),
 `terminated` ("Desligado").
-A person on the payroll. Not a user: an employee may never sign in.
+A person on the payroll. Not a user, but linked to one (Employee login). Holds
+the CPF, admission date and job title that the time clock uses, plus PIS, RG,
+CTPS and `employmentType` ("Vínculo": `clt`, `pro_labore` "Sócio / Pró-labore",
+`pj`; absent counts as CLT), the documents the directors' payroll sheet tracks.
+Only CLT employees enter the payroll run (`entersPayroll` in the shared package):
+partners and contractors may have an employee record for their documents and a
+login, but stay out of the payroll and its counts. A partner who only needs to
+sign in gets just a user, with no employee record.
+
+### Employee login
+UI: "Login e ponto" (RH → Funcionários → detalhe). Code: `employees.userId`,
+`model/hr/employeeLogin.ts`, permission `rh.funcionarios.login`.
+The user an employee signs in as: at most one non-archived employee per user.
+HR either links an existing user or creates one from the employee record, with
+username and password only (no email) and no access role, just
+`ponto.registrar` when enabled. Only a linked employee with a CPF clocks in;
+the CPF, admission date and job title go from the employee to the time clock
+(`model/hr/employeePonto.ts`). Archiving the employee removes `ponto.registrar`.
 
 ### Payroll run
 UI: "Folha de pagamento", "Folha"; its month is the "Competência". Code:
@@ -704,21 +723,21 @@ back a person can inform a forgotten punch and the man-day cost.
 fiscal files.
 
 ### Clock person CPF
-UI: "CPF" (Ponto → Configurar → Quem bate ponto). Code: `clockPersonCpfs`.
-The CPF of a user who clocks in, entered by HR. Users have no CPF of their own
-and are not linked to payroll employees. Required before enabling someone to
-clock in and never removed while they clock in (only changed). The first CPF covers unassigned
+UI: "CPF" (Ponto → Configurar → Quem bate ponto, read-only). Code: `clockPersonCpfs`.
+The CPF of a user who clocks in, copied from the linked employee
+(Employee login) whenever the employee's CPF changes; nobody edits it in the
+time clock. Required before enabling someone to clock in and never removed
+while they clock in (only changed). The first CPF covers unassigned
 records, including those of inactive users. When HR changes or removes it,
 `through` preserves the old CPF up to the last punch or request recorded
 on the server. Later offline submissions use the CPF in effect on receipt.
 
 ### Clock person details
 UI: "Admissão", "Cargo/função" (Ponto → espelho de ponto → Dados do
-trabalhador). Code: `clockPersonDetails`.
-The admission date and job title of a user who clocks in, entered by HR for
-the timesheet. A field HR left empty is read from the payroll employee with
-the same CPF as the clock person CPF (`employees.cpfNormalized`), with no
-stored link between the two.
+trabalhador, read-only). Code: `clockPersonDetails`.
+The admission date and job title of a user who clocks in, for the timesheet,
+copied from the linked employee (`employees.hiredAt`, `employees.jobTitle`).
+A field still empty is read straight from the linked employee.
 
 ### Fiscal time files
 UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, components, internal } from "../convex/_generated/api";
 import { IMPORT_TABLES, LEGACY_CHAIN_EMPLOYER_ID } from "../convex/model/hr/timeClockMigration";
 import { PONTO_MAINTENANCE_MESSAGE } from "../convex/model/hr/ponto";
-import { runInPonto, setup, withUser } from "./helpers";
+import { runInPonto, setup, withUser, setPontoCpf } from "./helpers";
 
 /**
  * A virada do ponto do app para o componente: registros gerados pelo fluxo
@@ -83,7 +83,7 @@ async function generate() {
     await ctx.db.patch("clockSettings", settings!._id, { chainEmployerId: LEGACY_CHAIN_EMPLOYER_ID });
   });
   await hr.mutation(api.timeClockFiles.saveRepIdentity, IDENTITY);
-  await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+  await setPontoCpf(t, hr, workerId, CPF);
   await admin.mutation(api.users.update, { id: workerId, permissionGrants: ["ponto.registrar"] });
   const scheduleId = await hr.mutation(api.timeClockSchedules.create, { name: "Obra", active: true, days: WEEK });
   await hr.mutation(api.timeClockSchedules.assign, { userId: workerId, workScheduleId: scheduleId });
@@ -301,7 +301,7 @@ describe("migração do ponto para o componente", () => {
   test("ponto novo (sem tabelas antigas) grava direto no componente", async () => {
     const t = setup();
     const { worker, workerId, hr } = await people(t);
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: workerId, cpf: CPF });
+    await setPontoCpf(t, hr, workerId, CPF);
     await t.run((ctx) => ctx.db.patch("users", workerId, { permissionGrants: ["ponto.registrar"] }));
     const receipt = await punch(worker, "08:00");
     expect(receipt.nsr).toBe(1);

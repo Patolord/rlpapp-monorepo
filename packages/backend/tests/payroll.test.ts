@@ -180,6 +180,47 @@ describe("payroll API", () => {
     expect(after.lines[0]?.mealVoucherCents).toBe(66_000);
   });
 
+  test("sócio e PJ ficam fora da folha (criação e inclusão manual)", async () => {
+    const { hr } = await seedHr();
+    await hr.mutation(api.employees.create, {
+      name: "Caio Sousa Campos",
+      baseSalaryCents: 232_116,
+    });
+    const partnerId = await hr.mutation(api.employees.create, {
+      name: "Waldemar Sócio",
+      baseSalaryCents: 0,
+      employmentType: "pro_labore",
+    });
+    await hr.mutation(api.employees.create, {
+      name: "Prestador PJ",
+      baseSalaryCents: 0,
+      employmentType: "pj",
+    });
+
+    const empty = await hr.query(api.payroll.getWorkspace, {
+      year: 2026,
+      paymentMonth: 8,
+    });
+    expect(empty.availableEmployees.map((e) => e.name)).toEqual([
+      "Caio Sousa Campos",
+    ]);
+
+    const runId = await hr.mutation(api.payroll.createRun, {
+      year: 2026,
+      paymentMonth: 8,
+    });
+    const august = await hr.query(api.payroll.getWorkspace, {
+      year: 2026,
+      paymentMonth: 8,
+    });
+    expect(august.lines.map((line) => line.name)).toEqual([
+      "Caio Sousa Campos",
+    ]);
+    await expect(
+      hr.mutation(api.payroll.addEmployeeToRun, { runId, employeeId: partnerId })
+    ).rejects.toThrow("só CLT entra na folha");
+  });
+
   test("clones previous month without copying paid state", async () => {
     const { hr } = await seedHr();
     await hr.mutation(api.employees.create, {

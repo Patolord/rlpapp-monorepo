@@ -72,6 +72,7 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
     userId: Id<"users">;
     name: string;
     cpf: string | null;
+    employeeId: Id<"employees"> | null;
   } | null>(null);
 
   const filtered = useMemo(() => {
@@ -90,13 +91,22 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
   const withoutCpf = (people ?? []).filter((person) => person.clocksIn && !person.cpf);
 
   async function toggle(
-    person: { userId: Id<"users">; name: string; cpf: string | null },
+    person: {
+      userId: Id<"users">;
+      name: string;
+      cpf: string | null;
+      employeeId: Id<"employees"> | null;
+    },
     enabled: boolean
   ) {
     const { userId, name } = person;
-    if (enabled && !person.cpf) {
-      // O CPF vai em cada marcação: sem ele o ponto não é liberado.
-      toast.info(`Informe o CPF de ${name} antes de liberar o ponto`);
+    if (enabled && (!person.employeeId || !person.cpf)) {
+      // O CPF vai em cada marcação e vem da ficha: sem ele o ponto não é liberado.
+      toast.info(
+        person.employeeId
+          ? `Informe o CPF na ficha de ${name} antes de liberar o ponto`
+          : `Ligue antes ${name} a uma ficha de funcionário`
+      );
       setCpfOf(person);
       return;
     }
@@ -122,15 +132,15 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
         </div>
         <p className="text-sm text-muted-foreground">
           O ponto é do próprio usuário do app: quem está marcado aqui registra a marcação pelo
-          celular e aparece no painel (inclusive como ausente). O cadastro de funcionários continua
-          servindo só para a folha. Para quem trabalha em campo, dá para ligar também a
-          localização em serviço (as regras estão no quadro abaixo). Para liberar o ponto, informe
-          antes o CPF: ele vai em cada marcação e no comprovante.
+          celular e aparece no painel (inclusive como ausente). Quem bate ponto é funcionário: o
+          usuário precisa estar ligado a uma ficha (RH → Funcionários) com CPF, e o CPF, a
+          admissão e o cargo vêm dela. Para quem trabalha em campo, dá para ligar também a
+          localização em serviço (as regras estão no quadro abaixo).
         </p>
         {withoutCpf.length > 0 ? (
           <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
             Batem ponto sem CPF (as marcações saem com zeros no AFD e no comprovante até o CPF ser
-            informado): {withoutCpf.map((person) => person.name).join(", ")}.
+            informado na ficha): {withoutCpf.map((person) => person.name).join(", ")}.
           </p>
         ) : null}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -185,11 +195,14 @@ function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
                     <Button
                       variant="ghost"
                       size="xs"
-                      disabled={!canWrite}
                       className={person.cpf ? "tabular-nums" : "text-muted-foreground"}
                       onClick={() => setCpfOf(person)}
                     >
-                      {person.cpf ? formatTaxId(person.cpf) : "Informar"}
+                      {person.cpf
+                        ? formatTaxId(person.cpf)
+                        : person.employeeId
+                          ? "Sem CPF na ficha"
+                          : "Sem ficha"}
                     </Button>
                   </TableCell>
                   <TableCell>

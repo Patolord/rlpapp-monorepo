@@ -1,9 +1,8 @@
 /**
  * Ponto: espelho de ponto do mês de uma pessoa (Portaria MTP 671/2021,
  * art. 84). O componente REP-P monta o espelho (`sheet.get`) com a admissão e
- * o cargo que o RH informou no próprio espelho; o que ele não informou vem
- * aqui do cadastro da folha do app com o mesmo CPF do ponto, quando houver um
- * (o usuário do app não tem vínculo com a folha).
+ * o cargo que a ficha do funcionário ligada ao usuário grava nele
+ * (`employeePonto.ts`); o que ainda faltar vem aqui direto da ficha.
  */
 
 import { toBrtDateKey } from "@upcraft/ponto/brt";
@@ -11,23 +10,12 @@ import { TIME_SHEET_WORKER_MISSING, timeSheetMissing } from "@upcraft/ponto/time
 import type { Infer } from "convex/values";
 import { timeSheetViewValidator } from "@upcraft/ponto/returns";
 import { components } from "../../_generated/api";
-import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { linkedEmployee } from "./employeePonto";
 
 export type TimeSheetView = Infer<typeof timeSheetViewValidator>;
 
-const MAX_PAYROLL_MATCHES = 10;
-
 const WORKER_MESSAGES: ReadonlySet<string> = new Set(Object.values(TIME_SHEET_WORKER_MISSING));
-
-/** Cadastro da folha com o CPF do ponto (o ativo primeiro). */
-async function payrollEmployeeByCpf(ctx: QueryCtx, cpf: string): Promise<Doc<"employees"> | null> {
-  const rows = await ctx.db
-    .query("employees")
-    .withIndex("by_cpf_normalized", (q) => q.eq("cpfNormalized", cpf))
-    .take(MAX_PAYROLL_MATCHES);
-  return rows.find((row) => row.status === "active") ?? rows[0] ?? null;
-}
 
 /**
  * O espelho de uma pessoa no mês. `today` (data de hoje em Brasília) separa
@@ -39,8 +27,11 @@ export async function readTimeSheet(
 ): Promise<TimeSheetView> {
   const view = await ctx.runQuery(components.ponto.sheet.get, input);
   const worker = { ...view.worker };
-  if (worker.cpf && (!worker.admissionDate || !worker.jobTitle)) {
-    const employee = await payrollEmployeeByCpf(ctx, worker.cpf);
+  // A ficha ligada ao usuário já grava admissão e cargo no ponto; a leitura
+  // direta cobre o que ainda não foi regravado (ficha ligada na manutenção).
+  const userId = ctx.db.normalizeId("users", input.userId);
+  if (userId && (!worker.admissionDate || !worker.jobTitle)) {
+    const employee = await linkedEmployee(ctx, userId);
     if (!worker.admissionDate && employee?.hiredAt !== undefined) {
       worker.admissionDate = toBrtDateKey(employee.hiredAt);
       worker.admissionFromPayroll = true;

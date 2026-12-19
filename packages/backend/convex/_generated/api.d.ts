@@ -58,8 +58,8 @@ import type * as maintenanceLogs from "../maintenanceLogs.js";
 import type * as materialCaptures from "../materialCaptures.js";
 import type * as materialLookup from "../materialLookup.js";
 import type * as materials from "../materials.js";
-import type * as mcpCatalog from "../mcpCatalog.js";
 import type * as mcp_catalog from "../mcp/catalog.js";
+import type * as mcpCatalog from "../mcpCatalog.js";
 import type * as medicoes from "../medicoes.js";
 import type * as migrations from "../migrations.js";
 import type * as model_ai_applyIntents from "../model/ai/applyIntents.js";
@@ -126,6 +126,8 @@ import type * as model_fieldServices_stages from "../model/fieldServices/stages.
 import type * as model_hr_alimonies from "../model/hr/alimonies.js";
 import type * as model_hr_alimonyMutations from "../model/hr/alimonyMutations.js";
 import type * as model_hr_employeeLoans from "../model/hr/employeeLoans.js";
+import type * as model_hr_employeeLogin from "../model/hr/employeeLogin.js";
+import type * as model_hr_employeePonto from "../model/hr/employeePonto.js";
 import type * as model_hr_employees from "../model/hr/employees.js";
 import type * as model_hr_payroll from "../model/hr/payroll.js";
 import type * as model_hr_payrollLines from "../model/hr/payrollLines.js";
@@ -345,8 +347,8 @@ declare const fullApi: ApiFromModules<{
   materialCaptures: typeof materialCaptures;
   materialLookup: typeof materialLookup;
   materials: typeof materials;
-  mcpCatalog: typeof mcpCatalog;
   "mcp/catalog": typeof mcp_catalog;
+  mcpCatalog: typeof mcpCatalog;
   medicoes: typeof medicoes;
   migrations: typeof migrations;
   "model/ai/applyIntents": typeof model_ai_applyIntents;
@@ -413,6 +415,8 @@ declare const fullApi: ApiFromModules<{
   "model/hr/alimonies": typeof model_hr_alimonies;
   "model/hr/alimonyMutations": typeof model_hr_alimonyMutations;
   "model/hr/employeeLoans": typeof model_hr_employeeLoans;
+  "model/hr/employeeLogin": typeof model_hr_employeeLogin;
+  "model/hr/employeePonto": typeof model_hr_employeePonto;
   "model/hr/employees": typeof model_hr_employees;
   "model/hr/payroll": typeof model_hr_payroll;
   "model/hr/payrollLines": typeof model_hr_payrollLines;

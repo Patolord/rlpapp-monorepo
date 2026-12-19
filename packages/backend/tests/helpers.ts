@@ -2,7 +2,8 @@ import pontoTest, { runInPonto } from "@upcraft/ponto/test";
 import { clockPersonOf } from "../convex/model/hr/ponto";
 import { convexTest } from "convex-test";
 import { rolesFromLegacy } from "@rlpapp/shared/auth/permissions";
-import type { Doc } from "../convex/_generated/dataModel";
+import { api } from "../convex/_generated/api";
+import type { Doc, Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 
 export const modules = import.meta.glob([
@@ -67,3 +68,37 @@ export async function mirrorClockPerson(t: TestConvex, user: Doc<"users">) {
   });
 }
 
+
+type Tester = ReturnType<TestConvex["withIdentity"]>;
+
+/**
+ * O CPF do ponto de um usuário, como o RH informa: na ficha de funcionário
+ * ligada a ele (criada e ligada aqui se ainda não existir). `null` tira o CPF
+ * da ficha. `hr` precisa de `rh.funcionarios.login`.
+ */
+export async function setPontoCpf(
+  t: TestConvex,
+  hr: Tester,
+  userId: Id<"users"> | string,
+  cpf: string | null
+) {
+  const id = userId as Id<"users">;
+  const found = await t.run(async (ctx) => {
+    const user = await ctx.db.get("users", id);
+    const rows = await ctx.db
+      .query("employees")
+      .withIndex("by_user", (q) => q.eq("userId", id))
+      .collect();
+    return { name: user?.name ?? "Funcionário", employee: rows.find((row) => !row.archivedAt) ?? null };
+  });
+  if (found.employee) {
+    await hr.mutation(api.employees.update, { employeeId: found.employee._id, cpf });
+    return found.employee._id;
+  }
+  const employeeId = await hr.mutation(api.employees.create, {
+    name: found.name,
+    cpf: cpf ?? undefined,
+  });
+  await hr.mutation(api.employees.linkUser, { employeeId, userId: id });
+  return employeeId;
+}

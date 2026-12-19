@@ -128,7 +128,9 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
           <div className="space-y-1 text-sm">
             <p className="text-destructive">
               Faltam CPFs para gerar o arquivo.
-              {canWrite ? " Informe os CPFs e gere de novo." : " Peça ao RH para preencher os CPFs."}
+              {canWrite
+                ? " Informe os CPFs nas fichas de funcionário e gere de novo."
+                : " Peça ao RH para preencher os CPFs."}
             </p>
             <ul>
               {missingCpf.map((person) => (
@@ -136,7 +138,7 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
                   {person.personName}
                   {canWrite ? (
                     <Button variant="outline" size="xs" onClick={() => setEditing(person)}>
-                      Informar CPF
+                      Ver CPF
                     </Button>
                   ) : null}
                 </li>
@@ -156,7 +158,6 @@ export function FiscalFilesCard({ year, month }: { year: number; month: number }
         <PersonCpfDialog
           person={editing && { userId: editing.userId, name: editing.personName, cpf: null }}
           onClose={() => setEditing(null)}
-          onSaved={(id) => setMissingCpf((people) => people.filter((person) => person.userId !== id))}
         />
         {identity && identity.blocking.length === 0 && identity.unofficial.length > 0 ? (
           <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">

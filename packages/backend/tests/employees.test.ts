@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
-import { api, internal } from "../convex/_generated/api";
-import { setup, withUser } from "./helpers";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { api } from "../convex/_generated/api";
+import { runInPonto, setup, withUser } from "./helpers";
 
 async function seedHr() {
   const t = setup();
@@ -168,38 +168,223 @@ describe("employees API", () => {
   });
 });
 
-describe("migrations.clearEmployeeUserLinks", () => {
-  test("apaga o vínculo antigo com o usuário e é idempotente", async () => {
-    const t = setup();
-    await withUser(t, { clerkId: "linked-user", name: "Ligado", roles: [] });
-    const { linkedId, plainId } = await t.run(async (ctx) => {
-      const user = await ctx.db
-        .query("users")
-        .withIndex("by_clerkId", (q) => q.eq("clerkId", "linked-user"))
-        .unique();
-      const base = {
-        nameNormalized: "x",
-        status: "active" as const,
-        paymentMethod: "pix" as const,
-        baseSalaryCents: 0,
-        receivesFoodBasket: false,
-        dailyTransitCents: 0,
-        defaultTransportFoodDays: 22,
-        createdAt: Date.now(),
-      };
-      return {
-        linkedId: await ctx.db.insert("employees", { ...base, name: "Ligado", userId: user!._id }),
-        plainId: await ctx.db.insert("employees", { ...base, name: "Sem vínculo" }),
-      };
+const CPF = "52998224725";
+const OTHER_CPF = "11144477735";
+
+async function seedLogin() {
+  const t = setup();
+  const hr = await withUser(t, { clerkId: "hr-login", name: "RH", roles: ["rh"] });
+  const finance = await withUser(t, {
+    clerkId: "fin-login",
+    name: "Financeiro",
+    roles: ["rh"],
+    permissionDenials: ["rh.funcionarios.login"],
+  });
+  await withUser(t, { clerkId: "ana-login", name: "Ana", roles: ["engenharia"] });
+  const anaId = await t.run(async (ctx) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerkId", (q) => q.eq("clerkId", "ana-login"))
+      .unique();
+    return user!._id;
+  });
+  const employeeId = await hr.mutation(api.employees.create, {
+    name: "Ana Souza",
+    cpf: CPF,
+    jobTitle: "Engenheira",
+    hiredAt: Date.parse("2025-02-03T00:00:00-03:00"),
+  });
+  return { t, hr, finance, anaId, employeeId };
+}
+
+async function pontoCpfOf(t: ReturnType<typeof setup>, userId: string) {
+  return await runInPonto(t, async (ctx) => {
+    const row = await ctx.db
+      .query("clockPersonCpfs")
+      .withIndex("by_user_and_through", (q) => q.eq("userId", userId).eq("through", undefined))
+      .unique();
+    return row?.cpf ?? null;
+  });
+}
+
+describe("login do funcionário", () => {
+  test("ligar a ficha leva CPF, admissão e cargo ao ponto; editar a ficha regrava", async () => {
+    const { t, hr, anaId, employeeId } = await seedLogin();
+    const suggestions = await hr.query(api.employees.linkableUsers, { employeeId });
+    expect(suggestions[0]).toMatchObject({ _id: anaId, suggested: true });
+
+    await hr.mutation(api.employees.linkUser, { employeeId, userId: anaId });
+    expect(await pontoCpfOf(t, anaId)).toBe(CPF);
+    const info = await hr.query(api.employees.loginInfo, { employeeId });
+    expect(info).toMatchObject({ user: { _id: anaId, clocksIn: false }, pontoCpf: CPF });
+    const [row] = await hr.query(api.employees.list, {});
+    expect(row).toMatchObject({ userId: anaId, login: "Ana" });
+    const details = await runInPonto(t, (ctx) => ctx.db.query("clockPersonDetails").collect());
+    expect(details).toMatchObject([{ userId: anaId, admissionDate: "2025-02-03", jobTitle: "Engenheira" }]);
+
+    await hr.mutation(api.employees.update, { employeeId, cpf: OTHER_CPF });
+    expect(await pontoCpfOf(t, anaId)).toBe(OTHER_CPF);
+    // Já ligada: não aparece para outra ficha.
+    const otherId = await hr.mutation(api.employees.create, { name: "Outra Pessoa" });
+    const forOther = await hr.query(api.employees.linkableUsers, { employeeId: otherId });
+    expect(forOther.map((user) => user._id)).not.toContain(anaId);
+    await expect(
+      hr.mutation(api.employees.linkUser, { employeeId: otherId, userId: anaId })
+    ).rejects.toThrow("Ana já está ligado à ficha de Ana Souza");
+  });
+
+  test("quem bate ponto não perde a ficha nem o CPF; arquivar retira o ponto", async () => {
+    const { t, hr, anaId, employeeId } = await seedLogin();
+    await hr.mutation(api.employees.linkUser, { employeeId, userId: anaId });
+    await hr.mutation(api.timeClock.setClocksIn, { userId: anaId, enabled: true });
+
+    await expect(hr.mutation(api.employees.update, { employeeId, cpf: null })).rejects.toThrow(
+      "bate ponto e precisa de CPF"
+    );
+    await expect(
+      hr.mutation(api.employees.linkUser, { employeeId, userId: null })
+    ).rejects.toThrow("Ana bate ponto e o CPF do ponto vem desta ficha");
+
+    await hr.mutation(api.employees.archive, { employeeId });
+    const ana = await t.run((ctx) => ctx.db.get("users", anaId));
+    expect(ana?.permissionGrants ?? []).not.toContain("ponto.registrar");
+    // O CPF fica no ponto: as marcações já feitas continuam com ele.
+    expect(await pontoCpfOf(t, anaId)).toBe(CPF);
+  });
+
+  test("ligar e criar login exigem rh.funcionarios.login", async () => {
+    const { finance, anaId, employeeId } = await seedLogin();
+    await expect(
+      finance.mutation(api.employees.linkUser, { employeeId, userId: anaId })
+    ).rejects.toThrow();
+    await expect(
+      finance.action(api.employees.createLogin, {
+        employeeId,
+        username: "ana.souza",
+        password: "senha-forte-123",
+        clocksIn: false,
+      })
+    ).rejects.toThrow();
+  });
+
+  describe("criar login pela ficha", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
     });
 
-    const first = await t.mutation(internal.migrations.clearEmployeeUserLinks, {});
-    expect(first).toEqual({ cleared: 1, done: true });
-    await t.run(async (ctx) => {
-      expect((await ctx.db.get("employees", linkedId))?.userId).toBeUndefined();
-      expect((await ctx.db.get("employees", plainId))?.name).toBe("Sem vínculo");
+    function stubClerk(options: { failCreate?: { code: string; message: string } } = {}) {
+      vi.stubEnv("CLERK_SECRET_KEY", "sk_test_abc");
+      const calls: { method: string; path: string; body: unknown }[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL, init?: RequestInit) => {
+          const url = new URL(String(input));
+          const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+          calls.push({ method: init?.method ?? "GET", path: url.pathname, body });
+          if (init?.method === "POST" && url.pathname.endsWith("/users")) {
+            if (options.failCreate) {
+              return new Response(JSON.stringify({ errors: [options.failCreate] }), { status: 422 });
+            }
+            return new Response(JSON.stringify({ id: "user_clerk_1", username: body.username }), { status: 200 });
+          }
+          return new Response("{}", { status: 200 });
+        })
+      );
+      return calls;
+    }
+
+    test("cria a conta só com usuário e senha, sem acessos, ligada à ficha e com o ponto", async () => {
+      const { t, hr, employeeId } = await seedLogin();
+      const calls = stubClerk();
+      const userId = await hr.action(api.employees.createLogin, {
+        employeeId,
+        username: " Ana.Souza ",
+        password: "senha-forte-123",
+        clocksIn: true,
+      });
+      expect(calls[0]).toMatchObject({ method: "POST", body: { username: "ana.souza", first_name: "Ana" } });
+      const user = await t.run((ctx) => ctx.db.get("users", userId));
+      expect(user).toMatchObject({ name: "Ana Souza", username: "ana.souza", roles: [], clerkId: "user_clerk_1" });
+      expect(user?.email).toBeUndefined();
+      expect(user?.permissionGrants).toEqual(["ponto.registrar"]);
+      expect(await pontoCpfOf(t, userId)).toBe(CPF);
+      const employee = await t.run((ctx) => ctx.db.get("employees", employeeId));
+      expect(employee?.userId).toBe(userId);
+
+      await expect(
+        hr.action(api.employees.createLogin, {
+          employeeId,
+          username: "ana2",
+          password: "senha-forte-123",
+          clocksIn: false,
+        })
+      ).rejects.toThrow("Ana Souza já tem login");
     });
-    const again = await t.mutation(internal.migrations.clearEmployeeUserLinks, {});
-    expect(again).toEqual({ cleared: 0, done: true });
+
+    test("sem CPF na ficha o ponto não é liberado, antes de falar com o Clerk", async () => {
+      const { hr } = await seedLogin();
+      const calls = stubClerk();
+      const noCpf = await hr.mutation(api.employees.create, { name: "Bruno Lima" });
+      await expect(
+        hr.action(api.employees.createLogin, {
+          employeeId: noCpf,
+          username: "bruno.lima",
+          password: "senha-forte-123",
+          clocksIn: true,
+        })
+      ).rejects.toThrow("Informe o CPF na ficha de Bruno Lima");
+      expect(calls).toHaveLength(0);
+    });
+
+    test("recusa do Clerk sai em português e nada é gravado", async () => {
+      const { t, hr, employeeId } = await seedLogin();
+      stubClerk({ failCreate: { code: "form_identifier_exists", message: "taken" } });
+      await expect(
+        hr.action(api.employees.createLogin, {
+          employeeId,
+          username: "ana.souza",
+          password: "senha-forte-123",
+          clocksIn: false,
+        })
+      ).rejects.toThrow("Este login já está em uso");
+      const users = await t.run((ctx) => ctx.db.query("users").collect());
+      expect(users.some((user) => user.username === "ana.souza")).toBe(false);
+    });
+  });
+});
+
+describe("documentos e vínculo da ficha", () => {
+  test("PIS com dígito verificador, UF da CTPS e vínculo CLT ou pró-labore", async () => {
+    const { hr } = await seedHr();
+    await expect(
+      hr.mutation(api.employees.create, { name: "Caio Dias", pis: "123.45678.90-1" })
+    ).rejects.toThrow("PIS inválido");
+    await expect(
+      hr.mutation(api.employees.create, { name: "Caio Dias", ctpsState: "XX" })
+    ).rejects.toThrow("UF da CTPS inválida");
+    const employeeId = await hr.mutation(api.employees.create, {
+      name: "Caio Dias",
+      pis: "120.53214.72-6",
+      rg: " 12.345.678-9 ",
+      ctpsNumber: "1234567",
+      ctpsSeries: "0012",
+      ctpsState: "sp",
+      employmentType: "clt",
+    });
+    let employee = await hr.query(api.employees.get, { employeeId });
+    expect(employee).toMatchObject({
+      pis: "12053214726",
+      rg: "12.345.678-9",
+      ctpsNumber: "1234567",
+      ctpsSeries: "0012",
+      ctpsState: "SP",
+      employmentType: "clt",
+      userId: null,
+      login: null,
+    });
+    await hr.mutation(api.employees.update, { employeeId, employmentType: "pro_labore", pis: null });
+    employee = await hr.query(api.employees.get, { employeeId });
+    expect(employee).toMatchObject({ employmentType: "pro_labore", pis: null });
   });
 });

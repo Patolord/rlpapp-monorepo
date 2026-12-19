@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { toBrtDateKey } from "@upcraft/ponto/brt";
-import { setup, withUser, runInPonto } from "./helpers";
+import { setup, withUser, runInPonto, setPontoCpf } from "./helpers";
 
 /** Relógio fixo em Brasília (a leitura do dia depende do horário). */
 const DAY = "2026-03-10";
@@ -263,8 +263,12 @@ describe("timeClock: configurações", () => {
     // Sem CPF o ponto não é liberado: o CPF vai em cada marcação.
     await expect(
       hr.mutation(api.timeClock.setClocksIn, { userId: diegoId, enabled: true })
-    ).rejects.toThrow("Informe o CPF de Diego antes de liberar o ponto");
-    await hr.mutation(api.timeClockFiles.setPersonCpf, { userId: diegoId, cpf: "52998224725" });
+    ).rejects.toThrow("Ligue antes Diego a uma ficha de funcionário");
+    await setPontoCpf(t, hr, diegoId, null);
+    await expect(
+      hr.mutation(api.timeClock.setClocksIn, { userId: diegoId, enabled: true })
+    ).rejects.toThrow("Informe o CPF na ficha de Diego");
+    await setPontoCpf(t, hr, diegoId, "52998224725");
     await hr.mutation(api.timeClock.setClocksIn, { userId: diegoId, enabled: true });
     people = await hr.query(api.timeClock.listClockPeople, {});
     expect(people.find((p) => p.userId === diegoId)?.clocksIn).toBe(true);

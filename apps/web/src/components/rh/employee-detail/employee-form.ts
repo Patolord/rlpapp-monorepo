@@ -1,4 +1,5 @@
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import type { EmploymentType } from "@rlpapp/shared/rh/employeeDocuments";
 import {
   STAFF_GROUP_PAYROLL_DEFAULTS,
   type StaffGroup,
@@ -26,6 +27,15 @@ export type EmployeeSummary = {
   receivesFoodBasket: boolean;
   dailyTransitCents: number;
   defaultTransportFoodDays: number;
+  pis: string | null;
+  rg: string | null;
+  ctpsNumber: string | null;
+  ctpsSeries: string | null;
+  ctpsState: string | null;
+  employmentType: EmploymentType | null;
+  /** Login do funcionário (usuário do app). */
+  userId: Id<"users"> | null;
+  login: string | null;
 };
 
 export type EmployeeForm = {
@@ -45,6 +55,14 @@ export type EmployeeForm = {
   receivesFoodBasket: boolean;
   dailyTransit: string;
   defaultTransportFoodDays: string;
+  pis: string;
+  rg: string;
+  ctpsNumber: string;
+  ctpsSeries: string;
+  /** Sigla da UF ou "" (sem). */
+  ctpsState: string;
+  /** "" = não informado. */
+  employmentType: EmploymentType | "";
 };
 
 export const STATUS_LABEL: Record<EmployeeSummary["status"], string> = {
@@ -86,6 +104,12 @@ export function employeeToForm(employee: EmployeeSummary): EmployeeForm {
     receivesFoodBasket: employee.receivesFoodBasket,
     dailyTransit: formatCentsInput(employee.dailyTransitCents),
     defaultTransportFoodDays: String(employee.defaultTransportFoodDays),
+    pis: employee.pis ?? "",
+    rg: employee.rg ?? "",
+    ctpsNumber: employee.ctpsNumber ?? "",
+    ctpsSeries: employee.ctpsSeries ?? "",
+    ctpsState: employee.ctpsState ?? "",
+    employmentType: employee.employmentType ?? "",
   };
 }
 
@@ -123,6 +147,12 @@ export const emptyEmployeeForm: EmployeeForm = {
   paymentMethod: "pix",
   pixKey: "",
   baseSalary: "0,00",
+  pis: "",
+  rg: "",
+  ctpsNumber: "",
+  ctpsSeries: "",
+  ctpsState: "",
+  employmentType: "",
   ...staffGroupDefaults("obra"),
 };
 
@@ -144,7 +174,43 @@ export function formPayload(form: EmployeeForm) {
     receivesFoodBasket: form.receivesFoodBasket,
     dailyTransitCents: parsePayrollAmountToCents(form.dailyTransit || "0"),
     defaultTransportFoodDays: Number.parseInt(form.defaultTransportFoodDays, 10) || 0,
+    pis: form.pis || undefined,
+    rg: form.rg || undefined,
+    ctpsNumber: form.ctpsNumber || undefined,
+    ctpsSeries: form.ctpsSeries || undefined,
+    ctpsState: form.ctpsState || undefined,
+    employmentType: form.employmentType || undefined,
   };
+}
+
+/** Na edição, campo vazio apaga (`null`); `undefined` não mexeria. */
+export function updatePayload(form: EmployeeForm) {
+  const payload = formPayload(form);
+  return {
+    ...payload,
+    code: payload.code ?? null,
+    cpf: payload.cpf ?? null,
+    jobTitle: payload.jobTitle ?? null,
+    email: payload.email ?? null,
+    phone: payload.phone ?? null,
+    hiredAt: payload.hiredAt ?? null,
+    notes: payload.notes ?? null,
+    pixKey: payload.pixKey ?? null,
+    pis: payload.pis ?? null,
+    rg: payload.rg ?? null,
+    ctpsNumber: payload.ctpsNumber ?? null,
+    ctpsSeries: payload.ctpsSeries ?? null,
+    ctpsState: payload.ctpsState ?? null,
+    employmentType: payload.employmentType ?? null,
+  };
+}
+
+/** CTPS numa linha: "1234567 série 0012/SP". */
+export function describeCtps(employee: EmployeeSummary): string | null {
+  if (!employee.ctpsNumber) return null;
+  const series = employee.ctpsSeries ? ` série ${employee.ctpsSeries}` : "";
+  const state = employee.ctpsState ? `/${employee.ctpsState}` : "";
+  return `${employee.ctpsNumber}${series}${state}`;
 }
 
 /** Resumo dos benefícios da folha para a visualização do funcionário. */

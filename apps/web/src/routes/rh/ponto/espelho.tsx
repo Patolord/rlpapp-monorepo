@@ -7,7 +7,6 @@ import { AlertTriangle, ArrowLeft, FileDown, Loader2, Pencil, Printer } from "lu
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { PersonDetailsDialog, type PersonDetails } from "@/components/rh/time-clock/person-details-dialog";
 import { TimeSheetDocument } from "@/components/rh/time-clock/time-sheet-document";
 import { Button } from "@/components/ui/button";
 import {
@@ -68,7 +67,6 @@ function TimeSheetPage() {
   const canWrite = useCan("rh.ponto.write");
   const [issuedAt, setIssuedAt] = useState(() => Date.now());
   const [downloading, setDownloading] = useState(false);
-  const [editing, setEditing] = useState<PersonDetails | null>(null);
 
   const currentYear = Number(today.slice(0, 4));
   const years = Array.from({ length: 4 }, (_, index) => currentYear - index);
@@ -192,10 +190,11 @@ function TimeSheetPage() {
                   <Button
                     variant="ghost"
                     size="xs"
-                    onClick={() => setEditing(view.worker)}
+                    title="CPF, admissão e cargo vêm da ficha do funcionário"
+                    render={<Link to="/rh/funcionarios" />}
                   >
                     <Pencil />
-                    Admissão e cargo
+                    Editar na ficha
                   </Button>
                 ) : null
               }
@@ -203,7 +202,6 @@ function TimeSheetPage() {
           </>
         )}
       </div>
-      <PersonDetailsDialog person={editing} onClose={() => setEditing(null)} />
     </div>
   );
 }
