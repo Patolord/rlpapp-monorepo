@@ -62,10 +62,10 @@ describe("employees API", () => {
 
   test("staff group drives payroll defaults and can filter the list", async () => {
     const { t, hr } = await seedHr();
-    const diretor = await hr.mutation(api.employees.create, {
-      name: "Rodrigo Diretor",
-      staffGroup: "diretoria",
-      baseSalaryCents: 1_500_000,
+    const tecnico = await hr.mutation(api.employees.create, {
+      name: "Rodrigo Técnico",
+      staffGroup: "manutencao",
+      baseSalaryCents: 450_000,
     });
     const analista = await hr.mutation(api.employees.create, {
       name: "Ana Analista",
@@ -92,12 +92,12 @@ describe("employees API", () => {
     const byId = new Map(
       (await hr.query(api.employees.list, {})).map((row) => [row._id, row])
     );
-    expect(byId.get(diretor)).toMatchObject({
-      staffGroup: "diretoria",
+    expect(byId.get(tecnico)).toMatchObject({
+      staffGroup: "manutencao",
       receivesFoodBasket: true,
-      dailyTransitCents: 0,
-      defaultTransportFoodDays: 0,
-      baseSalaryCents: 1_500_000,
+      dailyTransitCents: 2140,
+      defaultTransportFoodDays: 22,
+      baseSalaryCents: 450_000,
     });
     expect(byId.get(analista)).toMatchObject({
       staffGroup: "escritorio",
@@ -120,16 +120,16 @@ describe("employees API", () => {
     expect(obra.every((row) => row.staffGroup === "obra")).toBe(true);
 
     // Valores explícitos vencem o padrão da equipe.
-    const diretorComVt = await hr.mutation(api.employees.create, {
-      name: "Dora Diretora",
-      staffGroup: "diretoria",
+    const tecnicaSemVt = await hr.mutation(api.employees.create, {
+      name: "Dora Técnica",
+      staffGroup: "manutencao",
       dailyTransitCents: 1000,
       defaultTransportFoodDays: 10,
       receivesFoodBasket: false,
     });
-    const dora = await hr.query(api.employees.get, { employeeId: diretorComVt });
+    const dora = await hr.query(api.employees.get, { employeeId: tecnicaSemVt });
     expect(dora).toMatchObject({
-      staffGroup: "diretoria",
+      staffGroup: "manutencao",
       dailyTransitCents: 1000,
       defaultTransportFoodDays: 10,
       receivesFoodBasket: false,

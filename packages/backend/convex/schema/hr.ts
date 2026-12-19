@@ -24,8 +24,8 @@ export const employeePaymentMethod = v.union(
 // padrões próprios de benefícios na folha; cadastros antigos sem equipe são obra.
 export const employeeStaffGroup = v.union(
   v.literal("obra"),
-  v.literal("escritorio"),
-  v.literal("diretoria")
+  v.literal("manutencao"),
+  v.literal("escritorio")
 );
 
 // Vínculo do funcionário: CLT, sócio (pró-labore) ou PJ. Só CLT entra na folha.

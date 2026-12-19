@@ -14,7 +14,7 @@ describe("staff groups", () => {
     }
   });
 
-  it("everyone receives the food basket; diretoria has no vouchers", () => {
+  it("everyone receives the food basket and vouchers by default", () => {
     for (const group of STAFF_GROUPS) {
       expect(STAFF_GROUP_PAYROLL_DEFAULTS[group].receivesFoodBasket).toBe(true);
     }
@@ -23,16 +23,16 @@ describe("staff groups", () => {
       dailyTransitCents: 2140,
       defaultTransportFoodDays: 22,
     });
+    expect(STAFF_GROUP_PAYROLL_DEFAULTS.manutencao).toEqual(
+      STAFF_GROUP_PAYROLL_DEFAULTS.obra
+    );
     expect(STAFF_GROUP_PAYROLL_DEFAULTS.escritorio.defaultTransportFoodDays).toBe(22);
-    expect(STAFF_GROUP_PAYROLL_DEFAULTS.diretoria).toEqual({
-      receivesFoodBasket: true,
-      dailyTransitCents: 0,
-      defaultTransportFoodDays: 0,
-    });
   });
 
   it("recognizes group ids", () => {
     expect(isStaffGroup("escritorio")).toBe(true);
+    expect(isStaffGroup("manutencao")).toBe(true);
+    expect(isStaffGroup("diretoria")).toBe(false);
     expect(isStaffGroup("fabrica")).toBe(false);
   });
 });
