@@ -2,6 +2,8 @@ import { hasPermission } from "@rlpapp/shared/auth/permissions";
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { normalizeText } from "../kernel/text";
+import { requirePermission } from "../../lib/rbac";
 import { diffFields, logAudit } from "../../lib/audit";
 import { budgetFolderStage, budgetStage } from "../../schema/budgetBoard";
 
@@ -39,6 +41,7 @@ const STAGE_LABELS: Record<BudgetStage, string> = {
 export const budgetCardViewValidator = v.object({
   _id: v.id("budgetCards"),
   title: v.string(),
+  customerId: v.union(v.id("customers"), v.null()),
   client: v.union(v.string(), v.null()),
   prcNumber: v.union(v.string(), v.null()),
   stage: budgetStage,
@@ -85,23 +88,27 @@ export async function listBoard(ctx: QueryCtx): Promise<Infer<typeof budgetBoard
       return cards.slice(0, limit);
     })
   );
-  const cards = perStage.flat();
+  return {
+    cards: await cardViews(ctx, perStage.flat()),
+    truncated: BUDGET_STAGES.filter((stage) => truncated.includes(stage)),
+  };
+}
+
+async function cardViews(ctx: QueryCtx, cards: Doc<"budgetCards">[]) {
   const userIds = [...new Set(cards.flatMap((card) => card.assigneeIds))];
   const users = new Map<Id<"users">, string>();
   for (const id of userIds) {
     const user = await ctx.db.get("users", id);
     if (user) users.set(id, user.name);
   }
-  return {
-    cards: cards.map((card) => toView(card, users)),
-    truncated: BUDGET_STAGES.filter((stage) => truncated.includes(stage)),
-  };
+  return cards.map((card) => toView(card, users));
 }
 
 function toView(card: Doc<"budgetCards">, users: Map<Id<"users">, string>): BudgetCardView {
   return {
     _id: card._id,
     title: card.title,
+    customerId: card.customerId ?? null,
     client: card.client ?? null,
     prcNumber: card.prcNumber ?? null,
     stage: card.stage,
@@ -201,6 +208,7 @@ function cardLabel(card: { title: string; client?: string; prcNumber?: string })
 
 export const cardFieldsValidator = {
   title: v.string(),
+  customerId: v.optional(v.union(v.id("customers"), v.null())),
   client: v.optional(v.union(v.string(), v.null())),
   prcNumber: v.optional(v.union(v.string(), v.null())),
   assigneeIds: v.optional(v.array(v.id("users"))),
@@ -210,6 +218,7 @@ export const cardFieldsValidator = {
 
 export interface NewCardInput {
   title: string;
+  customerId?: Id<"customers"> | null;
   client?: string | null;
   prcNumber?: string | null;
   stage: BudgetStage;
@@ -217,6 +226,26 @@ export interface NewCardInput {
   dueDate?: string | null;
   notes?: string | null;
   folder?: { itemId: string; name: string; webUrl: string | null; stage: BudgetStage };
+}
+
+async function cardCustomer(
+  ctx: QueryCtx,
+  user: Doc<"users">,
+  input: Pick<NewCardInput, "customerId" | "client">,
+  card?: Doc<"budgetCards">
+) {
+  const customerId = input.customerId === undefined ? card?.customerId : input.customerId ?? undefined;
+  if (customerId !== card?.customerId) requirePermission(user, "cadastros.read");
+  if (customerId) {
+    if (card?.customerId === customerId) return { customerId, client: card.client };
+    const customer = await ctx.db.get("customers", customerId);
+    if (!customer?.active || customer.archivedAt) throw invalid("Cliente inexistente ou inativo.");
+    return { customerId, client: customer.name };
+  }
+  return {
+    customerId,
+    client: input.client === undefined ? card?.client : cleanText(input.client, MAX_FIELD, "Cliente"),
+  };
 }
 
 export async function createCard(
@@ -227,7 +256,7 @@ export async function createCard(
   const now = Date.now();
   const card = {
     title: cleanTitle(input.title),
-    client: cleanText(input.client, MAX_FIELD, "Cliente"),
+    ...await cardCustomer(ctx, user, input),
     prcNumber: cleanText(input.prcNumber, MAX_FIELD, "Número da proposta"),
     stage: input.stage,
     position: await topPosition(ctx, input.stage),
@@ -263,6 +292,7 @@ export async function updateCard(
   cardId: Id<"budgetCards">,
   input: {
     title: string;
+    customerId?: Id<"customers"> | null;
     client?: string | null;
     prcNumber?: string | null;
     assigneeIds?: Id<"users">[];
@@ -273,7 +303,7 @@ export async function updateCard(
   const card = await getCard(ctx, cardId);
   const next = {
     title: cleanTitle(input.title),
-    client: input.client === undefined ? card.client : cleanText(input.client, MAX_FIELD, "Cliente"),
+    ...await cardCustomer(ctx, user, input, card),
     prcNumber:
       input.prcNumber === undefined
         ? card.prcNumber
@@ -286,7 +316,7 @@ export async function updateCard(
   const changes = diffFields(
     { ...card, assigneeIds: card.assigneeIds.join(",") },
     { ...card, ...next, assigneeIds: next.assigneeIds.join(",") },
-    ["title", "client", "prcNumber", "assigneeIds", "dueDate", "notes"]
+    ["title", "customerId", "client", "prcNumber", "assigneeIds", "dueDate", "notes"]
   );
   if (changes.length === 0) return;
   await ctx.db.patch("budgetCards", cardId, { ...next, updatedAt: Date.now() });
@@ -360,3 +390,52 @@ export async function deleteCard(
 }
 
 export { STAGE_LABELS as BUDGET_STAGE_LABELS };
+
+export const conversationCardArgs = v.object({
+  linkedId: v.optional(v.id("budgetCards")),
+  customerId: v.optional(v.id("customers")),
+  client: v.optional(v.string()),
+  legalName: v.optional(v.string()),
+  search: v.optional(v.string()),
+});
+
+/** Mantém o vinculado mesmo depois de encerrado. Cards legados só sugerem por nome exato. */
+export async function conversationCards(
+  ctx: QueryCtx,
+  input: Infer<typeof conversationCardArgs>
+) {
+  const linked = input.linkedId ? await ctx.db.get("budgetCards", input.linkedId) : null;
+  const term = normalizeText(input.search ?? "").replaceAll(" ", "");
+  const names = [input.client, input.legalName].map((s) => normalizeText(s ?? "")).filter(Boolean);
+  const options: Doc<"budgetCards">[] = [];
+  if (term || input.customerId || names.length) {
+    for (const stage of ACTIVE_STAGES) {
+      if (!term && input.customerId) {
+        const cards = await ctx.db.query("budgetCards")
+          .withIndex("by_customerId_and_stage", (q) =>
+            q.eq("customerId", input.customerId).eq("stage", stage))
+          .take(ACTIVE_LIMIT);
+        options.push(...cards.filter((card) => card._id !== input.linkedId));
+      }
+      if (!term && !names.length) continue;
+      const candidates = term
+        ? await stageCards(ctx, stage, ACTIVE_LIMIT)
+        : await ctx.db.query("budgetCards")
+            .withIndex("by_customerId_and_stage", (q) =>
+              q.eq("customerId", undefined).eq("stage", stage))
+            .take(ACTIVE_LIMIT);
+      for (const card of candidates) {
+        if (card._id === input.linkedId) continue;
+        const matches = term
+          ? [card.title, card.client, card.prcNumber].some((text) =>
+              normalizeText(text ?? "").replaceAll(" ", "").includes(term))
+          : names.includes(normalizeText(card.client ?? ""));
+        if (matches) options.push(card);
+        if (term && options.length >= 20) break;
+      }
+      if (term && options.length >= 20) break;
+    }
+  }
+  const views = await cardViews(ctx, linked ? [linked, ...options] : options);
+  return { linked: linked ? views.shift() ?? null : null, options: views };
+}

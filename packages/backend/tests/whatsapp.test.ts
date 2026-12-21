@@ -340,6 +340,13 @@ describe("WhatsApp / Chatwoot", () => {
     await expect(asLilian.action(api.whatsapp.getContext, otherLine)).rejects.toThrow(/não atende/);
     await expect(asLilian.action(api.whatsapp.link, { ...otherLine, projectId })).rejects.toThrow(/não atende/);
     await expect(asLilian.action(api.whatsapp.unlink, otherLine)).rejects.toThrow(/não atende/);
+    await expect(asLilian.action(api.whatsapp.editChatwootContact, {
+      ...otherLine, expectedContactId: 55, name: "Maria", email: "", company: "",
+    })).rejects.toThrow(/não atende/);
+    await expect(asLilian.action(api.whatsapp.registerCustomerContact, {
+      ...otherLine, expectedPhone: "+5511985782307", name: "Maria", customerName: "Omini",
+    })).rejects.toThrow(/não atende/);
+    expect(calls.some((call) => call.method === "PUT")).toBe(false);
     // As duas conversas têm o mesmo remetente. A sugestão respeita as linhas visíveis.
     const sameContact = { chatwootConversationId: 101 };
     expect((await asLilian.action(api.whatsapp.getContext, sameContact)).history).toBeNull();

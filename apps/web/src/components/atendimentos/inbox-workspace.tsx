@@ -346,6 +346,7 @@ function ScopedInbox() {
               key={`contexto-${selected.id}`}
               conversation={selected}
               canWrite={canWrite}
+              sendEnabled={sendEnabled === true}
               onClose={() => setContactChoice(false)}
             />
           </div>

@@ -167,6 +167,7 @@ export const PERMISSIONS = [
   // WhatsApp / Atendimentos (Chatwoot)
   "atendimentos.read",
   "atendimentos.write",
+  "atendimentos.contatos",
   "atendimentos.todas_linhas",
 ] as const;
 
@@ -226,6 +227,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "admin.manage": "Administração do sistema",
   "atendimentos.read": "Ver atendimentos do WhatsApp",
   "atendimentos.write": "Responder e vincular atendimentos do WhatsApp",
+  "atendimentos.contatos": "Editar contatos do Chatwoot",
   "atendimentos.todas_linhas": "Todas as linhas do WhatsApp",
 };
 
@@ -307,7 +309,8 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "atendimentos.read":
     "Lista de conversas do WhatsApp (Chatwoot), mensagens e o painel do cliente/obra.",
   "atendimentos.write":
-    "Enviar respostas pelo WhatsApp e vincular conversas a um cliente ou obra.",
+    "Enviar respostas pelo WhatsApp e vincular conversas a um cliente, orçamento ou obra.",
+  "atendimentos.contatos": "Editar nome, e-mail e empresa no Chatwoot nas linhas que atende.",
   "atendimentos.todas_linhas":
     "Permite ver todas as linhas, respeitando a linha de atendimento definida no cadastro. Administradores do Chatwoot também têm esse acesso.",
 };
@@ -414,7 +417,7 @@ export const PERMISSION_GROUPS: readonly {
   {
     key: "atendimentos",
     label: "WhatsApp",
-    permissions: ["atendimentos.read", "atendimentos.write", "atendimentos.todas_linhas"],
+    permissions: ["atendimentos.read", "atendimentos.write", "atendimentos.contatos", "atendimentos.todas_linhas"],
   },
 ];
 
@@ -467,6 +470,7 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "rh.ponto.localizacao": ["rh.ponto.read"],
   "ponto.localizacao": ["ponto.registrar"],
   "atendimentos.write": ["atendimentos.read"],
+  "atendimentos.contatos": ["atendimentos.write"],
   "atendimentos.todas_linhas": ["atendimentos.read"],
 };
 
@@ -497,6 +501,7 @@ const ENGINEERING: readonly Permission[] = [
   "campo.equipe",
   "atendimentos.read",
   "atendimentos.write",
+  "atendimentos.contatos",
 ];
 
 /**
@@ -633,6 +638,7 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "atendimentos.read": "Seu usuário não tem acesso aos atendimentos do WhatsApp",
   "atendimentos.write":
     "Seu usuário não pode responder nem vincular atendimentos do WhatsApp",
+  "atendimentos.contatos": "Seu usuário não pode editar contatos do Chatwoot",
   "atendimentos.todas_linhas": "Esta conversa é de uma linha que você não atende no Chatwoot.",
 };
 

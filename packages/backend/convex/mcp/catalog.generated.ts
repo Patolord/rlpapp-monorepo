@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 64 módulos, 511 funções públicas.
+// 64 módulos, 514 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -175,6 +175,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "auditLogs:listByTable": { kind: "permission", permission: "admin.manage" },
   "budgetBoard:checkFolders": { kind: "permission", permission: "orcamentos.quadro.read" },
   "budgetBoard:create": { kind: "permission", permission: "orcamentos.quadro.write" },
+  "budgetBoard:forConversation": { kind: "permission", permission: "orcamentos.quadro.read" },
   "budgetBoard:importFolders": { kind: "permission", permission: "orcamentos.quadro.write" },
   "budgetBoard:linkFolder": { kind: "permission", permission: "orcamentos.quadro.write" },
   "budgetBoard:list": { kind: "permission", permission: "orcamentos.quadro.read" },
@@ -644,6 +645,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "users:remove": { kind: "permission", permission: "admin.manage" },
   "users:update": { kind: "permission", permission: "admin.manage" },
   "users:updateLastLogin": { kind: "permission", permission: "admin.manage" },
+  "whatsapp:editChatwootContact": { kind: "permission", permission: "atendimentos.contatos" },
   "whatsapp:getContext": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:getMetrics": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:link": { kind: "permission", permission: "atendimentos.write" },
@@ -652,6 +654,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "whatsapp:listAccountMessages": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:listInboxOptions": { kind: "permission", permission: "admin.manage" },
   "whatsapp:markAccountConversationRead": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:registerCustomerContact": { kind: "permission", permission: "atendimentos.write" },
   "whatsapp:searchObras": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:sendAccountMessage": { kind: "permission", permission: "atendimentos.write" },
   "whatsapp:unlink": { kind: "permission", permission: "atendimentos.write" },

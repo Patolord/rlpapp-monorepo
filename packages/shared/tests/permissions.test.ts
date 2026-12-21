@@ -71,6 +71,7 @@ const ENGINEERING: Permission[] = [
   "campo.equipe",
   "atendimentos.read",
   "atendimentos.write",
+  "atendimentos.contatos",
 ];
 const PURCHASING: Permission[] = [
   "suprimentos.read",
