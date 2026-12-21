@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
-import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
+import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
+import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
+import { OFFLINE_CLOCK_STATUS_LABELS } from "@upcraft/ponto/clockSync";
 import type { FunctionReturnType } from "convex/server";
 import { useConvex, useQuery } from "convex/react";
 import { Copy, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -28,6 +29,10 @@ type ChainIssue = FunctionReturnType<typeof api.timeClock.verifyPunchChain>["iss
 type ChainResult = {
   checked: number;
   legacy: number;
+  /** Marcações com o hash do AFD ainda em cálculo (migração). */
+  afdPending: number;
+  /** NSR usados por eventos do REP (não são marcações). */
+  events: number;
   issues: ChainIssue[];
   /** Última marcação conferida: o resultado vale para a cadeia até ela. */
   lastNsr: number | null;
@@ -52,11 +57,12 @@ function signalText(signal: Signal): string {
 }
 
 const CHAIN_ISSUE_LABEL: Record<ChainIssue["kind"], string> = {
-  gap: "NSR faltando (marcação apagada)",
+  gap: "NSR faltando (marcação ou evento apagado)",
   hash_mismatch: "Marcação alterada (hash não confere)",
   time_mismatch: "Data ou hora diferente do instante registrado",
   broken_link: "Elo quebrado com a marcação anterior",
   duplicate_nsr: "NSR repetido",
+  afd_hash_mismatch: "Hash do comprovante (AFD) não confere",
 };
 
 function chainIssueText(issue: ChainIssue): string {
@@ -81,7 +87,15 @@ function useChainCheck() {
     setRunning(true);
     setResult(null);
     try {
-      const total: ChainResult = { checked: 0, legacy: 0, issues: [], lastNsr: null, lastHash: null };
+      const total: ChainResult = {
+        checked: 0,
+        legacy: 0,
+        afdPending: 0,
+        events: 0,
+        issues: [],
+        lastNsr: null,
+        lastHash: null,
+      };
       let fromNsr: number | null = 1;
       while (fromNsr !== null) {
         const batch: FunctionReturnType<typeof api.timeClock.verifyPunchChain> = await convex.query(
@@ -90,6 +104,8 @@ function useChainCheck() {
         );
         total.checked += batch.checked;
         total.legacy += batch.legacy;
+        total.afdPending += batch.afdPending;
+        total.events += batch.events;
         total.issues.push(...batch.issues);
         if (batch.lastNsr !== null) {
           total.lastNsr = batch.lastNsr;
@@ -216,7 +232,11 @@ function MonthIntegrityContent({ year, month }: { year: number; month: number })
                     <span className="text-sm text-emerald-700">
                       {chain.result.checked} marcações conferidas, nenhum problema
                       {chain.result.legacy > 0
-                        ? ` (${chain.result.legacy} antigas, de antes da cadeia).`
+                        ? ` (${chain.result.legacy} antigas, de antes da cadeia)`
+                        : ""}
+                      {chain.result.events > 0 ? `; ${chain.result.events} eventos do REP` : ""}
+                      {chain.result.afdPending > 0
+                        ? `; ${chain.result.afdPending} com o hash do comprovante ainda em cálculo.`
                         : "."}
                     </span>
                   ) : (
@@ -245,6 +265,18 @@ function MonthIntegrityContent({ year, month }: { year: number; month: number })
                   : ""}{" "}
                 · {data.flaggedCount} com alerta
               </p>
+              {data.offlineClock.total > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {data.offlineClock.total} sem internet: {data.offlineClock.ok} com o relógio do
+                  aparelho conferido
+                  {data.offlineClock.skewed > 0 ? ` · ${data.offlineClock.skewed} com o relógio divergente` : ""}
+                  {data.offlineClock.changed > 0 ? ` · ${data.offlineClock.changed} com o relógio mexido` : ""}
+                  {data.offlineClock.unverified > 0
+                    ? ` · ${data.offlineClock.unverified} sem conferência (versão antiga do app ou sem referência)`
+                    : ""}
+                  . A hora dessas marcações é a do aparelho; a estimada aparece no dia da pessoa.
+                </p>
+              ) : null}
               {data.signals.length > 0 ? (
                 <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
                   <div className="flex items-center gap-2 text-sm font-medium">
@@ -299,6 +331,14 @@ function MonthIntegrityContent({ year, month }: { year: number; month: number })
                               {PUNCH_FLAG_LABELS[item.flag]} × {item.count}
                             </Badge>
                           ))}
+                          {person.clockUnverified > 0 ? (
+                            <Badge
+                              variant="muted"
+                              title="Marcações sem internet em que o relógio do aparelho não pôde ser conferido."
+                            >
+                              {OFFLINE_CLOCK_STATUS_LABELS.unverified} × {person.clockUnverified}
+                            </Badge>
+                          ) : null}
                         </div>
                       </TableCell>
                     </TableRow>

@@ -38,6 +38,10 @@ type Env = {
   readonly MS_GRAPH_CLIENT_SECRET: string | undefined;
   readonly MS_GRAPH_TENANT_ID: string | undefined;
   readonly OPENAI_API_KEY: string | undefined;
+  readonly PONTO_SIGNING_PFX_BASE64: string | undefined;
+  readonly PONTO_SIGNING_PFX_BASE64_2: string | undefined;
+  readonly PONTO_SIGNING_PFX_BASE64_3: string | undefined;
+  readonly PONTO_SIGNING_PFX_PASSWORD: string | undefined;
 };
 
 /**

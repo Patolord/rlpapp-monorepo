@@ -4,12 +4,14 @@ import {
   type MissedPunch,
   type PunchPrompt,
   type PunchPromptOption,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import { Minus, Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { AppButton, Sheet } from "@/components/ui";
+import { MISSED_REASON_MAX_LENGTH } from "@upcraft/ponto/missedRequests";
+
+import { AppButton, Field, Sheet } from "@/components/ui";
 import { colors, radius, space, type } from "@/lib/theme";
 
 const STEP_MINUTES = 5;
@@ -17,7 +19,8 @@ const STEP_MINUTES = 5;
 /**
  * Pergunta curta antes de registrar, quando algo não bate (marcação
  * esquecida, toque repetido, volta depois da saída). Os horários esquecidos
- * já vêm sugeridos: a pessoa só confere e toca num botão. Fechar não registra.
+ * já vêm sugeridos: a pessoa confere, escreve a justificativa (obrigatória,
+ * o RH lê antes de aprovar) e toca num botão. Fechar não registra.
  */
 export function PunchPromptSheet({
   prompt,
@@ -28,11 +31,17 @@ export function PunchPromptSheet({
   prompt: PunchPrompt | null;
   /** Horário da marcação (o esquecido não pode passar dele). */
   nowMinute: number;
-  onChoose: (option: PunchPromptOption) => void;
+  /** `reason`: justificativa dos horários esquecidos (vazia sem eles). */
+  onChoose: (option: PunchPromptOption, reason: string) => void;
   onClose: () => void;
 }) {
   const [missed, setMissed] = useState<MissedPunch[]>([]);
-  useEffect(() => setMissed(prompt?.missed ?? []), [prompt]);
+  const [reason, setReason] = useState("");
+  useEffect(() => {
+    setMissed(prompt?.missed ?? []);
+    setReason("");
+  }, [prompt]);
+  const reasonMissing = reason.trim() === "";
 
   const shift = (index: number, delta: number) => {
     setMissed((current) =>
@@ -48,7 +57,8 @@ export function PunchPromptSheet({
 
   const choose = (option: PunchPromptOption) => {
     // A opção "esqueci" leva os horários como a pessoa deixou.
-    onChoose(option.missed.length > 0 ? { ...option, missed } : option);
+    if (option.missed.length > 0) onChoose({ ...option, missed }, reason.trim());
+    else onChoose(option, "");
   };
 
   return (
@@ -68,6 +78,7 @@ export function PunchPromptSheet({
                 block
                 trailing={null}
                 variant={option.cancel ? "ghost" : index === 0 ? "primary" : "secondary"}
+                disabled={option.missed.length > 0 && reasonMissing}
                 onPress={() => choose(option)}
               />
             ))}
@@ -89,6 +100,17 @@ export function PunchPromptSheet({
           </StepButton>
         </View>
       ))}
+      {missed.length > 0 ? (
+        <Field
+          label="Justificativa"
+          placeholder="Ex.: esqueci o celular no carro"
+          value={reason}
+          onChangeText={setReason}
+          maxLength={MISSED_REASON_MAX_LENGTH}
+          multiline
+          helper="Obrigatória. O RH lê antes de aprovar o horário."
+        />
+      ) : null}
     </Sheet>
   );
 }

@@ -223,7 +223,7 @@ describe("users.getCurrentUser", () => {
     const director = await asDirector.query(api.users.getCurrentUser, {});
     expect(director?.homeArea).toBeNull();
     expect(director?.permissions).toContain("admin.manage");
-    // Autorizar OC: diretoria e administração; compras (acima) emite mas não autoriza.
+    // Autorizar OC: só diretoria; compras (acima) emite mas não autoriza.
     expect(director?.permissions).toContain("compras.autorizar");
     expect(me?.permissions).not.toContain("compras.autorizar");
 

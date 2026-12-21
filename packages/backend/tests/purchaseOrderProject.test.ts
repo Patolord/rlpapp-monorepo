@@ -121,6 +121,9 @@ describe("purchaseOrders:projectSummary", () => {
       purchasedRlpCents: 3_100_000,
       balanceCents: 3_900_000,
       orderCount: 6,
+      complete: true,
+      ordersComplete: true,
+      contractsComplete: true,
     });
   });
 });
@@ -155,6 +158,11 @@ describe("migrations:migrateQuoteProposalsToPurchaseOrders", () => {
     });
     expect(parseLegacyOrderNotes("Entrega realizada em 02/04/2026").deliveredAt).toBe(
       brt(2026, 4, 2)
+    );
+    // O boleto também é "recebido": só "material recebido" conta como entrega.
+    expect(parseLegacyOrderNotes("Boleto recebido em 25/03/2026").deliveredAt).toBeUndefined();
+    expect(parseLegacyOrderNotes("Material recebido em 25/03/2026").deliveredAt).toBe(
+      brt(2026, 3, 25)
     );
   });
 

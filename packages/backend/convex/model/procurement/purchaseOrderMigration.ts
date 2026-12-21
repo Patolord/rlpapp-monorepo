@@ -30,8 +30,9 @@ const INVOICE_RE = /\bN\.?\s*F\.?(?:-?e)?\s*(?:n[º°o.]?\s*)?[:#-]?\s*(\d[\d./-
 // `\p{L}` (com a flag u) em vez de `\w`, que não casa "ã" nem "ç":
 // "Emissão", "Previsão", "Autorização".
 // Entrega feita, não a prevista: "Previsão de entrega em" fica em EXPECTED_RE.
+// "Recebido" sozinho não conta (o boleto também é recebido): só "material recebido".
 const DELIVERED_RE = new RegExp(
-  String.raw`(?:\bentregues?|\bentrega\s+(?:realizada|feita)|\brecebid[oa]s?)\s*(?:em|:|-)?\s*${DATE_RE}`,
+  String.raw`(?:\bentregues?|\bentrega\s+(?:realizada|feita)|\bmaterial\s+recebido)\s*(?:em|:|-)?\s*${DATE_RE}`,
   "iu"
 );
 const ISSUED_RE = new RegExp(String.raw`emiss\p{L}*\s*(?:em|:|-)?\s*${DATE_RE}`, "iu");

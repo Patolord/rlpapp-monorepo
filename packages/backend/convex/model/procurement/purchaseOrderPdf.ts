@@ -1,7 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 import { assertValidPdfUpload } from "../engineering/documents";
 import { cleanSharePointUrl } from "./purchaseOrderRules";
 
@@ -51,7 +51,20 @@ export async function setPurchaseOrderPdf(
     updatedByUserId: user._id,
   };
   if (input.storageId !== undefined) {
-    if (input.storageId) await assertValidPdfUpload(ctx, input.storageId);
+    if (input.storageId) {
+      await assertValidPdfUpload(ctx, input.storageId);
+      // Um arquivo de cada vez num lugar só: o documento da obra e a OC apagam
+      // o arquivo do storage cada um pelas suas regras.
+      const document = await ctx.db
+        .query("projectDocuments")
+        .withIndex("by_storage", (q) => q.eq("storageId", input.storageId!))
+        .first();
+      if (document) {
+        throw alreadyExists(
+          `Este arquivo é o documento "${document.name}" da obra: envie o PDF da OC à parte`
+        );
+      }
+    }
     patch.pdfFileId = input.storageId ?? undefined;
   }
   if (input.sharePointUrl !== undefined) {
@@ -87,6 +100,11 @@ export async function discardPurchaseOrderPdfUpload(
     .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", storageId))
     .first();
   if (referenced) throw ruleViolation(`Este arquivo é o PDF da OC ${referenced.number}`);
+  const document = await ctx.db
+    .query("projectDocuments")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first();
+  if (document) throw ruleViolation(`Este arquivo é o documento "${document.name}" da obra`);
   const metadata = await ctx.db.system.get("_storage", storageId);
   if (!metadata) return;
   if (Date.now() - metadata._creationTime > DISCARDABLE_UPLOAD_MAX_AGE_MS) {

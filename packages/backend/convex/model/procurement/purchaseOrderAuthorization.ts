@@ -8,8 +8,8 @@ import { hasPermission } from "../../lib/rbac";
 
 /**
  * Quem autoriza uma OC. Emitir e editar pedem `compras.write`; pôr a OC em
- * "Autorizada" pede também `compras.autorizar` (por padrão, só diretoria e
- * administração; os demais por ajuste individual). Vale para toda escrita que
+ * "Autorizada" pede também `compras.autorizar` (por padrão, só a diretoria;
+ * os demais, administração inclusive, por ajuste individual). Vale para toda escrita que
  * autoriza:
  *
  * - `setStatus` para "Autorizada" vindo de rascunho ou de "Aguardando

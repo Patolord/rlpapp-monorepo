@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatTaxId } from "@rlpapp/shared/formatters";
-import { isValidCpf, onlyDigits, type StoredRepIdentity } from "@rlpapp/shared/rh/repFiles";
+import type { StoredRepIdentity } from "@upcraft/ponto/repFiles";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -36,6 +36,12 @@ const FIELDS: Array<{
     hint: "Só se existir (CNO tem 12 dígitos, CAEPF tem 14).",
   },
   {
+    key: "serviceLocation",
+    label: "Local da prestação do serviço",
+    placeholder: "Endereço do estabelecimento",
+    hint: "Vai no AFD e no comprovante de quem marca fora das obras (até 100 caracteres).",
+  },
+  {
     key: "inpiNumber",
     label: "Registro do programa no INPI",
     hint: "Sem ele os arquivos saem, mas não valem como oficiais.",
@@ -54,6 +60,7 @@ function toDraft(identity: StoredRepIdentity): Draft {
     employerDocument: formatTaxId(identity.employerDocument) ?? "",
     employerName: identity.employerName ?? "",
     cnoOrCaepf: identity.cnoOrCaepf ?? "",
+    serviceLocation: identity.serviceLocation ?? "",
     inpiNumber: identity.inpiNumber ?? "",
     developerDocument: formatTaxId(identity.developerDocument) ?? "",
     developerName: identity.developerName ?? "",
@@ -106,6 +113,7 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
         employerDocument: value("employerDocument"),
         employerName: value("employerName"),
         cnoOrCaepf: value("cnoOrCaepf"),
+        serviceLocation: value("serviceLocation"),
         inpiNumber: value("inpiNumber"),
         developerDocument: value("developerDocument"),
         developerName: value("developerName"),
@@ -125,8 +133,9 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
       <CardHeader>
         <CardTitle className="text-base">Arquivos fiscais (AFD e AEJ)</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Identificação que vai nos arquivos que a fiscalização e a Justiça pedem (Ponto → Mensal).
-          O CPF de cada pessoa é informado em "Quem bate ponto".
+          Identificação que vai nos arquivos que a fiscalização e a Justiça pedem (Ponto → Mensal)
+          e no comprovante de cada marcação. Cada mudança do empregador fica registrada no REP. O
+          CPF de cada pessoa é informado em "Quem bate ponto".
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -161,75 +170,44 @@ export function RepIdentityCard({ canWrite }: { canWrite: boolean }) {
   );
 }
 
-/** CPF de quem bate ponto (vai no AFD e no AEJ). */
+/**
+ * CPF de quem bate ponto (vai no AFD e no AEJ). Só leitura: o CPF mora na
+ * ficha do funcionário ligada ao usuário (RH → Funcionários) e vai dali para o
+ * ponto, com o histórico que os arquivos fiscais precisam.
+ */
 export function PersonCpfDialog({
   person,
   onClose,
-  onSaved,
 }: {
-  onSaved?: (userId: Id<"users">) => void;
-  person: { userId: Id<"users">; name: string; cpf: string | null } | null;
+  person: { userId: string; name: string; cpf: string | null; employeeId?: string | null } | null;
   onClose: () => void;
 }) {
-  const setCpf = useMutation(api.timeClockFiles.setPersonCpf);
-  const [value, setValue] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setValue(formatTaxId(person?.cpf) ?? "");
-  }, [person?.userId, person?.cpf]);
-
-  const digits = onlyDigits(value);
-  const valid = digits === "" || isValidCpf(digits);
-
-  async function save(cpf: string | null) {
-    if (!person) return;
-    setSaving(true);
-    try {
-      await setCpf({ userId: person.userId, cpf, expectedCpf: person.cpf });
-      onSaved?.(person.userId);
-      toast.success(cpf ? `CPF de ${person.name} salvo` : `CPF de ${person.name} removido`);
-      onClose();
-    } catch (error) {
-      toast.error(getErrorMessage(error, "Erro ao salvar"));
-    } finally {
-      setSaving(false);
-    }
-  }
-
+  const hasEmployee = Boolean(person?.employeeId);
   return (
-    <Dialog open={person !== null} onOpenChange={(open) => (!open && !saving ? onClose() : undefined)}>
+    <Dialog open={person !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>CPF de {person?.name}</DialogTitle>
           <DialogDescription>
-            O CPF vale para as marcações e os horários informados que ainda estão sem CPF e para
-            os próximos registros. Alterar ou remover o CPF preserva os vínculos anteriores.
+            O CPF do ponto vem da ficha do funcionário ligada ao usuário. Trocar o CPF na ficha vale
+            para as marcações a partir de agora (no AFD e no comprovante); as já gravadas ficam como
+            estão.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-1.5">
-          <Label htmlFor="person-cpf">CPF</Label>
-          <Input
-            id="person-cpf"
-            inputMode="numeric"
-            placeholder="000.000.000-00"
-            disabled={saving}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-          />
-          {!valid ? <p className="text-xs text-destructive">CPF inválido.</p> : null}
-        </div>
-        <DialogFooter>
+        <p className="text-sm">
           {person?.cpf ? (
-            <Button variant="outline" disabled={saving} onClick={() => void save(null)}>
-              Remover
-            </Button>
-          ) : null}
-          <Button
-            disabled={!valid || digits === "" || digits === person?.cpf || saving}
-            onClick={() => void save(digits)}
-          >
-            Salvar
+            <span className="tabular-nums">{formatTaxId(person.cpf)}</span>
+          ) : hasEmployee || person?.employeeId === undefined ? (
+            <span className="text-muted-foreground">Sem CPF na ficha.</span>
+          ) : (
+            <span className="text-muted-foreground">
+              {person?.name} ainda não está ligado a uma ficha de funcionário.
+            </span>
+          )}
+        </p>
+        <DialogFooter>
+          <Button render={<Link to="/rh/funcionarios" />} onClick={onClose}>
+            Abrir Funcionários
           </Button>
         </DialogFooter>
       </DialogContent>

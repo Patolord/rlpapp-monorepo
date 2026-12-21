@@ -1,3 +1,4 @@
+import { entersPayroll } from "@rlpapp/shared/rh/employeeDocuments";
 import { formatPayrollRunLabel } from "@rlpapp/shared/rh/payrollLabels";
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
@@ -99,8 +100,12 @@ export async function getPayrollWorkspace(
   assertMonth(args.paymentMonth);
   const run = await findRun(ctx, args.year, args.paymentMonth);
   const employees = await ctx.db.query("employees").collect();
+  // Quem pode entrar na folha: ativos e CLT (sócios e PJ ficam fora).
   const activeEmployees = employees.filter(
-    (employee) => !employee.archivedAt && employee.status !== "terminated"
+    (employee) =>
+      !employee.archivedAt &&
+      employee.status !== "terminated" &&
+      entersPayroll(employee.employmentType)
   );
 
   if (!run) {

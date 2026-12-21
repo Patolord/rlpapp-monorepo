@@ -1,3 +1,4 @@
+import { entersPayroll } from "@rlpapp/shared/rh/employeeDocuments";
 import { formatPayrollRunLabel } from "@rlpapp/shared/rh/payrollLabels";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -271,7 +272,8 @@ export async function createPayrollRun(
       if (
         !employee ||
         employee.archivedAt ||
-        employee.status === "terminated"
+        employee.status === "terminated" ||
+        !entersPayroll(employee.employmentType)
       ) {
         continue;
       }
@@ -281,6 +283,8 @@ export async function createPayrollRun(
     const employees = await ctx.db.query("employees").collect();
     for (const employee of employees) {
       if (employee.archivedAt || employee.status === "terminated") continue;
+      // Sócios e PJ ficam fora da folha.
+      if (!entersPayroll(employee.employmentType)) continue;
       await insertLineFromEmployee(ctx, run, employee);
     }
   }

@@ -10,7 +10,7 @@
  * - com ciência: a pessoa lê o aviso no app antes de qualquer envio.
  */
 
-import type { DayStatus } from "./pontoDay";
+import type { DayStatus } from "@upcraft/ponto/pontoDay";
 
 /**
  * Versão do aviso de ciência. Mude quando o texto de `LIVE_LOCATION_NOTICE`

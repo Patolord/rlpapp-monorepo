@@ -38,6 +38,7 @@ async function seed() {
   const buyer = await withUser(t, { clerkId: "buyer_1", name: "Ana Compras", roles: ["compras"] });
   const engineer = await withUser(t, { clerkId: "eng_1", roles: ["engenharia"] });
   const admin = await withUser(t, { clerkId: "admin_1", name: "Admin", roles: ["admin"] });
+  const director = await withUser(t, { clerkId: "dir_1", name: "Diretor", roles: ["director"] });
   // Compras com o ajuste individual para autorizar OCs.
   const approver = await withUser(t, {
     clerkId: "approver_1",
@@ -45,7 +46,7 @@ async function seed() {
     roles: ["compras"],
     permissionGrants: ["compras.autorizar"],
   });
-  return { t, ids, buyer, engineer, admin, approver };
+  return { t, ids, buyer, engineer, admin, director, approver };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<unknown> {
@@ -453,11 +454,35 @@ describe("purchaseOrders: correções da revisão", () => {
     });
     expect(await stored()).toBeNull();
   });
+
+  test("o arquivo de um documento da obra não vira PDF de OC", async () => {
+    const { t, buyer, ids } = await seed();
+    const storageId = await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+      await ctx.db.patch("_storage" as never, id as never, { contentType: "application/pdf" } as never);
+      const uploader = await ctx.db.query("users").first();
+      await ctx.db.insert("projectDocuments", {
+        projectId: ids.p1779,
+        storageId: id,
+        name: "Planta baixa",
+        contentType: "application/pdf",
+        sizeBytes: 8,
+        technicianAccess: "none",
+        uploadedByUserId: uploader!._id,
+        createdAt: brt(2026, 3, 1),
+      });
+      return id;
+    });
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    await expect(
+      buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId })
+    ).rejects.toThrow(/documento .{1,2}Planta baixa.{1,2} da obra/);
+  });
 });
 
 describe("purchaseOrders: autorizar exige compras.autorizar", () => {
   test("setStatus: compras emite e envia, mas não autoriza; quem tem a permissão autoriza", async () => {
-    const { buyer, approver, admin } = await seed();
+    const { buyer, approver, admin, director } = await seed();
     const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
     expectAuthorizeForbidden(
       await rejection(
@@ -479,11 +504,17 @@ describe("purchaseOrders: autorizar exige compras.autorizar", () => {
       purchaseOrderId,
       status: "awaiting_authorization",
     });
-    // Administração autoriza sem ajuste individual.
-    await admin.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
+    // Administração não autoriza sem ajuste individual; a diretoria autoriza.
+    expectAuthorizeForbidden(
+      await rejection(
+        admin.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" })
+      ),
+      "26.37838CO"
+    );
+    await director.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
     expect(await buyer.query(api.purchaseOrders.get, { purchaseOrderId })).toMatchObject({
       status: "authorized",
-      authorizedBy: "Admin",
+      authorizedBy: "Diretor",
     });
   });
 

@@ -321,6 +321,13 @@ export async function createProjectDocument(
     .withIndex("by_storage", (q) => q.eq("storageId", input.storageId))
     .first();
   if (existing) throw alreadyExists("Este arquivo já foi cadastrado");
+  // O arquivo já é o PDF de uma OC: cada um apaga o arquivo pelas suas regras,
+  // então os dois não dividem o mesmo.
+  const order = await ctx.db
+    .query("purchaseOrders")
+    .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", input.storageId))
+    .first();
+  if (order) throw alreadyExists(`Este arquivo é o PDF da OC ${order.number}`);
   const externalRef = readExternalRef(input);
   if (externalRef) {
     const sameRef = await findDocumentByExternalRef(ctx, externalRef);
@@ -578,6 +585,11 @@ export async function discardDocumentUpload(
     .withIndex("by_storage", (q) => q.eq("storageId", storageId))
     .first();
   if (referenced) throw ruleViolation("Este arquivo pertence a um documento");
+  const order = await ctx.db
+    .query("purchaseOrders")
+    .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", storageId))
+    .first();
+  if (order) throw ruleViolation(`Este arquivo é o PDF da OC ${order.number}`);
   try {
     await ctx.storage.delete(storageId);
   } catch {

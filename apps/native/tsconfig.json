@@ -5,6 +5,11 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      // Uma cópia só dos tipos do Convex: o backend e o @upcraft/ponto resolvem
+      // instâncias diferentes do pacote (peers do pnpm).
+      "convex/*": [
+        "./node_modules/convex/dist/esm-types/*/index.d.ts"
       ]
     }
   },
