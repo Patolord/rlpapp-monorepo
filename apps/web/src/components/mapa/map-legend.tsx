@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PositionSwatch } from "@/components/leaflet/position-swatch";
 import { IN_SERVICE_STATUSES } from "@/lib/mapa/crew";
 import { OBRA_STATUS_COLOR, type ObraStatus } from "@/lib/mapa/obra-pins";
+import { VISIT_COLOR } from "@/lib/mapa/visits";
 import { LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
 
 import { LIVE_LOCATION_STALE_MS } from "@rlpapp/shared/rh/liveLocation";
@@ -22,6 +23,7 @@ const GROUP_LABEL = "w-11 shrink-0 font-medium text-muted-foreground";
 export function MapLegend({
   statuses,
   showsCrew,
+  showsVisits,
   showsLive,
   startsOpen,
 }: {
@@ -29,6 +31,8 @@ export function MapLegend({
   statuses: Array<ObraStatus | "none">;
   /** Há pessoas desenhadas. */
   showsCrew: boolean;
+  /** Há check-ins de OS desenhados. */
+  showsVisits: boolean;
   /** Quem olha vê a localização em serviço: a legenda explica os tipos de posição. */
   showsLive: boolean;
   startsOpen: boolean;
@@ -106,6 +110,24 @@ export function MapLegend({
                   Posição da última marcação de ponto de hoje.
                 </div>
               )}
+            </dd>
+          </div>
+        ) : null}
+        {showsVisits ? (
+          <div className="flex gap-2">
+            <dt className={GROUP_LABEL}>OS</dt>
+            <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full" style={{ backgroundColor: VISIT_COLOR }} />
+                Técnico no cliente
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="size-2 rounded-full opacity-50"
+                  style={{ backgroundColor: VISIT_COLOR }}
+                />
+                Visita de hoje já concluída
+              </span>
             </dd>
           </div>
         ) : null}

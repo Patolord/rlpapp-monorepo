@@ -442,6 +442,7 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "documentos.write": ["documentos.read"],
   "servicos.read": ["obras.read"],
   "servicos.write": ["servicos.read"],
+  "ordens.read": ["obras.read"],
   "ordens.write": ["ordens.read"],
   "orcamentos.write": ["obras.read", "suprimentos.read"],
   "orcamentos.quadro.write": ["orcamentos.quadro.read"],

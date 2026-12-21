@@ -240,6 +240,7 @@
     padding: 0;
     height: auto !important;
     overflow: visible !important;
+    background: white;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

@@ -28,6 +28,7 @@ import {
   type ObraStatusFilter,
   type PlacedObra,
 } from "@/lib/mapa/obra-pins";
+import type { VisitPin } from "@/lib/mapa/visits";
 import { cn } from "@/lib/utils";
 
 import { MapLegend } from "./map-legend";
@@ -55,6 +56,7 @@ const NARROW_BOTTOM_ROW = 44;
 
 const NO_CREW: LocatedCrewMember[] = [];
 const NO_OBRAS: PlacedObra[] = [];
+const NO_VISITS: VisitPin[] = [];
 
 function obrasCount(count: number): string {
   return count === 1 ? "1 obra" : `${count} obras`;
@@ -68,6 +70,7 @@ function obrasCount(count: number): string {
 export function MapaWorkspace({
   pins,
   people,
+  visits,
   now,
   showsLive,
   canEdit,
@@ -78,6 +81,8 @@ export function MapaWorkspace({
   pins: ObraPin[] | undefined;
   /** Pessoas do ponto de hoje; `null` para quem não vê o ponto, `undefined` carregando. */
   people: CrewMember[] | null | undefined;
+  /** Check-ins de OS de hoje; `null` para quem não vê ordens de serviço, `undefined` carregando. */
+  visits: VisitPin[] | null | undefined;
   /** O "agora" da tela: envelhece o "há 3 min" das posições em tempo real. */
   now: number;
   /** Quem olha vê a localização em serviço (as posições em tempo real já vêm em `people`). */
@@ -88,7 +93,11 @@ export function MapaWorkspace({
   /** Grava o endereço digitado (`null`: sem endereço); a posição vem sozinha depois. */
   onSaveAddress: (obra: ObraPin, address: string | null) => Promise<unknown>;
 }) {
-  const [layers, setLayers] = useState<MapLayers>({ obras: true, crew: true });
+  const [layers, setLayers] = useState<MapLayers>({
+    obras: true,
+    crew: true,
+    visits: true,
+  });
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<ObraStatusFilter>("all");
   const [focus, setFocus] = useState<MapFocus | null>(null);
@@ -196,7 +205,8 @@ export function MapaWorkspace({
   }, [placingId]);
 
   function focusOn(kind: MapFocus["kind"], id: string) {
-    setLayers((current) => ({ ...current, [kind === "obra" ? "obras" : "crew"]: true }));
+    const layer = { obra: "obras", person: "crew", visit: "visits" } as const;
+    setLayers((current) => ({ ...current, [layer[kind]]: true }));
     setFocus((current) => ({ kind, id, nonce: (current?.nonce ?? 0) + 1 }));
     closeOverlayPanel();
   }
@@ -232,6 +242,7 @@ export function MapaWorkspace({
   const nothingPlaced = !loading && split.placed.length === 0;
   const drawnObras = layers.obras ? filtered.placed : NO_OBRAS;
   const drawnCrew = layers.crew ? locatedCrew : NO_CREW;
+  const drawnVisits = layers.visits ? (visits ?? NO_VISITS) : NO_VISITS;
 
   // No mapa estreito, marcar a posição esconde a busca: o aviso ocupa o topo.
   const showsPanel = wide || !placing;
@@ -245,9 +256,10 @@ export function MapaWorkspace({
         <MapaMap
           obras={drawnObras}
           crew={drawnCrew}
+          visits={drawnVisits}
           now={now}
           crewByObra={crewAtObra}
-          ready={!loading && people !== undefined}
+          ready={!loading && people !== undefined && visits !== undefined}
           fitKey={fitKey}
           focus={focus}
           inset={inset}
@@ -299,6 +311,7 @@ export function MapaWorkspace({
               onUnplacedOpenChange={setUnplacedOpen}
               revealUnplaced={revealUnplaced}
               crew={crew}
+              visits={visits}
               now={now}
               showsLive={showsLive}
               crewCountByObra={crewCountByObra}
@@ -306,6 +319,7 @@ export function MapaWorkspace({
               placingId={placingId}
               onFocusObra={(obra) => focusOn("obra", obra.projectId)}
               onFocusPerson={(person) => focusOn("person", person.userId)}
+              onFocusVisit={(visit) => focusOn("visit", visit.orderId)}
               onEditAddress={setEditingAddress}
               onStartPlacing={startPlacing}
             />
@@ -378,12 +392,13 @@ export function MapaWorkspace({
                 <MapLegend
                   statuses={statusesInUse(drawnObras)}
                   showsCrew={drawnCrew.length > 0}
+                  showsVisits={drawnVisits.length > 0}
                   showsLive={showsLive}
                   startsOpen={width >= OPEN_LEGEND_MIN_WIDTH}
                 />
               </div>
               <MapZoomControls
-                canFit={drawnObras.length + drawnCrew.length > 0}
+                canFit={drawnObras.length + drawnCrew.length + drawnVisits.length > 0}
                 onFit={() => setFitKey((key) => key + 1)}
                 onZoomIn={() => mapControls.current?.zoomIn()}
                 onZoomOut={() => mapControls.current?.zoomOut()}

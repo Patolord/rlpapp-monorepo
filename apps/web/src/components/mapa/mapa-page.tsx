@@ -8,6 +8,7 @@ import type { MapPosition } from "@/components/leaflet/osm-map";
 import { useCan } from "@/hooks/use-can";
 import { useNowEvery } from "@/hooks/use-now-every";
 import { lookupsToRequest, type ObraPin } from "@/lib/mapa/obra-pins";
+import { dayRange, visitPins } from "@/lib/mapa/visits";
 import { LIVE_LOCATION_CLOCK_MS, withLivePositions } from "@/lib/rh/live-location";
 import { todayDateKey } from "@/lib/rh/time-clock";
 
@@ -18,7 +19,8 @@ import { MapaWorkspace } from "./mapa-workspace";
  * agora. O pin de cada obra vem sozinho do endereço dela (a tela só avisa o
  * servidor das buscas que faltam). A posição de cada pessoa é a da última
  * marcação de ponto de hoje; quem pode ver a localização em serviço enxerga,
- * no lugar dela, a última posição que o app de quem compartilha enviou.
+ * no lugar dela, a última posição que o app de quem compartilha enviou. Quem
+ * vê ordens de serviço enxerga também os check-ins de hoje.
  */
 export function MapaPage() {
   const canEdit = useCan("obras.write");
@@ -35,6 +37,9 @@ export function MapaPage() {
     () => (live ? withLivePositions(live.people, liveLocations ?? []) : undefined),
     [live, liveLocations]
   );
+  const canSeeOrders = useCan("ordens.read");
+  const orders = useQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
+  const visits = useMemo(() => (orders ? visitPins(orders.orders) : undefined), [orders]);
   const setLocation = useMutation(api.projects.setLocation);
   const updateProject = useMutation(api.projects.update);
   const locateByAddress = useMutation(api.projects.locateByAddress);
@@ -71,6 +76,7 @@ export function MapaPage() {
     <MapaWorkspace
       pins={pins}
       people={canSeeCrew ? people : null}
+      visits={canSeeOrders ? visits : null}
       now={now}
       showsLive={canSeeLive}
       canEdit={canEdit}
