@@ -71,6 +71,8 @@ export const identityTables = {
     // desconhecidos são ignorados pela política).
     permissionGrants: v.optional(v.array(v.string())),
     permissionDenials: v.optional(v.array(v.string())),
+    // Limita as linhas já permitidas no Chatwoot, inclusive para a diretoria.
+    whatsappInboxId: v.optional(v.number()),
     // Descontinuados: cargo e departamento. Nada grava nem lê estes campos
     // fora da migração, que também os apaga. Remover do schema no passo final.
     role: v.optional(userRoles),

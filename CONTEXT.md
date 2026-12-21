@@ -279,7 +279,9 @@ UI: "Linha". Code: `inboxId` (a Chatwoot inbox).
 One of RLP's WhatsApp numbers connected to Chatwoot (the company line and
 Lilian's); each conversation arrives on one line. Each user sees only the
 lines whose Chatwoot agent (matched by e-mail) is a member; a Chatwoot
-administrator or the `atendimentos.todas_linhas` permission sees all.
+administrator or the `atendimentos.todas_linhas` permission sees all by default.
+When set, `users.whatsappInboxId` limits those permissions to one line, even
+for administrators and directors. It never grants access to another line.
 Avoid: "caixa de entrada" in the UI (Chatwoot's word for it).
 
 ### Awaiting reply
