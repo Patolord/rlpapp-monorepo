@@ -54,6 +54,7 @@ export function ConversationList({
   selectedId,
   loading,
   onSelect,
+  inboxNames,
   hasMore,
   onLoadMore,
 }: {
@@ -61,6 +62,7 @@ export function ConversationList({
   selectedId: number | null;
   loading: boolean;
   onSelect: (conversation: Conversation) => void;
+  inboxNames: Map<number, string>;
   hasMore: boolean;
   onLoadMore: () => void;
 }) {
@@ -74,6 +76,8 @@ export function ConversationList({
         <ul>
           {conversations.map((conversation) => {
             const waiting = conversation.lastMessage?.messageType === "incoming";
+            const inboxName =
+              conversation.inboxId != null ? inboxNames.get(conversation.inboxId) : undefined;
             return (
               <li key={conversation.id}>
                 <button
@@ -94,6 +98,7 @@ export function ConversationList({
                   </div>
                   <p className="truncate text-xs text-slate-500">
                     {conversation.sender.phoneNumber ?? "Sem telefone"}
+                    {inboxName ? ` · ${inboxName}` : ""}
                   </p>
                   <p
                     className={cn(

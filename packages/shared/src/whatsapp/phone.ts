@@ -8,11 +8,21 @@ export function digitsOnly(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+/** Número com código de país explícito (`+` ou `00`) que não é o 55. */
+function isForeignNumber(phone: string): boolean {
+  const trimmed = phone.trim();
+  const digits = digitsOnly(trimmed);
+  const international = trimmed.startsWith("+") || digits.startsWith("00");
+  if (!international) return false;
+  return !(digits.startsWith("00") ? digits.slice(2) : digits).startsWith("55");
+}
+
 /**
  * Dígitos nacionais (DDD + número), sem o 55. `null` se não der para
  * reconhecer um celular ou fixo brasileiro.
  */
 export function nationalBrazilianDigits(phone: string): string | null {
+  if (isForeignNumber(phone)) return null;
   let digits = digitsOnly(phone);
   if (!digits) return null;
   if (digits.startsWith("00")) digits = digits.slice(2);
@@ -58,7 +68,9 @@ export function brazilianPhoneKeys(phone: string): string[] {
   const national = nationalBrazilianDigits(phone);
   if (!national) {
     const raw = digitsOnly(phone);
-    return raw ? [raw] : [];
+    if (!raw) return [];
+    // Estrangeiro só casa com ele mesmo, nunca com os dígitos de um número do Brasil.
+    return [isForeignNumber(phone) ? `+${raw.replace(/^00/, "")}` : raw];
   }
   const keys = new Set<string>();
   const add = (value: string) => {

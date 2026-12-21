@@ -162,11 +162,21 @@ export const getMetrics = atendimentosReadAction({
         waitingCount: 0,
         pendingCount: 0,
         byInbox: [],
+        partial: false,
       };
     }
     try {
-      const { openCount, waitingCount, pendingCount, byInbox } = await conversationMetrics();
-      return { configured: true, message: null, openCount, waitingCount, pendingCount, byInbox };
+      const { openCount, waitingCount, pendingCount, byInbox, partial } =
+        await conversationMetrics();
+      return {
+        configured: true,
+        message: null,
+        openCount,
+        waitingCount,
+        pendingCount,
+        byInbox,
+        partial,
+      };
     } catch (error) {
       return {
         configured: true,
@@ -175,6 +185,7 @@ export const getMetrics = atendimentosReadAction({
         waitingCount: 0,
         pendingCount: 0,
         byInbox: [],
+        partial: false,
       };
     }
   },

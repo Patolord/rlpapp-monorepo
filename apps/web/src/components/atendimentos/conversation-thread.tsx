@@ -28,11 +28,13 @@ function mergeMessages(current: Map<number, Message>, incoming: Message[]) {
 /** Montado com `key` igual ao ID da conversa: trocar de conversa recomeça o estado. */
 export function ConversationThread({
   conversation,
+  inboxName,
   canWrite,
   draft,
   onDraftChange,
 }: {
   conversation: Conversation;
+  inboxName: string | null;
   canWrite: boolean;
   draft: string;
   onDraftChange: (draft: string) => void;
@@ -57,17 +59,19 @@ export function ConversationThread({
   useEffect(() => {
     let cancelled = false;
     let first = true;
+    let generation = 0;
     const load = async (force: boolean) => {
       if (!force && document.visibilityState === "hidden") return;
+      const request = ++generation;
       try {
         const result = await listMessages({ conversationId: conversation.id });
-        if (cancelled) return;
+        if (cancelled || request !== generation) return;
         setById((current) => mergeMessages(current, result.messages));
         if (first) setHasOlder(result.hasOlder);
         first = false;
         setError(result.message);
       } catch (caught) {
-        if (cancelled) return;
+        if (cancelled || request !== generation) return;
         setError(getErrorMessage(caught, "Não foi possível carregar as mensagens."));
       } finally {
         if (!cancelled) setLoading(false);
@@ -123,6 +127,7 @@ export function ConversationThread({
         </p>
         <p className="text-xs text-slate-500">
           {conversation.sender.phoneNumber ?? "Sem telefone"}
+          {inboxName ? ` · recebida em ${inboxName}` : ""}
         </p>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-4">

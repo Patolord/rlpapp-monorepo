@@ -55,6 +55,10 @@ export function InboxWorkspace() {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
 
   const selectedId = selectedSnapshot?.id ?? null;
+  const inboxNames = useMemo(
+    () => new Map(inboxes.map((inbox) => [inbox.id, inbox.name])),
+    [inboxes]
+  );
   const selected = useMemo(
     () => conversations.find((row) => row.id === selectedId) ?? selectedSnapshot,
     [conversations, selectedId, selectedSnapshot]
@@ -86,11 +90,13 @@ export function InboxWorkspace() {
 
   useEffect(() => {
     let cancelled = false;
+    let generation = 0;
     const load = () => {
       if (document.visibilityState === "hidden") return;
+      const request = ++generation;
       getMetrics({})
         .then((result) => {
-          if (!cancelled) setMetrics(result);
+          if (!cancelled && request === generation) setMetrics(result);
         })
         .catch(() => {});
     };
@@ -104,10 +110,14 @@ export function InboxWorkspace() {
 
   useEffect(() => {
     let cancelled = false;
+    // Um polling pode começar antes do anterior responder; só a resposta do
+    // pedido mais recente vale.
+    let generation = 0;
     setLoadingList(true);
     const inboxId = inboxFilter === "all" ? undefined : Number(inboxFilter);
     const load = async (force: boolean) => {
       if (!force && document.visibilityState === "hidden") return;
+      const request = ++generation;
       try {
         const result = await listConversations({
           inboxId,
@@ -115,13 +125,16 @@ export function InboxWorkspace() {
           search: search.trim() || undefined,
           pages,
         });
-        if (cancelled) return;
+        if (cancelled || request !== generation) return;
         setConfigured(result.configured);
         setConfigMessage(result.message);
-        setConversations(result.conversations);
-        setHasMore(result.hasMore);
+        // Falha passageira do Chatwoot mantém a lista (e a conversa aberta) na tela.
+        if (!result.configured || result.message === null) {
+          setConversations(result.conversations);
+          setHasMore(result.hasMore);
+        }
       } catch (error) {
-        if (cancelled) return;
+        if (cancelled || request !== generation) return;
         setConfigured(true);
         setConfigMessage(getErrorMessage(error, "Não foi possível carregar as conversas."));
       } finally {
@@ -227,6 +240,7 @@ export function InboxWorkspace() {
           selectedId={selectedId}
           loading={loadingList}
           onSelect={setSelectedSnapshot}
+          inboxNames={inboxNames}
           hasMore={hasMore}
           onLoadMore={() => setPages((current) => current + 1)}
         />
@@ -234,6 +248,9 @@ export function InboxWorkspace() {
           <ConversationThread
             key={`conversa-${selected.id}`}
             conversation={selected}
+            inboxName={
+              selected.inboxId != null ? (inboxNames.get(selected.inboxId) ?? null) : null
+            }
             canWrite={canWrite}
             draft={drafts[selected.id] ?? ""}
             onDraftChange={(draft) =>

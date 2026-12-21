@@ -14,13 +14,18 @@ function isWaiting(conversation: ChatwootConversation): boolean {
 async function allOpenConversations() {
   const conversations: ChatwootConversation[] = [];
   let allCount: number | null = null;
+  let complete = false;
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const result = await listConversations({ status: "open", page });
     allCount ??= result.meta.allCount;
     conversations.push(...result.conversations);
-    if (result.conversations.length < CHATWOOT_CONVERSATIONS_PAGE_SIZE) break;
+    if (result.conversations.length < CHATWOOT_CONVERSATIONS_PAGE_SIZE) {
+      complete = true;
+      break;
+    }
   }
-  return { conversations, allCount };
+  const partial = !complete || (allCount !== null && allCount > conversations.length);
+  return { conversations, allCount, partial };
 }
 
 export async function conversationMetrics() {
@@ -61,5 +66,6 @@ export async function conversationMetrics() {
         waitingCount: counts.waitingCount,
       })),
     inboxes,
+    partial: open.partial,
   };
 }

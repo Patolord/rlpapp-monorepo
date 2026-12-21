@@ -101,6 +101,9 @@ export const metricsResultValidator = v.object({
   waitingCount: v.number(),
   pendingCount: v.number(),
   byInbox: v.array(metricsInboxValidator),
+  // true quando havia mais conversas abertas do que as varridas: "aguardando"
+  // e as contagens por linha cobrem só as mais recentes.
+  partial: v.boolean(),
 });
 
 export const customerSummaryValidator = v.object({

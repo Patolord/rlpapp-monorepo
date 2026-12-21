@@ -222,7 +222,12 @@ export async function getConversationContext(
   let matchedContactName: string | null = null;
   let matchedContactPhone: string | null = null;
 
-  const linkedCustomerId = link?.customerId ?? inherited?.customerId;
+  const linkedProjectId = link?.projectId ?? inherited?.projectId;
+  const linkedProject =
+    linkedProjectId != null ? await ctx.db.get("projects", linkedProjectId) : null;
+  // A obra pode ter mudado de cliente depois do vínculo; vale o cliente atual dela.
+  const linkedCustomerId =
+    linkedProject?.customerId ?? link?.customerId ?? inherited?.customerId;
   if (linkedCustomerId) {
     customer = await ctx.db.get("customers", linkedCustomerId);
   }
@@ -240,12 +245,8 @@ export async function getConversationContext(
   const projects = customer
     ? await listProjectsForCustomer(ctx, customer._id)
     : [];
-  const projectId =
-    link?.projectId ??
-    inherited?.projectId ??
-    (projects.length === 1 ? projects[0]._id : undefined);
   const selected =
-    projectId != null ? await ctx.db.get("projects", projectId) : null;
+    linkedProject ?? (linkedProjectId == null && projects.length === 1 ? (projects[0] ?? null) : null);
 
   return {
     link: link

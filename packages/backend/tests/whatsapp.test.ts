@@ -361,6 +361,52 @@ describe("WhatsApp / Chatwoot", () => {
     expect(manual.link?.phoneNormalized).toBe("5511985782307");
     expect(manual.customer?._id).toBe(otherCustomerId);
     expect(manual.history?.project._id).toBe(otherProjectId);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch("projects", otherProjectId, { customerId: phoneCustomerId });
+    });
+    const moved = await asEng.query(api.whatsapp.getContext, { chatwootConversationId: 202 });
+    expect(moved.customer?._id).toBe(phoneCustomerId);
+    expect(moved.projects.map((project) => project._id)).toContain(otherProjectId);
+  });
+
+  test("só sugere a obra quando é a única ativa do cliente", async () => {
+    const t = setup();
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    await t.run(async (ctx) => {
+      const customerId = await ctx.db.insert("customers", {
+        name: "Maria Silva",
+        nameNormalized: "maria silva",
+        phone: "11985782307",
+        active: true,
+        createdAt: Date.now(),
+      });
+      for (let index = 0; index < 60; index += 1) {
+        await ctx.db.insert("projects", {
+          name: `Obra arquivada ${index}`,
+          slug: `obra-arquivada-${index}`,
+          customerId,
+          status: "archived",
+          floors: [],
+          createdAt: Date.now(),
+        });
+      }
+      for (const name of ["Obra A", "Obra B"]) {
+        await ctx.db.insert("projects", {
+          name,
+          slug: name.toLowerCase().replace(" ", "-"),
+          customerId,
+          floors: [],
+          createdAt: Date.now(),
+        });
+      }
+    });
+    const context = await asEng.query(api.whatsapp.getContext, {
+      chatwootConversationId: 400,
+      phone: "+5511985782307",
+    });
+    expect(context.projects.map((project) => project.name).sort()).toEqual(["Obra A", "Obra B"]);
+    expect(context.history).toBeNull();
   });
 
   test("conta conversas abertas e aguardando retorno por linha", async () => {
@@ -391,7 +437,12 @@ describe("WhatsApp / Chatwoot", () => {
     });
     const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
     const metrics = await asEng.action(api.whatsapp.getMetrics, {});
-    expect(metrics).toMatchObject({ openCount: 2, waitingCount: 1, pendingCount: 1 });
+    expect(metrics).toMatchObject({
+      openCount: 2,
+      waitingCount: 1,
+      pendingCount: 1,
+      partial: false,
+    });
     expect(metrics.byInbox.find((row) => row.inboxId === 16)).toMatchObject({
       openCount: 1,
       waitingCount: 1,
@@ -401,6 +452,30 @@ describe("WhatsApp / Chatwoot", () => {
       openCount: 1,
       waitingCount: 0,
     });
+  });
+
+  test("marca as métricas como parciais quando há mais abertas que o varrido", async () => {
+    const t = setup();
+    stubChatwoot((url) => {
+      if (url.startsWith(`${CHATWOOT}/inboxes`)) return json({ payload: [] });
+      if (url.includes("status=open")) {
+        const page = Number(new URL(url).searchParams.get("page"));
+        return json({
+          data: {
+            meta: { all_count: 300 },
+            payload: Array.from({ length: 25 }, (_, index) => ({
+              ...conversationPayload,
+              id: page * 100 + index,
+            })),
+          },
+        });
+      }
+      if (url.includes("status=pending")) return json({ data: { payload: [] } });
+      return undefined;
+    });
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    const metrics = await asEng.action(api.whatsapp.getMetrics, {});
+    expect(metrics).toMatchObject({ openCount: 300, waitingCount: 250, partial: true });
   });
 
   test("busca obras pelo nome, inclusive antigas", async () => {

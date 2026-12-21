@@ -39,6 +39,14 @@ describe("telefone brasileiro", () => {
     expect(brazilianPhoneKeys("+55 11 93234-5678")).not.toContain("1132345678");
   });
 
+  test("número com outro código de país não vira brasileiro", () => {
+    expect(nationalBrazilianDigits("+79991234567")).toBeNull();
+    expect(phonesMatch("+79991234567", "+5579991234567")).toBe(false);
+    expect(phonesMatch("+79991234567", "79991234567")).toBe(false);
+    expect(phonesMatch("+1 (415) 555-0100", "0014155550100")).toBe(true);
+    expect(phonesMatch("79991234567", "+55 79 99123-4567")).toBe(true);
+  });
+
   test("ignora 00 e o zero do DDD", () => {
     expect(nationalBrazilianDigits("005511985782307")).toBe("11985782307");
     expect(nationalBrazilianDigits("011985782307")).toBe("11985782307");

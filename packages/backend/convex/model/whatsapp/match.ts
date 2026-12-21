@@ -5,6 +5,7 @@ import {
 } from "@rlpapp/shared/whatsapp/phone";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { isProjectArchived } from "../engineering/projects";
 
 const MATCH_SCAN_LIMIT = 3000;
 
@@ -72,9 +73,11 @@ export async function listProjectsForCustomer(
   ctx: QueryCtx,
   customerId: Id<"customers">
 ) {
+  // Lista completa: a obra só é sugerida sozinha quando é de fato a única ativa.
+  // eslint-disable-next-line @convex-dev/no-collect-in-query -- um cliente tem poucas dezenas de obras
   const projects = await ctx.db
     .query("projects")
     .withIndex("by_customer", (q) => q.eq("customerId", customerId))
-    .take(50);
-  return projects.filter((project) => project.archivedAt == null);
+    .collect();
+  return projects.filter((project) => !isProjectArchived(project));
 }
