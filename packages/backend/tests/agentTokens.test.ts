@@ -218,6 +218,11 @@ describe("tokens de agente", () => {
       asReadOnly.mutation(api.customers.create, { name: "Cliente" })
     ).rejects.toThrow(READ_ONLY_AGENT_TOKEN_MESSAGE);
 
+    // Marcar como lida altera o Chatwoot, mesmo usando a permissão de leitura.
+    await expect(
+      asReadOnly.action(api.whatsapp.markAccountConversationRead, { conversationId: 101 })
+    ).rejects.toThrow(READ_ONLY_AGENT_TOKEN_MESSAGE);
+
     const asFull = t.withIdentity(agentIdentity("eng1", full.id, "full_access"));
     const customerId = await asFull.mutation(api.customers.create, {
       name: "Cliente",

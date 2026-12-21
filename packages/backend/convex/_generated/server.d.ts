@@ -28,6 +28,10 @@ type Env = {
   readonly ANTHROPIC_API_KEY: string | undefined;
   readonly ANTHROPIC_BASE_URL: string | undefined;
   readonly API_JWT_PRIVATE_KEY: string | undefined;
+  readonly CHATWOOT_ACCOUNT_ID: string | undefined;
+  readonly CHATWOOT_API_TOKEN: string | undefined;
+  readonly CHATWOOT_BASE_URL: string | undefined;
+  readonly CHATWOOT_SEND_ENABLED: string | undefined;
   readonly CLERK_SECRET_KEY: string;
   readonly CLERK_WEBHOOK_SECRET: string | undefined;
   readonly EXPO_ACCESS_TOKEN: string | undefined;

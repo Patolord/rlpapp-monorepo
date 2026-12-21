@@ -230,6 +230,14 @@ import type * as model_sharepoint_files from "../model/sharepoint/files.js";
 import type * as model_sharepoint_graph from "../model/sharepoint/graph.js";
 import type * as model_sharepoint_libraries from "../model/sharepoint/libraries.js";
 import type * as model_sharepoint_trello from "../model/sharepoint/trello.js";
+import type * as model_whatsapp_client from "../model/whatsapp/client.js";
+import type * as model_whatsapp_context from "../model/whatsapp/context.js";
+import type * as model_whatsapp_conversations from "../model/whatsapp/conversations.js";
+import type * as model_whatsapp_links from "../model/whatsapp/links.js";
+import type * as model_whatsapp_match from "../model/whatsapp/match.js";
+import type * as model_whatsapp_metrics from "../model/whatsapp/metrics.js";
+import type * as model_whatsapp_scope from "../model/whatsapp/scope.js";
+import type * as model_whatsapp_validators from "../model/whatsapp/validators.js";
 import type * as notificationDigest from "../notificationDigest.js";
 import type * as notifications from "../notifications.js";
 import type * as payroll from "../payroll.js";
@@ -257,6 +265,7 @@ import type * as schema_identity from "../schema/identity.js";
 import type * as schema_inventory from "../schema/inventory.js";
 import type * as schema_notifications from "../schema/notifications.js";
 import type * as schema_procurement from "../schema/procurement.js";
+import type * as schema_whatsapp from "../schema/whatsapp.js";
 import type * as sharepoint from "../sharepoint.js";
 import type * as suppliers from "../suppliers.js";
 import type * as systems from "../systems.js";
@@ -289,6 +298,7 @@ import type * as timeClockSigning from "../timeClockSigning.js";
 import type * as towers from "../towers.js";
 import type * as userAdmin from "../userAdmin.js";
 import type * as users from "../users.js";
+import type * as whatsapp from "../whatsapp.js";
 
 import type {
   ApiFromModules,
@@ -519,6 +529,14 @@ declare const fullApi: ApiFromModules<{
   "model/sharepoint/graph": typeof model_sharepoint_graph;
   "model/sharepoint/libraries": typeof model_sharepoint_libraries;
   "model/sharepoint/trello": typeof model_sharepoint_trello;
+  "model/whatsapp/client": typeof model_whatsapp_client;
+  "model/whatsapp/context": typeof model_whatsapp_context;
+  "model/whatsapp/conversations": typeof model_whatsapp_conversations;
+  "model/whatsapp/links": typeof model_whatsapp_links;
+  "model/whatsapp/match": typeof model_whatsapp_match;
+  "model/whatsapp/metrics": typeof model_whatsapp_metrics;
+  "model/whatsapp/scope": typeof model_whatsapp_scope;
+  "model/whatsapp/validators": typeof model_whatsapp_validators;
   notificationDigest: typeof notificationDigest;
   notifications: typeof notifications;
   payroll: typeof payroll;
@@ -546,6 +564,7 @@ declare const fullApi: ApiFromModules<{
   "schema/inventory": typeof schema_inventory;
   "schema/notifications": typeof schema_notifications;
   "schema/procurement": typeof schema_procurement;
+  "schema/whatsapp": typeof schema_whatsapp;
   sharepoint: typeof sharepoint;
   suppliers: typeof suppliers;
   systems: typeof systems;
@@ -578,6 +597,7 @@ declare const fullApi: ApiFromModules<{
   towers: typeof towers;
   userAdmin: typeof userAdmin;
   users: typeof users;
+  whatsapp: typeof whatsapp;
 }>;
 
 /**

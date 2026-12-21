@@ -83,6 +83,8 @@ describe("acessos combináveis (roles)", () => {
       "estoque.entrada",
       "estoque.cadastro",
       "estoque.obras.write",
+      "atendimentos.read",
+      "atendimentos.write",
     ]);
     expect(me?.homeArea).toBe("compras");
     await expect(
@@ -215,6 +217,8 @@ describe("users.getCurrentUser", () => {
       "estoque.central.read",
       "estoque.entrada",
       "estoque.cadastro",
+      "atendimentos.read",
+      "atendimentos.write",
     ]);
 
     const asDirector = await withUser(t, { clerkId: "dir1", role: "director" });

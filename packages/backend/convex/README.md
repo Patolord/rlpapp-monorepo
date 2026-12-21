@@ -46,6 +46,8 @@ convex/
                         agent's memory)
     sharepoint/         Company files on SharePoint via Microsoft Graph: allowed
                         libraries and folders, Graph client, file operations
+    whatsapp/           WhatsApp inbox (Chatwoot): conversations, phone match,
+                        and the link to a customer/project
   lib/                  Cross-cutting infrastructure only: auth, rbac, audit,
                         accessErrors, domainErrors, apiCrypto, agentTokens,
                         takeoffAuth, clerkBackendApi

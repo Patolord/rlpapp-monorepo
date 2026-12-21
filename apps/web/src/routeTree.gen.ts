@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteRouteImport } from './routes/app/route'
+import { Route as AtendimentosRouteRouteImport } from './routes/atendimentos/route'
 import { Route as BackofficeRouteRouteImport } from './routes/backoffice/route'
 import { Route as ComprasRouteRouteImport } from './routes/compras/route'
 import { Route as ConfiguracoesRouteRouteImport } from './routes/configuracoes/route'
@@ -32,6 +33,7 @@ import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as SuporteRouteImport } from './routes/suporte'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AtendimentosIndexRouteImport } from './routes/atendimentos/index'
 import { Route as BackofficeIndexRouteImport } from './routes/backoffice/index'
 import { Route as ComprasIndexRouteImport } from './routes/compras/index'
 import { Route as ConfiguracoesIndexRouteImport } from './routes/configuracoes/index'
@@ -133,6 +135,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtendimentosRouteRoute = AtendimentosRouteRouteImport.update({
+  id: '/atendimentos',
+  path: '/atendimentos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BackofficeRouteRoute = BackofficeRouteRouteImport.update({
@@ -240,6 +247,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppRouteRoute,
+} as any)
+const AtendimentosIndexRoute = AtendimentosIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AtendimentosRouteRoute,
 } as any)
 const BackofficeIndexRoute = BackofficeIndexRouteImport.update({
   id: '/',
@@ -743,6 +755,7 @@ const QrOperadorObrasObraSlugEtiquetaTokenRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteRouteWithChildren
+  '/atendimentos': typeof AtendimentosRouteRouteWithChildren
   '/backoffice': typeof BackofficeRouteRouteWithChildren
   '/compras': typeof ComprasRouteRouteWithChildren
   '/configuracoes': typeof ConfiguracoesRouteRouteWithChildren
@@ -785,6 +798,7 @@ export interface FileRoutesByFullPath {
   '/takeoff': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app/': typeof AppIndexRoute
+  '/atendimentos/': typeof AtendimentosIndexRoute
   '/backoffice/': typeof BackofficeIndexRoute
   '/compras/': typeof ComprasIndexRoute
   '/configuracoes/': typeof ConfiguracoesIndexRoute
@@ -889,6 +903,7 @@ export interface FileRoutesByTo {
   '/takeoff': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app': typeof AppIndexRoute
+  '/atendimentos': typeof AtendimentosIndexRoute
   '/backoffice': typeof BackofficeIndexRoute
   '/compras': typeof ComprasIndexRoute
   '/configuracoes': typeof ConfiguracoesIndexRoute
@@ -962,6 +977,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRouteRouteWithChildren
+  '/atendimentos': typeof AtendimentosRouteRouteWithChildren
   '/backoffice': typeof BackofficeRouteRouteWithChildren
   '/compras': typeof ComprasRouteRouteWithChildren
   '/configuracoes': typeof ConfiguracoesRouteRouteWithChildren
@@ -1004,6 +1020,7 @@ export interface FileRoutesById {
   '/takeoff/_painel': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app/': typeof AppIndexRoute
+  '/atendimentos/': typeof AtendimentosIndexRoute
   '/backoffice/': typeof BackofficeIndexRoute
   '/compras/': typeof ComprasIndexRoute
   '/configuracoes/': typeof ConfiguracoesIndexRoute
@@ -1081,6 +1098,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/app'
+    | '/atendimentos'
     | '/backoffice'
     | '/compras'
     | '/configuracoes'
@@ -1123,6 +1141,7 @@ export interface FileRouteTypes {
     | '/takeoff'
     | '/takeoff/conectar'
     | '/app/'
+    | '/atendimentos/'
     | '/backoffice/'
     | '/compras/'
     | '/configuracoes/'
@@ -1227,6 +1246,7 @@ export interface FileRouteTypes {
     | '/takeoff'
     | '/takeoff/conectar'
     | '/app'
+    | '/atendimentos'
     | '/backoffice'
     | '/compras'
     | '/configuracoes'
@@ -1299,6 +1319,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/app'
+    | '/atendimentos'
     | '/backoffice'
     | '/compras'
     | '/configuracoes'
@@ -1341,6 +1362,7 @@ export interface FileRouteTypes {
     | '/takeoff/_painel'
     | '/takeoff/conectar'
     | '/app/'
+    | '/atendimentos/'
     | '/backoffice/'
     | '/compras/'
     | '/configuracoes/'
@@ -1417,6 +1439,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRouteRoute: typeof AppRouteRouteWithChildren
+  AtendimentosRouteRoute: typeof AtendimentosRouteRouteWithChildren
   BackofficeRouteRoute: typeof BackofficeRouteRouteWithChildren
   ComprasRouteRoute: typeof ComprasRouteRouteWithChildren
   ConfiguracoesRouteRoute: typeof ConfiguracoesRouteRouteWithChildren
@@ -1465,6 +1488,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/atendimentos': {
+      id: '/atendimentos'
+      path: '/atendimentos'
+      fullPath: '/atendimentos'
+      preLoaderRoute: typeof AtendimentosRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/backoffice': {
@@ -1613,6 +1643,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRouteRoute
+    }
+    '/atendimentos/': {
+      id: '/atendimentos/'
+      path: '/'
+      fullPath: '/atendimentos/'
+      preLoaderRoute: typeof AtendimentosIndexRouteImport
+      parentRoute: typeof AtendimentosRouteRoute
     }
     '/backoffice/': {
       id: '/backoffice/'
@@ -2273,6 +2310,17 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
   AppRouteRouteChildren,
 )
 
+interface AtendimentosRouteRouteChildren {
+  AtendimentosIndexRoute: typeof AtendimentosIndexRoute
+}
+
+const AtendimentosRouteRouteChildren: AtendimentosRouteRouteChildren = {
+  AtendimentosIndexRoute: AtendimentosIndexRoute,
+}
+
+const AtendimentosRouteRouteWithChildren =
+  AtendimentosRouteRoute._addFileChildren(AtendimentosRouteRouteChildren)
+
 interface BackofficeRouteRouteChildren {
   BackofficeIndexRoute: typeof BackofficeIndexRoute
   BackofficeClientesIndexRoute: typeof BackofficeClientesIndexRoute
@@ -2617,6 +2665,7 @@ const QrOperadorObrasObraSlugRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRouteRoute: AppRouteRouteWithChildren,
+  AtendimentosRouteRoute: AtendimentosRouteRouteWithChildren,
   BackofficeRouteRoute: BackofficeRouteRouteWithChildren,
   ComprasRouteRoute: ComprasRouteRouteWithChildren,
   ConfiguracoesRouteRoute: ConfiguracoesRouteRouteWithChildren,
