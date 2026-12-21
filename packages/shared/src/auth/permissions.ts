@@ -305,7 +305,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "atendimentos.write":
     "Enviar respostas pelo WhatsApp e vincular conversas a um cliente ou obra.",
   "atendimentos.todas_linhas":
-    "Vê as conversas de todas as linhas. Sem ela, cada pessoa vê só as linhas de que é membro no Chatwoot (achada pelo e-mail).",
+    "Permite ver todas as linhas, respeitando a linha de atendimento definida no cadastro. Administradores do Chatwoot também têm esse acesso.",
 };
 
 /** Agrupamento das permissões para telas de edição (Configurações → Usuários). */
