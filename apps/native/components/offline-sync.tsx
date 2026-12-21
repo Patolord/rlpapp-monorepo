@@ -33,6 +33,8 @@ import {
 } from "@/lib/punch-queue";
 import { notifyMissedNotSent } from "@/lib/punch-reminders";
 import { clockEvidenceForSend } from "@/lib/server-clock";
+import { listVisitsToSync, syncServiceVisits, visitSyncKey } from "@/lib/service-visit-sync";
+import { subscribeVisitSync } from "@/lib/service-visits";
 import { uploadPhotos } from "@/lib/upload-photos";
 import { getErrorMessage } from "@/lib/errors";
 
@@ -60,6 +62,9 @@ export function OfflineSync() {
   const generatePunchUploadUrl = useMutation(api.timeClockPunch.generatePhotoUploadUrl);
   const captureMaterial = useMutation(api.materialCaptures.capture);
   const generateCaptureUploadUrl = useMutation(api.materialCaptures.generateUploadUrl);
+  const checkInVisit = useMutation(api.serviceOrdersField.checkIn);
+  const completeVisit = useMutation(api.serviceOrdersField.complete);
+  const generateVisitUploadUrl = useMutation(api.serviceOrdersField.generateUploadUrl);
   const syncing = useRef(false);
   // Pedido de envio que chegou durante uma passada: roda mais uma no fim.
   const rerun = useRef(false);
@@ -232,6 +237,13 @@ export function OfflineSync() {
         }
       }
 
+      const visitApi = {
+        checkIn: checkInVisit,
+        complete: completeVisit,
+        generateUploadUrl: generateVisitUploadUrl,
+      };
+      if (currentUserId && !(await syncServiceVisits(currentUserId, visitApi, attempted, isOnline))) return;
+
       // Contagens do mesmo item no mesmo local sobem na ordem em que foram
       // feitas: se uma falha, as seguintes dele esperam (o modo "corrigir para
       // o contado" depende do saldo anterior).
@@ -287,13 +299,14 @@ export function OfflineSync() {
         const currentUserId = userId;
         const pendingIds = [
           ...(currentUserId ? await listPendingPunches(currentUserId) : []).map((p) => p.clientPunchId),
+          ...(currentUserId ? await listVisitsToSync(currentUserId) : []).map((v) => visitSyncKey(v) ?? v.clientId),
           ...(currentUserId ? await listPendingCaptures(currentUserId) : []).map((c) => c.clientId),
           ...(await listPendingRecords()).map((r) => r.id),
         ];
         if (pendingIds.some((id) => !attempted.has(id))) void runSyncRef.current();
       }
     }
-  }, [processRecord, processPunch, processCapture, userId]);
+  }, [processRecord, processPunch, processCapture, checkInVisit, completeVisit, generateVisitUploadUrl, userId]);
   useEffect(() => {
     runSyncRef.current = runSync;
   }, [runSync]);
@@ -311,12 +324,14 @@ export function OfflineSync() {
     const unsubscribeQueue = subscribeQueue(() => void runSync());
     const unsubscribePunches = subscribePunchQueue(() => void runSync());
     const unsubscribeCaptures = subscribeCaptureQueue(() => void runSync());
+    const unsubscribeVisits = subscribeVisitSync(() => void runSync());
 
     return () => {
       unsubscribeNet();
       unsubscribeQueue();
       unsubscribePunches();
       unsubscribeCaptures();
+      unsubscribeVisits();
     };
   }, [isAuthenticated, userId, runSync]);
 

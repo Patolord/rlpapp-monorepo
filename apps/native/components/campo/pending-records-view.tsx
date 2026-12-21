@@ -1,21 +1,33 @@
 import { useAuth } from "@clerk/expo";
-import { AlertTriangle, CheckCircle2, Clock, CloudUpload, RotateCw, Trash2, Wrench } from "lucide-react-native";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, CloudUpload, RotateCw, Trash2, Wrench } from "lucide-react-native";
+import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { StatusBadge } from "@/components/engenharia/status-badge";
-import { AppButton, Banner, ConfirmDialog, EmptyState, LoadingState, SectionTitle, Surface } from "@/components/ui";
+import { AppButton, Banner, ConfirmDialog, EmptyState, LoadingState, SectionTitle, Surface, useToast } from "@/components/ui";
 import { getMaintenanceLogTypeLabel } from "@rlpapp/shared/engenharia/equipment";
+import { SERVICE_ORDER_TYPE_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
 import { removePendingRecord, requestOfflineSync, type PendingRecord } from "@/lib/offline-queue";
 import { removePendingPunch, requestPunchSync, type PendingPunch } from "@/lib/punch-queue";
+import { isVisitSending } from "@/lib/service-visit-sync";
+import { removeVisit, requestVisitSync, visitPhotos, type ServiceVisit } from "@/lib/service-visits";
 import { colors, radius, space, type } from "@/lib/theme";
 import { useOnline } from "@/lib/use-online";
 import { usePendingPunches, usePendingRecords } from "@/lib/use-pending-records";
+import { useServiceVisits } from "@/lib/use-service-visits";
 
 type Discard =
   | { kind: "record"; id: string; label: string }
-  | { kind: "punch"; id: string; label: string };
+  | { kind: "punch"; id: string; label: string }
+  | { kind: "visit"; id: string; label: string };
+
+const DISCARD_TITLE: Record<Discard["kind"], string> = {
+  record: "Descartar este registro?",
+  punch: "Descartar esta marcação de ponto?",
+  visit: "Descartar esta visita?",
+};
 
 function when(ts: number): string {
   return new Date(ts).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -24,26 +36,32 @@ function when(ts: number): string {
 /** Pendentes (ficha C11): o que foi salvo no aparelho e ainda não subiu. */
 export function PendingRecordsView() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const toast = useToast();
   const online = useOnline();
   const { userId } = useAuth();
   const records = usePendingRecords();
   const punches = usePendingPunches(userId);
+  const visits = useServiceVisits(userId)?.filter((visit) => visit.finishedAt);
   const [discard, setDiscard] = useState<Discard | null>(null);
 
   function sendNow() {
     requestOfflineSync();
     requestPunchSync();
+    requestVisitSync();
   }
 
   async function confirmDiscard() {
     if (!discard) return;
     if (discard.kind === "record") await removePendingRecord(discard.id);
-    else await removePendingPunch(discard.id);
+    else if (discard.kind === "punch") await removePendingPunch(discard.id);
+    else if (isVisitSending(discard.id)) toast.error("A visita está sendo enviada agora.");
+    else await removeVisit(discard.id);
     setDiscard(null);
   }
 
-  if (records === undefined || punches === undefined) return <LoadingState />;
-  const total = records.length + punches.length;
+  if (records === undefined || punches === undefined || visits === undefined) return <LoadingState />;
+  const total = records.length + punches.length + visits.length;
 
   return (
     <View style={styles.screen}>
@@ -53,7 +71,7 @@ export function PendingRecordsView() {
             tone="success"
             icon={<CheckCircle2 size={28} color={colors.success} />}
             title="Nada esperando sinal"
-            description="Registros, cadastros e marcações de ponto feitos sem internet aparecem aqui até serem enviados."
+            description="Ordens de serviço, registros, cadastros e marcações de ponto feitos sem internet aparecem aqui até serem enviados."
             style={{ marginTop: space.xxl }}
           />
         ) : (
@@ -71,6 +89,22 @@ export function PendingRecordsView() {
               icon={<CloudUpload size={18} color={online ? colors.onPrimary : colors.controlDisabledText} />}
               onPress={sendNow}
             />
+
+            {visits.length > 0 ? (
+              <View style={styles.group}>
+                <SectionTitle title="Ordens de serviço" />
+                {visits.map((visit) => (
+                  <VisitCard
+                    key={visit.clientId}
+                    visit={visit}
+                    online={online}
+                    onOpen={() => router.push(`/os/visita/${visit.clientId}` as Href)}
+                    onRetry={sendNow}
+                    onDiscard={() => setDiscard({ kind: "visit", id: visit.clientId, label: `Visita em ${visit.customerName}` })}
+                  />
+                ))}
+              </View>
+            ) : null}
 
             {records.length > 0 ? (
               <View style={styles.group}>
@@ -107,7 +141,7 @@ export function PendingRecordsView() {
 
       <ConfirmDialog
         open={discard !== null}
-        title={discard?.kind === "punch" ? "Descartar esta marcação de ponto?" : "Descartar este registro?"}
+        title={DISCARD_TITLE[discard?.kind ?? "record"]}
         description={`${discard?.label ?? ""} sai do aparelho e não será enviado. Não dá para desfazer.`}
         confirmLabel="Descartar"
         destructive
@@ -168,6 +202,42 @@ function RecordCard({ record, online, onRetry, onDiscard }: { record: PendingRec
       </View>
       <Text style={styles.meta}>{meta.join(" · ")}</Text>
       <CardActions error={record.error} online={online} onRetry={onRetry} onDiscard={onDiscard} />
+    </Surface>
+  );
+}
+
+function VisitCard({
+  visit,
+  online,
+  onOpen,
+  onRetry,
+  onDiscard,
+}: {
+  visit: ServiceVisit;
+  online: boolean;
+  onOpen: () => void;
+  onRetry: () => void;
+  onDiscard: () => void;
+}) {
+  const photos = visitPhotos(visit).length;
+  const meta = [
+    SERVICE_ORDER_TYPE_LABELS[visit.type],
+    when(visit.checkIn.at),
+    photos > 0 ? `${photos} ${photos === 1 ? "foto" : "fotos"}` : null,
+  ].filter(Boolean);
+  return (
+    <Surface style={styles.card}>
+      <View style={styles.head}>
+        <View style={styles.tile}>
+          <ClipboardCheck size={18} color={colors.primary} />
+        </View>
+        <Text style={[type.bodyStrong, styles.title]} numberOfLines={2}>
+          {visit.customerName}
+        </Text>
+      </View>
+      <Text style={styles.meta}>{meta.join(" · ")}</Text>
+      {visit.error ? <AppButton label="Abrir e corrigir" variant="secondary" size="sm" onPress={onOpen} /> : null}
+      <CardActions error={visit.error} online={online} onRetry={onRetry} onDiscard={onDiscard} />
     </Surface>
   );
 }

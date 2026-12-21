@@ -1,6 +1,6 @@
 import { useClerk } from "@clerk/expo";
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Doc } from "@rlpapp/backend/convex/_generated/dataModel";
+import { can } from "@rlpapp/shared/auth/permissions";
 import { useMutation } from "convex/react";
 import Constants from "expo-constants";
 import { useRouter, type Href } from "expo-router";
@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Trash2,
   Warehouse,
+  Wrench,
 } from "lucide-react-native";
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -26,7 +27,7 @@ import { endLocationSharingOnSignOut } from "@/lib/location-sharing";
 import { hasBell } from "@/lib/notifications";
 import { unregisterStoredToken } from "@/lib/push";
 import { listPendingPunches } from "@/lib/punch-queue";
-import { PROFILE_LABEL, type Profile } from "@/lib/profile";
+import { PROFILE_LABEL, type CurrentUser, type Profile } from "@/lib/profile";
 import { colors, space, type } from "@/lib/theme";
 import { usePendingCount } from "@/lib/use-pending-records";
 
@@ -67,12 +68,12 @@ function initials(name: string) {
 }
 
 /** Aba Mais (ficha S10) e Conta do cliente (L5). */
-export function MaisScreen({ user, profile }: { user: Doc<"users">; profile: Profile }) {
+export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Profile }) {
   const router = useRouter();
   const { signOut } = useClerk();
   const unregisterPush = useMutation(api.notifications.unregisterPushToken);
   const stopLocationSharing = useMutation(api.timeClockLocation.stop);
-  const pendingRecords = usePendingCount();
+  const pendingRecords = usePendingCount(user.clerkId);
   const [confirm, setConfirm] = useState<null | { pending: number }>(null);
   const [leaving, setLeaving] = useState(false);
   const ic = (Icon: typeof Bell, color: string = colors.text) => <Icon size={20} color={color} strokeWidth={2} />;
@@ -89,6 +90,17 @@ export function MaisScreen({ user, profile }: { user: Doc<"users">; profile: Pro
       subtitle: "Materiais, fornecedores e preços (consulta)",
       icon: ic(Package),
       onPress: () => router.push("/(tabs)/compras/materiais" as Href),
+    });
+  }
+
+  // O técnico tem a aba OS; quem é do escritório e também atende entra por aqui.
+  if (profile !== "tecnico" && can(user, "ordens.campo")) {
+    outras.push({
+      key: "os",
+      title: "Ordens de serviço",
+      subtitle: "Suas visitas, check-in e formulários",
+      icon: ic(Wrench),
+      onPress: () => router.push("/os" as Href),
     });
   }
 

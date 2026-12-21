@@ -64,6 +64,8 @@ function StackLayout() {
       <Stack.Screen name="(auth)" />
       {/* App de campo (técnico): tudo dentro de uma obra. */}
       <Stack.Screen name="campo" />
+      {/* Ordens de serviço: visita, detalhe e conversa, para técnico e escritório. */}
+      <Stack.Screen name="os" />
       <Stack.Screen name="scanner" options={{ presentation: "fullScreenModal" }} />
       <Stack.Screen name="equipamento/[token]" options={{ headerShown: true }} />
       <Stack.Screen name="pendentes" options={{ headerShown: true }} />

@@ -1,0 +1,110 @@
+import { useAuth } from "@clerk/expo";
+import { api } from "@rlpapp/backend/convex/_generated/api";
+import { can } from "@rlpapp/shared/auth/permissions";
+import type { ServiceOrderType } from "@rlpapp/shared/manutencao/serviceOrders";
+import { useRouter, type Href } from "expo-router";
+import { useRef, useState } from "react";
+
+import { useToast } from "@/components/ui";
+import { getErrorMessage } from "@/lib/errors";
+import { useProfile } from "@/lib/profile";
+import { formForOrder } from "@/lib/service-visit-form";
+import { newVisitClientId, startVisit, type OpenServiceOrder, type ServiceVisit } from "@/lib/service-visits";
+import { useCachedQuery } from "@/lib/use-cached-query";
+import { readVisitPoint } from "@/lib/visit-point";
+
+/** Só quem atende OS consulta a agenda; o escritório chega aqui por um aviso. */
+function useServesOrders(): boolean {
+  const me = useProfile();
+  return me ? can(me.user, "ordens.campo") : false;
+}
+
+/** Agenda do técnico, com cópia no aparelho para abrir sem sinal. */
+export function useFieldAgenda() {
+  const { userId } = useAuth();
+  const serves = useServesOrders();
+  return useCachedQuery(
+    userId && serves ? `os-agenda:${userId}` : null,
+    api.serviceOrdersField.agenda,
+    serves ? {} : "skip"
+  );
+}
+
+/** Clientes e formulários, com cópia no aparelho para abrir uma OS sem sinal. */
+export function useFieldCatalog() {
+  const { userId } = useAuth();
+  const serves = useServesOrders();
+  return useCachedQuery(
+    userId && serves ? `os-catalogo:${userId}` : null,
+    api.serviceOrdersField.catalog,
+    serves ? {} : "skip"
+  );
+}
+
+export type NewOrder = Pick<ServiceVisit, "customerId" | "customerName" | "address"> & { type: ServiceOrderType };
+
+/** Check-in: marca hora e posição, guarda a visita no aparelho e abre o preenchimento. */
+export function useStartVisit() {
+  const { userId } = useAuth();
+  const router = useRouter();
+  const toast = useToast();
+  const { data: catalog } = useFieldCatalog();
+  const [starting, setStarting] = useState(false);
+  // Dois toques seguidos não abrem duas visitas.
+  const busy = useRef(false);
+
+  async function run(begin: (user: string) => Promise<ServiceVisit>) {
+    if (busy.current || !userId) return;
+    busy.current = true;
+    setStarting(true);
+    try {
+      const visit = await begin(userId);
+      if (!visit.checkInSent && visit.checkIn.lat === undefined) {
+        toast.show("Check-in feito sem a localização.");
+      }
+      router.replace(`/os/visita/${visit.clientId}` as Href);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Não foi possível guardar o check-in no aparelho."));
+    } finally {
+      busy.current = false;
+      setStarting(false);
+    }
+  }
+
+  function startOrder(order: OpenServiceOrder) {
+    return run(async (user) =>
+      startVisit({
+        // Visita já iniciada em outro aparelho: continua a mesma, com o check-in de lá.
+        clientId: order.clientId ?? newVisitClientId(),
+        checkIn: order.clientId && order.checkIn ? order.checkIn : await readVisitPoint(),
+        checkInSent: order.clientId !== null,
+        userId: user,
+        orderId: order._id,
+        orderNumber: order.number,
+        type: order.type,
+        customerId: order.customerId ?? undefined,
+        customerName: order.customerName,
+        address: order.address ?? undefined,
+        description: order.description ?? undefined,
+        formId: order.formId ?? undefined,
+        form: formForOrder(catalog?.forms ?? [], order.type, order.formId ?? undefined),
+        pmoc: order.pmoc ?? undefined,
+      })
+    );
+  }
+
+  function startNew(order: NewOrder) {
+    return run(async (user) =>
+      startVisit({
+        ...order,
+        clientId: newVisitClientId(),
+        userId: user,
+        checkIn: await readVisitPoint(),
+        checkInSent: false,
+        form: formForOrder(catalog?.forms ?? [], order.type, undefined),
+      })
+    );
+  }
+
+  return { starting, startOrder, startNew };
+}

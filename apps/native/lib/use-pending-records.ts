@@ -6,6 +6,7 @@ import {
   type PendingRecord,
 } from "@/lib/offline-queue";
 import { listPendingPunches, subscribePunchQueue, type PendingPunch } from "@/lib/punch-queue";
+import { useServiceVisits } from "@/lib/use-service-visits";
 
 /**
  * Registros da fila offline, atualizados sempre que a fila muda.
@@ -31,8 +32,11 @@ export function usePendingRecords(): PendingRecord[] | undefined {
   return records;
 }
 
-export function usePendingCount(): number {
-  return usePendingRecords()?.length ?? 0;
+/** Registros de campo e visitas de OS prontos no aparelho, esperando o envio. */
+export function usePendingCount(clerkUserId: string | null | undefined): number {
+  const records = usePendingRecords()?.length ?? 0;
+  const visits = useServiceVisits(clerkUserId)?.filter((visit) => visit.finishedAt).length ?? 0;
+  return records + visits;
 }
 
 /**
