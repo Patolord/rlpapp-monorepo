@@ -275,7 +275,7 @@ async function preparePurchaseOrder(
         .take(MAX_REPLACEMENTS_PER_ORDER);
       if (replacements.length >= MAX_REPLACEMENTS_PER_ORDER) {
         throw ruleViolation(
-          `A OC ${superseded.number} já tem ${MAX_REPLACEMENTS_PER_ORDER} substitutas: cancele ou exclua uma antes`
+          `A OC ${superseded.number} já tem ${MAX_REPLACEMENTS_PER_ORDER} substitutas: exclua uma em rascunho ou tire de uma delas a OC substituída (purchaseOrders:update com supersedesId: null) antes`
         );
       }
     }

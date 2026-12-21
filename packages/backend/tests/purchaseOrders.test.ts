@@ -549,13 +549,14 @@ describe("purchaseOrders: terceira revisão", () => {
   test("uma OC aceita até 20 substitutas, e a reemitida é achada entre elas", async () => {
     const { buyer } = await seed();
     const original = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    const drafts = [];
     for (let i = 0; i < 19; i++) {
-      await buyer.mutation(api.purchaseOrders.upsert, {
+      drafts.push(await buyer.mutation(api.purchaseOrders.upsert, {
         ...baseOrder,
         number: `26.381${String(i).padStart(2, "0")}CO`,
         status: "draft",
         supersedesId: original.purchaseOrderId,
-      });
+      }));
     }
     const issued = await buyer.mutation(api.purchaseOrders.upsert, {
       ...baseOrder,
@@ -574,6 +575,17 @@ describe("purchaseOrders: terceira revisão", () => {
         supersedesId: original.purchaseOrderId,
       })
     ).rejects.toThrow(/já tem 20 substitutas/);
+    // Tirar a referência de uma libera a vaga (cancelar não libera).
+    await buyer.mutation(api.purchaseOrders.update, {
+      purchaseOrderId: drafts[0]!.purchaseOrderId,
+      supersedesId: null,
+    });
+    await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      number: "26.38200CO",
+      status: "draft",
+      supersedesId: original.purchaseOrderId,
+    });
     // Reenviar a 20ª (já substituta) não esbarra no teto.
     await buyer.mutation(api.purchaseOrders.upsert, {
       ...baseOrder,
