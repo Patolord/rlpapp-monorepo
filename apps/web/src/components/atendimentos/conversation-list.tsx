@@ -75,7 +75,7 @@ export function ConversationList({
       ) : (
         <ul>
           {conversations.map((conversation) => {
-            const waiting = conversation.lastMessage?.messageType === "incoming";
+            const waiting = conversation.awaitingReply;
             const inboxName =
               conversation.inboxId != null ? inboxNames.get(conversation.inboxId) : undefined;
             return (

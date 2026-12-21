@@ -49,6 +49,7 @@ export const chatwootConversationValidator = v.object({
   createdAt: v.union(v.number(), v.null()),
   lastActivityAt: v.union(v.number(), v.null()),
   waitingSince: v.union(v.number(), v.null()),
+  awaitingReply: v.boolean(),
   // false fora da janela de 24 h do WhatsApp: só modelo aprovado sai.
   canReply: v.boolean(),
   sender: chatwootSenderValidator,
@@ -71,7 +72,6 @@ export const conversationListResultValidator = v.object({
 export const messagesResultValidator = v.object({
   configured: v.boolean(),
   message: v.union(v.string(), v.null()),
-  conversation: v.union(chatwootConversationValidator, v.null()),
   messages: v.array(chatwootMessageValidator),
   hasOlder: v.boolean(),
 });
@@ -82,12 +82,13 @@ export const inboxListResultValidator = v.object({
   inboxes: v.array(chatwootInboxValidator),
 });
 
-export const statusResultValidator = v.object({
-  configured: v.boolean(),
-  message: v.union(v.string(), v.null()),
-  baseUrl: v.string(),
-  accountId: v.string(),
-});
+export const conversationStatusFilterValidator = v.union(
+  v.literal("all"),
+  v.literal("open"),
+  v.literal("pending"),
+  v.literal("snoozed"),
+  v.literal("resolved")
+);
 
 export const metricsInboxValidator = v.object({
   inboxId: v.number(),
@@ -188,7 +189,7 @@ export const projectHistoryValidator = v.object({
   quotes: v.union(v.array(quoteSummaryValidator), v.null()),
   requests: v.union(v.array(requestSummaryValidator), v.null()),
   contractTotalCents: v.union(v.number(), v.null()),
-  receivedTotalCents: v.union(v.number(), v.null()),
+  paidTotalCents: v.union(v.number(), v.null()),
 });
 
 export const conversationLinkValidator = v.object({

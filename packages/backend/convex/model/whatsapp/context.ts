@@ -90,21 +90,24 @@ async function projectHistory(
   const customerName = await customerNameOf(ctx, project.customerId);
   const can = (permission: Permission) => hasPermission(user, permission);
 
-  const contracts = can("contratos.read")
+  // Só o lado do cliente: contratos de empreiteiro e as medições deles ficam de fora.
+  const clientContracts = (
+    // eslint-disable-next-line @convex-dev/no-collect-in-query -- uma obra tem poucas dezenas
+    await ctx.db
+      .query("contracts")
+      .withIndex("by_project", (q) => q.eq("projectId", project._id))
+      .collect()
+  ).filter((contract) => contract.direction !== "contractor_hire");
+  const clientContractIds = new Set(clientContracts.map((contract) => contract._id));
+  const contracts = can("contratos.read") ? clientContracts : null;
+  const medicoes = can("medicoes.read")
     ? (
         // eslint-disable-next-line @convex-dev/no-collect-in-query -- uma obra tem poucas dezenas
         await ctx.db
-          .query("contracts")
+          .query("medicoes")
           .withIndex("by_project", (q) => q.eq("projectId", project._id))
           .collect()
-      ).filter((contract) => contract.direction !== "contractor_hire")
-    : null;
-  const medicoes = can("medicoes.read")
-    ? // eslint-disable-next-line @convex-dev/no-collect-in-query -- uma obra tem poucas dezenas
-      await ctx.db
-        .query("medicoes")
-        .withIndex("by_project", (q) => q.eq("projectId", project._id))
-        .collect()
+      ).filter((row) => clientContractIds.has(row.contractId))
     : null;
   const takeoffs = can("suprimentos.read")
     ? // eslint-disable-next-line @convex-dev/no-collect-in-query -- uma obra tem poucas dezenas
@@ -191,12 +194,10 @@ async function projectHistory(
       })) ?? null,
     contractTotalCents:
       contracts?.reduce((sum, contract) => sum + contract.valueCents, 0) ?? null,
-    receivedTotalCents:
-      medicoes?.reduce(
-        (sum, row) =>
-          sum + (row.receivedCents ?? (row.status === "paga" ? row.amountCents : 0)),
-        0
-      ) ?? null,
+    // Mesma regra do "Pago" da tela de medições.
+    paidTotalCents:
+      medicoes?.reduce((sum, row) => sum + (row.status === "paga" ? row.amountCents : 0), 0) ??
+      null,
   };
 }
 
@@ -301,7 +302,7 @@ export async function getConversationContext(
         projectOption(project, customer?.name ?? null)
       )
     ),
-    history: selected && !selected.archivedAt ? await projectHistory(ctx, user, selected) : null,
+    history: selected && !isProjectArchived(selected) ? await projectHistory(ctx, user, selected) : null,
     access: { customerDetails: canSeeCustomerDetails, projects: canSeeProjects },
   };
 }

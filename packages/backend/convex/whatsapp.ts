@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { logAudit } from "./lib/audit";
+import { ruleViolation } from "./lib/domainErrors";
 import {
   atendimentosMutation,
   atendimentosQuery,
@@ -12,7 +13,6 @@ import {
 import { appErrorData } from "@rlpapp/shared/errors";
 import {
   chatwootConfig,
-  chatwootError,
   listInboxes,
   listMessages,
   sendMessage,
@@ -23,12 +23,12 @@ import { conversationMetrics } from "./model/whatsapp/metrics";
 import { conversationPages } from "./model/whatsapp/conversations";
 import {
   conversationContextValidator,
+  conversationStatusFilterValidator,
   inboxListResultValidator,
   conversationListResultValidator,
   messagesResultValidator,
   metricsResultValidator,
   projectOptionValidator,
-  statusResultValidator,
   chatwootMessageValidator,
 } from "./model/whatsapp/validators";
 
@@ -42,20 +42,6 @@ function chatwootFailureMessage(error: unknown, fallback: string) {
   if (data?.message) return data.message;
   return fallback;
 }
-
-export const getStatus = atendimentosReadAction({
-  args: {},
-  returns: statusResultValidator,
-  handler: async () => {
-    const config = chatwootConfig();
-    return {
-      configured: config.configured,
-      message: config.configured ? null : notConfiguredMessage(),
-      baseUrl: config.baseUrl,
-      accountId: config.accountId,
-    };
-  },
-});
 
 export const listAccountInboxes = atendimentosReadAction({
   args: {},
@@ -81,7 +67,7 @@ export const listAccountInboxes = atendimentosReadAction({
 export const listAccountConversations = atendimentosReadAction({
   args: {
     inboxId: v.optional(v.number()),
-    status: v.optional(v.string()),
+    status: v.optional(conversationStatusFilterValidator),
     search: v.optional(v.string()),
     pages: v.optional(v.number()),
   },
@@ -121,7 +107,6 @@ export const listAccountMessages = atendimentosReadAction({
       return {
         configured: false,
         message: notConfiguredMessage(),
-        conversation: null,
         messages: [],
         hasOlder: false,
       };
@@ -133,7 +118,6 @@ export const listAccountMessages = atendimentosReadAction({
       return {
         configured: true,
         message: chatwootFailureMessage(error, "Não foi possível carregar as mensagens."),
-        conversation: null,
         messages: [],
         hasOlder: false,
       };
@@ -147,7 +131,7 @@ export const sendAccountMessage = atendimentosWriteAction({
   handler: async (ctx, args) => {
     const content = args.content.trim();
     if (!content) {
-      throw chatwootError("CHATWOOT_ERROR", "Escreva a mensagem antes de enviar.");
+      throw ruleViolation("Escreva a mensagem antes de enviar.");
     }
     const sent = await sendMessage(args.conversationId, content);
     await ctx.runMutation(internal.whatsapp.recordSent, {

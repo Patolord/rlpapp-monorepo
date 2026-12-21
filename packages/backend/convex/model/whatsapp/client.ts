@@ -120,6 +120,8 @@ export type ChatwootConversation = {
   createdAt: number | null;
   lastActivityAt: number | null;
   waitingSince: number | null;
+  /** Aberta e com a última palavra do cliente: quem atende deve uma resposta. */
+  awaitingReply: boolean;
   canReply: boolean;
   sender: ChatwootSender;
   lastMessage: ChatwootMessage | null;
@@ -206,19 +208,30 @@ function parseConversation(value: unknown): ChatwootConversation | null {
   const id = asNumber(row?.id);
   if (id === null) return null;
   const meta = asRecord(row?.meta);
-  const messages = asArray(row?.messages).map(parseMessage).filter((item): item is ChatwootMessage => item !== null);
-  const lastFromList = messages.length > 0 ? messages[messages.length - 1] : null;
+  // `messages` traz só a última mensagem, que pode ser atividade ("conversa
+  // atribuída a ..."); `last_non_activity_message` é a última de verdade.
+  const listed = asArray(row?.messages)
+    .map(parseMessage)
+    .filter((item): item is ChatwootMessage => item !== null && item.messageType !== "activity");
+  const lastMessage =
+    parseMessage(row?.last_non_activity_message) ?? listed[listed.length - 1] ?? null;
+  const status = asString(row?.status) ?? "open";
+  // O Chatwoot manda 0 quando ninguém está esperando.
+  const waitingSince = chatwootTimestamp(row?.waiting_since) || null;
   return {
     id,
     inboxId: asNumber(row?.inbox_id),
-    status: asString(row?.status) ?? "open",
+    status,
     unreadCount: asNumber(row?.unread_count) ?? 0,
     createdAt: chatwootTimestamp(row?.created_at),
     lastActivityAt: chatwootTimestamp(row?.last_activity_at) ?? chatwootTimestamp(row?.timestamp),
-    waitingSince: chatwootTimestamp(row?.waiting_since),
+    waitingSince,
+    awaitingReply:
+      status === "open" &&
+      (waitingSince !== null || (lastMessage?.messageType === "incoming" && !lastMessage.private)),
     canReply: row?.can_reply !== false,
     sender: parseSender(meta?.sender ?? row?.meta),
-    lastMessage: lastFromList,
+    lastMessage,
   };
 }
 
@@ -400,7 +413,6 @@ export async function listMessages(
   conversationId: number,
   before?: number
 ): Promise<{
-  conversation: ChatwootConversation | null;
   messages: ChatwootMessage[];
   hasOlder: boolean;
 }> {
@@ -409,21 +421,14 @@ export async function listMessages(
   });
   const record = asRecord(parsed);
   const payload = record?.payload;
-  let messagesRaw: unknown[] = [];
-  let conversationRaw: unknown = null;
-  if (Array.isArray(payload)) {
-    messagesRaw = payload;
-  } else {
-    const payloadRecord = asRecord(payload);
-    messagesRaw = asArray(payloadRecord?.messages ?? record?.messages);
-    conversationRaw = payloadRecord ?? record;
-  }
+  const messagesRaw = Array.isArray(payload)
+    ? payload
+    : asArray(asRecord(payload)?.messages ?? record?.messages);
   const messages = messagesRaw
     .map(parseMessage)
     .filter((item): item is ChatwootMessage => item !== null)
     .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
   return {
-    conversation: parseConversation(conversationRaw),
     messages,
     hasOlder: messagesRaw.length >= CHATWOOT_MESSAGES_PAGE_SIZE,
   };

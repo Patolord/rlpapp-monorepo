@@ -4,6 +4,7 @@ import {
   canonicalBrazilianPhone,
   digitsOnly,
   nationalBrazilianDigits,
+  phoneNumbersIn,
   phonesMatch,
 } from "../src/whatsapp/phone";
 
@@ -45,6 +46,18 @@ describe("telefone brasileiro", () => {
     expect(phonesMatch("+79991234567", "79991234567")).toBe(false);
     expect(phonesMatch("+1 (415) 555-0100", "0014155550100")).toBe(true);
     expect(phonesMatch("79991234567", "+55 79 99123-4567")).toBe(true);
+  });
+
+  test("acha cada número de um campo com mais de um ou com ramal", () => {
+    expect(phoneNumbersIn("(11) 3333-4444 / 98578-2307")).toEqual([
+      "(11) 3333-4444",
+      "11985782307",
+    ]);
+    expect(phonesMatch("(11) 3333-4444 / 98578-2307", "+5511985782307")).toBe(true);
+    expect(phonesMatch("11 3333-4444 e 11 98578-2307", "11985782307")).toBe(true);
+    expect(phonesMatch("(11) 3234-5678 ramal 12", "551132345678")).toBe(true);
+    expect(phonesMatch("(11) 3234-5678 r. 12", "+55 11 3234-5678")).toBe(true);
+    expect(phonesMatch("(11) 3333-4444; (21) 98888-7777", "11988887777")).toBe(false);
   });
 
   test("ignora 00 e o zero do DDD", () => {

@@ -48,6 +48,8 @@ export function ConversationThread({
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  // Só acompanha mensagens novas quem já está no fim; quem subiu para ler fica onde está.
+  const followNewest = useRef(true);
 
   const messages = useMemo(
     () => [...byId.values()].sort((a, b) => a.id - b.id),
@@ -87,7 +89,9 @@ export function ConversationThread({
   }, [conversation.id, listMessages]);
 
   useEffect(() => {
-    if (newestId !== null) bottomRef.current?.scrollIntoView({ block: "end" });
+    if (newestId !== null && followNewest.current) {
+      bottomRef.current?.scrollIntoView({ block: "end" });
+    }
   }, [newestId]);
 
   async function onLoadOlder() {
@@ -111,6 +115,7 @@ export function ConversationThread({
     setSending(true);
     try {
       const sent = await sendMessage({ conversationId: conversation.id, content });
+      followNewest.current = true;
       setById((current) => mergeMessages(current, [sent]));
       onDraftChange("");
     } catch (caught) {
@@ -131,7 +136,13 @@ export function ConversationThread({
           {inboxName ? ` · recebida em ${inboxName}` : ""}
         </p>
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-4">
+      <div
+        className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-4"
+        onScroll={(event) => {
+          const box = event.currentTarget;
+          followNewest.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+        }}
+      >
         {hasOlder ? (
           <div className="flex justify-center">
             <Button
@@ -175,7 +186,7 @@ export function ConversationThread({
               !canWrite
                 ? "Sem permissão para responder"
                 : conversation.canReply
-                  ? "Escreva a resposta…"
+                  ? "Escreva a resposta..."
                   : "Resposta livre indisponível nesta conversa"
             }
             disabled={!canSend || sending}

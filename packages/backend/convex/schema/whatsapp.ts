@@ -18,7 +18,5 @@ export const whatsappTables = {
   })
     .index("by_conversation", ["chatwootConversationId"])
     .index("by_contact", ["chatwootContactId"])
-    .index("by_phone", ["phoneNormalized"])
-    .index("by_customer", ["customerId"])
-    .index("by_project", ["projectId"]),
+    .index("by_phone", ["phoneNormalized"]),
 };

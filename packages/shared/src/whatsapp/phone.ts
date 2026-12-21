@@ -86,9 +86,34 @@ export function brazilianPhoneKeys(phone: string): string[] {
   return [...keys];
 }
 
+const EXTENSION = /\b(?:ramal|ram|ext|r)\b\.?\s*:?\s*\d+/gi;
+
+/**
+ * Os números de um campo de telefone escrito à mão: "(11) 3333-4444 / 98888-7777",
+ * "11 3333-4444 ramal 12". O ramal sai; o número sem DDD herda o DDD do anterior.
+ */
+export function phoneNumbersIn(value: string): string[] {
+  const numbers: string[] = [];
+  let areaCode: string | null = null;
+  for (const piece of value.split(/[/,;|\n]|\s+(?:e|ou)\s+/i)) {
+    const phone = piece.replace(EXTENSION, "").trim();
+    const digits = digitsOnly(phone);
+    if (!digits) continue;
+    if (areaCode && (digits.length === 8 || digits.length === 9) && !phone.startsWith("+")) {
+      numbers.push(`${areaCode}${digits}`);
+      continue;
+    }
+    numbers.push(phone);
+    areaCode = nationalBrazilianDigits(phone)?.slice(0, 2) ?? null;
+  }
+  return numbers;
+}
+
 export function phonesMatch(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;
-  const keysA = new Set(brazilianPhoneKeys(a));
+  const keysA = new Set(phoneNumbersIn(a).flatMap(brazilianPhoneKeys));
   if (keysA.size === 0) return false;
-  return brazilianPhoneKeys(b).some((key) => keysA.has(key));
+  return phoneNumbersIn(b)
+    .flatMap(brazilianPhoneKeys)
+    .some((key) => keysA.has(key));
 }

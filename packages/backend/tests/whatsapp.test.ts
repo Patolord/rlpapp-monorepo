@@ -71,9 +71,9 @@ describe("WhatsApp / Chatwoot", () => {
     delete process.env.CHATWOOT_API_TOKEN;
     const t = setup();
     const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
-    const status = await asEng.action(api.whatsapp.getStatus, {});
-    expect(status.configured).toBe(false);
-    expect(status.message).toMatch(/CHATWOOT_API_TOKEN/);
+    const inboxes = await asEng.action(api.whatsapp.listAccountInboxes, {});
+    expect(inboxes.configured).toBe(false);
+    expect(inboxes.message).toMatch(/CHATWOOT_API_TOKEN/);
     const list = await asEng.action(api.whatsapp.listAccountConversations, {});
     expect(list.configured).toBe(false);
     expect(list.conversations).toEqual([]);
@@ -128,7 +128,23 @@ describe("WhatsApp / Chatwoot", () => {
         });
       }
       if (url.startsWith(`${CHATWOOT}/conversations`)) {
-        return json({ data: { payload: [conversationPayload], meta: { all_count: 1 } } });
+        const answered = {
+          ...conversationPayload,
+          id: 102,
+          waiting_since: 0,
+          // A última de `messages` é atividade; a de verdade vem à parte.
+          messages: [{ id: 21, content: "Conversa atribuída", message_type: 2, created_at: 5 }],
+          last_non_activity_message: {
+            id: 20,
+            content: "Já agendamos",
+            message_type: 1,
+            created_at: 4,
+            private: false,
+          },
+        };
+        return json({
+          data: { payload: [conversationPayload, answered], meta: { all_count: 2 } },
+        });
       }
       return undefined;
     });
@@ -142,6 +158,13 @@ describe("WhatsApp / Chatwoot", () => {
       inboxId: 16,
       sender: { name: "Maria Silva", phoneNumber: "+5511985782307" },
       lastMessage: { messageType: "incoming" },
+      awaitingReply: true,
+    });
+    expect(list.conversations[1]).toMatchObject({
+      id: 102,
+      waitingSince: null,
+      awaitingReply: false,
+      lastMessage: { id: 20, content: "Já agendamos" },
     });
     expect(list.hasMore).toBe(false);
     const thread = await asEng.action(api.whatsapp.listAccountMessages, { conversationId: 101 });
@@ -273,6 +296,9 @@ describe("WhatsApp / Chatwoot", () => {
     );
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ recordId: "101:11", action: "create" });
+    await expect(
+      asEng.action(api.whatsapp.sendAccountMessage, { conversationId: 101, content: "   " })
+    ).rejects.toThrow("Escreva a mensagem antes de enviar.");
     const asQr = await withUser(t, { clerkId: "qr1", roles: ["qr_operator"] });
     await expect(asQr.action(api.whatsapp.listAccountConversations, {})).rejects.toThrow(
       "atendimentos do WhatsApp"
@@ -379,6 +405,9 @@ describe("WhatsApp / Chatwoot", () => {
       return { phoneCustomerId, otherCustomerId, otherProjectId };
     });
 
+    await expect(
+      asEng.mutation(api.whatsapp.link, { chatwootConversationId: 202, phone: "+5511985782307" })
+    ).rejects.toThrow(/Escolha a obra/);
     await asEng.mutation(api.whatsapp.link, {
       chatwootConversationId: 202,
       phone: "+5511985782307",
@@ -619,6 +648,24 @@ describe("WhatsApp / Chatwoot", () => {
           createdAt: index,
         });
       }
+      const hireId = await ctx.db.insert("contracts", {
+        projectId,
+        direction: "contractor_hire",
+        title: "Empreiteiro",
+        valueCents: 999_00,
+        createdAt: 0,
+      });
+      await ctx.db.insert("medicoes", {
+        projectId,
+        contractId: hireId,
+        sequence: 1,
+        basis: "valor_fixo",
+        amountCents: 999_00,
+        status: "paga",
+        referenceDate: 99,
+        createdBy: user!._id,
+        createdAt: 99,
+      });
       await ctx.db.insert("whatsappConversationLinks", {
         chatwootConversationId: 300,
         projectId,
@@ -629,7 +676,7 @@ describe("WhatsApp / Chatwoot", () => {
 
     const full = await asEng.query(api.whatsapp.getContext, { chatwootConversationId: 300 });
     expect(full.history?.contractTotalCents).toBe(25 * 100_00);
-    expect(full.history?.receivedTotalCents).toBe(25 * 40_00);
+    expect(full.history?.paidTotalCents).toBe(25 * 40_00);
     expect(full.history?.contracts?.length).toBeLessThan(25);
     expect(full.history?.contracts?.[0]?.title).toBe("Contrato 24");
 
@@ -640,7 +687,7 @@ describe("WhatsApp / Chatwoot", () => {
     expect(limited.history?.contracts).toBeNull();
     expect(limited.history?.medicoes).toBeNull();
     expect(limited.history?.contractTotalCents).toBeNull();
-    expect(limited.history?.receivedTotalCents).toBeNull();
+    expect(limited.history?.paidTotalCents).toBeNull();
     expect(limited.history?.takeoffs).toEqual([]);
   });
 });

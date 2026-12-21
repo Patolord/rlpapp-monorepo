@@ -52,7 +52,7 @@ domain's model functions.
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
-| `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot e o vínculo com cliente e obra | engineering |
+| `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot e o vínculo com cliente e obra | engineering, contracts, procurement, inventory |
 
 Every domain may use `kernel`; `kernel` uses none. Cross-cutting
 infrastructure (auth, permissions, audit, errors, crypto) lives in `convex/lib/`
@@ -273,6 +273,17 @@ conversation (`open`, `pending`, `snoozed`, `resolved`) stay in Chatwoot;
 this table only stores the link. The phone is normalized to Brazilian
 E.164 digits (`55` + DDD + number) for matching.
 Avoid: ticket, chat session (the AI assistant's).
+
+### WhatsApp line
+UI: "Linha". Code: `inboxId` (a Chatwoot inbox).
+One of RLP's WhatsApp numbers connected to Chatwoot (the company line and
+Lilian's); each conversation arrives on one line.
+Avoid: "caixa de entrada" in the UI (Chatwoot's word for it).
+
+### Awaiting reply
+UI: "Aguardando retorno". Code: `awaitingReply`.
+An open conversation whose last word is the customer's (Chatwoot's
+`waiting_since`, or the last message is incoming): the office owes an answer.
 
 ## Contracts
 

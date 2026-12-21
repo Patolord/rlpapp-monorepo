@@ -5,12 +5,6 @@ import { CHATWOOT_CONVERSATIONS_PAGE_SIZE, listConversations, listInboxes } from
 // contar quem aguarda retorno.
 const MAX_PAGES = 10;
 
-function isWaiting(conversation: ChatwootConversation): boolean {
-  if (conversation.status !== "open") return false;
-  if (conversation.waitingSince) return true;
-  return conversation.lastMessage?.messageType === "incoming";
-}
-
 async function allOpenConversations() {
   const conversations: ChatwootConversation[] = [];
   let allCount: number | null = null;
@@ -47,7 +41,7 @@ export async function conversationMetrics() {
     if (conversation.status !== "open") continue;
     const bucket = ensure(conversation.inboxId ?? 0);
     bucket.openCount += 1;
-    if (isWaiting(conversation)) {
+    if (conversation.awaitingReply) {
       waitingCount += 1;
       bucket.waitingCount += 1;
     }
@@ -65,7 +59,6 @@ export async function conversationMetrics() {
         openCount: counts.openCount,
         waitingCount: counts.waitingCount,
       })),
-    inboxes,
     partial: open.partial,
   };
 }

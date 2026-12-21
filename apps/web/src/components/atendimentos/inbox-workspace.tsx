@@ -1,5 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { FunctionReturnType } from "convex/server";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useAction, useQuery } from "convex/react";
 import { MessageCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -19,6 +19,9 @@ import {
 } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
 
+type StatusFilter = NonNullable<
+  FunctionArgs<typeof api.whatsapp.listAccountConversations>["status"]
+>;
 type Conversation = FunctionReturnType<
   typeof api.whatsapp.listAccountConversations
 >["conversations"][number];
@@ -44,7 +47,7 @@ export function InboxWorkspace() {
   const [loadingList, setLoadingList] = useState(true);
 
   const [inboxFilter, setInboxFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("open");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
   const [search, setSearch] = useState("");
   const [searchDraft, setSearchDraft] = useState("");
   const [pages, setPages] = useState(1);
@@ -190,7 +193,7 @@ export function InboxWorkspace() {
             onValueChange={(value) => changeFilter(() => setInboxFilter(value))}
           >
             <SelectTrigger className="w-[240px] bg-white">
-              <SelectValue placeholder="Caixa de entrada" />
+              <SelectValue placeholder="Linha" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas as linhas</SelectItem>
@@ -204,7 +207,7 @@ export function InboxWorkspace() {
           </Select>
           <Select
             value={statusFilter}
-            onValueChange={(value) => changeFilter(() => setStatusFilter(value))}
+            onValueChange={(value) => changeFilter(() => setStatusFilter(value as StatusFilter))}
           >
             <SelectTrigger className="w-[160px] bg-white">
               <SelectValue placeholder="Status" />

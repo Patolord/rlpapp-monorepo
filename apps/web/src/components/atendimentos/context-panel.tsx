@@ -83,7 +83,7 @@ export function ContextPanel({
   async function unbind() {
     try {
       await unlinkConversation({ chatwootConversationId: current.id });
-      toast.success("Vínculo removido.");
+      toast.success("Vínculo removido: o cliente volta a ser identificado pelo telefone.");
     } catch (error) {
       toast.error(getErrorMessage(error, "Não foi possível desvincular."));
     }
@@ -264,13 +264,13 @@ function ProjectDossier({
 }) {
   return (
     <div className="space-y-4 border-t border-slate-100 pt-4">
-      {history.contractTotalCents !== null || history.receivedTotalCents !== null ? (
+      {history.contractTotalCents !== null || history.paidTotalCents !== null ? (
         <section className="grid grid-cols-2 gap-2">
           {history.contractTotalCents !== null ? (
             <Stat label="Contratos" value={formatCurrency(history.contractTotalCents)} />
           ) : null}
-          {history.receivedTotalCents !== null ? (
-            <Stat label="Recebido" value={formatCurrency(history.receivedTotalCents)} />
+          {history.paidTotalCents !== null ? (
+            <Stat label="Medições pagas" value={formatCurrency(history.paidTotalCents)} />
           ) : null}
         </section>
       ) : null}
