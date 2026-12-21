@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
-import { useAction, useQuery } from "convex/react";
+import { useAction } from "convex/react";
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -98,17 +98,6 @@ export function InboxWorkspace() {
   const selected = useMemo(
     () => conversations.find((row) => row.id === selectedId) ?? selectedSnapshot,
     [conversations, selectedId, selectedSnapshot]
-  );
-
-  const context = useQuery(
-    api.whatsapp.getContext,
-    selected
-      ? {
-          chatwootConversationId: selected.id,
-          chatwootContactId: selected.sender.id ?? undefined,
-          phone: selected.sender.phoneNumber ?? undefined,
-        }
-      : "skip"
   );
 
   useEffect(() => {
@@ -340,7 +329,6 @@ export function InboxWorkspace() {
             <ContextPanel
               key={`contexto-${selected.id}`}
               conversation={selected}
-              context={context}
               canWrite={canWrite}
               onClose={() => setContactChoice(false)}
             />

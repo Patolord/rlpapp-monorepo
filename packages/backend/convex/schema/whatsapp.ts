@@ -8,6 +8,7 @@ export const whatsappTables = {
   // cliente achado só pelo telefone não é gravado: é calculado na consulta.
   whatsappConversationLinks: defineTable({
     chatwootConversationId: v.number(),
+    chatwootInboxId: v.optional(v.number()),
     chatwootContactId: v.optional(v.number()),
     phoneNormalized: v.optional(v.string()),
     customerId: v.optional(v.id("customers")),

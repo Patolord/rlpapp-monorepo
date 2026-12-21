@@ -119,10 +119,27 @@ async function inboxOfConversation(conversationId: number): Promise<number | nul
 export async function requireConversationInScope(scope: InboxScope, conversationId: number) {
   if (scope.kind === "all") return;
   if (scope.kind === "none") throw forbidden(scope.message, "atendimentos.read");
-  if (!scopeAllowsInbox(scope, await inboxOfConversation(conversationId))) {
+  assertInbox(scope, await inboxOfConversation(conversationId));
+}
+
+function assertInbox(scope: InboxScope, inboxId: number | null) {
+  if (!scopeAllowsInbox(scope, inboxId)) {
     throw forbidden(
       "Esta conversa é de uma linha que você não atende no Chatwoot.",
       "atendimentos.todas_linhas"
     );
   }
+}
+
+/** O painel e os vínculos usam o remetente informado pelo Chatwoot, nunca pelo navegador. */
+export async function scopedContact(scope: InboxScope, conversationId: number) {
+  if (scope.kind === "none") throw forbidden(scope.message, "atendimentos.read");
+  const { inboxId, sender } = await getConversation(conversationId);
+  assertInbox(scope, inboxId);
+  return {
+    chatwootConversationId: conversationId,
+    chatwootInboxId: inboxId ?? undefined,
+    chatwootContactId: sender.id ?? undefined,
+    phone: sender.phoneNumber ?? undefined,
+  };
 }

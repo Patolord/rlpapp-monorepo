@@ -368,7 +368,7 @@ export async function listInboxMemberIds(inboxId: number): Promise<number[]> {
 
 export async function getConversation(conversationId: number): Promise<ChatwootConversation> {
   const conversation = parseConversation(await chatwootFetch(`/conversations/${conversationId}`));
-  if (!conversation) {
+  if (!conversation || conversation.id !== conversationId) {
     throw chatwootError("CHATWOOT_ERROR", "O Chatwoot não devolveu a conversa.");
   }
   return conversation;

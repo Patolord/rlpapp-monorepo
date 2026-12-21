@@ -9,10 +9,10 @@ import {
   TAKEOFF_STATUS_LABELS,
 } from "@rlpapp/shared/whatsapp/labels";
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Building2, Link2Off, Search, X } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -30,18 +30,48 @@ type Context = FunctionReturnType<typeof api.whatsapp.getContext> | undefined;
 
 export function ContextPanel({
   conversation,
-  context,
   canWrite,
   onClose,
 }: {
   conversation: Conversation;
-  context: Context;
   canWrite: boolean;
   onClose: () => void;
 }) {
-  const linkConversation = useMutation(api.whatsapp.link);
-  const unlinkConversation = useMutation(api.whatsapp.unlink);
+  const linkConversation = useAction(api.whatsapp.link);
+  const unlinkConversation = useAction(api.whatsapp.unlink);
+  const getContext = useAction(api.whatsapp.getContext);
+  const [context, setContext] = useState<Context>();
+  const [contextError, setContextError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState("");
+  const chatwootConversationId = conversation.id;
+
+  // A action confirma a linha no Chatwoot. Atualiza ao vincular e enquanto o painel estiver aberto.
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number;
+    async function refresh() {
+      try {
+        if (document.visibilityState === "hidden") return;
+        const data = await getContext({ chatwootConversationId });
+        if (cancelled) return;
+        setContext(data);
+        setContextError(null);
+      } catch (error) {
+        if (cancelled) return;
+        setContext(undefined);
+        setContextError(getErrorMessage(error, "Não foi possível consultar os dados da conversa."));
+      } finally {
+        if (!cancelled) timer = window.setTimeout(refresh, 30_000);
+      }
+    }
+    void refresh();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [chatwootConversationId, getContext, revision]);
+
   const canSeeProjects = context?.access.projects ?? false;
   const obras = useQuery(
     api.whatsapp.searchObras,
@@ -57,17 +87,14 @@ export function ContextPanel({
     return [...fromCustomer, ...extra].filter((obra) => obra._id !== linkedProjectId);
   }, [context?.projects, linkedProjectId, obras]);
 
-  const current = conversation;
-
   async function bindProject(projectId: Id<"projects">) {
     try {
       await linkConversation({
-        chatwootConversationId: current.id,
-        chatwootContactId: current.sender.id ?? undefined,
-        phone: current.sender.phoneNumber ?? undefined,
+        chatwootConversationId,
         customerId: context?.customer?._id,
         projectId,
       });
+      setRevision((value) => value + 1);
       toast.success("Obra vinculada à conversa.");
       setSearch("");
     } catch (error) {
@@ -77,7 +104,8 @@ export function ContextPanel({
 
   async function unbind() {
     try {
-      await unlinkConversation({ chatwootConversationId: current.id });
+      await unlinkConversation({ chatwootConversationId });
+      setRevision((value) => value + 1);
       toast.success("Vínculo removido: o cliente volta a ser identificado pelo telefone.");
     } catch (error) {
       toast.error(getErrorMessage(error, "Não foi possível desvincular."));
@@ -118,7 +146,9 @@ export function ContextPanel({
         </section>
 
         <PanelSection title="Cliente no rlpapp">
-          {context === undefined ? (
+          {contextError ? (
+            <p role="alert" className="text-sm text-rose-700">{contextError}</p>
+          ) : context === undefined ? (
             <p className="text-sm text-muted-foreground">Buscando cliente...</p>
           ) : customer ? (
             <div>
@@ -183,7 +213,7 @@ export function ContextPanel({
             ) : null
           }
         >
-          {context && !canSeeProjects ? (
+          {!context ? null : !canSeeProjects ? (
             <p className="text-sm text-muted-foreground">
               Obras e vínculo exigem a permissão "Ver obras".
             </p>

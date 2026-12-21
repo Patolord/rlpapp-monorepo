@@ -10,6 +10,7 @@ import { findLinkByConversation } from "./match";
 
 export type LinkConversationInput = {
   chatwootConversationId: number;
+  chatwootInboxId?: number;
   chatwootContactId?: number;
   phone?: string;
   customerId?: Id<"customers">;
@@ -29,10 +30,10 @@ export async function linkConversation(
   const existing = await findLinkByConversation(ctx, input.chatwootConversationId);
   // A obra escolhida decide o cliente: vincular a obra de outro cliente troca o cliente também.
   let customerId = input.customerId ?? existing?.customerId;
+  if ((input.projectId || existing?.projectId) && !hasPermission(user, "obras.read")) {
+    throw forbidden("Vincular obra exige a permissão de ver obras.", "obras.read");
+  }
   if (input.projectId) {
-    if (!hasPermission(user, "obras.read")) {
-      throw forbidden("Vincular obra exige a permissão de ver obras.", "obras.read");
-    }
     const project = await ctx.db.get("projects", input.projectId);
     if (!project || isProjectArchived(project)) {
       throw notFound("Obra não encontrada");
@@ -54,6 +55,7 @@ export async function linkConversation(
   const now = Date.now();
   const fields = {
     chatwootConversationId: input.chatwootConversationId,
+    chatwootInboxId: input.chatwootInboxId,
     chatwootContactId: input.chatwootContactId ?? existing?.chatwootContactId,
     phoneNormalized: phoneNormalizedOf(input) ?? existing?.phoneNormalized,
     customerId,
@@ -98,6 +100,9 @@ export async function unlinkConversation(
 ) {
   const existing = await findLinkByConversation(ctx, conversationId);
   if (!existing) return null;
+  if (existing.projectId && !hasPermission(user, "obras.read")) {
+    throw forbidden("Desvincular obra exige a permissão de ver obras.", "obras.read");
+  }
   await ctx.db.delete("whatsappConversationLinks", existing._id);
   await logAudit(ctx, user, {
     action: "delete",

@@ -1,13 +1,15 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { type ActionCtx, internalMutation, internalQuery } from "./_generated/server";
 import { logAudit } from "./lib/audit";
 import { ruleViolation } from "./lib/domainErrors";
 import {
-  atendimentosMutation,
+  atendimentosMarkReadAction,
   atendimentosQuery,
   atendimentosReadAction,
   atendimentosWriteAction,
+  requirePermission,
   requireUser,
 } from "./lib/rbac";
 import { appErrorData } from "@rlpapp/shared/errors";
@@ -27,6 +29,7 @@ import {
   inboxViewer,
   requireConversationInScope,
   resolveInboxScope,
+  scopedContact,
   scopeAllowsInbox,
 } from "./model/whatsapp/scope";
 import {
@@ -173,7 +176,7 @@ export const sendAccountMessage = atendimentosWriteAction({
 });
 
 /** Abrir a conversa no rlpapp zera o "não lidas" dela no Chatwoot. */
-export const markAccountConversationRead = atendimentosReadAction({
+export const markAccountConversationRead = atendimentosMarkReadAction({
   args: { conversationId: v.number() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
@@ -257,15 +260,33 @@ export const getMetrics = atendimentosReadAction({
   },
 });
 
-export const getContext = atendimentosQuery({
-  args: {
-    chatwootConversationId: v.number(),
-    chatwootContactId: v.optional(v.number()),
-    phone: v.optional(v.string()),
+const contactFields = {
+  chatwootConversationId: v.number(),
+  chatwootInboxId: v.optional(v.number()),
+  chatwootContactId: v.optional(v.number()),
+  phone: v.optional(v.string()),
+};
+
+export const getContext = atendimentosReadAction({
+  args: { chatwootConversationId: v.number() },
+  returns: conversationContextValidator,
+  handler: async (ctx, args): Promise<Infer<typeof conversationContextValidator>> => {
+    const scope = await scopeOf(ctx);
+    const contact = await scopedContact(scope, args.chatwootConversationId);
+    return await ctx.runQuery(internal.whatsapp.readContext, {
+      ...contact,
+      allowedInboxIds: scope.kind === "inboxes" ? scope.inboxIds : null,
+    });
   },
+});
+
+export const readContext = internalQuery({
+  args: { ...contactFields, allowedInboxIds: v.union(v.array(v.number()), v.null()) },
   returns: conversationContextValidator,
   handler: async (ctx, args) => {
-    return await getConversationContext(ctx, ctx.user, args);
+    const user = await requireUser(ctx);
+    requirePermission(user, "atendimentos.read");
+    return await getConversationContext(ctx, user, args);
   },
 });
 
@@ -277,25 +298,46 @@ export const searchObras = atendimentosQuery({
   },
 });
 
-export const link = atendimentosMutation({
-  args: {
-    chatwootConversationId: v.number(),
-    chatwootContactId: v.optional(v.number()),
-    phone: v.optional(v.string()),
-    customerId: v.optional(v.id("customers")),
-    projectId: v.optional(v.union(v.id("projects"), v.null())),
-  },
+const linkFields = {
+  customerId: v.optional(v.id("customers")),
+  projectId: v.optional(v.union(v.id("projects"), v.null())),
+};
+
+export const link = atendimentosWriteAction({
+  args: { chatwootConversationId: v.number(), ...linkFields },
   returns: v.id("whatsappConversationLinks"),
-  handler: async (ctx, args) => {
-    return await linkConversation(ctx, ctx.user, args);
+  handler: async (ctx, args): Promise<Id<"whatsappConversationLinks">> => {
+    const contact = await scopedContact(await scopeOf(ctx), args.chatwootConversationId);
+    return await ctx.runMutation(internal.whatsapp.saveLink, { ...args, ...contact });
   },
 });
 
-export const unlink = atendimentosMutation({
+export const saveLink = internalMutation({
+  args: { ...contactFields, ...linkFields },
+  returns: v.id("whatsappConversationLinks"),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    requirePermission(user, "atendimentos.write");
+    return await linkConversation(ctx, user, args);
+  },
+});
+
+export const unlink = atendimentosWriteAction({
+  args: { chatwootConversationId: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    await requireConversationInScope(await scopeOf(ctx), args.chatwootConversationId);
+    return await ctx.runMutation(internal.whatsapp.removeLink, args);
+  },
+});
+
+export const removeLink = internalMutation({
   args: { chatwootConversationId: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await unlinkConversation(ctx, ctx.user, args.chatwootConversationId);
+    const user = await requireUser(ctx);
+    requirePermission(user, "atendimentos.write");
+    await unlinkConversation(ctx, user, args.chatwootConversationId);
     return null;
   },
 });

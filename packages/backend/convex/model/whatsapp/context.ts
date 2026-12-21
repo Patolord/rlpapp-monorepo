@@ -206,6 +206,7 @@ export async function getConversationContext(
   user: Doc<"users">,
   input: {
     chatwootConversationId: number;
+    allowedInboxIds: number[] | null;
     chatwootContactId?: number;
     phone?: string;
   }
@@ -216,8 +217,9 @@ export async function getConversationContext(
   const inherited = link
     ? null
     : ((input.chatwootContactId != null
-        ? await findLinkByContact(ctx, input.chatwootContactId)
-        : null) ?? (input.phone ? await findLinkByPhone(ctx, input.phone) : null));
+        ? await findLinkByContact(ctx, input.chatwootContactId, input.allowedInboxIds)
+        : null) ??
+      (input.phone ? await findLinkByPhone(ctx, input.phone, input.allowedInboxIds) : null));
 
   let matchKind: ConversationContext["matchKind"] = link
     ? "link"

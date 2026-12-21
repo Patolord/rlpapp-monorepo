@@ -39,6 +39,10 @@ const WALLPAPER = {
   backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(WALLPAPER_SVG)}")`,
 };
 
+function olderCursor({ hasOlder, messages }: { hasOlder: boolean; messages: Message[] }) {
+  return hasOlder && messages.length ? Math.min(...messages.map((row) => row.id)) : null;
+}
+
 function mergeMessages(current: Map<number, Message>, incoming: Message[]) {
   const next = new Map(current);
   for (const message of incoming) {
@@ -75,7 +79,8 @@ export function ConversationThread({
   const sendMessage = useAction(api.whatsapp.sendAccountMessage);
   const markRead = useAction(api.whatsapp.markAccountConversationRead);
   const [byId, setById] = useState<Map<number, Message>>(() => new Map());
-  const [hasOlder, setHasOlder] = useState(false);
+  // O cursor inclui atividades ocultas para avançar até em páginas sem mensagens visíveis.
+  const [before, setBefore] = useState<number | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -90,19 +95,18 @@ export function ConversationThread({
   );
   const canSend = canWrite && conversation.canReply && sendEnabled !== false;
   const newestId = messages.length > 0 ? messages[messages.length - 1]?.id : null;
-  const oldestId = messages[0]?.id ?? null;
   const newestIncomingId =
     messages.filter((message) => message.messageType === "incoming").at(-1)?.id ?? null;
 
   // Abrir a conversa (e receber mensagem do cliente com ela aberta) conta como lida.
   useEffect(() => {
-    if (sendEnabled === false || document.visibilityState === "hidden") return;
+    if (!sendEnabled || loading || error || document.visibilityState === "hidden") return;
     markRead({ conversationId: conversation.id })
       .then((marked) => {
         if (marked) onRead(conversation.id);
       })
       .catch(() => {});
-  }, [conversation.id, newestIncomingId, sendEnabled, markRead, onRead]);
+  }, [conversation.id, newestIncomingId, sendEnabled, loading, error, markRead, onRead]);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,10 +118,11 @@ export function ConversationThread({
       try {
         const result = await listMessages({ conversationId: conversation.id });
         if (cancelled || request !== generation) return;
-        setById((current) => mergeMessages(current, result.messages));
-        if (first) setHasOlder(result.hasOlder);
-        first = false;
         setError(result.message);
+        if (result.message) return;
+        setById((current) => mergeMessages(current, result.messages));
+        if (first) setBefore(olderCursor(result));
+        first = false;
       } catch (caught) {
         if (cancelled || request !== generation) return;
         setError(getErrorMessage(caught, "Não foi possível carregar as mensagens."));
@@ -140,13 +145,16 @@ export function ConversationThread({
   }, [newestId]);
 
   async function onLoadOlder() {
-    if (oldestId === null || loadingOlder) return;
+    if (before === null || loadingOlder) return;
     setLoadingOlder(true);
     try {
-      const result = await listMessages({ conversationId: conversation.id, before: oldestId });
+      const result = await listMessages({ conversationId: conversation.id, before });
+      if (result.message) {
+        toast.error(result.message);
+        return;
+      }
       setById((current) => mergeMessages(current, result.messages));
-      setHasOlder(result.hasOlder);
-      if (result.message) toast.error(result.message);
+      setBefore(olderCursor(result));
     } catch (caught) {
       toast.error(getErrorMessage(caught, "Não foi possível carregar mensagens anteriores."));
     } finally {
@@ -249,7 +257,7 @@ export function ConversationThread({
           followNewest.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
         }}
       >
-        {hasOlder ? (
+        {before !== null ? (
           <div className="flex justify-center py-2">
             <button
               type="button"
