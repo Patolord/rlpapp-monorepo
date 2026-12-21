@@ -79,6 +79,9 @@ export const messagesResultValidator = v.object({
 export const inboxListResultValidator = v.object({
   configured: v.boolean(),
   sendEnabled: v.boolean(),
+  // Vê todas as linhas (admin do Chatwoot ou `atendimentos.todas_linhas`).
+  allInboxes: v.boolean(),
+  // Atendente do Chatwoot achado pelo e-mail do usuário.
   message: v.union(v.string(), v.null()),
   inboxes: v.array(chatwootInboxValidator),
 });

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { type ActionCtx, internalMutation, internalQuery } from "./_generated/server";
 import { logAudit } from "./lib/audit";
 import { ruleViolation } from "./lib/domainErrors";
 import {
@@ -21,7 +21,14 @@ import {
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
 import { linkConversation, unlinkConversation } from "./model/whatsapp/links";
 import { conversationMetrics } from "./model/whatsapp/metrics";
-import { conversationPages } from "./model/whatsapp/conversations";
+import { scopedConversationPages } from "./model/whatsapp/conversations";
+import {
+  type InboxScope,
+  inboxViewer,
+  requireConversationInScope,
+  resolveInboxScope,
+  scopeAllowsInbox,
+} from "./model/whatsapp/scope";
 import {
   conversationContextValidator,
   conversationStatusFilterValidator,
@@ -44,27 +51,39 @@ function chatwootFailureMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+export const viewer = internalQuery({
+  args: {},
+  returns: v.object({ email: v.union(v.string(), v.null()), allInboxes: v.boolean() }),
+  handler: async (ctx) => inboxViewer(await requireUser(ctx)),
+});
+
+async function scopeOf(ctx: ActionCtx): Promise<InboxScope> {
+  return await resolveInboxScope(await ctx.runQuery(internal.whatsapp.viewer, {}));
+}
+
 export const listAccountInboxes = atendimentosReadAction({
   args: {},
   returns: inboxListResultValidator,
-  handler: async () => {
+  handler: async (ctx) => {
     const config = chatwootConfig();
+    const base = { sendEnabled: config.sendEnabled, allInboxes: false };
     if (!config.configured) {
-      return {
-        configured: false,
-        sendEnabled: config.sendEnabled,
-        message: notConfiguredMessage(),
-        inboxes: [],
-      };
+      return { ...base, configured: false, message: notConfiguredMessage(), inboxes: [] };
     }
     try {
-      const inboxes = await listInboxes();
-      return { configured: true, sendEnabled: config.sendEnabled, message: null, inboxes };
+      const [scope, inboxes] = await Promise.all([scopeOf(ctx), listInboxes()]);
+      return {
+        ...base,
+        configured: true,
+        message: scope.kind === "none" ? scope.message : null,
+        allInboxes: scope.kind === "all",
+        inboxes: inboxes.filter((inbox) => scopeAllowsInbox(scope, inbox.id)),
+      };
     } catch (error) {
       return {
+        ...base,
         configured: true,
-        sendEnabled: config.sendEnabled,
-        message: chatwootFailureMessage(error, "Não foi possível listar as caixas de entrada."),
+        message: chatwootFailureMessage(error, "Não foi possível listar as linhas."),
         inboxes: [],
       };
     }
@@ -79,7 +98,7 @@ export const listAccountConversations = atendimentosReadAction({
     pages: v.optional(v.number()),
   },
   returns: conversationListResultValidator,
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const config = chatwootConfig();
     if (!config.configured) {
       return {
@@ -91,8 +110,9 @@ export const listAccountConversations = atendimentosReadAction({
       };
     }
     try {
-      const result = await conversationPages(args);
-      return { configured: true, message: null, ...result };
+      const scope = await scopeOf(ctx);
+      const result = await scopedConversationPages(scope, args);
+      return { configured: true, message: scope.kind === "none" ? scope.message : null, ...result };
     } catch (error) {
       return {
         configured: true,
@@ -108,7 +128,7 @@ export const listAccountConversations = atendimentosReadAction({
 export const listAccountMessages = atendimentosReadAction({
   args: { conversationId: v.number(), before: v.optional(v.number()) },
   returns: messagesResultValidator,
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const config = chatwootConfig();
     if (!config.configured) {
       return {
@@ -119,6 +139,7 @@ export const listAccountMessages = atendimentosReadAction({
       };
     }
     try {
+      await requireConversationInScope(await scopeOf(ctx), args.conversationId);
       const result = await listMessages(args.conversationId, args.before);
       return { configured: true, message: null, ...result };
     } catch (error) {
@@ -140,6 +161,7 @@ export const sendAccountMessage = atendimentosWriteAction({
     if (!content) {
       throw ruleViolation("Escreva a mensagem antes de enviar.");
     }
+    await requireConversationInScope(await scopeOf(ctx), args.conversationId);
     const sent = await sendMessage(args.conversationId, content);
     await ctx.runMutation(internal.whatsapp.recordSent, {
       conversationId: args.conversationId,
@@ -154,7 +176,10 @@ export const sendAccountMessage = atendimentosWriteAction({
 export const markAccountConversationRead = atendimentosReadAction({
   args: { conversationId: v.number() },
   returns: v.boolean(),
-  handler: async (_ctx, args) => await markConversationSeen(args.conversationId),
+  handler: async (ctx, args) => {
+    await requireConversationInScope(await scopeOf(ctx), args.conversationId);
+    return await markConversationSeen(args.conversationId);
+  },
 });
 
 /**
@@ -181,7 +206,7 @@ export const recordSent = internalMutation({
 export const getMetrics = atendimentosReadAction({
   args: {},
   returns: metricsResultValidator,
-  handler: async () => {
+  handler: async (ctx) => {
     const config = chatwootConfig();
     if (!config.configured) {
       return {
@@ -195,8 +220,20 @@ export const getMetrics = atendimentosReadAction({
       };
     }
     try {
+      const scope = await scopeOf(ctx);
+      if (scope.kind === "none") {
+        return {
+          configured: true,
+          message: scope.message,
+          openCount: 0,
+          waitingCount: 0,
+          pendingCount: 0,
+          byInbox: [],
+          partial: false,
+        };
+      }
       const { openCount, waitingCount, pendingCount, byInbox, partial } =
-        await conversationMetrics();
+        await conversationMetrics(scope.kind === "all" ? null : scope.inboxIds);
       return {
         configured: true,
         message: null,

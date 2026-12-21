@@ -38,6 +38,8 @@ export function InboxWorkspace() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   // null até a resposta chegar: o campo fica liberado e o backend recusa se for o caso.
   const [sendEnabled, setSendEnabled] = useState<boolean | null>(null);
+  // Sem `atendimentos.todas_linhas` (nem admin no Chatwoot), só as linhas de que a pessoa é membro.
+  const [allInboxes, setAllInboxes] = useState(true);
   const [configMessage, setConfigMessage] = useState<string | null>(null);
   const [inboxes, setInboxes] = useState<
     FunctionReturnType<typeof api.whatsapp.listAccountInboxes>["inboxes"]
@@ -92,6 +94,7 @@ export function InboxWorkspace() {
         if (cancelled) return;
         setInboxes(result.inboxes);
         setSendEnabled(result.sendEnabled);
+        setAllInboxes(result.allInboxes);
       })
       .catch(() => {});
     return () => {
@@ -204,7 +207,7 @@ export function InboxWorkspace() {
               <SelectValue placeholder="Linha" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Todas as linhas</SelectItem>
+              <SelectItem value="all">{allInboxes ? "Todas as linhas" : "Minhas linhas"}</SelectItem>
               {inboxes.map((inbox) => (
                 <SelectItem key={inbox.id} value={String(inbox.id)}>
                   {inbox.name}
