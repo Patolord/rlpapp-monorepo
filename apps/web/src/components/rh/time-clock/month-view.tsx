@@ -2,8 +2,18 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatCurrency } from "@rlpapp/shared";
 import { MetricCard, MetricStrip } from "@rlpapp/ui/web";
 import type { FunctionReturnType } from "convex/server";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
-import { CalendarDays, ChevronDown, ChevronRight, Download, HardHat, Users, Wallet } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileText,
+  HardHat,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
 
@@ -32,6 +42,7 @@ import { downloadCsv, formatDateKeyShort } from "@/lib/rh/time-clock";
 
 import { FiscalFilesCard } from "./fiscal-files-card";
 import { MonthIntegrityCard } from "./month-integrity-card";
+import { MonthMissedCard } from "./month-missed-card";
 
 
 type MonthStats = FunctionReturnType<typeof api.timeClock.getMonthStats>;
@@ -189,9 +200,10 @@ export function TimeClockMonthView({
 
       <div className="grid gap-6 xl:grid-cols-2">
         <WorksiteTable stats={stats} />
-        <PersonTable stats={stats} />
+        <PersonTable stats={stats} year={year} month={month} />
       </div>
 
+      <MonthMissedCard year={year} month={month} />
       <MonthIntegrityCard year={year} month={month} />
       <FiscalFilesCard key={year * 100 + month} year={year} month={month} />
     </div>
@@ -340,7 +352,15 @@ function WorksiteTable({ stats }: { stats: MonthStats | undefined }) {
   );
 }
 
-function PersonTable({ stats }: { stats: MonthStats | undefined }) {
+function PersonTable({
+  stats,
+  year,
+  month,
+}: {
+  stats: MonthStats | undefined;
+  year: number;
+  month: number;
+}) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (key: string) =>
     setOpen((current) => {
@@ -367,6 +387,9 @@ function PersonTable({ stats }: { stats: MonthStats | undefined }) {
                 <TableHead>Pessoa</TableHead>
                 <TableHead>Obras</TableHead>
                 <TableHead className="text-right">Dias</TableHead>
+                <TableHead className="w-0">
+                  <span className="sr-only">Espelho de ponto</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -396,6 +419,21 @@ function PersonTable({ stats }: { stats: MonthStats | undefined }) {
                       <TableCell className="text-right tabular-nums font-semibold">
                         {person.totalDays}
                       </TableCell>
+                      <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          render={
+                            <Link
+                              to="/rh/ponto/espelho"
+                              search={{ pessoa: person.userId, ano: year, mes: month }}
+                            />
+                          }
+                        >
+                          <FileText />
+                          Espelho
+                        </Button>
+                      </TableCell>
                     </TableRow>
                     {expanded
                       ? person.worksites.map((worksite, index) => (
@@ -409,6 +447,7 @@ function PersonTable({ stats }: { stats: MonthStats | undefined }) {
                             <TableCell className="text-right text-sm tabular-nums">
                               {worksite.days}
                             </TableCell>
+                            <TableCell />
                           </TableRow>
                         ))
                       : null}

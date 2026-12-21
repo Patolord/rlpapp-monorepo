@@ -89,6 +89,7 @@ const WAREHOUSE: Permission[] = [
 const HR: Permission[] = [
   "rh.funcionarios.read",
   "rh.funcionarios.write",
+  "rh.funcionarios.login",
   "rh.folha.read",
   "rh.folha.write",
   "rh.ponto.read",

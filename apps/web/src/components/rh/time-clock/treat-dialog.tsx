@@ -4,7 +4,7 @@ import {
   parseClockLabel,
   PUNCH_ROLE_LABEL,
   type DeclarableRole,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 

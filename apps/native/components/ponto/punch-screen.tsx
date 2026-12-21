@@ -9,7 +9,7 @@ import {
   type PunchPrompt,
   type PunchPromptOption,
   type PunchSlot,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import { useMutation } from "convex/react";
 import Constants from "expo-constants";
 import * as Location from "expo-location";
@@ -67,6 +67,9 @@ import { uploadPhotos } from "@/lib/upload-photos";
 import { cacheTimeLabel, useCachedQuery } from "@/lib/use-cached-query";
 import { useOnline } from "@/lib/use-online";
 import { usePendingPunches } from "@/lib/use-pending-punches";
+import { captureClock } from "@/lib/server-clock";
+import { useServerClock } from "@/lib/use-server-clock";
+import { ServerClockCaption } from "@/components/ponto/server-clock-caption";
 
 /** A foto vale 5 minutos. */
 const PHOTO_MAX_AGE_MS = 5 * 60 * 1000;
@@ -124,7 +127,12 @@ type PromptState =
   | { mode: "punch"; prompt: PunchPrompt; nowMinute: number }
   | { mode: "forgot"; prompt: PunchPrompt; nowMinute: number };
 
-type RegisterChoice = { declaredRole?: PunchPromptOption["declaredRole"]; missed?: MissedPunch[] };
+type RegisterChoice = {
+  declaredRole?: PunchPromptOption["declaredRole"];
+  missed?: MissedPunch[];
+  /** Justificativa dos horários esquecidos. */
+  missedReason?: string;
+};
 
 /**
  * Tela de marcação de ponto (no modelo de um REP-P): foto (opcional ou
@@ -139,7 +147,9 @@ export function PunchScreen() {
   const toast = useToast();
   const online = useOnline();
   const { userId } = useAuth();
-  const [now, setNow] = useState(() => Date.now());
+  // Relógio da tela: a hora do servidor (o relógio do REP-P), não a do aparelho.
+  const serverClock = useServerClock(online);
+  const now = serverClock.now;
   const today = toBrtDateKey(now);
   // Sem sinal, a tela abre com o último contexto salvo (decisão 21).
   const cachedContext = useCachedQuery(userId ? `punch-context:${userId}` : null, api.timeClockPunch.getContext, { date: today });
@@ -175,7 +185,7 @@ export function PunchScreen() {
   // Lembretes locais acompanham o dia (volta do almoço, almoço, saída).
   // Assinatura do que os lembretes usam (data, jornada, papéis e horários do
   // dia lido): muda quando o dia muda, não a cada segundo do relógio.
-  const schedule = scheduleOf(context);
+  const schedule = scheduleOf(context, today);
   const reminderKey = [
     today,
     schedule.startMinute,
@@ -187,15 +197,9 @@ export function PunchScreen() {
   ].join("|");
   useEffect(() => {
     if (!context?.allowed) return;
-    void syncPunchReminders(readToday(context, pending, Date.now()), scheduleOf(context));
+    void syncPunchReminders(readToday(context, pending, Date.now()), scheduleOf(context, today));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a assinatura cobre o dia e a jornada
   }, [reminderKey, context?.allowed]);
-
-  // Relógio da tela.
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
 
   const obtainLocation = useCallback(async (): Promise<Position> => {
@@ -217,7 +221,8 @@ export function PunchScreen() {
     obtainLocation().catch(() => undefined);
   }, [rules, obtainLocation]);
 
-  const photoAgeMs = photo ? now - photo.capturedAt : 0;
+  // A foto guarda a hora do aparelho: a idade conta pelo mesmo relógio.
+  const photoAgeMs = photo ? Date.now() - photo.capturedAt : 0;
   const photoExpired = photo !== null && photoAgeMs > PHOTO_MAX_AGE_MS;
   const photoSecondsLeft = photo ? Math.max(0, Math.ceil((PHOTO_MAX_AGE_MS - photoAgeMs) / 1000)) : 0;
 
@@ -273,7 +278,7 @@ export function PunchScreen() {
   function handleForgot(slot: PunchSlot) {
     const at = Date.now();
     const nowMinute = brtMinuteOfDay(at);
-    const missed = suggestMissed(todayRead, scheduleOf(context), [slot], nowMinute);
+    const missed = suggestMissed(todayRead, scheduleOf(context, today), [slot], nowMinute);
     if (missed.length === 0) {
       toast.error("Não cabe um horário entre as marcações de hoje. Fale com o RH.");
       return;
@@ -290,14 +295,14 @@ export function PunchScreen() {
     });
   }
 
-  async function sendForgot(missed: MissedPunch[]) {
+  async function sendForgot(missed: MissedPunch[], reason: string) {
     if (!online) {
       toast.error("Sem conexão. Tente de novo quando o sinal voltar.");
       return;
     }
     try {
       for (const item of missed) {
-        await requestMissed({ date: today, role: item.slot, minute: item.minute });
+        await requestMissed({ date: today, role: item.slot, minute: item.minute, reason });
       }
       toast.show("Horário enviado para o RH.");
     } catch (error) {
@@ -305,15 +310,19 @@ export function PunchScreen() {
     }
   }
 
-  function handleChoice(option: PunchPromptOption) {
+  function handleChoice(option: PunchPromptOption, reason: string) {
     const current = prompt;
     setPrompt(null);
     if (!current || option.cancel) return;
     if (current.mode === "forgot") {
-      void sendForgot(option.missed);
+      void sendForgot(option.missed, reason);
       return;
     }
-    void handleRegister({ declaredRole: option.declaredRole, missed: option.missed });
+    void handleRegister({
+      declaredRole: option.declaredRole,
+      missed: option.missed,
+      missedReason: reason || undefined,
+    });
   }
 
   async function handleRegister(choice: RegisterChoice) {
@@ -350,6 +359,9 @@ export function PunchScreen() {
 
     const clientPunchId = newClientPunchId();
     const capturedAt = Date.now();
+    // Referência para o servidor conferir o relógio do aparelho se a marcação
+    // for para a fila (sem internet).
+    const capturedClock = captureClock();
     const base = {
       clientPunchId,
       capturedAt,
@@ -361,6 +373,7 @@ export function PunchScreen() {
       missed: choice.missed?.length
         ? choice.missed.map((item) => ({ role: item.slot, minute: item.minute }))
         : undefined,
+      missedReason: choice.missed?.length ? choice.missedReason : undefined,
       ...deviceInfo(),
     };
 
@@ -369,6 +382,7 @@ export function PunchScreen() {
         ...base,
         userId,
         photoUri: photo ? persistPunchPhoto(photo.uri, clientPunchId) : undefined,
+        clock: capturedClock,
       });
       setPhoto(null);
       toast.show(
@@ -457,6 +471,7 @@ export function PunchScreen() {
           <Text style={[type.bodySm, { color: colors.textSecondary }]}>
             {formatDateKey(today)} · Horário de Brasília
           </Text>
+          <ServerClockCaption state={serverClock} />
           {!online ? (
             <Pill label="Sem conexão" tone="warning" icon={<CloudOff size={12} color={tone.warning.fg} />} />
           ) : null}

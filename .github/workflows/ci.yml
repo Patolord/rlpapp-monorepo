@@ -17,7 +17,8 @@ env:
 jobs:
   check:
     name: Lint, Typecheck e Testes
-    runs-on: ubuntu-latest
+    # Runner gerenciado da Avrea (README → CI → Runners): 4 vCPU para o Turbo paralelizar.
+    runs-on: avrea-ubuntu-latest-4-vcpu
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

@@ -1,6 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
+import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getErrorMessage } from "@/lib/errors";
 import { formatDateKeyShort } from "@/lib/rh/time-clock";
 
+import { MonthMissedBadge } from "./month-missed-card";
 import { TreatDialog, type TreatRequest } from "./treat-dialog";
 
 /**
@@ -21,7 +21,7 @@ export function PendingRequestsCard({
   onOpenDay,
 }: {
   canWrite: boolean;
-  onOpenDay: (userId: Id<"users">, date: string) => void;
+  onOpenDay: (userId: string, date: string) => void;
 }) {
   const pending = useQuery(api.timeClock.listPendingMissed, {});
   const review = useMutation(api.timeClock.reviewMissed);
@@ -30,7 +30,7 @@ export function PendingRequestsCard({
 
   if (!pending || pending.length === 0) return null;
 
-  async function approve(requestId: Id<"clockPunchRequests">, revision: number) {
+  async function approve(requestId: string, revision: number) {
     setBusy(requestId);
     try {
       await review({ requestId, revision, approve: true });
@@ -59,14 +59,23 @@ export function PendingRequestsCard({
             <li key={request._id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <button
                 type="button"
-                className="min-w-0 text-left hover:underline"
+                className="min-w-0 text-left"
                 onClick={() => onOpenDay(request.userId, request.date)}
               >
-                <span className="font-medium">{request.personName}</span>{" "}
-                <span className="text-muted-foreground">
-                  · {formatDateKeyShort(request.date)} · {PUNCH_ROLE_LABEL[request.role]} às{" "}
-                  {request.timeLabel}
-                  {request.note ? ` · "${request.note}"` : ""}
+                <span className="hover:underline">
+                  <span className="font-medium">{request.personName}</span>{" "}
+                  <span className="text-muted-foreground">
+                    · {formatDateKeyShort(request.date)} · {PUNCH_ROLE_LABEL[request.role]} às{" "}
+                    {request.timeLabel}
+                  </span>
+                </span>
+                <MonthMissedBadge count={request.monthMissedCount} />
+                <span className="block text-xs text-muted-foreground">
+                  {request.note ? (
+                    <>Justificativa: {request.note}</>
+                  ) : (
+                    <>Sem justificativa (enviado por uma versão antiga do app)</>
+                  )}
                 </span>
               </button>
               {canWrite ? (
