@@ -31,6 +31,7 @@ type Env = {
   readonly CHATWOOT_ACCOUNT_ID: string | undefined;
   readonly CHATWOOT_API_TOKEN: string | undefined;
   readonly CHATWOOT_BASE_URL: string | undefined;
+  readonly CHATWOOT_SEND_ENABLED: string | undefined;
   readonly CLERK_SECRET_KEY: string;
   readonly CLERK_WEBHOOK_SECRET: string | undefined;
   readonly EXPO_ACCESS_TOKEN: string | undefined;

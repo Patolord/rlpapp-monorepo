@@ -5,7 +5,7 @@ import { env } from "../../_generated/server";
 export const DEFAULT_CHATWOOT_BASE_URL = "https://chatwoot.upcraftcrew.com";
 export const DEFAULT_CHATWOOT_ACCOUNT_ID = "4";
 
-type ChatwootErrorCode = "CHATWOOT_NOT_CONFIGURED" | "CHATWOOT_ERROR";
+type ChatwootErrorCode = "CHATWOOT_NOT_CONFIGURED" | "CHATWOOT_SEND_DISABLED" | "CHATWOOT_ERROR";
 
 export function chatwootError(code: ChatwootErrorCode, message: string) {
   return new ConvexError({ code, message });
@@ -13,6 +13,12 @@ export function chatwootError(code: ChatwootErrorCode, message: string) {
 
 export type ChatwootConfig = {
   configured: boolean;
+  /**
+   * `CHATWOOT_SEND_ENABLED=true` libera o que muda o Chatwoot (responder, marcar
+   * como lida). Sem ela o ambiente só lê: dev, preview e staging não respondem
+   * cliente de verdade nem mexem no "não lidas" de quem atende.
+   */
+  sendEnabled: boolean;
   baseUrl: string;
   accountId: string;
 };
@@ -24,7 +30,17 @@ export function chatwootConfig(): ChatwootConfig {
     ""
   );
   const accountId = env.CHATWOOT_ACCOUNT_ID?.trim() || DEFAULT_CHATWOOT_ACCOUNT_ID;
-  return { configured: Boolean(token), baseUrl, accountId };
+  const sendEnabled = env.CHATWOOT_SEND_ENABLED?.trim().toLowerCase() === "true";
+  return { configured: Boolean(token), sendEnabled, baseUrl, accountId };
+}
+
+export const SEND_DISABLED_MESSAGE =
+  "Envio desligado neste ambiente: defina CHATWOOT_SEND_ENABLED=true no Convex para responder.";
+
+function requireSendEnabled() {
+  if (!chatwootConfig().sendEnabled) {
+    throw chatwootError("CHATWOOT_SEND_DISABLED", SEND_DISABLED_MESSAGE);
+  }
 }
 
 function requireToken(): { token: string; baseUrl: string; accountId: string } {
@@ -438,6 +454,7 @@ export async function sendMessage(
   conversationId: number,
   content: string
 ): Promise<ChatwootMessage> {
+  requireSendEnabled();
   const parsed = await chatwootFetch(`/conversations/${conversationId}/messages`, {
     method: "POST",
     body: {
@@ -452,4 +469,11 @@ export async function sendMessage(
     throw chatwootError("CHATWOOT_ERROR", "O Chatwoot não devolveu a mensagem enviada.");
   }
   return message;
+}
+
+/** Zera o "não lidas" da conversa para o dono do token. Sem envio liberado, não faz nada. */
+export async function markConversationSeen(conversationId: number): Promise<boolean> {
+  if (!chatwootConfig().sendEnabled) return false;
+  await chatwootFetch(`/conversations/${conversationId}/update_last_seen`, { method: "POST" });
+  return true;
 }

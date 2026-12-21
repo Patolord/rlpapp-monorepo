@@ -78,6 +78,7 @@ export const messagesResultValidator = v.object({
 
 export const inboxListResultValidator = v.object({
   configured: v.boolean(),
+  sendEnabled: v.boolean(),
   message: v.union(v.string(), v.null()),
   inboxes: v.array(chatwootInboxValidator),
 });

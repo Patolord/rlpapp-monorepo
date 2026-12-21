@@ -2,7 +2,7 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useAction, useQuery } from "convex/react";
 import { MessageCircle } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ConversationList } from "@/components/atendimentos/conversation-list";
 import { ConversationThread } from "@/components/atendimentos/conversation-thread";
@@ -36,6 +36,8 @@ export function InboxWorkspace() {
   const listConversations = useAction(api.whatsapp.listAccountConversations);
   const getMetrics = useAction(api.whatsapp.getMetrics);
   const [configured, setConfigured] = useState<boolean | null>(null);
+  // null até a resposta chegar: o campo fica liberado e o backend recusa se for o caso.
+  const [sendEnabled, setSendEnabled] = useState<boolean | null>(null);
   const [configMessage, setConfigMessage] = useState<string | null>(null);
   const [inboxes, setInboxes] = useState<
     FunctionReturnType<typeof api.whatsapp.listAccountInboxes>["inboxes"]
@@ -58,6 +60,11 @@ export function InboxWorkspace() {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
 
   const selectedId = selectedSnapshot?.id ?? null;
+  const markListRead = useCallback((conversationId: number) => {
+    setConversations((current) =>
+      current.map((row) => (row.id === conversationId ? { ...row, unreadCount: 0 } : row))
+    );
+  }, []);
   const inboxNames = useMemo(
     () => new Map(inboxes.map((inbox) => [inbox.id, inbox.name])),
     [inboxes]
@@ -84,6 +91,7 @@ export function InboxWorkspace() {
       .then((result) => {
         if (cancelled) return;
         setInboxes(result.inboxes);
+        setSendEnabled(result.sendEnabled);
       })
       .catch(() => {});
     return () => {
@@ -153,10 +161,10 @@ export function InboxWorkspace() {
   }, [inboxFilter, listConversations, pages, search, statusFilter]);
 
   useEffect(() => {
-    setSelectedSnapshot((current) => {
-      if (!current) return conversations[0] ?? null;
-      return conversations.find((row) => row.id === current.id) ?? current;
-    });
+    // Nada abre sozinho: abrir marca como lida no Chatwoot, e isso é ato de quem atende.
+    setSelectedSnapshot((current) =>
+      current ? (conversations.find((row) => row.id === current.id) ?? current) : null
+    );
   }, [conversations]);
 
   function changeFilter(apply: () => void) {
@@ -255,6 +263,8 @@ export function InboxWorkspace() {
               selected.inboxId != null ? (inboxNames.get(selected.inboxId) ?? null) : null
             }
             canWrite={canWrite}
+            sendEnabled={sendEnabled}
+            onRead={markListRead}
             draft={drafts[selected.id] ?? ""}
             onDraftChange={(draft) =>
               setDrafts((current) => ({ ...current, [selected.id]: draft }))

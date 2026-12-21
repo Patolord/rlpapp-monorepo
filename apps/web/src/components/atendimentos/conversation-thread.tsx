@@ -30,17 +30,22 @@ export function ConversationThread({
   conversation,
   inboxName,
   canWrite,
+  sendEnabled,
+  onRead,
   draft,
   onDraftChange,
 }: {
   conversation: Conversation;
   inboxName: string | null;
   canWrite: boolean;
+  sendEnabled: boolean | null;
+  onRead: (conversationId: number) => void;
   draft: string;
   onDraftChange: (draft: string) => void;
 }) {
   const listMessages = useAction(api.whatsapp.listAccountMessages);
   const sendMessage = useAction(api.whatsapp.sendAccountMessage);
+  const markRead = useAction(api.whatsapp.markAccountConversationRead);
   const [byId, setById] = useState<Map<number, Message>>(() => new Map());
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -55,9 +60,21 @@ export function ConversationThread({
     () => [...byId.values()].sort((a, b) => a.id - b.id),
     [byId]
   );
-  const canSend = canWrite && conversation.canReply;
+  const canSend = canWrite && conversation.canReply && sendEnabled !== false;
   const newestId = messages.length > 0 ? messages[messages.length - 1]?.id : null;
   const oldestId = messages[0]?.id ?? null;
+  const newestIncomingId =
+    messages.filter((message) => message.messageType === "incoming").at(-1)?.id ?? null;
+
+  // Abrir a conversa (e receber mensagem do cliente com ela aberta) conta como lida.
+  useEffect(() => {
+    if (sendEnabled === false || document.visibilityState === "hidden") return;
+    markRead({ conversationId: conversation.id })
+      .then((marked) => {
+        if (marked) onRead(conversation.id);
+      })
+      .catch(() => {});
+  }, [conversation.id, newestIncomingId, sendEnabled, markRead, onRead]);
 
   useEffect(() => {
     let cancelled = false;
@@ -165,7 +182,12 @@ export function ConversationThread({
         ))}
         <div ref={bottomRef} />
       </div>
-      {canWrite && !conversation.canReply ? (
+      {canWrite && sendEnabled === false ? (
+        <p className="shrink-0 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Envio desligado neste ambiente: aqui as conversas são só para leitura.
+        </p>
+      ) : null}
+      {canWrite && sendEnabled !== false && !conversation.canReply ? (
         <p className="shrink-0 border-t border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           Fora da janela de 24 horas do WhatsApp: o cliente não escreveu nas últimas 24 h. Responda
           pelo Chatwoot com um modelo aprovado.
@@ -185,9 +207,11 @@ export function ConversationThread({
             placeholder={
               !canWrite
                 ? "Sem permissão para responder"
-                : conversation.canReply
-                  ? "Escreva a resposta..."
-                  : "Resposta livre indisponível nesta conversa"
+                : sendEnabled === false
+                  ? "Envio desligado neste ambiente"
+                  : conversation.canReply
+                    ? "Escreva a resposta..."
+                    : "Resposta livre indisponível nesta conversa"
             }
             disabled={!canSend || sending}
             rows={2}

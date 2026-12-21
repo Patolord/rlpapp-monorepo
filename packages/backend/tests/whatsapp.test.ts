@@ -57,6 +57,7 @@ beforeEach(() => {
   process.env.CHATWOOT_API_TOKEN = "cw-test-token";
   process.env.CHATWOOT_BASE_URL = "https://chatwoot.upcraftcrew.com";
   process.env.CHATWOOT_ACCOUNT_ID = "4";
+  process.env.CHATWOOT_SEND_ENABLED = "true";
 });
 
 afterEach(() => {
@@ -64,6 +65,7 @@ afterEach(() => {
   delete process.env.CHATWOOT_API_TOKEN;
   delete process.env.CHATWOOT_BASE_URL;
   delete process.env.CHATWOOT_ACCOUNT_ID;
+  delete process.env.CHATWOOT_SEND_ENABLED;
 });
 
 describe("WhatsApp / Chatwoot", () => {
@@ -210,6 +212,36 @@ describe("WhatsApp / Chatwoot", () => {
     await expect(
       asEng.action(api.whatsapp.sendAccountMessage, { conversationId: 101, content: "Oi" })
     ).rejects.toThrow(/Não foi possível falar com o Chatwoot/);
+  });
+
+  test("sem CHATWOOT_SEND_ENABLED o ambiente só lê", async () => {
+    const t = setup();
+    const calls = stubChatwoot((url, call) => {
+      if (url.endsWith("/conversations/101/update_last_seen") && call.method === "POST") {
+        return new Response(null, { status: 200 });
+      }
+      if (url.startsWith(`${CHATWOOT}/inboxes`)) return json({ payload: [] });
+      return undefined;
+    });
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+
+    expect((await asEng.action(api.whatsapp.listAccountInboxes, {})).sendEnabled).toBe(true);
+    expect(
+      await asEng.action(api.whatsapp.markAccountConversationRead, { conversationId: 101 })
+    ).toBe(true);
+    expect(calls.at(-1)).toMatchObject({ method: "POST" });
+    expect(calls.at(-1)?.url).toContain("/conversations/101/update_last_seen");
+
+    delete process.env.CHATWOOT_SEND_ENABLED;
+    const before = calls.length;
+    expect((await asEng.action(api.whatsapp.listAccountInboxes, {})).sendEnabled).toBe(false);
+    expect(
+      await asEng.action(api.whatsapp.markAccountConversationRead, { conversationId: 101 })
+    ).toBe(false);
+    await expect(
+      asEng.action(api.whatsapp.sendAccountMessage, { conversationId: 101, content: "Oi" })
+    ).rejects.toThrow(/CHATWOOT_SEND_ENABLED/);
+    expect(calls.slice(before).map((call) => call.method)).toEqual(["GET"]);
   });
 
   test("carrega mais páginas de conversas e diz quando há mais", async () => {

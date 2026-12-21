@@ -15,6 +15,7 @@ import {
   chatwootConfig,
   listInboxes,
   listMessages,
+  markConversationSeen,
   sendMessage,
 } from "./model/whatsapp/client";
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
@@ -49,14 +50,20 @@ export const listAccountInboxes = atendimentosReadAction({
   handler: async () => {
     const config = chatwootConfig();
     if (!config.configured) {
-      return { configured: false, message: notConfiguredMessage(), inboxes: [] };
+      return {
+        configured: false,
+        sendEnabled: config.sendEnabled,
+        message: notConfiguredMessage(),
+        inboxes: [],
+      };
     }
     try {
       const inboxes = await listInboxes();
-      return { configured: true, message: null, inboxes };
+      return { configured: true, sendEnabled: config.sendEnabled, message: null, inboxes };
     } catch (error) {
       return {
         configured: true,
+        sendEnabled: config.sendEnabled,
         message: chatwootFailureMessage(error, "Não foi possível listar as caixas de entrada."),
         inboxes: [],
       };
@@ -141,6 +148,13 @@ export const sendAccountMessage = atendimentosWriteAction({
     });
     return sent;
   },
+});
+
+/** Abrir a conversa no rlpapp zera o "não lidas" dela no Chatwoot. */
+export const markAccountConversationRead = atendimentosReadAction({
+  args: { conversationId: v.number() },
+  returns: v.boolean(),
+  handler: async (_ctx, args) => await markConversationSeen(args.conversationId),
 });
 
 /**

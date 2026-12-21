@@ -36,6 +36,8 @@ const app = defineApp({
     CHATWOOT_API_TOKEN: v.optional(v.string()),
     CHATWOOT_BASE_URL: v.optional(v.string()),
     CHATWOOT_ACCOUNT_ID: v.optional(v.string()),
+    // "true" libera responder e marcar como lida. Sem ela o ambiente só lê o Chatwoot.
+    CHATWOOT_SEND_ENABLED: v.optional(v.string()),
     // Certificado ICP-Brasil A1 (e-CNPJ) da desenvolvedora do REP-P, que assina
     // o comprovante (PAdES), o AFD e o AEJ (.p7s) e o espelho de ponto
     // (timeClockSigning.ts, com a biblioteca @upcraft/ponto/signing): o .pfx em base64 (passando de 8 KiB,
