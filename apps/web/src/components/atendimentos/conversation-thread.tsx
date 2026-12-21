@@ -1,21 +1,43 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { useAction } from "convex/react";
-import { Send } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  CHATWOOT_CONVERSATION_STATUS_LABELS,
+  type ChatwootConversationStatus,
+} from "@rlpapp/shared/whatsapp/labels";
+import { ArrowLeft, Info, SendHorizontal } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { dayLabel, sameDay } from "@/lib/atendimentos/chat-time";
 import { getErrorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 
-import { type Message, MessageBubble } from "./message-bubble";
+import { ContactAvatar } from "./contact-avatar";
+import { isOutgoing, type Message, MessageBubble } from "./message-bubble";
 
 type Conversation = FunctionReturnType<
   typeof api.whatsapp.listAccountConversations
 >["conversations"][number];
 
 const POLL_MS = 5000;
+
+// Papel de parede da conversa, no lugar dos desenhos do WhatsApp: balão, floco
+// (ar-condicionado), prédio, chave e duto, em traço azul bem claro.
+const WALLPAPER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" fill="none" stroke="#d2dbe9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M22 20h26a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H34l-8 7v-7h-4a6 6 0 0 1-6-6V26a6 6 0 0 1 6-6z"/>
+<path d="M128 18v30M115 25.5l26 15M115 40.5l26-15M123 18l5 5 5-5M123 48l5-5 5 5"/>
+<path d="M28 160v-38h22v38M50 160v-26h16v26M35 130h4M35 139h4M35 148h4M22 160h50"/>
+<path d="M150 112a9 9 0 0 1-12 12l-16 16a4 4 0 0 1-6-6l16-16a9 9 0 0 1 12-12l-6 6 2 4 4 2z"/>
+<path d="M84 78h28v14H84zM112 85h12M72 85h12"/>
+<circle cx="92" cy="140" r="3"/><circle cx="168" cy="72" r="2.5"/><circle cx="12" cy="90" r="2.5"/>
+</svg>`;
+const WALLPAPER = {
+  backgroundColor: "#e7edf6",
+  backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(WALLPAPER_SVG)}")`,
+};
 
 function mergeMessages(current: Map<number, Message>, incoming: Message[]) {
   const next = new Map(current);
@@ -34,6 +56,9 @@ export function ConversationThread({
   onRead,
   draft,
   onDraftChange,
+  contactOpen,
+  onToggleContact,
+  onBack,
 }: {
   conversation: Conversation;
   inboxName: string | null;
@@ -42,6 +67,9 @@ export function ConversationThread({
   onRead: (conversationId: number) => void;
   draft: string;
   onDraftChange: (draft: string) => void;
+  contactOpen: boolean;
+  onToggleContact: () => void;
+  onBack: () => void;
 }) {
   const listMessages = useAction(api.whatsapp.listAccountMessages);
   const sendMessage = useAction(api.whatsapp.sendAccountMessage);
@@ -142,93 +170,193 @@ export function ConversationThread({
     }
   }
 
+  const title = conversation.sender.name ?? conversation.sender.phoneNumber ?? "Conversa";
+  const statusLabel =
+    conversation.status === "open"
+      ? conversation.awaitingReply
+        ? "Aguardando retorno"
+        : null
+      : (CHATWOOT_CONVERSATION_STATUS_LABELS[conversation.status as ChatwootConversationStatus] ??
+        conversation.status);
+  const subtitle = [
+    conversation.sender.name ? conversation.sender.phoneNumber : null,
+    inboxName ? `recebida em ${inboxName}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <div className="flex min-h-0 flex-col border-r border-slate-100 bg-[#fbfbfd]">
-      <div className="shrink-0 border-b border-slate-100 bg-white px-4 py-3">
-        <p className="font-semibold text-slate-900">
-          {conversation.sender.name ?? "Conversa"}
-        </p>
-        <p className="text-xs text-slate-500">
-          {conversation.sender.phoneNumber ?? "Sem telefone"}
-          {inboxName ? ` · recebida em ${inboxName}` : ""}
-        </p>
-      </div>
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <header className="flex h-[60px] shrink-0 items-center gap-2 border-b border-[#dfe5ee] bg-[#f0f3f8] px-3 md:px-4">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="-ml-1 md:hidden"
+          aria-label="Voltar para as conversas"
+          onClick={onBack}
+        >
+          <ArrowLeft />
+        </Button>
+        <button
+          type="button"
+          onClick={onToggleContact}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <ContactAvatar
+            name={conversation.sender.name}
+            thumbnail={conversation.sender.thumbnail}
+            seed={conversation.sender.id}
+            className="size-10 text-sm"
+          />
+          <span className="min-w-0">
+            <span className="block truncate text-base font-medium text-slate-900">{title}</span>
+            <span className="block truncate text-[13px] text-slate-500">
+              {statusLabel ? (
+                <span
+                  className={cn(
+                    "font-medium",
+                    conversation.awaitingReply && conversation.status === "open"
+                      ? "text-amber-700"
+                      : "text-slate-600"
+                  )}
+                >
+                  {statusLabel}
+                  {subtitle ? " · " : ""}
+                </span>
+              ) : null}
+              {subtitle || (statusLabel ? "" : "Dados do contato")}
+            </span>
+          </span>
+        </button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Dados do contato"
+          aria-pressed={contactOpen}
+          className={cn("shrink-0 text-slate-600", contactOpen && "bg-primary/10 text-primary")}
+          onClick={onToggleContact}
+        >
+          <Info />
+        </Button>
+      </header>
       <div
-        className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-4"
+        className="min-h-0 flex-1 overflow-auto pt-2 pb-4"
+        style={WALLPAPER}
         onScroll={(event) => {
           const box = event.currentTarget;
           followNewest.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
         }}
       >
         {hasOlder ? (
-          <div className="flex justify-center">
-            <Button
+          <div className="flex justify-center py-2">
+            <button
               type="button"
-              variant="outline"
-              size="sm"
               disabled={loadingOlder}
               onClick={() => void onLoadOlder()}
+              className="rounded-full bg-white px-4 py-1.5 text-[13px] font-medium text-[#1f5fbf] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] hover:bg-slate-50 disabled:opacity-60"
             >
               {loadingOlder ? "Carregando..." : "Carregar mensagens anteriores"}
-            </Button>
+            </button>
           </div>
         ) : null}
         {loading && messages.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Carregando mensagens...</p>
+          <SystemNote>Carregando mensagens...</SystemNote>
         ) : null}
-        {error ? <p className="text-sm text-rose-700">{error}</p> : null}
-        {messages.map((message) => (
-          <MessageBubble key={message.id} message={message} />
-        ))}
+        {error ? <SystemNote tone="error">{error}</SystemNote> : null}
+        {messages.map((message, index) => {
+          const previous = index > 0 ? messages[index - 1] : undefined;
+          const newDay =
+            message.createdAt !== null &&
+            (previous?.createdAt == null || !sameDay(previous.createdAt, message.createdAt));
+          const firstOfGroup =
+            newDay ||
+            previous === undefined ||
+            isOutgoing(previous) !== isOutgoing(message) ||
+            previous.private !== message.private;
+          return (
+            <Fragment key={message.id}>
+              {newDay && message.createdAt !== null ? (
+                <div className="flex justify-center pt-3 pb-1">
+                  <span className="rounded-lg bg-white px-3 py-1 text-[12.5px] text-slate-600 shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
+                    {dayLabel(message.createdAt)}
+                  </span>
+                </div>
+              ) : null}
+              <MessageBubble message={message} firstOfGroup={firstOfGroup} />
+            </Fragment>
+          );
+        })}
         <div ref={bottomRef} />
       </div>
       {canWrite && sendEnabled === false ? (
-        <p className="shrink-0 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <p className="shrink-0 bg-[#f0f3f8] px-4 pt-2.5 text-center text-xs text-slate-600">
           Envio desligado neste ambiente: aqui as conversas são só para leitura.
         </p>
       ) : null}
       {canWrite && sendEnabled !== false && !conversation.canReply ? (
-        <p className="shrink-0 border-t border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <p className="shrink-0 bg-[#f0f3f8] px-4 pt-2.5 text-center text-xs text-amber-900">
           Fora da janela de 24 horas do WhatsApp: o cliente não escreveu nas últimas 24 h. Responda
           pelo Chatwoot com um modelo aprovado.
         </p>
       ) : null}
       <form
-        className="shrink-0 border-t border-slate-100 bg-white p-3"
+        className="flex shrink-0 items-end gap-2 bg-[#f0f3f8] px-3 py-2.5 md:px-4"
         onSubmit={(event) => {
           event.preventDefault();
           void onSend();
         }}
       >
-        <div className="flex items-end gap-2">
-          <Textarea
-            value={draft}
-            onChange={(event) => onDraftChange(event.target.value)}
-            placeholder={
-              !canWrite
-                ? "Sem permissão para responder"
-                : sendEnabled === false
-                  ? "Envio desligado neste ambiente"
-                  : conversation.canReply
-                    ? "Escreva a resposta..."
-                    : "Resposta livre indisponível nesta conversa"
+        <Textarea
+          value={draft}
+          onChange={(event) => onDraftChange(event.target.value)}
+          placeholder={
+            !canWrite
+              ? "Sem permissão para responder"
+              : sendEnabled === false
+                ? "Envio desligado neste ambiente"
+                : conversation.canReply
+                  ? "Escreva a resposta..."
+                  : "Resposta livre indisponível nesta conversa"
+          }
+          disabled={!canSend || sending}
+          rows={1}
+          aria-label="Mensagem"
+          className="field-sizing-content max-h-36 min-h-[42px] resize-none rounded-lg border-0 bg-white px-3 py-[10px] text-[15px] shadow-none focus-visible:ring-0 disabled:bg-white md:text-[15px]"
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void onSend();
             }
-            disabled={!canSend || sending}
-            rows={2}
-            className="min-h-[52px] resize-none bg-[#f7f8fc]"
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void onSend();
-              }
-            }}
-          />
-          <Button type="submit" disabled={!canSend || sending || !draft.trim()}>
-            <Send />
-            Enviar
-          </Button>
-        </div>
+          }}
+        />
+        <Button
+          type="submit"
+          size="icon"
+          aria-label="Enviar"
+          title="Enviar (Enter)"
+          disabled={!canSend || sending || !draft.trim()}
+          className="size-[42px] shrink-0 rounded-full"
+        >
+          <SendHorizontal className="size-5" />
+        </Button>
       </form>
+    </div>
+  );
+}
+
+function SystemNote({ children, tone }: { children: ReactNode; tone?: "error" }) {
+  return (
+    <div className="flex justify-center px-[6%] py-2">
+      <p
+        className={cn(
+          "rounded-lg px-3 py-1.5 text-center text-[12.5px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]",
+          tone === "error" ? "bg-rose-50 text-rose-800" : "bg-[#fff6d9] text-slate-700"
+        )}
+      >
+        {children}
+      </p>
     </div>
   );
 }

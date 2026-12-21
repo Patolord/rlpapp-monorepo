@@ -1,66 +1,96 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 
-type Metrics = FunctionReturnType<typeof api.whatsapp.getMetrics> | null;
+import { cn } from "@/lib/utils";
+
+export type Metrics = FunctionReturnType<typeof api.whatsapp.getMetrics> | null;
 
 const PARTIAL_HINT =
   "Contagem parcial: há mais conversas abertas do que as analisadas (as mais recentes).";
 
-export function MetricsBar({ metrics }: { metrics: Metrics }) {
+function availability(metrics: Metrics) {
   const available = metrics !== null && metrics.configured && metrics.message === null;
-  const unavailableHint = metrics?.message ?? undefined;
-  const partial = available && metrics.partial;
+  return { available, partial: available && metrics.partial };
+}
+
+/** Números do topo da lista: abertas, aguardando retorno e pendentes. */
+export function MetricsStrip({ metrics }: { metrics: Metrics }) {
+  const { available, partial } = availability(metrics);
+  const unavailableHint = metrics?.message ?? "Indicadores indisponíveis.";
   const count = (value: number | undefined, capped: boolean) => {
     if (!available || value === undefined) return "—";
     return capped ? `${value}+` : String(value);
   };
   const items = [
-    { label: "Abertas", value: count(metrics?.openCount, false), capped: false },
     {
-      label: "Aguardando retorno",
-      value: count(metrics?.waitingCount, partial),
-      capped: partial,
+      label: metrics?.openCount === 1 ? "aberta" : "abertas",
+      value: count(metrics?.openCount, false),
     },
-    { label: "Pendentes", value: count(metrics?.pendingCount, false), capped: false },
+    {
+      label: "aguardando retorno",
+      value: count(metrics?.waitingCount, partial),
+      accent: true,
+    },
+    {
+      label: metrics?.pendingCount === 1 ? "pendente" : "pendentes",
+      value: count(metrics?.pendingCount, false),
+    },
   ];
-
   return (
-    <div className="flex flex-wrap gap-2">
+    <dl
+      title={!available ? unavailableHint : partial ? PARTIAL_HINT : undefined}
+      className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 border-y border-[#e9edf2] px-4 py-1.5 text-[12.5px] text-slate-500"
+    >
       {items.map((item) => (
-        <div
-          key={item.label}
-          title={!available ? unavailableHint : item.capped ? PARTIAL_HINT : undefined}
-          className="min-w-[7.5rem] rounded-lg border border-slate-200 bg-[#f7f8fc] px-3 py-2"
-        >
-          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-            {item.label}
-          </p>
-          <p className="text-lg font-semibold tabular-nums text-slate-900">{item.value}</p>
+        <div key={item.label} className="flex items-baseline gap-1">
+          <dd
+            className={cn(
+              "order-first font-semibold tabular-nums text-slate-900",
+              item.accent && available && (metrics?.waitingCount ?? 0) > 0 && "text-amber-700"
+            )}
+          >
+            {item.value}
+          </dd>
+          <dt>{item.label}</dt>
         </div>
       ))}
-      {available
-        ? metrics.byInbox.map((inbox) => (
-            <div
-              key={inbox.inboxId}
-              title={partial ? PARTIAL_HINT : undefined}
-              className="min-w-[9rem] rounded-lg border border-slate-200 bg-white px-3 py-2"
-            >
-              <p className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                {inbox.inboxName}
-              </p>
-              <p className="text-sm font-semibold tabular-nums text-slate-900">
-                {inbox.openCount}
-                {partial ? "+" : ""} {inbox.openCount === 1 && !partial ? "aberta" : "abertas"}
-                {inbox.waitingCount > 0
-                  ? ` · ${inbox.waitingCount}${partial ? "+" : ""} aguardando`
-                  : ""}
-              </p>
-            </div>
-          ))
-        : null}
-      {metrics?.configured && metrics.message ? (
-        <p className="self-center text-xs text-rose-700">Indicadores indisponíveis.</p>
-      ) : null}
-    </div>
+    </dl>
+  );
+}
+
+/** Abertas e aguardando de cada linha, na tela sem conversa aberta. */
+export function InboxBreakdown({ metrics }: { metrics: Metrics }) {
+  const { available, partial } = availability(metrics);
+  if (!available || !metrics || metrics.byInbox.length === 0) return null;
+  const plus = partial ? "+" : "";
+  return (
+    <ul className="grid w-full max-w-xl gap-2 sm:grid-cols-2">
+      {metrics.byInbox.map((inbox) => (
+        <li
+          key={inbox.inboxId}
+          title={partial ? PARTIAL_HINT : undefined}
+          className="rounded-xl bg-white px-4 py-3 text-left shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]"
+        >
+          <p className="truncate text-[13px] font-medium text-slate-700">{inbox.inboxName}</p>
+          <p className="mt-0.5 text-sm text-slate-500">
+            <span className="font-semibold tabular-nums text-slate-900">
+              {inbox.openCount}
+              {plus}
+            </span>{" "}
+            {inbox.openCount === 1 && !partial ? "aberta" : "abertas"}
+            {inbox.waitingCount > 0 ? (
+              <>
+                {" · "}
+                <span className="font-semibold tabular-nums text-amber-700">
+                  {inbox.waitingCount}
+                  {plus}
+                </span>{" "}
+                aguardando
+              </>
+            ) : null}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
