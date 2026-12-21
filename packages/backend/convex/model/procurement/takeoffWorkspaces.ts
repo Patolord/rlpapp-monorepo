@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 
 /** Limite de tamanho aceito para uma planta PDF enviada ao workspace (100 MiB). */
 export const MAX_TAKEOFF_PDF_BYTES = 100 * 1024 * 1024;
@@ -424,6 +424,16 @@ export async function registerTakeoffWorkspacePdf(
       q.eq("workspaceId", input.workspaceId).eq("storageId", input.storageId)
     )
     .unique();
+
+  // O PDF de uma OC não vira planta: a OC e o levantamento apagam o arquivo
+  // do storage cada um pelas suas regras.
+  const order = await ctx.db
+    .query("purchaseOrders")
+    .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", input.storageId))
+    .first();
+  if (order) {
+    throw alreadyExists(`Este arquivo é o PDF da OC ${order.number}: envie a planta à parte.`);
+  }
 
   const url = await ctx.storage.getUrl(input.storageId);
   if (existing) {

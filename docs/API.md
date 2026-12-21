@@ -257,7 +257,8 @@ entregue apaga a NF da OC: corrija também a planilha, senão a próxima carga t
 Depois, o status anda com `purchaseOrders:setStatus` (`at` = data do evento, `by` = quem
 autorizou ou recebeu, `invoiceNumber` ao faturar). Para consultar: `purchaseOrders:list`
 (`projectId`, `status`, `number`, `view`: `awaiting_authorization`, `deliveries_week`,
-`without_invoice`, `overdue_delivery`, os dois últimos com `now`), `purchaseOrders:get`,
+`without_invoice`, `overdue_delivery`; `deliveries_week` e `overdue_delivery` pedem `now`),
+`purchaseOrders:get`,
 `purchaseOrders:projectSummary` (contrato de material, comprado e saldo) e
 `purchaseOrders:reconciliation` (conferência semanal: paradas, atrasadas, sem NF, sem PDF,
 números em mais de uma obra).
