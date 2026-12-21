@@ -232,7 +232,9 @@ describe("migrations:migrateQuoteProposalsToPurchaseOrders", () => {
       "would_create",
     ]);
     expect(dry.isDone).toBe(true);
-    expect(await admin.query(api.purchaseOrders.list, { projectId: ids.projectId })).toEqual([]);
+    expect(
+      (await admin.query(api.purchaseOrders.list, { projectId: ids.projectId })).orders
+    ).toEqual([]);
 
     const run = await admin.mutation(api.migrations.migrateQuoteProposalsToPurchaseOrders, {
       legacyNumber: 1779,
@@ -242,7 +244,9 @@ describe("migrations:migrateQuoteProposalsToPurchaseOrders", () => {
     const migrated = run.items.find((item) => item.proposalId === proposalId);
     expect(migrated).toMatchObject({ outcome: "created", number: "26.37838CO", sourceDeleted: true });
 
-    const [order] = await admin.query(api.purchaseOrders.list, { projectId: ids.projectId });
+    const {
+      orders: [order],
+    } = await admin.query(api.purchaseOrders.list, { projectId: ids.projectId });
     expect(order).toMatchObject({
       number: "26.37838CO",
       amountCents: 1_250_000,

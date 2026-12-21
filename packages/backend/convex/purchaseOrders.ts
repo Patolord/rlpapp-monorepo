@@ -21,7 +21,7 @@ import {
   projectPurchaseSummary,
   projectPurchaseSummaryValidator,
   purchaseOrderDetailValidator,
-  purchaseOrderItemValidator,
+  purchaseOrderListValidator,
   purchaseOrderListView,
   purchaseOrderOverview,
   purchaseOrderOverviewValidator,
@@ -227,7 +227,8 @@ export const remove = ordensCompraMutation({
  * fornecedor, número, e `view` para as filas da tela de Compras:
  * "awaiting_authorization", "deliveries_week" (previsão de entrega nesta
  * semana), "without_invoice" (entregue sem NF), "overdue_delivery". Os dois
- * de data pedem `now` (ms).
+ * de data pedem `now` (ms). `complete: false`: a busca parou no limite de
+ * leitura e pode haver outras OCs com esses filtros.
  */
 export const list = ordensCompraQuery({
   args: {
@@ -239,7 +240,7 @@ export const list = ordensCompraQuery({
     now: v.optional(v.number()),
     limit: v.optional(v.number()),
   },
-  returns: v.array(purchaseOrderItemValidator),
+  returns: purchaseOrderListValidator,
   handler: async (ctx, args) => {
     return await listPurchaseOrders(ctx, args);
   },

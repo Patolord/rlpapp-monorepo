@@ -31,6 +31,7 @@ import {
   cleanNotes,
   cleanSharePointUrl,
   cleanText,
+  MAX_REPLACEMENTS_PER_ORDER,
   purchaseOrderWarnings,
   readPurchaseOrderNumber,
   requireOpenProject,
@@ -267,6 +268,17 @@ async function preparePurchaseOrder(
     const superseded = await ctx.db.get("purchaseOrders", supersedesId);
     if (!superseded) throw notFound("A OC substituída (supersedesId) não foi encontrada");
     if (existing) await assertNoSupersedesCycle(ctx, superseded, existing._id);
+    if (supersedesId !== existing?.supersedesId) {
+      const replacements = await ctx.db
+        .query("purchaseOrders")
+        .withIndex("by_supersedesId", (q) => q.eq("supersedesId", supersedesId))
+        .take(MAX_REPLACEMENTS_PER_ORDER);
+      if (replacements.length >= MAX_REPLACEMENTS_PER_ORDER) {
+        throw ruleViolation(
+          `A OC ${superseded.number} já tem ${MAX_REPLACEMENTS_PER_ORDER} substitutas: cancele ou exclua uma antes`
+        );
+      }
+    }
   }
 
   const externalRef = readExternalRef(input) ?? {

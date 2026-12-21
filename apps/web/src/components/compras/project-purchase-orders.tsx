@@ -17,7 +17,8 @@ const PROJECT_LIST_LIMIT = 500;
 
 /** As OCs da obra na aba Compras: resumo contra o contrato, tabela e emissão. */
 export function ProjectPurchaseOrders({ projectId }: { projectId: Id<"projects"> }) {
-  const orders = useQuery(api.purchaseOrders.list, { projectId, limit: PROJECT_LIST_LIMIT });
+  const result = useQuery(api.purchaseOrders.list, { projectId, limit: PROJECT_LIST_LIMIT });
+  const orders = result?.orders;
   const canWrite = useCan("compras.write");
   const [now] = useState(() => Date.now());
   const [selectedId, setSelectedId] = useState<Id<"purchaseOrders"> | null>(null);
@@ -60,6 +61,12 @@ export function ProjectPurchaseOrders({ projectId }: { projectId: Id<"projects">
             now={now}
             onSelect={setSelectedId}
           />
+          {result && (!result.complete || result.orders.length >= PROJECT_LIST_LIMIT) ? (
+            <p className="border-t px-6 py-3 text-xs text-muted-foreground">
+              A lista mostra as OCs mais recentes da obra, não todas. Busque pelo número em Compras
+              → Ordens de compra para achar uma OC mais antiga.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 

@@ -98,7 +98,7 @@ function OrdensCompraContent() {
 
   const searchedNumber = parsePurchaseOrderNumber(search)?.number ?? null;
   const overview = useQuery(api.purchaseOrders.overview, { now });
-  const orders = useQuery(
+  const result = useQuery(
     api.purchaseOrders.list,
     searchedNumber
       ? { number: searchedNumber, limit: LIST_LIMIT }
@@ -106,6 +106,7 @@ function OrdensCompraContent() {
         ? { status: status ?? undefined, limit: LIST_LIMIT }
         : { view: queue, now, limit: LIST_LIMIT }
   );
+  const orders = result?.orders;
   const current = QUEUES.find((q) => q.key === queue) ?? QUEUES[0];
 
   return (
@@ -216,13 +217,12 @@ function OrdensCompraContent() {
             now={now}
             onSelect={setSelectedId}
           />
-          {!searchedNumber && isQueueIncomplete(overview, queue) ? (
+          {result && !result.complete ? (
             <p className="border-t px-6 py-3 text-xs text-muted-foreground">
-              Este filtro passou do limite de leitura: a contagem é um mínimo e a lista pode não ter
-              todas as OCs. Busque pelo número para achar uma OC específica.
+              Este filtro passou do limite de leitura: a lista pode não ter todas as OCs. Busque
+              pelo número para achar uma OC específica.
             </p>
-          ) : null}
-          {orders && orders.length >= LIST_LIMIT ? (
+          ) : orders && orders.length >= LIST_LIMIT ? (
             <p className="border-t px-6 py-3 text-xs text-muted-foreground">
               Mostrando as {LIST_LIMIT} OCs mais recentes. Busque pelo número para achar uma OC
               mais antiga.
