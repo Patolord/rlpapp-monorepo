@@ -52,6 +52,7 @@ domain's model functions.
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
+| `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot e o vínculo com cliente e obra | engineering, contracts, procurement, inventory |
 
 Every domain may use `kernel`; `kernel` uses none. Cross-cutting
 infrastructure (auth, permissions, audit, errors, crypto) lives in `convex/lib/`
@@ -266,6 +267,32 @@ A step of work the team records in the field for a discipline at a location,
 with photos and the people who did it; it either continues later (and says
 what is missing) or concludes the service. Engineering checks it.
 Avoid: confusing it with a budget card's stage.
+
+## WhatsApp
+
+### Inbox conversation
+UI: "WhatsApp", "Atendimentos". Code: `whatsappConversationLinks`
+(`chatwootConversationId`, `chatwootContactId`, `phoneNormalized`).
+A WhatsApp chat from Chatwoot (account of RLP Engenharia) linked to a
+Customer and optionally a Project, so the office sees the customer's works,
+contracts and takeoffs beside the thread. Statuses of the Chatwoot
+conversation (`open`, `pending`, `snoozed`, `resolved`) stay in Chatwoot;
+this table only stores the link. The phone is normalized to Brazilian
+E.164 digits (`55` + DDD + number) for matching.
+Avoid: ticket, chat session (the AI assistant's).
+
+### WhatsApp line
+UI: "Linha". Code: `inboxId` (a Chatwoot inbox).
+One of RLP's WhatsApp numbers connected to Chatwoot (the company line and
+Lilian's); each conversation arrives on one line. Each user sees only the
+lines whose Chatwoot agent (matched by e-mail) is a member; a Chatwoot
+administrator or the `atendimentos.todas_linhas` permission sees all.
+Avoid: "caixa de entrada" in the UI (Chatwoot's word for it).
+
+### Awaiting reply
+UI: "Aguardando retorno". Code: `awaitingReply`.
+An open conversation whose last word is the customer's (Chatwoot's
+`waiting_since`, or the last message is incoming): the office owes an answer.
 
 ## Contracts
 

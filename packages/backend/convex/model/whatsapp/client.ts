@@ -1,0 +1,517 @@
+import { digitsOnly } from "@rlpapp/shared/whatsapp/phone";
+import { ConvexError } from "convex/values";
+import { env } from "../../_generated/server";
+
+export const DEFAULT_CHATWOOT_BASE_URL = "https://chatwoot.upcraftcrew.com";
+export const DEFAULT_CHATWOOT_ACCOUNT_ID = "4";
+
+type ChatwootErrorCode = "CHATWOOT_NOT_CONFIGURED" | "CHATWOOT_SEND_DISABLED" | "CHATWOOT_ERROR";
+
+export function chatwootError(code: ChatwootErrorCode, message: string) {
+  return new ConvexError({ code, message });
+}
+
+export type ChatwootConfig = {
+  configured: boolean;
+  /**
+   * `CHATWOOT_SEND_ENABLED=true` libera o que muda o Chatwoot (responder, marcar
+   * como lida). Sem ela o ambiente só lê: dev, preview e staging não respondem
+   * cliente de verdade nem mexem no "não lidas" de quem atende.
+   */
+  sendEnabled: boolean;
+  baseUrl: string;
+  accountId: string;
+};
+
+export function chatwootConfig(): ChatwootConfig {
+  const token = env.CHATWOOT_API_TOKEN?.trim();
+  const baseUrl = (env.CHATWOOT_BASE_URL?.trim() || DEFAULT_CHATWOOT_BASE_URL).replace(
+    /\/+$/,
+    ""
+  );
+  const accountId = env.CHATWOOT_ACCOUNT_ID?.trim() || DEFAULT_CHATWOOT_ACCOUNT_ID;
+  const sendEnabled = env.CHATWOOT_SEND_ENABLED?.trim().toLowerCase() === "true";
+  return { configured: Boolean(token), sendEnabled, baseUrl, accountId };
+}
+
+export const SEND_DISABLED_MESSAGE =
+  "Envio desligado neste ambiente: defina CHATWOOT_SEND_ENABLED=true no Convex para responder.";
+
+function requireSendEnabled() {
+  if (!chatwootConfig().sendEnabled) {
+    throw chatwootError("CHATWOOT_SEND_DISABLED", SEND_DISABLED_MESSAGE);
+  }
+}
+
+function requireToken(): { token: string; baseUrl: string; accountId: string } {
+  const config = chatwootConfig();
+  const token = env.CHATWOOT_API_TOKEN?.trim();
+  if (!token || !config.configured) {
+    throw chatwootError(
+      "CHATWOOT_NOT_CONFIGURED",
+      "Chatwoot não configurado neste ambiente (CHATWOOT_API_TOKEN)."
+    );
+  }
+  return { token, baseUrl: config.baseUrl, accountId: config.accountId };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function asNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function asBoolean(value: unknown): boolean {
+  return value === true;
+}
+
+/** Chatwoot mistura segundos Unix, milissegundos e ISO. */
+export function chatwootTimestamp(value: unknown): number | null {
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  const n = asNumber(value);
+  if (n === null) return null;
+  return n < 1e12 ? Math.round(n * 1000) : Math.round(n);
+}
+
+export type ChatwootInbox = {
+  id: number;
+  name: string;
+  channelType: string | null;
+  phoneNumber: string | null;
+};
+
+export type ChatwootSender = {
+  id: number | null;
+  name: string | null;
+  phoneNumber: string | null;
+  email: string | null;
+  thumbnail: string | null;
+};
+
+export type ChatwootAttachment = {
+  id: number | null;
+  fileType: string | null;
+  dataUrl: string | null;
+  fileSize: number | null;
+  extension: string | null;
+};
+
+export type ChatwootMessage = {
+  id: number;
+  content: string | null;
+  messageType: "incoming" | "outgoing" | "activity" | "template";
+  contentType: string | null;
+  createdAt: number | null;
+  private: boolean;
+  status: string | null;
+  errorMessage: string | null;
+  attachments: ChatwootAttachment[];
+};
+
+export type ChatwootConversation = {
+  id: number;
+  inboxId: number | null;
+  status: string;
+  unreadCount: number;
+  createdAt: number | null;
+  lastActivityAt: number | null;
+  waitingSince: number | null;
+  /** Aberta e com a última palavra do cliente: quem atende deve uma resposta. */
+  awaitingReply: boolean;
+  canReply: boolean;
+  sender: ChatwootSender;
+  lastMessage: ChatwootMessage | null;
+};
+
+export type ChatwootConversationList = {
+  conversations: ChatwootConversation[];
+  meta: {
+    mineCount: number | null;
+    unassignedCount: number | null;
+    assignedCount: number | null;
+    allCount: number | null;
+  };
+};
+
+function parseInbox(value: unknown): ChatwootInbox | null {
+  const row = asRecord(value);
+  const id = asNumber(row?.id);
+  const name = asString(row?.name);
+  if (id === null || !name) return null;
+  return {
+    id,
+    name,
+    channelType: asString(row?.channel_type),
+    phoneNumber: asString(row?.phone_number),
+  };
+}
+
+function parseSender(value: unknown): ChatwootSender {
+  const row = asRecord(value);
+  return {
+    id: asNumber(row?.id),
+    name: asString(row?.name),
+    phoneNumber: asString(row?.phone_number) ?? asString(row?.identifier),
+    email: asString(row?.email),
+    thumbnail: asString(row?.thumbnail),
+  };
+}
+
+function parseAttachment(value: unknown): ChatwootAttachment | null {
+  const row = asRecord(value);
+  if (!row) return null;
+  return {
+    id: asNumber(row.id),
+    fileType: asString(row.file_type),
+    dataUrl: asString(row.data_url),
+    fileSize: asNumber(row.file_size),
+    extension: asString(row.extension),
+  };
+}
+
+function parseMessageType(
+  value: unknown
+): ChatwootMessage["messageType"] {
+  if (value === 0 || value === "incoming") return "incoming";
+  if (value === 1 || value === "outgoing") return "outgoing";
+  if (value === 2 || value === "activity") return "activity";
+  if (value === 3 || value === "template") return "template";
+  return "activity";
+}
+
+function parseMessage(value: unknown): ChatwootMessage | null {
+  const row = asRecord(value);
+  const id = asNumber(row?.id);
+  if (id === null) return null;
+  const contentAttributes = asRecord(row?.content_attributes);
+  return {
+    id,
+    content: asString(row?.content),
+    messageType: parseMessageType(row?.message_type),
+    contentType: asString(row?.content_type),
+    createdAt: chatwootTimestamp(row?.created_at),
+    private: asBoolean(row?.private),
+    status: asString(row?.status),
+    errorMessage: asString(contentAttributes?.external_error),
+    attachments: asArray(row?.attachments)
+      .map(parseAttachment)
+      .filter((item): item is ChatwootAttachment => item !== null),
+  };
+}
+
+function parseConversation(value: unknown): ChatwootConversation | null {
+  const row = asRecord(value);
+  const id = asNumber(row?.id);
+  if (id === null) return null;
+  const meta = asRecord(row?.meta);
+  // `messages` traz só a última mensagem, que pode ser atividade ("conversa
+  // atribuída a ..."); `last_non_activity_message` é a última de verdade.
+  const listed = asArray(row?.messages)
+    .map(parseMessage)
+    .filter((item): item is ChatwootMessage => item !== null && item.messageType !== "activity");
+  const lastMessage =
+    parseMessage(row?.last_non_activity_message) ?? listed[listed.length - 1] ?? null;
+  const status = asString(row?.status) ?? "open";
+  // O Chatwoot manda 0 quando ninguém está esperando.
+  const waitingSince = chatwootTimestamp(row?.waiting_since) || null;
+  return {
+    id,
+    inboxId: asNumber(row?.inbox_id),
+    status,
+    unreadCount: asNumber(row?.unread_count) ?? 0,
+    createdAt: chatwootTimestamp(row?.created_at),
+    lastActivityAt: chatwootTimestamp(row?.last_activity_at) ?? chatwootTimestamp(row?.timestamp),
+    waitingSince,
+    awaitingReply:
+      status === "open" &&
+      (waitingSince !== null || (lastMessage?.messageType === "incoming" && !lastMessage.private)),
+    canReply: row?.can_reply !== false,
+    sender: parseSender(meta?.sender ?? row?.meta),
+    lastMessage,
+  };
+}
+
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** A API do Chatwoot responde em inglês (e o Cloudflare, em HTML); a tela recebe pt-BR. */
+function chatwootStatusMessage(status: number, detail: string | null): string {
+  if (status === 401) return "O Chatwoot recusou o token (CHATWOOT_API_TOKEN inválido ou revogado).";
+  if (status === 403) return "O Chatwoot negou o acesso (permissão do token ou bloqueio na rede).";
+  if (status === 404) return "Conversa ou conta não encontrada no Chatwoot.";
+  if (status === 429) return "O Chatwoot limitou as requisições. Tente de novo em instantes.";
+  if (status >= 500) return "O Chatwoot está fora do ar ou com erro. Tente de novo em instantes.";
+  const base = `O Chatwoot recusou a operação (HTTP ${status}).`;
+  return detail ? `${base} Detalhe: ${detail.slice(0, 200)}` : base;
+}
+
+async function chatwootFetch(
+  path: string,
+  init?: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> }
+): Promise<unknown> {
+  const { token, baseUrl, accountId } = requireToken();
+  const url = new URL(`${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}${path}`);
+  for (const [key, value] of Object.entries(init?.query ?? {})) {
+    if (value === undefined || value === "") continue;
+    url.searchParams.set(key, String(value));
+  }
+  const headers: Record<string, string> = {
+    api_access_token: token,
+    Accept: "application/json",
+  };
+  let body: string | undefined;
+  if (init?.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(init.body);
+  }
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(url.toString(), {
+      method: init?.method ?? "GET",
+      headers,
+      body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    text = await response.text();
+  } catch {
+    throw chatwootError(
+      "CHATWOOT_ERROR",
+      "Não foi possível falar com o Chatwoot (rede ou tempo esgotado). Tente de novo."
+    );
+  }
+  let parsed: unknown = null;
+  let isJson = false;
+  if (text) {
+    try {
+      parsed = JSON.parse(text) as unknown;
+      isJson = true;
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!response.ok) {
+    const record = isJson ? asRecord(parsed) : null;
+    const detail = asString(record?.error) ?? asString(record?.message);
+    throw chatwootError("CHATWOOT_ERROR", chatwootStatusMessage(response.status, detail));
+  }
+  if (text && !isJson) {
+    throw chatwootError("CHATWOOT_ERROR", "O Chatwoot respondeu algo que não é JSON.");
+  }
+  return parsed;
+}
+
+function payloadOf(value: unknown): unknown[] {
+  const record = asRecord(value);
+  if (!record) return asArray(value);
+  if (Array.isArray(record.payload)) return record.payload;
+  const data = asRecord(record.data);
+  if (data && Array.isArray(data.payload)) return data.payload;
+  return [];
+}
+
+export async function listInboxes(): Promise<ChatwootInbox[]> {
+  const parsed = await chatwootFetch("/inboxes");
+  return payloadOf(parsed)
+    .map(parseInbox)
+    .filter((item): item is ChatwootInbox => item !== null);
+}
+
+export type ChatwootAgent = {
+  id: number;
+  name: string | null;
+  email: string | null;
+  administrator: boolean;
+};
+
+/** Atendentes da conta. Exige token de administrador do Chatwoot. */
+export async function listAgents(): Promise<ChatwootAgent[]> {
+  return payloadOf(await chatwootFetch("/agents"))
+    .map((value) => {
+      const row = asRecord(value);
+      const id = asNumber(row?.id);
+      if (id === null) return null;
+      return {
+        id,
+        name: asString(row?.name),
+        email: asString(row?.email)?.trim().toLowerCase() ?? null,
+        administrator: asString(row?.role) === "administrator",
+      };
+    })
+    .filter((item): item is ChatwootAgent => item !== null);
+}
+
+export async function listInboxMemberIds(inboxId: number): Promise<number[]> {
+  return payloadOf(await chatwootFetch(`/inbox_members/${inboxId}`))
+    .map((row) => asNumber(asRecord(row)?.id))
+    .filter((id): id is number => id !== null);
+}
+
+export async function getConversation(conversationId: number): Promise<ChatwootConversation> {
+  const conversation = parseConversation(await chatwootFetch(`/conversations/${conversationId}`));
+  if (!conversation || conversation.id !== conversationId) {
+    throw chatwootError("CHATWOOT_ERROR", "O Chatwoot não devolveu a conversa.");
+  }
+  return conversation;
+}
+
+export async function listConversations(input: {
+  inboxId?: number;
+  status?: string;
+  page?: number;
+}): Promise<ChatwootConversationList> {
+  const parsed = await chatwootFetch("/conversations", {
+    query: {
+      status: input.status && input.status !== "all" ? input.status : "all",
+      assignee_type: "all",
+      inbox_id: input.inboxId,
+      page: input.page ?? 1,
+    },
+  });
+  const record = asRecord(parsed);
+  const data = asRecord(record?.data) ?? record;
+  const meta = asRecord(data?.meta) ?? asRecord(record?.meta);
+  const conversations = filterConversations(
+    payloadOf(parsed)
+      .map(parseConversation)
+      .filter((item): item is ChatwootConversation => item !== null),
+    input
+  );
+  return {
+    conversations,
+    meta: {
+      mineCount: asNumber(meta?.mine_count),
+      unassignedCount: asNumber(meta?.unassigned_count),
+      assignedCount: asNumber(meta?.assigned_count),
+      allCount: asNumber(meta?.all_count),
+    },
+  };
+}
+
+function filterConversations(
+  conversations: ChatwootConversation[],
+  input: { inboxId?: number; status?: string }
+) {
+  return conversations.filter(
+    (row) =>
+      (input.inboxId == null || row.inboxId === input.inboxId) &&
+      (!input.status || input.status === "all" || row.status === input.status)
+  );
+}
+
+// O Chatwoot pagina a lista em 25 conversas.
+export const CHATWOOT_CONVERSATIONS_PAGE_SIZE = 25;
+const SEARCH_CONTACT_LIMIT = 10;
+
+/** Telefone digitado com pontuação vira só dígitos, como o Chatwoot guarda (+55…). */
+function contactSearchTerm(search: string): string {
+  const digits = digitsOnly(search);
+  return /^[\d\s()+\-.]+$/.test(search) && digits.length >= 4 ? digits : search;
+}
+
+/**
+ * Busca por nome ou telefone do contato. `/conversations/search` procura no
+ * texto das mensagens, então a busca passa pelos contatos
+ * (`/contacts/search`: nome, e-mail, telefone) e lista as conversas de cada um.
+ */
+export async function searchConversations(input: {
+  search: string;
+  inboxId?: number;
+  status?: string;
+}): Promise<ChatwootConversation[]> {
+  const contacts = payloadOf(
+    await chatwootFetch("/contacts/search", {
+      query: { q: contactSearchTerm(input.search.trim()), page: 1 },
+    })
+  )
+    .map((row) => asNumber(asRecord(row)?.id))
+    .filter((id): id is number => id !== null)
+    .slice(0, SEARCH_CONTACT_LIMIT);
+  const perContact = await Promise.all(
+    contacts.map(async (contactId) =>
+      payloadOf(await chatwootFetch(`/contacts/${contactId}/conversations`))
+        .map(parseConversation)
+        .filter((item): item is ChatwootConversation => item !== null)
+    )
+  );
+  const byId = new Map<number, ChatwootConversation>();
+  for (const row of perContact.flat()) byId.set(row.id, row);
+  return filterConversations([...byId.values()], input).sort(
+    (a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0)
+  );
+}
+
+// O Chatwoot devolve as mensagens em páginas de 20 (as mais recentes, ou as anteriores a `before`).
+const CHATWOOT_MESSAGES_PAGE_SIZE = 20;
+
+export async function listMessages(
+  conversationId: number,
+  before?: number
+): Promise<{
+  messages: ChatwootMessage[];
+  hasOlder: boolean;
+}> {
+  const parsed = await chatwootFetch(`/conversations/${conversationId}/messages`, {
+    query: { before },
+  });
+  const record = asRecord(parsed);
+  const payload = record?.payload;
+  const messagesRaw = Array.isArray(payload)
+    ? payload
+    : asArray(asRecord(payload)?.messages ?? record?.messages);
+  const messages = messagesRaw
+    .map(parseMessage)
+    .filter((item): item is ChatwootMessage => item !== null)
+    .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  return {
+    messages,
+    hasOlder: messagesRaw.length >= CHATWOOT_MESSAGES_PAGE_SIZE,
+  };
+}
+
+export async function sendMessage(
+  conversationId: number,
+  content: string
+): Promise<ChatwootMessage> {
+  requireSendEnabled();
+  const parsed = await chatwootFetch(`/conversations/${conversationId}/messages`, {
+    method: "POST",
+    body: {
+      content,
+      message_type: "outgoing",
+      private: false,
+    },
+  });
+  const record = asRecord(parsed);
+  const message = parseMessage(record?.payload ?? parsed);
+  if (!message) {
+    throw chatwootError("CHATWOOT_ERROR", "O Chatwoot não devolveu a mensagem enviada.");
+  }
+  return message;
+}
+
+/** Zera o "não lidas" da conversa para o dono do token. Sem envio liberado, não faz nada. */
+export async function markConversationSeen(conversationId: number): Promise<boolean> {
+  if (!chatwootConfig().sendEnabled) return false;
+  await chatwootFetch(`/conversations/${conversationId}/update_last_seen`, { method: "POST" });
+  return true;
+}

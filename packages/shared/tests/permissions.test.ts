@@ -69,6 +69,8 @@ const ENGINEERING: Permission[] = [
   "estoque.obras.write",
   "estoque.solicitacoes",
   "campo.equipe",
+  "atendimentos.read",
+  "atendimentos.write",
 ];
 const PURCHASING: Permission[] = [
   "suprimentos.read",
@@ -82,6 +84,8 @@ const PURCHASING: Permission[] = [
   "estoque.central.read",
   "estoque.entrada",
   "estoque.cadastro",
+  "atendimentos.read",
+  "atendimentos.write",
 ];
 const WAREHOUSE: Permission[] = [
   "estoque.read",

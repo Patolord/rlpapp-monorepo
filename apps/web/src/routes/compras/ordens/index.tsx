@@ -74,6 +74,11 @@ const QUEUES: {
   { key: "all", label: "Todas", empty: "Nenhuma OC com esses filtros." },
 ];
 
+/** A busca deste filtro parou no limite de leitura do servidor? */
+function isQueueIncomplete(overview: Overview | undefined, queue: QueueKey): boolean {
+  return queue !== "all" && (overview?.incomplete.includes(queue) ?? false);
+}
+
 const ALL_STATUSES = "__all__";
 const LIST_LIMIT = 200;
 
@@ -136,6 +141,7 @@ function OrdensCompraContent() {
         {QUEUES.map((item) => {
           const active = !searchedNumber && item.key === queue;
           const count = item.count && overview ? item.count(overview) : null;
+          const atLimit = isQueueIncomplete(overview, item.key);
           return (
             <button
               key={item.key}
@@ -161,7 +167,7 @@ function OrdensCompraContent() {
                     !active && count > 0 && item.key === "overdue_delivery" && "text-destructive"
                   )}
                 >
-                  {count}
+                  {atLimit ? `${count}+` : count}
                 </span>
               ) : null}
             </button>
@@ -229,6 +235,12 @@ function OrdensCompraContent() {
             now={now}
             onSelect={setSelectedId}
           />
+          {!searchedNumber && isQueueIncomplete(overview, queue) ? (
+            <p className="border-t px-6 py-3 text-xs text-muted-foreground">
+              Este filtro passou do limite de leitura: a contagem é um mínimo e a lista pode não ter
+              todas as OCs. Busque pelo número para achar uma OC específica.
+            </p>
+          ) : null}
           {orders && orders.length >= LIST_LIMIT ? (
             <p className="border-t px-6 py-3 text-xs text-muted-foreground">
               Mostrando as {LIST_LIMIT} OCs mais recentes. Busque pelo número para achar uma OC

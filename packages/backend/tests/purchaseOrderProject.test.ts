@@ -198,13 +198,40 @@ describe("migrations:migrateQuoteProposalsToPurchaseOrders", () => {
         projectId: ids.projectId,
         createdAt: brt(2026, 3, 11),
       });
+      // Preços de material ligados a uma OC: histórico de preços, não vira OC.
+      const priced = await ctx.db.insert("quoteProposals", {
+        supplierNameRaw: "Dufrio",
+        receivedAt: brt(2026, 3, 12),
+        weekStart: brt(2026, 3, 9),
+        projectId: ids.projectId,
+        reference: "26.37839CO",
+        createdAt: brt(2026, 3, 12),
+      });
+      await ctx.db.insert("priceEvents", {
+        rawDescription: "Tubo de cobre 1/4",
+        supplierNameRaw: "Dufrio",
+        unitPriceCents: 12_990,
+        quantity: 120,
+        source: "purchase",
+        occurredAt: brt(2026, 3, 12),
+        projectId: ids.projectId,
+        quoteProposalId: priced,
+        reviewStatus: "unreviewed",
+        needsReview: true,
+        createdAt: brt(2026, 3, 12),
+      });
       return proposalId;
     });
 
     const dry = await admin.mutation(api.migrations.migrateQuoteProposalsToPurchaseOrders, {
       legacyNumber: 1779,
     });
-    expect(dry.items.map((item) => item.outcome).sort()).toEqual(["skipped", "would_create"]);
+    expect(dry.items.map((item) => item.outcome).sort()).toEqual([
+      "skipped",
+      "skipped",
+      "would_create",
+    ]);
+    expect(dry.isDone).toBe(true);
     expect(await admin.query(api.purchaseOrders.list, { projectId: ids.projectId })).toEqual([]);
 
     const run = await admin.mutation(api.migrations.migrateQuoteProposalsToPurchaseOrders, {
@@ -229,7 +256,53 @@ describe("migrations:migrateQuoteProposalsToPurchaseOrders", () => {
       proposals: await ctx.db.query("quoteProposals").collect(),
       prices: await ctx.db.query("priceEvents").collect(),
     }));
-    expect(leftovers.proposals).toHaveLength(1);
-    expect(leftovers.prices).toHaveLength(0);
+    expect(leftovers.proposals).toHaveLength(2);
+    expect(leftovers.prices.map((price) => price.rawDescription)).toEqual(["Tubo de cobre 1/4"]);
+  });
+
+  test("segue do cursor depois de uma página só de propostas puladas", async () => {
+    const { t, admin, ids } = await seed();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 100; i++) {
+        await ctx.db.insert("quoteProposals", {
+          supplierNameRaw: "Frigelar",
+          receivedAt: brt(2026, 2, 1) + i,
+          weekStart: brt(2026, 1, 26),
+          projectId: ids.projectId,
+          createdAt: brt(2026, 2, 1),
+        });
+      }
+      const proposalId = await ctx.db.insert("quoteProposals", {
+        supplierNameRaw: "Dufrio",
+        receivedAt: brt(2026, 3, 10),
+        weekStart: brt(2026, 3, 9),
+        projectId: ids.projectId,
+        notes: "OC 26.37838CO",
+        createdAt: brt(2026, 3, 10),
+      });
+      await ctx.db.insert("priceEvents", {
+        rawDescription: "vb",
+        supplierNameRaw: "Dufrio",
+        unitPriceCents: 1_250_000,
+        quantity: 1,
+        source: "purchase",
+        occurredAt: brt(2026, 3, 10),
+        projectId: ids.projectId,
+        quoteProposalId: proposalId,
+        reviewStatus: "unreviewed",
+        needsReview: true,
+        createdAt: brt(2026, 3, 10),
+      });
+    });
+    const first = await admin.mutation(api.migrations.migrateQuoteProposalsToPurchaseOrders, {
+      legacyNumber: 1779,
+    });
+    expect(first.isDone).toBe(false);
+    expect(first.items.every((item) => item.outcome === "skipped")).toBe(true);
+    const second = await admin.mutation(api.migrations.migrateQuoteProposalsToPurchaseOrders, {
+      legacyNumber: 1779,
+      cursor: first.continueCursor,
+    });
+    expect(second.items.map((item) => item.outcome)).toEqual(["would_create"]);
   });
 });
