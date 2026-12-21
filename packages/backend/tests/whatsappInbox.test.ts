@@ -79,7 +79,15 @@ describe("Linha de atendimento por usuário", () => {
       .rejects.toThrow(/não atende/);
     await expect(director.action(api.whatsapp.markAccountConversationRead, { conversationId: 117 }))
       .rejects.toThrow(/não atende/);
-    expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    await expect(director.action(api.whatsapp.editChatwootContact, {
+      chatwootConversationId: 117, expectedContactId: 42, name: "Ana", company: "Omini", email: "",
+    })).rejects.toThrow(/não atende/);
+    await expect(director.action(api.whatsapp.registerCustomerContact, {
+      chatwootConversationId: 117, expectedPhone: "+5511985782307", name: "Ana", customerName: "Omini",
+    })).rejects.toThrow(/não atende/);
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) =>
+      init?.method === "POST" || init?.method === "PUT"
+    )).toBe(false);
     expect(await director.action(api.whatsapp.markAccountConversationRead, { conversationId: 116 }))
       .toBe(true);
     // As opções de administração continuam disponíveis para editar outros usuários.

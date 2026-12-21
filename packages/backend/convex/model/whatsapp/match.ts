@@ -105,3 +105,17 @@ export async function listProjectsForCustomer(
     .collect();
   return projects.filter((project) => !isProjectArchived(project));
 }
+
+/** Também encontra a pessoa quando o cliente veio de um vínculo ou do telefone geral. */
+export async function findContactForCustomer(
+  ctx: QueryCtx,
+  customerId: Id<"customers">,
+  phone: string
+) {
+  const contacts = ctx.db.query("customerContacts")
+    .withIndex("by_customer", (q) => q.eq("customerId", customerId));
+  for await (const contact of contacts) {
+    if (contact.active !== false && phonesMatch(contact.phone, phone)) return contact;
+  }
+  return null;
+}

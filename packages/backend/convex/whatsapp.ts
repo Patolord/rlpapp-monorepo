@@ -6,6 +6,7 @@ import { logAudit } from "./lib/audit";
 import { ruleViolation } from "./lib/domainErrors";
 import {
   adminReadAction,
+  atendimentosContactAction,
   atendimentosMarkReadAction,
   atendimentosQuery,
   atendimentosReadAction,
@@ -20,9 +21,10 @@ import {
   listMessages,
   markConversationSeen,
   sendMessage,
+  updateChatwootContact,
 } from "./model/whatsapp/client";
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
-import { linkConversation, unlinkConversation } from "./model/whatsapp/links";
+import { linkConversation, registerContact, unlinkConversation } from "./model/whatsapp/links";
 import { conversationMetrics } from "./model/whatsapp/metrics";
 import { scopedConversationPages } from "./model/whatsapp/conversations";
 import {
@@ -31,6 +33,7 @@ import {
   requireConversationInScope,
   resolveInboxScope,
   scopedContact,
+  scopedConversation,
   scopeAllowsInbox,
 } from "./model/whatsapp/scope";
 import {
@@ -43,6 +46,7 @@ import {
   projectOptionValidator,
   chatwootInboxValidator,
   chatwootMessageValidator,
+  chatwootSenderValidator,
 } from "./model/whatsapp/validators";
 
 function notConfiguredMessage() {
@@ -281,16 +285,22 @@ const contactFields = {
   phone: v.optional(v.string()),
 };
 
+const panelValidator = conversationContextValidator.extend({ sender: chatwootSenderValidator });
+
 export const getContext = atendimentosReadAction({
   args: { chatwootConversationId: v.number() },
-  returns: conversationContextValidator,
-  handler: async (ctx, args): Promise<Infer<typeof conversationContextValidator>> => {
+  returns: panelValidator,
+  handler: async (ctx, args): Promise<Infer<typeof panelValidator>> => {
     const scope = await scopeOf(ctx);
-    const contact = await scopedContact(scope, args.chatwootConversationId);
-    return await ctx.runQuery(internal.whatsapp.readContext, {
-      ...contact,
+    const { sender, inboxId } = await scopedConversation(scope, args.chatwootConversationId);
+    const context = await ctx.runQuery(internal.whatsapp.readContext, {
+      ...args,
+      chatwootInboxId: inboxId ?? undefined,
+      chatwootContactId: sender.id ?? undefined,
+      phone: sender.phoneNumber ?? undefined,
       allowedInboxIds: scope.kind === "inboxes" ? scope.inboxIds : null,
     });
+    return { ...context, sender };
   },
 });
 
@@ -313,6 +323,7 @@ export const searchObras = atendimentosQuery({
 });
 
 const linkFields = {
+  budgetCardId: v.optional(v.union(v.id("budgetCards"), v.null())),
   customerId: v.optional(v.id("customers")),
   projectId: v.optional(v.union(v.id("projects"), v.null())),
 };
@@ -352,6 +363,74 @@ export const removeLink = internalMutation({
     const user = await requireUser(ctx);
     requirePermission(user, "atendimentos.write");
     await unlinkConversation(ctx, user, args.chatwootConversationId);
+    return null;
+  },
+});
+
+const registrationFields = {
+  expectedPhone: v.string(),
+  customerId: v.optional(v.id("customers")),
+  customerName: v.optional(v.string()),
+  name: v.string(),
+  email: v.optional(v.string()),
+  role: v.optional(v.string()),
+};
+
+export const registerCustomerContact = atendimentosWriteAction({
+  args: { chatwootConversationId: v.number(), ...registrationFields },
+  returns: v.id("customers"),
+  handler: async (ctx, args): Promise<Id<"customers">> => {
+    const contact = await scopedContact(await scopeOf(ctx), args.chatwootConversationId);
+    return await ctx.runMutation(internal.whatsapp.saveCustomerContact, { ...args, ...contact });
+  },
+});
+
+export const saveCustomerContact = internalMutation({
+  args: { ...contactFields, ...registrationFields },
+  returns: v.id("customers"),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    requirePermission(user, "atendimentos.write");
+    return await registerContact(ctx, user, args);
+  },
+});
+
+export const editChatwootContact = atendimentosContactAction({
+  args: {
+    chatwootConversationId: v.number(),
+    expectedContactId: v.number(),
+    name: v.string(),
+    email: v.string(),
+    company: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    if (!args.name.trim()) throw ruleViolation("Informe o nome do contato.");
+    const contact = await scopedContact(await scopeOf(ctx), args.chatwootConversationId);
+    if (contact.chatwootContactId !== args.expectedContactId) {
+      throw ruleViolation("O contato da conversa mudou. Reabra o painel e tente novamente.");
+    }
+    await updateChatwootContact(contact.chatwootContactId, args);
+    await ctx.runMutation(internal.whatsapp.recordContactEdit, {
+      conversationId: args.chatwootConversationId,
+      contactId: contact.chatwootContactId,
+    });
+    return null;
+  },
+});
+
+export const recordContactEdit = internalMutation({
+  args: { conversationId: v.number(), contactId: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await logAudit(ctx, await requireUser(ctx), {
+      action: "update",
+      tableName: "chatwootContacts",
+      recordId: String(args.contactId),
+      entityLabel: `Conversa ${args.conversationId}`,
+      details: "Contato atualizado no Chatwoot",
+      source: "chatwoot",
+    });
     return null;
   },
 });
