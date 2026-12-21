@@ -311,6 +311,7 @@ describe("purchaseOrders: lote, número e status", () => {
       deliveriesThisWeek: 1,
       withoutInvoice: 1,
       overdueDeliveries: 0,
+      incomplete: [],
     });
   });
 });
@@ -640,5 +641,108 @@ describe("purchaseOrders: PDF enviado e não anexado", () => {
       vi.useRealTimers();
     }
     expect(await t.run((ctx) => ctx.db.system.get("_storage", old))).not.toBeNull();
+  });
+});
+
+describe("purchaseOrders: terceira revisão", () => {
+  async function pdfInStorage(t: Awaited<ReturnType<typeof seed>>["t"]) {
+    return await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+      await ctx.db.patch("_storage" as never, id as never, { contentType: "application/pdf" } as never);
+      return id;
+    });
+  }
+
+  async function workspace(t: Awaited<ReturnType<typeof seed>>["t"]) {
+    return await t.run(async (ctx) => {
+      const user = (await ctx.db.query("users").first())!;
+      return await ctx.db.insert("takeoffWorkspaces", {
+        name: "Levantamento",
+        client: "",
+        site: "",
+        proposalNumber: "",
+        estimator: "",
+        system: "VRF",
+        externalId: "ws-1",
+        drawingCount: 0,
+        itemCount: 0,
+        revision: 1,
+        createdAt: brt(2026, 3, 1),
+        createdByUserId: user._id,
+        updatedAt: brt(2026, 3, 1),
+        updatedByUserId: user._id,
+      });
+    });
+  }
+
+  test("a planta de um levantamento não vira PDF de OC, nem o PDF da OC vira planta", async () => {
+    const { t, buyer, admin } = await seed();
+    const workspaceId = await workspace(t);
+    const plan = await pdfInStorage(t);
+    await admin.mutation(api.takeoffWorkspaces.registerPdf, {
+      workspaceId,
+      storageId: plan,
+      fileName: "terreo.pdf",
+    });
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    await expect(
+      buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId: plan })
+    ).rejects.toThrow(/planta .{1,2}terreo\.pdf.{1,2} de um levantamento/);
+    // Descartar "upload órfão" também não apaga a planta.
+    await expect(
+      buyer.mutation(api.purchaseOrders.discardPdfUpload, { storageId: plan })
+    ).rejects.toThrow(/planta .{1,2}terreo\.pdf.{1,2} de um levantamento/);
+
+    const ocPdf = await pdfInStorage(t);
+    await buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId: ocPdf });
+    await expect(
+      admin.mutation(api.takeoffWorkspaces.registerPdf, {
+        workspaceId,
+        storageId: ocPdf,
+        fileName: "oc.pdf",
+      })
+    ).rejects.toThrow(/PDF da OC 26\.37838CO/);
+  });
+
+  test("uma substituta em rascunho não marca a original como reemitida", async () => {
+    const { buyer } = await seed();
+    const original = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    const replacement = await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      number: "26.37839CO",
+      status: "draft",
+      supersedesId: original.purchaseOrderId,
+    });
+    const get = async () =>
+      (await buyer.query(api.purchaseOrders.get, { purchaseOrderId: original.purchaseOrderId }))
+        ?.supersededById;
+    expect(await get()).toBeNull();
+    await buyer.mutation(api.purchaseOrders.setStatus, {
+      purchaseOrderId: replacement.purchaseOrderId,
+      status: "awaiting_authorization",
+    });
+    expect(await get()).toBe(replacement.purchaseOrderId);
+  });
+
+  test("a fila de atrasadas lê só as vencidas, não as autorizadas com entrega futura", async () => {
+    const { buyer } = await seed();
+    const now = brt(2026, 6, 1);
+    for (let i = 0; i < 3; i++) {
+      await buyer.mutation(api.purchaseOrders.upsert, {
+        ...baseOrder,
+        number: `26.3800${i}CO`,
+        authorizedAt: brt(2026, 3, 11),
+        expectedDeliveryAt: brt(2026, 7, 1),
+      });
+    }
+    await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      number: "26.38010CO",
+      authorizedAt: brt(2026, 3, 11),
+      expectedDeliveryAt: brt(2026, 5, 1),
+    });
+    const overdue = await buyer.query(api.purchaseOrders.list, { view: "overdue_delivery", now });
+    expect(overdue.map((order) => order.number)).toEqual(["26.38010CO"]);
+    expect((await buyer.query(api.purchaseOrders.overview, { now })).overdueDeliveries).toBe(1);
   });
 });

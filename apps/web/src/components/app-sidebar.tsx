@@ -45,6 +45,7 @@ import {
   Snowflake,
   Sparkles,
   Tags,
+  MessageCircle,
   type LucideIcon,
 } from "lucide-react";
 
@@ -98,6 +99,11 @@ function getNavGroups(): NavGroup[] {
           permission: "contratos.read",
         },
       ],
+    },
+    {
+      key: "atendimentos",
+      label: "WhatsApp",
+      items: [{ to: "/atendimentos", label: "Atendimentos", icon: MessageCircle }],
     },
     {
       key: "orcamentos",

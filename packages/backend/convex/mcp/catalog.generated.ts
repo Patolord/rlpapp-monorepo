@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 63 módulos, 499 funções públicas.
+// 64 módulos, 509 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -66,6 +66,7 @@ import * as m59 from "../timeClockSchedules";
 import * as m60 from "../timeClockSheet";
 import * as m61 from "../towers";
 import * as m62 from "../users";
+import * as m63 from "../whatsapp";
 
 export type AccessHint =
   | { kind: "public" }
@@ -139,6 +140,7 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   timeClockSheet: m60,
   towers: m61,
   users: m62,
+  whatsapp: m63,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -641,6 +643,16 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "users:remove": { kind: "permission", permission: "admin.manage" },
   "users:update": { kind: "permission", permission: "admin.manage" },
   "users:updateLastLogin": { kind: "permission", permission: "admin.manage" },
+  "whatsapp:getContext": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:getMetrics": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:link": { kind: "permission", permission: "atendimentos.write" },
+  "whatsapp:listAccountConversations": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:listAccountInboxes": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:listAccountMessages": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:markAccountConversationRead": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:searchObras": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:sendAccountMessage": { kind: "permission", permission: "atendimentos.write" },
+  "whatsapp:unlink": { kind: "permission", permission: "atendimentos.write" },
 };
 
 /** Actions públicas de módulos `"use node"` (validadores não legíveis aqui). */

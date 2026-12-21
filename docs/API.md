@@ -274,7 +274,8 @@ funciona com o token de alguém de compras. Em `bulkUpsert`, a recusa de um item
 
 Para consultar: `purchaseOrders:list`
 (`projectId`, `status`, `number`, `view`: `awaiting_authorization`, `deliveries_week`,
-`without_invoice`, `overdue_delivery`, os dois últimos com `now`), `purchaseOrders:get`,
+`without_invoice`, `overdue_delivery`; `deliveries_week` e `overdue_delivery` pedem `now`),
+`purchaseOrders:get`,
 `purchaseOrders:projectSummary` (contrato de material, comprado e saldo) e
 `purchaseOrders:reconciliation` (conferência semanal: paradas, atrasadas, sem NF, sem PDF,
 números em mais de uma obra).

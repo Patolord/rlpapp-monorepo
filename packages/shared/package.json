@@ -37,7 +37,9 @@
     "./takeoff/weights": "./src/takeoff/weights.ts",
     "./takeoff/vrfBrands": "./src/takeoff/vrfBrands.ts",
     "./takeoff/labor": "./src/takeoff/labor.ts",
-    "./auth/permissions": "./src/auth/permissions.ts"
+    "./auth/permissions": "./src/auth/permissions.ts",
+    "./whatsapp/phone": "./src/whatsapp/phone.ts",
+    "./whatsapp/labels": "./src/whatsapp/labels.ts"
   },
   "devDependencies": {
     "@rlpapp/config": "workspace:*",

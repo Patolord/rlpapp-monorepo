@@ -24,6 +24,8 @@ import {
  * histórico de preços e a fila de revisão.
  */
 
+/** Propostas lidas por chamada da migração. */
+const MIGRATION_PAGE_SIZE = 100;
 const OC_NUMBER_RE = /\b(\d{2})\.(\d{5})\s*-?\s*CO\b/i;
 const DATE_RE = String.raw`(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})`;
 const INVOICE_RE = /\bN\.?\s*F\.?(?:-?e)?\s*(?:n[º°o.]?\s*)?[:#-]?\s*(\d[\d./-]*\d|\d)/i;
@@ -130,15 +132,16 @@ function orderFromProposal(
     .join("\n");
   const parsed = parseLegacyOrderNotes(text);
   if (!parsed.number) return { skip: "Número de OC não encontrado na referência nem nas observações" };
+  // Só o formato antigo, em que a OC entrava como proposta com um preço "vb"
+  // pelo total, vira OC. Uma proposta com preços de material ligada a uma OC
+  // alimenta o histórico de preços e fica como está.
+  if (!isLegacyPlaceholder(lines)) {
+    return { skip: "Proposta com preços de material: fica como proposta (só a linha vb vira OC)" };
+  }
   const amountCents = Math.round(
     lines.reduce((total, line) => total + line.unitPriceCents * (line.quantity ?? 1), 0)
   );
   if (amountCents <= 0) return { skip: "Proposta sem valor" };
-  const description =
-    lines
-      .map((line) => line.rawDescription?.trim())
-      .filter((value): value is string => Boolean(value) && value!.toLowerCase() !== "vb")
-      .join("; ") || undefined;
   return {
     parsed,
     input: {
@@ -146,7 +149,6 @@ function orderFromProposal(
       projectId,
       supplierId: proposal.supplierId,
       supplierNameRaw: proposal.supplierId ? undefined : proposal.supplierNameRaw,
-      description,
       amountCents,
       issuedAt: parsed.issuedAt ?? proposal.receivedAt,
       authorizedAt: parsed.authorizedAt,
@@ -160,6 +162,16 @@ function orderFromProposal(
       externalId: parsed.number,
     },
   };
+}
+
+/** A proposta é o lançamento antigo de uma OC: só preços "vb", sem material. */
+function isLegacyPlaceholder(lines: Doc<"priceEvents">[]): boolean {
+  return (
+    lines.length > 0 &&
+    lines.every(
+      (line) => !line.materialId && (line.rawDescription ?? "").trim().toLowerCase() === "vb"
+    )
+  );
 }
 
 async function deleteProposal(
@@ -183,8 +195,13 @@ async function deleteProposal(
 export async function migrateQuoteProposalsToPurchaseOrders(
   ctx: MutationCtx,
   user: Doc<"users">,
-  args: { legacyNumber: number; dryRun: boolean; deleteSource: boolean }
-): Promise<{ projectId: Id<"projects">; items: MigrationItem[] }> {
+  args: { legacyNumber: number; dryRun: boolean; deleteSource: boolean; cursor: string | null }
+): Promise<{
+  projectId: Id<"projects">;
+  items: MigrationItem[];
+  continueCursor: string;
+  isDone: boolean;
+}> {
   const project = (
     await ctx.db
       .query("projects")
@@ -193,12 +210,14 @@ export async function migrateQuoteProposalsToPurchaseOrders(
   )[0];
   if (!project) throw notFound(`Obra ${args.legacyNumber} não encontrada`);
 
-  const proposals = await ctx.db
+  // Em páginas: as propostas puladas (sem OC, com preço de material) ficam no
+  // lugar, então a próxima chamada segue do cursor, não do começo.
+  const page = await ctx.db
     .query("quoteProposals")
     .withIndex("by_projectId_and_receivedAt", (q) => q.eq("projectId", project._id))
-    .take(500);
+    .paginate({ numItems: MIGRATION_PAGE_SIZE, cursor: args.cursor });
   const items: MigrationItem[] = [];
-  for (const proposal of proposals) {
+  for (const proposal of page.page) {
     const lines = await proposalLines(ctx, proposal._id);
     const built = orderFromProposal(proposal, lines, project._id);
     const base = {
@@ -257,5 +276,10 @@ export async function migrateQuoteProposalsToPurchaseOrders(
       });
     }
   }
-  return { projectId: project._id, items };
+  return {
+    projectId: project._id,
+    items,
+    continueCursor: page.continueCursor,
+    isDone: page.isDone,
+  };
 }

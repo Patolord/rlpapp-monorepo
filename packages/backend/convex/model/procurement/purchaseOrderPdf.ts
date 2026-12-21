@@ -64,6 +64,15 @@ export async function setPurchaseOrderPdf(
           `Este arquivo é o documento "${document.name}" da obra: envie o PDF da OC à parte`
         );
       }
+      const plan = await ctx.db
+        .query("takeoffWorkspaceFiles")
+        .withIndex("by_storage_id", (q) => q.eq("storageId", input.storageId!))
+        .first();
+      if (plan) {
+        throw alreadyExists(
+          `Este arquivo é a planta "${plan.fileName}" de um levantamento: envie o PDF da OC à parte`
+        );
+      }
     }
     patch.pdfFileId = input.storageId ?? undefined;
   }
@@ -105,6 +114,11 @@ export async function discardPurchaseOrderPdfUpload(
     .withIndex("by_storage", (q) => q.eq("storageId", storageId))
     .first();
   if (document) throw ruleViolation(`Este arquivo é o documento "${document.name}" da obra`);
+  const plan = await ctx.db
+    .query("takeoffWorkspaceFiles")
+    .withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
+    .first();
+  if (plan) throw ruleViolation(`Este arquivo é a planta "${plan.fileName}" de um levantamento`);
   const metadata = await ctx.db.system.get("_storage", storageId);
   if (!metadata) return;
   if (Date.now() - metadata._creationTime > DISCARDABLE_UPLOAD_MAX_AGE_MS) {
