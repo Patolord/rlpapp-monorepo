@@ -151,10 +151,15 @@ function assertInbox(scope: InboxScope, inboxId: number | null) {
 }
 
 /** O painel e os vínculos usam o remetente informado pelo Chatwoot, nunca pelo navegador. */
-export async function scopedContact(scope: InboxScope, conversationId: number) {
+export async function scopedConversation(scope: InboxScope, conversationId: number) {
   if (scope.kind === "none") throw forbidden(scope.message, "atendimentos.read");
-  const { inboxId, sender } = await getConversation(conversationId);
-  assertInbox(scope, inboxId);
+  const conversation = await getConversation(conversationId);
+  assertInbox(scope, conversation.inboxId);
+  return conversation;
+}
+
+export async function scopedContact(scope: InboxScope, conversationId: number) {
+  const { inboxId, sender } = await scopedConversation(scope, conversationId);
   return {
     chatwootConversationId: conversationId,
     chatwootInboxId: inboxId ?? undefined,

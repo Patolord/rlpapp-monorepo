@@ -267,7 +267,7 @@ Avoid: confusing it with a budget card's stage.
 UI: "WhatsApp", "Atendimentos". Code: `whatsappConversationLinks`
 (`chatwootConversationId`, `chatwootContactId`, `phoneNormalized`).
 A WhatsApp chat from Chatwoot (account of RLP Engenharia) linked to a
-Customer and optionally a Project, so the office sees the customer's works,
+Customer and optionally a Budget card (`budgetCardId`) or Project, so the office sees the customer's works,
 contracts and takeoffs beside the thread. Statuses of the Chatwoot
 conversation (`open`, `pending`, `snoozed`, `resolved`) stay in Chatwoot;
 this table only stores the link. The phone is normalized to Brazilian
@@ -854,6 +854,7 @@ UI: "Quadro de orçamentos" (Engenharia → Orçamentos), "Card"; stages
 `para_fazer` ("Para Fazer"), `em_andamento` ("Em Andamento"), `concluido`
 ("Concluído"), `obsoleto` ("Obsoletos"). Code: `budgetCards` (`stage`,
 `folderStage`).
+The optional `customerId` links to a Customer. The `client` text also supports leads without a record.
 One budget being prepared for a client: stage, people responsible, due date
 and notes. The board is the source of truth; the budget's folder in the
 SharePoint TRELLO folder is only checked against it (`folderStage` says where
