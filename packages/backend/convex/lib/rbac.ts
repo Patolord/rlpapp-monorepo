@@ -298,6 +298,7 @@ export const staffMutation = customMutation(
 
 // Administração
 export const adminQuery = permissionQuery("admin.manage");
+export const adminReadAction = permissionAction("admin.manage", { writes: false });
 export const adminMutation = permissionMutation("admin.manage");
 
 // Engenharia: obras (prédio, sistemas, equipamentos, QR codes, relatórios)
