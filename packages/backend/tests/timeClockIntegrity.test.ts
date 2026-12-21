@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
-import {
-  BULK_MIN_PEOPLE,
-  informedTimeSignals,
-  type InformedTime,
-} from "../convex/model/hr/timeClockIntegrity";
-import { buildPunchHash, PUNCH_EMPLOYER_ID } from "../convex/model/hr/timeClockPunch";
-import { setup, withUser } from "./helpers";
+import { buildPunchHash } from "@upcraft/ponto/punch";
+import { LEGACY_CHAIN_EMPLOYER_ID } from "../convex/model/hr/timeClockMigration";
+import { setup, withUser, runInPonto } from "./helpers";
 
 const DAY = "2026-03-10";
 function setClock(date: string, label: string) {
@@ -66,16 +62,26 @@ describe("ponto: cadeia de hashes", () => {
   test("cada marcação aponta para a anterior e a cadeia confere", async () => {
     const { t, worker, hr } = await seed();
     const [a, b, c] = await punchDay(worker);
-    const stored = await t.run(async (ctx) =>
+    const stored = await runInPonto(t, async (ctx) =>
       Promise.all([a!, b!, c!].map((receipt) => ctx.db.get("clockPunches", receipt.punchId)))
     );
     expect(stored.map((punch) => punch?.hashVersion)).toEqual([2, 2, 2]);
     expect(stored[0]?.prevHash).toBe("");
-    expect(stored[1]?.prevHash).toBe(a!.hash);
-    expect(stored[2]?.prevHash).toBe(b!.hash);
+    expect(stored[1]?.prevHash).toBe(stored[0]?.hash);
+    expect(stored[2]?.prevHash).toBe(stored[1]?.hash);
+    // O comprovante mostra o hash do registro "7" do AFD, não o interno.
+    expect([a!.hash, b!.hash, c!.hash]).toEqual(stored.map((punch) => punch?.afdHash));
+    expect(a!.hash).not.toBe(stored[0]?.hash);
 
     const check = await verifyAll(hr);
-    expect(check).toMatchObject({ checked: 3, legacy: 0, lastNsr: 3, lastHash: c!.hash, nextNsr: null });
+    expect(check).toMatchObject({
+      checked: 3,
+      legacy: 0,
+      afdPending: 0,
+      lastNsr: 3,
+      lastHash: stored[2]?.hash,
+      nextNsr: null,
+    });
     expect(check.issues).toEqual([]);
   });
 
@@ -84,13 +90,13 @@ describe("ponto: cadeia de hashes", () => {
     const [a, b, c] = await punchDay(worker);
 
     // Alguém muda a posição gravada direto no banco.
-    await t.run((ctx) => ctx.db.patch("clockPunches", a!.punchId, { latitude: -23.6 }));
+    await runInPonto(t, (ctx) => ctx.db.patch("clockPunches", a!.punchId, { latitude: -23.6 }));
     expect((await verifyAll(hr)).issues).toEqual([
       expect.objectContaining({ kind: "hash_mismatch", nsr: 1, personName: "Edilson Bispo" }),
     ]);
 
     // E apaga a do meio.
-    await t.run((ctx) => ctx.db.delete("clockPunches", b!.punchId));
+    await runInPonto(t, (ctx) => ctx.db.delete("clockPunches", b!.punchId));
     const kinds = (await verifyAll(hr)).issues.map((issue) => [issue.kind, issue.nsr, issue.toNsr]);
     expect(kinds).toEqual([
       ["hash_mismatch", 1, null],
@@ -98,7 +104,7 @@ describe("ponto: cadeia de hashes", () => {
     ]);
 
     // Apagar a última não deixa buraco no meio, mas fica abaixo do contador.
-    await t.run((ctx) => ctx.db.delete("clockPunches", c!.punchId));
+    await runInPonto(t, (ctx) => ctx.db.delete("clockPunches", c!.punchId));
     const tail = (await verifyAll(hr)).issues.filter((issue) => issue.kind === "gap");
     expect(tail.map((issue) => [issue.nsr, issue.toNsr])).toEqual([[2, 3]]);
   });
@@ -108,7 +114,7 @@ describe("ponto: cadeia de hashes", () => {
     async (change) => {
       const { t, worker, hr } = await seed();
       const [a] = await punchDay(worker);
-      await t.run((ctx) => ctx.db.patch("clockPunches", a!.punchId, change));
+      await runInPonto(t, (ctx) => ctx.db.patch("clockPunches", a!.punchId, change));
       expect((await verifyAll(hr)).issues).toEqual([
         expect.objectContaining({ kind: "time_mismatch", nsr: 1 }),
       ]);
@@ -120,7 +126,7 @@ describe("ponto: cadeia de hashes", () => {
     const [a] = await punchDay(worker);
     // Quem altera a marcação e também troca o hash dela deixa a seguinte
     // apontando para o hash antigo.
-    await t.run((ctx) =>
+    await runInPonto(t, (ctx) =>
       ctx.db.patch("clockPunches", a!.punchId, { hashVersion: undefined, hash: "f".repeat(64) })
     );
     const kinds = (await verifyAll(hr)).issues.map((issue) => [issue.kind, issue.nsr]);
@@ -132,15 +138,21 @@ describe("ponto: cadeia de hashes", () => {
 
   test("marcações antigas (hash sem cadeia) conferem e a cadeia continua depois delas", async () => {
     const { t, worker, hr } = await seed();
-    const legacyHash = await t.run(async (ctx) => {
-      const user = await ctx.db
+    const user = await t.run(async (ctx) =>
+      ctx.db
         .query("users")
         .withIndex("by_clerkId", (q) => q.eq("clerkId", "worker-1"))
-        .unique();
+        .unique()
+    );
+    // Como vieram do app na migração: o empregador da cadeia é o de então.
+    await hr.mutation(api.timeClock.updateTimeClockSettings, { duplicateWindowMinutes: 1 });
+    const legacyHash = await runInPonto(t, async (ctx) => {
+      const settings = await ctx.db.query("clockSettings").first();
+      await ctx.db.patch("clockSettings", settings!._id, { chainEmployerId: LEGACY_CHAIN_EMPLOYER_ID });
       const punchedAt = Date.parse(`2026-03-09T07:00:00-03:00`);
       const hash = buildPunchHash({
         nsr: 1,
-        employerId: PUNCH_EMPLOYER_ID,
+        employerId: LEGACY_CHAIN_EMPLOYER_ID,
         personId: user!._id,
         punchedAt,
       });
@@ -156,6 +168,7 @@ describe("ponto: cadeia de hashes", () => {
         offline: false,
         nsr: 1,
         hash,
+        createdAt: punchedAt,
       });
       await ctx.db.insert("timeClockCounters", { key: "nsr", value: 1 });
       return hash;
@@ -166,11 +179,11 @@ describe("ponto: cadeia de hashes", () => {
       ...POS,
     });
     expect(receipt.nsr).toBe(2);
-    const stored = await t.run((ctx) => ctx.db.get("clockPunches", receipt.punchId));
+    const stored = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", receipt.punchId));
     expect(stored?.prevHash).toBe(legacyHash);
     const check = await verifyAll(hr);
     expect(check).toMatchObject({ checked: 2, legacy: 1, issues: [] });
-    await t.run(async (ctx) => {
+    await runInPonto(t, async (ctx) => {
       const first = await ctx.db.query("clockPunches").withIndex("by_nsr").first();
       await ctx.db.patch("clockPunches", first!._id, { date: "2026-04-09" });
     });
@@ -192,7 +205,7 @@ describe("ponto: cadeia de hashes", () => {
     const { t, worker, hr } = await seed();
     const [, b] = await punchDay(worker);
     // Cópia da marcação de NSR 2: com lotes de 2, ela fica de fora do primeiro.
-    await t.run(async (ctx) => {
+    await runInPonto(t, async (ctx) => {
       const { _id, _creationTime, ...copy } = (await ctx.db.get("clockPunches", b!.punchId))!;
       void _id;
       void _creationTime;
@@ -247,7 +260,8 @@ describe("ponto: integridade do mês", () => {
     }
 
     const month = await hr.query(api.timeClock.getMonthIntegrity, { year: 2026, month: 3 });
-    expect(month.chainHead).toEqual({ nsr: 4, hash: last!.hash, punchedAt: last!.punchedAt });
+    const head = await runInPonto(t, (ctx) => ctx.db.get("clockPunches", last!.punchId));
+    expect(month.chainHead).toEqual({ nsr: 4, hash: head!.hash, punchedAt: last!.punchedAt });
     expect(month).toMatchObject({ punchCount: 4, informedCount: 4, flaggedCount: 1 });
     expect(month.people).toEqual([
       {
@@ -257,6 +271,7 @@ describe("ponto: integridade do mês", () => {
         informed: 4,
         informedShare: 0.5,
         flags: [{ flag: "no_location", count: 1 }],
+        clockUnverified: 0,
       },
     ]);
     expect(month.signals.map((signal) => [signal.kind, signal.count, signal.timeLabel])).toEqual([
@@ -267,46 +282,3 @@ describe("ponto: integridade do mês", () => {
   });
 });
 
-describe("ponto: sinais de horário informado", () => {
-  const item = (userId: string, date: string, minute: number, origin: InformedTime["origin"] = "rh") =>
-    ({ userId, date, role: "saida", minute, origin }) as InformedTime;
-
-  test("o mesmo horário incluído pelo RH para várias pessoas no mesmo dia", () => {
-    const informed = ["a", "b", "c"].map((userId) => item(userId, DAY, 17 * 60));
-    const counts = new Map([
-      ["a", 80],
-      ["b", 80],
-      ["c", 80],
-    ]);
-    expect(BULK_MIN_PEOPLE).toBe(3);
-    expect(informedTimeSignals(informed, counts)).toEqual([
-      {
-        kind: "same_time_bulk",
-        userIds: ["a", "b", "c"],
-        role: "saida",
-        minute: 17 * 60,
-        dates: [DAY],
-        count: 3,
-        share: null,
-      },
-    ]);
-    // Pela pessoa (no app), o mesmo horário no mesmo dia não é inclusão em massa.
-    expect(
-      informedTimeSignals(
-        informed.map((entry) => ({ ...entry, origin: "app_manual" as const })),
-        counts
-      )
-    ).toEqual([]);
-  });
-
-  test("poucos horários informados ou horários diferentes não viram sinal", () => {
-    const counts = new Map([["a", 80]]);
-    const varied = ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06"].map(
-      (date, index) => item("a", date, 17 * 60 + index * 7, "app_manual")
-    );
-    // 5 informados sobre 85: abaixo da proporção, e nenhum horário se repete.
-    expect(informedTimeSignals(varied, counts)).toEqual([]);
-    // Sem marcações, 3 informados ainda não bastam para a proporção.
-    expect(informedTimeSignals(varied.slice(0, 3), new Map())).toEqual([]);
-  });
-});

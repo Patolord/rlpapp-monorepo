@@ -75,6 +75,20 @@ final e apaga a posição no almoço, na saída e no prazo.
   catálogo em `lib/capture-catalog.ts` para conferir duplicatas sem sinal;
   envio: `components/offline-sync.tsx`.
 - Leitura com cópia no aparelho: `lib/use-cached-query.ts` (devolve também a hora da cópia).
+- Hora do servidor: `lib/server-clock.ts` (diferença servidor ↔ aparelho, relógio monotônico e
+  a referência que a marcação da fila leva para o servidor conferir o relógio do aparelho) e
+  `lib/use-server-clock.ts` (relógio da tela de marcação). Não use `Date.now()` para mostrar a
+  hora do ponto; o `capturedAt` da marcação continua sendo o relógio do aparelho.
+
+## Publicação nas lojas
+
+- O perfil `production` do `eas.json` gera o build (`autoIncrement`) e o `submit.production`
+  define o destino: Android na faixa de produção da Play Store já liberado (`completed`), iOS no
+  App Store Connect / TestFlight.
+- `pnpm -F native build:prod` (ou `build:android:prod` / `build:ios:prod`) roda `eas build
+  --auto-submit`: o envio às lojas sai sozinho ao fim do build.
+- `pnpm -F native release:prod` dispara o workflow `.eas/workflows/production-release.yml`
+  (só manual; pergunta a plataforma), que encadeia build e submit na EAS.
 
 ## Verificação
 

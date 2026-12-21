@@ -13,7 +13,7 @@ export const RH_TOOLS: readonly ToolSpec[] = [
     function: "employees:list",
     title: "List employees",
     description:
-      "Employees (funcionários) with staff group (obra, escritorio, diretoria), job title, status and payroll parameters. Filter by staffGroup.",
+      "Employees (funcionários) with staff group (obra, manutencao, escritorio), job title, status and payroll parameters. Filter by staffGroup.",
   },
   {
     name: "get_employee",
@@ -26,7 +26,7 @@ export const RH_TOOLS: readonly ToolSpec[] = [
     function: "employees:create",
     title: "Create employee",
     description:
-      "Create an employee. staffGroup (obra, escritorio or diretoria; default obra) sets the default food basket, daily transit and voucher days when they are omitted. Salary and allowance fields are in BRL cents. Returns the employee id.",
+      "Create an employee. staffGroup (obra, manutencao or escritorio; default obra) sets the default food basket, daily transit and voucher days when they are omitted. Salary and allowance fields are in BRL cents. Returns the employee id.",
   },
   {
     name: "update_employee",
@@ -115,6 +115,13 @@ export const RH_TOOLS: readonly ToolSpec[] = [
     function: "timeClock:getMonthStats",
     title: "Time clock: month stats",
     description: "Man-days per person and per worksite for a month, with cost.",
+  },
+  {
+    name: "get_time_clock_month_missed",
+    function: "timeClock:getMonthMissedCounts",
+    title: "Time clock: forgotten punches per person",
+    description:
+      "How many forgotten punches each person had in a month: times they informed in the app (with justification; pending, approved or rejected) and times HR added. Canceled requests do not count. HR is alerted from 3 in a month.",
   },
 
   // --------------------------------------------------------------------------

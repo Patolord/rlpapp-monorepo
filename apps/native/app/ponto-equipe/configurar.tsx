@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatCurrency } from "@rlpapp/shared";
-import { reminderTimeError, weekdaysLabel } from "@rlpapp/shared/rh/timeClockReminders";
+import { reminderTimeError, weekdaysLabel } from "@upcraft/ponto/timeClockReminders";
 import { useMutation, useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
 import { MapPinned, Users } from "lucide-react-native";

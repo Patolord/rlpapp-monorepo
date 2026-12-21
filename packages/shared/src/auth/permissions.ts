@@ -150,6 +150,7 @@ export const PERMISSIONS = [
   // Recursos humanos
   "rh.funcionarios.read",
   "rh.funcionarios.write",
+  "rh.funcionarios.login",
   "rh.folha.read",
   "rh.folha.write",
   "rh.ponto.read",
@@ -208,6 +209,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "estoque.rules": "Regras de compatibilidade",
   "rh.funcionarios.read": "Ver funcionários",
   "rh.funcionarios.write": "Editar funcionários",
+  "rh.funcionarios.login": "Login de funcionários",
   "rh.folha.read": "Ver folha de pagamento",
   "rh.folha.write": "Editar folha de pagamento",
   "rh.ponto.read": "Ver ponto",
@@ -278,6 +280,8 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "estoque.rules": "Configurar as regras de compatibilidade de materiais.",
   "rh.funcionarios.read": "Cadastro de funcionários.",
   "rh.funcionarios.write": "Criar, editar e arquivar funcionários.",
+  "rh.funcionarios.login":
+    "Criar o login de um funcionário (sem e-mail, só usuário e senha) e vincular a ficha a um usuário. O login nasce sem acessos, só com o ponto quando liberado.",
   "rh.folha.read": "Folha de pagamento, empréstimos e pensões.",
   "rh.folha.write": "Editar, fechar e reabrir folhas; empréstimos e pensões.",
   "rh.ponto.read": "Controle de ponto: agora, dia e mês.",
@@ -381,6 +385,7 @@ export const PERMISSION_GROUPS: readonly {
     permissions: [
       "rh.funcionarios.read",
       "rh.funcionarios.write",
+      "rh.funcionarios.login",
       "rh.folha.read",
       "rh.folha.write",
       "rh.ponto.read",
@@ -436,6 +441,7 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "estoque.solicitacoes": ["estoque.read"],
   "estoque.rules": ["estoque.read"],
   "rh.funcionarios.write": ["rh.funcionarios.read"],
+  "rh.funcionarios.login": ["rh.funcionarios.write"],
   "rh.folha.read": ["rh.funcionarios.read"],
   "rh.folha.write": ["rh.folha.read"],
   "rh.ponto.read": ["rh.funcionarios.read"],
@@ -529,6 +535,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   rh: [
     "rh.funcionarios.read",
     "rh.funcionarios.write",
+    "rh.funcionarios.login",
     "rh.folha.read",
     "rh.folha.write",
     "rh.ponto.read",
@@ -587,6 +594,7 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "estoque.rules": "Apenas administradores podem configurar regras de estoque",
   "rh.funcionarios.read": "Acesso restrito à área de recursos humanos",
   "rh.funcionarios.write": "Seu usuário não pode editar funcionários",
+  "rh.funcionarios.login": "Seu usuário não pode criar nem vincular o login de funcionários",
   "rh.folha.read": "Seu usuário não tem acesso à folha de pagamento",
   "rh.folha.write": "Seu usuário não pode editar a folha de pagamento",
   "rh.ponto.read": "Seu usuário não tem acesso ao ponto",

@@ -28,7 +28,7 @@ export function ProjectPurchaseSummary({ projectId }: { projectId: Id<"projects"
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <SummaryCard
-        label="Contrato de material"
+        label={summary.contractsComplete ? "Contrato de material" : "Contrato de material (parcial)"}
         value={
           summary.materialsContractCents === null ? (
             <span className="text-muted-foreground">Não informado</span>
@@ -37,18 +37,20 @@ export function ProjectPurchaseSummary({ projectId }: { projectId: Id<"projects"
           )
         }
         detail={
-          summary.contractCount === 0
-            ? "Nenhum contrato de venda na obra"
-            : summary.materialsContractCents === null
-              ? "O contrato não separa o valor de material"
-              : `${summary.contractCount} ${summary.contractCount === 1 ? "contrato" : "contratos"} de venda`
+          !summary.contractsComplete
+            ? `Soma dos primeiros ${summary.contractCount} contratos de venda: a obra tem mais do que o resumo lê`
+            : summary.contractCount === 0
+              ? "Nenhum contrato de venda na obra"
+              : summary.materialsContractCents === null
+                ? "O contrato não separa o valor de material"
+                : `${summary.contractCount} ${summary.contractCount === 1 ? "contrato" : "contratos"} de venda`
         }
       />
       <SummaryCard
-        label={summary.complete ? "Comprado" : "Comprado (parcial)"}
+        label={summary.ordersComplete ? "Comprado" : "Comprado (parcial)"}
         value={formatCurrency(summary.purchasedCents)}
         detail={
-          summary.complete
+          summary.ordersComplete
             ? `Direto ${formatCurrency(summary.purchasedDirectCents)} · RLP ${formatCurrency(
                 summary.purchasedRlpCents
               )}`
@@ -66,7 +68,9 @@ export function ProjectPurchaseSummary({ projectId }: { projectId: Id<"projects"
         }
         detail={
           !summary.complete
-            ? "Sem saldo: o resumo da obra está parcial"
+            ? summary.ordersComplete
+              ? "Sem saldo: a obra tem mais contratos do que o resumo lê"
+              : "Sem saldo: a obra tem mais OCs do que o resumo lê"
             : balance === null
               ? "Sem valor de material no contrato"
               : balance < 0

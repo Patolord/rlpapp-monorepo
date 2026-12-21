@@ -1,15 +1,20 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@rlpapp/shared/rh/punchFlags";
+import { PUNCH_FLAG_DESCRIPTIONS, PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
+import {
+  formatClockDifference,
+  OFFLINE_CLOCK_REASON_LABELS,
+  OFFLINE_CLOCK_STATUS_LABELS,
+} from "@upcraft/ponto/clockSync";
 import {
   describeWorkSchedule,
   PUNCH_ROLE_LABEL,
   type PunchSlot,
   type RoleBasis,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation, useQuery } from "convex/react";
-import { AlertTriangle, Info, MoreHorizontal } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { AlertTriangle, FileText, Info, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -25,6 +30,7 @@ import {
 import { formatDateKeyLong, PUNCH_KIND_BADGE_VARIANT, todayDateKey } from "@/lib/rh/time-clock";
 
 import { PunchPhotoButton } from "./punch-photo";
+import { ReceiptPdfButton } from "./receipt-pdf-button";
 import { TreatDialog, type TreatRequest } from "./treat-dialog";
 import { getErrorMessage } from "@/lib/errors";
 
@@ -73,7 +79,7 @@ export function PersonDayPanel({
   canWrite,
   onClose,
 }: {
-  userId: Id<"users">;
+  userId: string;
   date: string;
   canWrite: boolean;
   onClose: () => void;
@@ -232,11 +238,29 @@ export function PersonDayPanel({
       <CardHeader className="flex flex-row items-start justify-between gap-3">
         <div className="space-y-1">
           <CardTitle className="text-base">Dia de {data.personName}</CardTitle>
-          <p className="text-xs text-muted-foreground">Jornada: {describeWorkSchedule(data.schedule)}</p>
+          <p className="text-xs text-muted-foreground">
+            {data.day.scheduleName ? `${data.day.scheduleName} · ` : "Jornada antiga · "}
+            {data.day.dayOff ? "folga neste dia" : describeWorkSchedule(data.schedule)}
+          </p>
         </div>
-        <Button variant="ghost" size="xs" onClick={onClose}>
-          Fechar
-        </Button>
+        <div className="flex shrink-0 gap-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            render={
+              <Link
+                to="/rh/ponto/espelho"
+                search={{ pessoa: userId, ano: Number(date.slice(0, 4)), mes: Number(date.slice(5, 7)) }}
+              />
+            }
+          >
+            <FileText />
+            Espelho do mês
+          </Button>
+          <Button variant="ghost" size="xs" onClick={onClose}>
+            Fechar
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         {issues.length > 0 ? (
@@ -290,6 +314,9 @@ export function PersonDayPanel({
                     {item.hasPhoto && item.punchId ? (
                       <PunchPhotoButton punchId={item.punchId} personName={data.personName} />
                     ) : null}
+                    {item.source === "punch" && item.punchId ? (
+                      <ReceiptPdfButton punchId={item.punchId} timeLabel={item.timeLabel} />
+                    ) : null}
                     {action(item)}
                   </div>
                 </div>
@@ -303,6 +330,8 @@ export function PersonDayPanel({
                     ))}
                   </ul>
                 ) : null}
+                {item.clockCheck ? <OfflineClockNote check={item.clockCheck} /> : null}
+                {item.source === "request" ? <RequestNote item={item} requests={data.requests} /> : null}
               </li>
             ))}
           </ol>
@@ -336,5 +365,47 @@ export function PersonDayPanel({
       </CardContent>
       <TreatDialog request={treat} onClose={() => setTreat(null)} />
     </Card>
+  );
+}
+
+/**
+ * Marcação sem internet: a conferência do relógio do aparelho. O horário da
+ * marcação continua o do aparelho; a hora estimada é só informação.
+ */
+function OfflineClockNote({ check }: { check: NonNullable<DayItem["clockCheck"]> }) {
+  const parts = [OFFLINE_CLOCK_STATUS_LABELS[check.status]];
+  if (check.estimatedTimeLabel) {
+    parts.push(
+      `hora real estimada ${check.estimatedTimeLabel}` +
+        (check.deviceSkewMs !== null && check.status !== "ok"
+          ? ` (aparelho ${formatClockDifference(check.deviceSkewMs)})`
+          : "")
+    );
+  }
+  if (check.reason) parts.push(OFFLINE_CLOCK_REASON_LABELS[check.reason]);
+  const warn = check.status === "skewed" || check.status === "changed";
+  return (
+    <p
+      className={
+        warn
+          ? "mt-1.5 text-xs text-amber-700 dark:text-amber-400"
+          : "mt-1.5 text-xs text-muted-foreground"
+      }
+    >
+      {parts.join(" · ")}
+    </p>
+  );
+}
+
+/** Justificativa da pessoa (ou motivo do RH) de um horário informado. */
+function RequestNote({ item, requests }: { item: DayItem; requests: PersonDay["requests"] }) {
+  const request = requests.find((candidate) => candidate._id === item.requestId);
+  if (!request) return null;
+  const text = request.origin === "rh" ? request.reviewNote : request.note;
+  return (
+    <p className="mt-1.5 text-xs text-muted-foreground">
+      {request.origin === "rh" ? "Motivo" : "Justificativa"}:{" "}
+      {text ?? "não informada (versão antiga do app)"}
+    </p>
   );
 }

@@ -32,6 +32,7 @@ import {
   type PendingPunch,
 } from "@/lib/punch-queue";
 import { notifyMissedNotSent } from "@/lib/punch-reminders";
+import { clockEvidenceForSend } from "@/lib/server-clock";
 import { uploadPhotos } from "@/lib/upload-photos";
 import { getErrorMessage } from "@/lib/errors";
 
@@ -131,6 +132,9 @@ export function OfflineSync() {
         appVersion: punch.appVersion,
         declaredRole: punch.declaredRole,
         missed: punch.missed,
+        missedReason: punch.missedReason,
+        // Preenchida agora, depois do upload da foto: a hora do envio entra na conferência.
+        clockEvidence: punch.clock ? clockEvidenceForSend(punch.clock) : undefined,
       });
       // A marcação entrou, mas um horário esquecido enviado junto não conferia.
       if (receipt.missedNotSent > 0) await notifyMissedNotSent(receipt.missedNotSent);

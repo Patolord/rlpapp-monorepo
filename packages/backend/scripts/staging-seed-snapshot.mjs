@@ -94,6 +94,8 @@ export const SKIPPED_TABLES = {
   aiChatSessions: "conversa pessoal",
   aiChatMessages: "conversa pessoal",
   // RH: salário, CPF, pensão, ponto com localização. Quem testa RH cadastra dados de teste.
+  // O ponto mora no componente @upcraft/ponto (`_components/ponto`, que não é copiado); as
+  // tabelas clock* e timeClockCounters daqui são as do app de antes dele, só lidas pela migração.
   employees: "dado pessoal de RH",
   payrollRuns: "dado pessoal de RH",
   payrollLines: "dado pessoal de RH",
@@ -102,14 +104,20 @@ export const SKIPPED_TABLES = {
   payrollAlimonyLines: "dado pessoal de RH",
   clockSettings: "ponto",
   clockPersonCpfs: "dado pessoal de RH",
+  clockPersonDetails: "dado pessoal de RH",
   timeClockCounters: "ponto",
   clockPunches: "dado pessoal de RH",
+  clockRepEvents: "dado pessoal de RH",
   clockDays: "dado pessoal de RH",
   clockScheduleChanges: "ponto",
+  clockWorkSchedules: "ponto",
+  clockWorkScheduleVersions: "ponto",
   clockPunchRequests: "dado pessoal de RH",
   clockPunchAdjustments: "dado pessoal de RH",
   clockLiveLocations: "dado pessoal de RH",
   clockLocationNotices: "dado pessoal de RH",
+  // conferências do relógio do servidor de produção: o staging grava as dele (cron)
+  clockServerTimeChecks: "registro do relógio de outro deployment",
   // filas e sobras de execução, refeitas pelo próprio deployment
   addressLookupQueue: "fila de trabalho",
   takeoffAgentPassPages: "imagens temporárias",

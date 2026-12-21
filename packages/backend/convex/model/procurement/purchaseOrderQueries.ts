@@ -370,6 +370,10 @@ export const projectPurchaseSummaryValidator = v.object({
    * totais são parciais e o saldo vem null.
    */
   complete: v.boolean(),
+  /** As OCs da obra couberam no limite lido (o comprado é o total). */
+  ordersComplete: v.boolean(),
+  /** Os contratos da obra couberam no limite lido (o contrato de material é o total). */
+  contractsComplete: v.boolean(),
   byStatus: v.array(
     v.object({ status: purchaseOrderStatus, count: v.number(), amountCents: v.number() })
   ),
@@ -444,6 +448,8 @@ export async function projectPurchaseSummary(
       !complete || materialsContractCents === null ? null : materialsContractCents - purchasedCents,
     orderCount: orders.length,
     complete,
+    ordersComplete: !ordersTruncated,
+    contractsComplete: !contractsTruncated,
     byStatus: PURCHASE_ORDER_STATUSES.flatMap((status) => {
       const entry = byStatus.get(status);
       return entry ? [{ status, ...entry }] : [];

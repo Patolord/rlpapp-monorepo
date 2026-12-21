@@ -7,7 +7,8 @@
  * servidor, e não depende de o app se comportar:
  * - só abre com a pessoa em serviço (leitura do dia) e com a ciência do aviso;
  * - guarda uma linha por pessoa, sobrescrita a cada envio (sem trajeto);
- * - a linha some na saída, no almoço (`recomputeDaySummary`) e no prazo.
+ * - a linha some na saída, no almoço (os dias recalculados pelo componente,
+ *   `model/hr/ponto.ts`) e no prazo.
  */
 
 import {
@@ -22,9 +23,9 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { ruleViolation } from "../../lib/domainErrors";
 import { hasPermission } from "../../lib/rbac";
-import { toBrtDateKey } from "./timeClock";
-import { loadUserDay } from "./timeClockDay";
-import { clearLiveLocation, listUserDayPunches } from "./timeClockDb";
+import { toBrtDateKey } from "@upcraft/ponto/brt";
+import { components } from "../../_generated/api";
+import { clearLiveLocation } from "./ponto";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -186,11 +187,10 @@ export async function startLocationSharing(
 
   const now = Date.now();
   const date = toBrtDateKey(now);
-  const punches = await listUserDayPunches(ctx, user._id, date);
-  const { day } = await loadUserDay(ctx, { userId: user._id, date, open: true, punches });
-  if (!day.last || !sharesLocationWhen(day.status)) return await off("not_in_service");
+  const day = await ctx.runQuery(components.ponto.presence.personNow, { userId: user._id, date });
+  if (day.lastMinute === null || !sharesLocationWhen(day.status)) return await off("not_in_service");
 
-  const openedAt = startOfBrtDay(now) + day.last.minute * 60_000;
+  const openedAt = startOfBrtDay(now) + day.lastMinute * 60_000;
   const expiresAt = liveLocationDeadline(openedAt);
   if (expiresAt <= now) return await off("limit_reached");
 

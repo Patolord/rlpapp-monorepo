@@ -6,7 +6,7 @@ import {
   WEEKDAY_SHORT_LABELS,
   normalizeWeekdays,
   reminderTimeError,
-} from "@rlpapp/shared/rh/timeClockReminders";
+} from "@upcraft/ponto/timeClockReminders";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";

@@ -1,6 +1,6 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { formatMinute, PUNCH_ROLE_LABEL } from "@rlpapp/shared/rh/pontoDay";
+import { formatMinute, PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
 import { Clock } from "lucide-react-native";
 
 import { toBrtDateKey } from "@/lib/brt-date";

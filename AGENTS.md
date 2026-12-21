@@ -13,6 +13,7 @@ Glossário do domínio: [`CONTEXT.md`](CONTEXT.md).
 | `apps/native` | `native` | App mobile (Expo / React Native) |
 | `apps/internal-agent` | `@rlpapp/internal-agent` | Assistente interno (framework eve, canal WhatsApp). Ver [`apps/internal-agent/AGENTS.md`](apps/internal-agent/AGENTS.md) |
 | `packages/backend` | `@rlpapp/backend` | Backend Convex (schema, funções, crons, HTTP). Ver [`packages/backend/AGENTS.md`](packages/backend/AGENTS.md) e [`packages/backend/convex/README.md`](packages/backend/convex/README.md) |
+| `packages/upcraft-ponto` | `@upcraft/ponto` | Ponto eletrônico (REP-P, Portaria 671) da UpCraftCrew, licenciado à RLP: componente Convex (tabelas e funções do ponto), lógica pura, assinatura ICP-Brasil e helper de teste. Não importa `@rlpapp/*` nem o `convex/` do app; o app o monta em `convex/convex.config.ts` e fala com ele por `model/hr/ponto.ts`. Ver README (4.1 Ponto → Componente REP-P) |
 | `packages/shared` | `@rlpapp/shared` | Código TS compartilhado entre apps (formatadores, rótulos, cálculos de engenharia como NBR 16401). Os `exports` apontam para `src/*.ts` |
 | `packages/ui` | `@rlpapp/ui` | Tokens e componentes de UI (web e native) |
 | `packages/env` | `@rlpapp/env` | Validação de variáveis de ambiente (zod) para web, native e MCP |
@@ -64,6 +65,8 @@ configurado (abaixo).
   `workflow_dispatch`). Ver [`apps/takeoff/AGENTS.md`](apps/takeoff/AGENTS.md).
 - `convex-preview-cleanup.yml`: apaga o deployment de preview do Convex de um PR quando ele fecha,
   e varre diariamente os previews sem PR aberto (secret `CONVEX_MANAGEMENT_TOKEN`; ver README).
+- Runners: todos os jobs rodam na Avrea (`avrea-ubuntu-latest[-N-vcpu]`; no release,
+  `avrea-windows-2025-8-vcpu` e `avrea-macos-latest-8-vcpu`). Ver README (CI → Runners).
 - Dependências: o Renovate (`renovate.json5`) abre PRs agrupados às segundas; majors e o SDK do
   Expo esperam aprovação na issue "Painel de dependências (Renovate)". Ver README (CI →
   Atualização de dependências). Versões fixadas (`catalog` do `pnpm-workspace.yaml`, `overrides`)

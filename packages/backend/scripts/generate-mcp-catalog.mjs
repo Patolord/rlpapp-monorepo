@@ -74,6 +74,7 @@ const WRAPPER_HINTS = {
   action: { kind: "public" },
   authedQuery: { kind: "authenticated" },
   authedMutation: { kind: "authenticated" },
+  authedAction: { kind: "authenticated" },
   staffQuery: { kind: "staff" },
   staffMutation: { kind: "staff" },
 };

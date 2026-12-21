@@ -1,3 +1,4 @@
+import { EMPLOYMENT_TYPE_LABELS, entersPayroll } from "@rlpapp/shared/rh/employeeDocuments";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
@@ -100,6 +101,11 @@ export async function addEmployeeToPayrollRun(
     employee = await ctx.db.get("employees", employeeId);
   }
   if (!employee) throw notFound("Funcionário não encontrado");
+  if (!entersPayroll(employee.employmentType)) {
+    throw ruleViolation(
+      `${employee.name} é ${EMPLOYMENT_TYPE_LABELS[employee.employmentType!]}: só CLT entra na folha`
+    );
+  }
 
   const existing = await ctx.db
     .query("payrollLines")

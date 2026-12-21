@@ -8,7 +8,7 @@ import {
   brtMinuteOfDay,
   type ClassifiedDay,
   type WorkSchedule,
-} from "@rlpapp/shared/rh/pontoDay";
+} from "@upcraft/ponto/pontoDay";
 import * as Notifications from "expo-notifications";
 
 import { toBrtDateKey } from "@/lib/brt-date";
@@ -40,7 +40,8 @@ export function remindersFor(day: ClassifiedDay, schedule: WorkSchedule, nowMinu
       body: "Toque para registrar a volta.",
     });
   }
-  if (!slots.almoco_saida && !slots.almoco_retorno) {
+  // Dia sem intervalo previsto (ou folga): não há almoço a lembrar.
+  if (!slots.almoco_saida && !slots.almoco_retorno && schedule.lunchMinutes > 0) {
     reminders.push({
       id: "almoco",
       minute: schedule.lunchWindowEndMinute,

@@ -122,6 +122,8 @@ describe("purchaseOrders:projectSummary", () => {
       balanceCents: 3_900_000,
       orderCount: 6,
       complete: true,
+      ordersComplete: true,
+      contractsComplete: true,
     });
   });
 });
