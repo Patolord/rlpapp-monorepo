@@ -1,4 +1,5 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
+import { hasChecksDue } from "@rlpapp/shared/manutencao/pmoc";
 import {
   formatServiceOrderNumber,
   SERVICE_ORDER_OUTCOME_LABELS,
@@ -20,7 +21,7 @@ import { SignatureField } from "@/components/ordens-servico/signature-field";
 import { AppButton, Banner, ChoiceGroup, ConfirmDialog, Field, PickerField, SectionTitle, Surface, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { dateTimeLabel } from "@/lib/service-order-agenda";
-import { formForOrder, hasProblems, uncheckedEquipment, visitProblems } from "@/lib/service-visit-form";
+import { hasProblems, toVisitForm, uncheckedEquipment, visitProblems } from "@/lib/service-visit-form";
 import { isVisitSending } from "@/lib/service-visit-sync";
 import { finishVisit, removeVisit, updateVisit, type ServiceVisit, type VisitAnswer } from "@/lib/service-visits";
 import { colors, space, tone, type } from "@/lib/theme";
@@ -51,6 +52,7 @@ export function VisitForm({ visit, forms }: { visit: ServiceVisit; forms: readon
   const shown = showProblems ? problems : null;
   const pending = visit.outcome === "pending" || visit.outcome === "return_needed";
   const unchecked = uncheckedEquipment(visit);
+  const reportRequired = visit.pmoc ? !hasChecksDue(visit.pmoc.activities, visit.pmoc.equipment) : !visit.form;
 
   function handleFinish() {
     setShowProblems(true);
@@ -108,13 +110,14 @@ export function VisitForm({ visit, forms }: { visit: ServiceVisit; forms: readon
 
       {visit.pmoc ? <EquipmentList visit={visit} error={shown?.equipment} /> : null}
 
-      {!visit.pmoc && forms.length > 0 ? (
+      {!visit.pmoc && !visit.formFixed && forms.length > 0 ? (
         <PickerField
           label="Formulário"
           value={visit.form?._id ?? null}
           options={forms.map((form) => ({ value: form._id, label: form.name }))}
           onChange={(formId) => {
-            if (formId) change({ form: formForOrder(forms, visit.type, formId) });
+            const form = forms.find((item) => item._id === formId);
+            if (form) change({ form: toVisitForm(form) });
           }}
         />
       ) : null}
@@ -130,7 +133,7 @@ export function VisitForm({ visit, forms }: { visit: ServiceVisit; forms: readon
       ))}
 
       <Field
-        label={visit.form || visit.pmoc ? "Observações (opcional)" : "O que foi feito"}
+        label={reportRequired ? "O que foi feito" : "Observações (opcional)"}
         value={visit.report ?? ""}
         onChangeText={(report) => change({ report })}
         multiline

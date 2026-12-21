@@ -184,6 +184,9 @@ export function ServiceOrderReport({ order }: { order: ServiceOrderDetail }) {
                     </li>
                   ))}
                 </ul>
+                {check.results.length === 0 ? (
+                  <p className="text-neutral-500">Não conferido nesta visita.</p>
+                ) : null}
                 {check.note ? <p className="whitespace-pre-wrap">{check.note}</p> : null}
                 <Photos photos={check.photos} />
               </div>

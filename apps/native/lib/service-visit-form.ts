@@ -1,6 +1,6 @@
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { api } from "@rlpapp/backend/convex/_generated/api";
-import type { PmocActivity } from "@rlpapp/shared/manutencao/pmoc";
+import { hasChecksDue, type PmocActivity } from "@rlpapp/shared/manutencao/pmoc";
 import {
   missingAnswers,
   type FormAnswer,
@@ -25,22 +25,24 @@ type CatalogForm = FunctionReturnType<typeof api.serviceOrdersField.catalog>["fo
 /** Mesmo limite do servidor. */
 export const MAX_VISIT_PHOTOS = 60;
 
-/** O formulário da OS; sem um definido, o padrão do tipo. PMOC usa o plano. */
-export function formForOrder(
-  forms: readonly CatalogForm[],
-  type: ServiceOrderType,
-  formId: Id<"serviceOrderForms"> | undefined
-): VisitForm | undefined {
-  const form = formId
-    ? forms.find((item) => item._id === formId)
-    : type === "pmoc"
-      ? undefined
-      : forms.find((item) => item.defaultForTypes.includes(type));
-  return form ? { _id: form._id, name: form.name, questions: form.questions } : undefined;
+export function toVisitForm({ _id, name, questions }: CatalogForm): VisitForm {
+  return { _id, name, questions };
+}
+
+/** O formulário padrão do tipo de OS. PMOC não tem: usa as atividades do plano. */
+export function defaultFormFor(forms: readonly CatalogForm[], type: ServiceOrderType): VisitForm | undefined {
+  if (type === "pmoc") return undefined;
+  const form = forms.find((item) => item.defaultForTypes.includes(type));
+  return form ? toVisitForm(form) : undefined;
 }
 
 const photoKeys = (photos: readonly VisitPhoto[] | undefined): string[] =>
   (photos ?? []).map((photo) => photo.file);
+
+/** Tem algo a enviar deste equipamento, mesmo que só a foto ou a observação. */
+export function hasCheckContent(check: VisitEquipmentCheck, activities: readonly PmocActivity[]): boolean {
+  return answeredCount(check, activities) > 0 || Boolean(check.note?.trim()) || check.photos.length > 0;
+}
 
 export function answeredCount(check: VisitEquipmentCheck | undefined, activities: readonly PmocActivity[]): number {
   return check ? activities.filter((activity) => check.results[activity.id]).length : 0;
@@ -77,9 +79,13 @@ export function visitProblems(visit: ServiceVisit): VisitProblems {
     const { activities, equipment } = visit.pmoc;
     const counts = equipment.map((item) => ({ item, count: answeredCount(visit.equipment[item._id], activities) }));
     const partial = counts.find(({ count }) => count > 0 && count < activities.length);
-    if (partial) {
+    if (pending) {
+      // O que não deu para conferir fica em branco: a pendência diz por quê.
+    } else if (!hasChecksDue(activities, equipment)) {
+      if (!visit.report?.trim()) problems.report = "Escreva o que foi feito";
+    } else if (partial) {
       problems.equipment = `Termine o ${partial.item.tag}: ${partial.count} de ${activities.length} atividades`;
-    } else if (!pending && counts.every(({ count }) => count === 0)) {
+    } else if (counts.every(({ count }) => count === 0)) {
       problems.equipment = "Confira ao menos um equipamento";
     }
   } else if (!visit.form && !visit.report?.trim()) {
@@ -99,6 +105,7 @@ export function hasProblems({ questions, ...others }: VisitProblems): boolean {
 export function uncheckedEquipment(visit: ServiceVisit): number {
   if (!visit.pmoc) return 0;
   const { activities, equipment } = visit.pmoc;
+  if (activities.length === 0) return 0;
   return equipment.filter((item) => answeredCount(visit.equipment[item._id], activities) === 0).length;
 }
 
@@ -139,7 +146,7 @@ export function completePayload(
     })),
     equipmentChecks: (visit.pmoc?.equipment ?? []).flatMap((item) => {
       const check = visit.equipment[item._id];
-      if (!check || answeredCount(check, activities) === 0) return [];
+      if (!check || !hasCheckContent(check, activities)) return [];
       return [
         {
           equipmentId: item._id,

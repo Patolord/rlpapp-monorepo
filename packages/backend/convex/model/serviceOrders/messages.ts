@@ -2,8 +2,8 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { ruleViolation } from "../../lib/domainErrors";
-import { activeUsersWithRole, notify } from "../notifications/notify";
 import { cleanBlock } from "./input";
+import { currentReaders, notifyOrder, officeContacts } from "./notices";
 import { loadVisibleOrder, orderLabel, userName, type UserNames } from "./orders";
 
 // Conversa da OS: escritório e técnico falam sobre aquela visita.
@@ -45,8 +45,8 @@ export async function listMessages(
 }
 
 /**
- * Quem recebe: o técnico e quem já escreveu na conversa. Na primeira mensagem
- * do técnico, quem abriu a OS; se foi ele mesmo, a engenharia.
+ * Quem recebe: o técnico e quem já escreveu na conversa e ainda pode abrir a OS.
+ * Se não sobrar ninguém além do autor, quem responde por ela no escritório.
  */
 async function messageRecipients(
   ctx: QueryCtx,
@@ -61,9 +61,8 @@ async function messageRecipients(
   const people = new Set(previous.map((message) => message.authorId));
   if (order.technicianId) people.add(order.technicianId);
   people.delete(author._id);
-  if (people.size > 0) return [...people];
-  if (order.createdByUserId !== author._id) return [order.createdByUserId];
-  return await activeUsersWithRole(ctx, "engenharia");
+  const readers = await currentReaders(ctx, order, people);
+  return readers.length > 0 ? readers : await officeContacts(ctx, order, author._id);
 }
 
 export async function sendMessage(
@@ -81,18 +80,12 @@ export async function sendMessage(
     text,
     createdAt: Date.now(),
   });
-  await notify(
+  await notifyOrder(
     ctx,
+    order,
     recipients,
-    {
-      kind: "N21",
-      category: "ordens_servico",
-      title: orderLabel(order),
-      body: `${user.name}: ${text}`,
-      target: "ordem_servico",
-      params: { orderId: order._id },
-    },
-    { actorId: user._id }
+    { kind: "N21", title: orderLabel(order), body: `${user.name}: ${text}` },
+    user._id
   );
   return messageId;
 }

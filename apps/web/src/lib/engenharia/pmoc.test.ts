@@ -35,3 +35,33 @@ test("junta os meses por equipamento e mantém atividade que saiu do plano", () 
   );
   expect(report?.notes).toEqual([{ competence: "2026-02", text: "Trocar filtro" }]);
 });
+
+test("atividade com o texto alterado no plano: o mês antigo mantém o que foi conferido", () => {
+  const visit = (competence: string, label: string) =>
+    ({
+      order: { competence },
+      checks: [
+        {
+          equipmentId: "e1",
+          equipmentLabel: "AC-01",
+          environment: null,
+          results: [{ activityId: "a1", label, result: "yes" }],
+          note: null,
+        },
+      ],
+    }) as unknown as PlanReportVisit;
+  const [report] = reportByEquipment(
+    [
+      { id: "a0", label: "Medir corrente", frequency: "monthly" },
+      { id: "a1", label: "Limpeza do dreno", frequency: "monthly" },
+    ],
+    [visit("2026-01", "Limpeza do filtro"), visit("2026-02", "Limpeza do dreno")]
+  );
+  expect(
+    report?.activities.map((activity) => [activity.label, [...activity.results.keys()]])
+  ).toEqual([
+    ["Medir corrente", []],
+    ["Limpeza do filtro", ["2026-01"]],
+    ["Limpeza do dreno", ["2026-02"]],
+  ]);
+});

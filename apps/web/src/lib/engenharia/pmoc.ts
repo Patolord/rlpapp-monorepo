@@ -20,7 +20,9 @@ export type EquipmentReport = {
 
 /**
  * Junta as visitas do período por equipamento. As atividades seguem a ordem do
- * plano; as que saíram dele mas foram feitas no período vêm no fim.
+ * plano. Cada resultado fica com o texto que o técnico conferiu: a atividade que
+ * mudou de texto depois sai em outra linha, antes da atual, e a que saiu do
+ * plano vem no fim.
  */
 export function reportByEquipment(
   activities: PlanDetail["activities"],
@@ -43,10 +45,16 @@ export function reportByEquipment(
         reports.set(check.equipmentId, report);
       }
       for (const result of check.results) {
-        let activity = report.activities.find((item) => item.id === result.activityId);
+        let activity = report.activities.find(
+          (item) => item.id === result.activityId && item.label === result.label
+        );
         if (!activity) {
           activity = { id: result.activityId, label: result.label, results: new Map() };
-          report.activities.push(activity);
+          const current = activities.find((item) => item.id === result.activityId);
+          const position = report.activities.findIndex(
+            (item) => item.id === current?.id && item.label === current.label
+          );
+          report.activities.splice(position < 0 ? report.activities.length : position, 0, activity);
         }
         activity.results.set(competence, result.result);
       }

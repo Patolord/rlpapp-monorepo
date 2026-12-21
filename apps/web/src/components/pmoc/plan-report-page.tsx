@@ -64,7 +64,6 @@ function EquipmentMatrix({
   months: string[];
   plan: PlanDetail;
 }) {
-  const frequency = new Map(plan.activities.map((activity) => [activity.id, activity.frequency]));
   return (
     <div className="space-y-1.5">
       <p className="font-semibold break-after-avoid">
@@ -88,9 +87,11 @@ function EquipmentMatrix({
           </thead>
           <tbody>
             {report.activities.map((activity) => {
-              const interval = frequency.get(activity.id);
+              const interval = plan.activities.find(
+                (item) => item.id === activity.id && item.label === activity.label
+              )?.frequency;
               return (
-                <tr key={activity.id} className="break-inside-avoid">
+                <tr key={`${activity.id} ${activity.label}`} className="break-inside-avoid">
                   <td className={CELL}>{activity.label}</td>
                   <td className={CELL}>{interval ? PMOC_FREQUENCY_LABELS[interval] : "–"}</td>
                   {months.map((month) => {

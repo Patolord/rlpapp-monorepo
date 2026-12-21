@@ -7,7 +7,7 @@ import { StyleSheet, View } from "react-native";
 import { VisitForm } from "@/components/ordens-servico/visit-form";
 import { AppButton, Banner, EmptyState, LoadingState } from "@/components/ui";
 import { isVisitSending } from "@/lib/service-visit-sync";
-import { formForOrder } from "@/lib/service-visit-form";
+import { defaultFormFor } from "@/lib/service-visit-form";
 import { reopenVisit, requestVisitSync, updateVisit } from "@/lib/service-visits";
 import { colors, space, tone } from "@/lib/theme";
 import { useFieldCatalog } from "@/lib/use-field-orders";
@@ -25,8 +25,7 @@ export function VisitView({ clientId }: { clientId: string }) {
 
   // O check-in pode vir antes de o aparelho baixar os formulários: entra assim que chegam.
   const waitsForm = Boolean(visit && !visit.form && !visit.pmoc && !visit.report);
-  const lateForm =
-    visit && waitsForm && catalog ? formForOrder(catalog.forms, visit.type, visit.formId) : undefined;
+  const lateForm = visit && waitsForm && catalog ? defaultFormFor(catalog.forms, visit.type) : undefined;
   useEffect(() => {
     if (lateForm) updateVisit(clientId, (current) => (current.form ? current : { ...current, form: lateForm }));
   }, [clientId, lateForm]);
@@ -49,12 +48,8 @@ export function VisitView({ clientId }: { clientId: string }) {
   if (!visit.finishedAt) return <VisitForm visit={visit} forms={catalog?.forms ?? []} />;
 
   function handleReopen() {
-    if (!visit || isVisitSending(clientId)) {
-      setSendingNow(true);
-      return;
-    }
-    const current = visit.form ? formForOrder(catalog?.forms ?? [], visit.type, visit.form._id) : undefined;
-    reopenVisit(clientId, current);
+    if (isVisitSending(clientId)) setSendingNow(true);
+    else reopenVisit(clientId);
   }
 
   return (

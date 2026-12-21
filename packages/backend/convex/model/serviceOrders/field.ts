@@ -4,7 +4,7 @@ import {
   type ServiceOrderOutcome,
   type ServiceOrderType,
 } from "@rlpapp/shared/manutencao/serviceOrders";
-import { activitiesDue } from "@rlpapp/shared/manutencao/pmoc";
+import { activitiesDue, hasChecksDue } from "@rlpapp/shared/manutencao/pmoc";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
@@ -15,8 +15,7 @@ import {
   pmocActivityResult,
   type signature,
 } from "../../schema/serviceOrders";
-import { activeUsersWithRole, notify } from "../notifications/notify";
-import { listActiveForms } from "./forms";
+import { formRowValidator, listActiveForms, toFormRow } from "./forms";
 import {
   cleanBlock,
   cleanLine,
@@ -24,6 +23,7 @@ import {
   cleanVisitPoint,
   type VisitPoint,
 } from "./input";
+import { notifyOrder, officeContacts } from "./notices";
 import { nextOrderNumber, orderLabel, orderRowValidator, toOrderRows } from "./orders";
 import { equipmentRowValidator, listPlanEquipment } from "./plans";
 
@@ -45,7 +45,9 @@ export const pmocVisitValidator = v.object({
 
 export const openOrderValidator = v.object({
   ...orderRowValidator.fields,
-  formId: v.union(v.id("serviceOrderForms"), v.null()),
+  // O formulário que o escritório escolheu, na versão de quando a OS foi aberta:
+  // editado ou arquivado depois, ele já não está no catálogo.
+  form: v.union(formRowValidator, v.null()),
   // Visita já iniciada: outro aparelho (ou o app reinstalado) continua a mesma.
   clientId: v.union(v.string(), v.null()),
   // O que conferir numa visita de PMOC; vem junto para abrir sem sinal.
@@ -89,9 +91,10 @@ export async function myAgenda(ctx: QueryCtx, user: Doc<"users">) {
   const open: Infer<typeof openOrderValidator>[] = [];
   for (const [index, row] of rows.entries()) {
     const order = openOrders[index];
+    const form = order.formId ? await ctx.db.get("serviceOrderForms", order.formId) : null;
     open.push({
       ...row,
-      formId: order.formId ?? null,
+      form: form ? toFormRow(form) : null,
       clientId: order.clientId ?? null,
       pmoc: await pmocVisit(ctx, order),
     });
@@ -190,6 +193,7 @@ async function resolveVisitOrder(
     checkIn,
     planId: scheduled?.planId,
     competence: scheduled?.competence,
+    formId: scheduled?.formId,
     pendingOpen: false,
     createdByUserId: user._id,
     createdAt: now,
@@ -300,17 +304,24 @@ export async function completeVisit(
     input.equipmentChecks.reduce((sum, check) => sum + check.photoIds.length, 0);
   if (photoCount > MAX_PHOTOS) throw ruleViolation(`Use até ${MAX_PHOTOS} fotos por visita`);
 
-  const answers = await cleanAnswers(ctx, input);
+  // O formulário escolhido pelo escritório vale mais que o do aparelho.
+  const formId = order.formId ?? input.formId;
+  const answers = await cleanAnswers(ctx, { formId, answers: input.answers });
   const report = cleanBlock(input.report, 8000, "Relatório");
   const pendingNote = cleanBlock(input.pendingNote, 1000, "Pendência");
   const pending = input.outcome !== "done";
   if (pending && !pendingNote) throw ruleViolation("Diga o que ficou pendente");
   if (order.planId) {
-    if (input.equipmentChecks.length === 0 && !pending) {
-      throw ruleViolation("Confira ao menos um equipamento do plano");
+    if (!pending && !input.equipmentChecks.some((check) => check.results.length > 0)) {
+      // Foto e observação sozinhas não contam como conferência.
+      const due = await pmocVisit(ctx, order);
+      if (due && hasChecksDue(due.activities, due.equipment)) {
+        throw ruleViolation("Confira ao menos um equipamento do plano");
+      }
+      if (!report) throw ruleViolation("Escreva o que foi feito na visita");
     }
     await saveEquipmentChecks(ctx, order, input.equipmentChecks);
-  } else if (!input.formId && !report) {
+  } else if (!formId && !report) {
     throw ruleViolation("Escreva o que foi feito na visita");
   }
 
@@ -322,7 +333,7 @@ export async function completeVisit(
     checkIn,
     checkOut: { ...checkOut, at: Math.max(checkOut.at, checkIn.at) },
     date: checkIn.at,
-    formId: input.formId,
+    formId,
     answers,
     report: report || undefined,
     outcome: input.outcome,
@@ -340,22 +351,12 @@ export async function completeVisit(
     source: "campo",
   });
   if (pending) {
-    const office =
-      order.createdByUserId === user._id
-        ? await activeUsersWithRole(ctx, "engenharia")
-        : [order.createdByUserId];
-    await notify(
+    await notifyOrder(
       ctx,
-      office,
-      {
-        kind: "N22",
-        category: "ordens_servico",
-        title: "OS com pendência",
-        body: `${orderLabel(order)}. ${pendingNote}`,
-        target: "ordem_servico",
-        params: { orderId: order._id },
-      },
-      { actorId: user._id }
+      order,
+      await officeContacts(ctx, order, user._id),
+      { kind: "N22", title: "OS com pendência", body: `${orderLabel(order)}. ${pendingNote}` },
+      user._id
     );
   }
   return order._id;

@@ -31,7 +31,7 @@ export function OrderResult({ order }: { order: OrderDetail }) {
                   .map((result) => ({ result, count: check.results.filter((item) => item.result === result).length }))
                   .filter(({ count }) => count > 0)
                   .map(({ result, count }) => `${count} ${PMOC_RESULT_LABELS[result]}`)
-                  .join(" · ")}
+                  .join(" · ") || "Não conferido"}
               </Text>
               {check.results
                 .filter((item) => item.result === "no")

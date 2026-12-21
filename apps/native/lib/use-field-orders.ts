@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { useProfile } from "@/lib/profile";
-import { formForOrder } from "@/lib/service-visit-form";
+import { defaultFormFor, toVisitForm } from "@/lib/service-visit-form";
 import { newVisitClientId, startVisit, type OpenServiceOrder, type ServiceVisit } from "@/lib/service-visits";
 import { useCachedQuery } from "@/lib/use-cached-query";
 import { readVisitPoint } from "@/lib/visit-point";
@@ -86,8 +86,9 @@ export function useStartVisit() {
         customerName: order.customerName,
         address: order.address ?? undefined,
         description: order.description ?? undefined,
-        formId: order.formId ?? undefined,
-        form: formForOrder(catalog?.forms ?? [], order.type, order.formId ?? undefined),
+        formFixed: order.form !== null,
+        // A agenda traz a versão que o escritório escolheu, mesmo que já arquivada.
+        form: order.form ? toVisitForm(order.form) : defaultFormFor(catalog?.forms ?? [], order.type),
         pmoc: order.pmoc ?? undefined,
       })
     );
@@ -101,7 +102,7 @@ export function useStartVisit() {
         userId: user,
         checkIn: await readVisitPoint(),
         checkInSent: false,
-        form: formForOrder(catalog?.forms ?? [], order.type, undefined),
+        form: defaultFormFor(catalog?.forms ?? [], order.type),
       })
     );
   }

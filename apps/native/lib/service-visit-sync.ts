@@ -97,8 +97,13 @@ export async function syncServiceVisits(
   attempted: Set<string>,
   isOnline: () => Promise<boolean>
 ): Promise<boolean> {
-  for (const visit of await listVisitsToSync(userId)) {
-    attempted.add(visitSyncKey(visit) ?? visit.clientId);
+  for (const listed of await listVisitsToSync(userId)) {
+    // Enquanto as anteriores subiam, esta pode ter sido descartada ou ter mudado
+    // de etapa: a etapa nova fica para a próxima passada, que já foi pedida.
+    const visit = findVisit(listed.clientId);
+    const key = visit ? visitSyncKey(visit) : null;
+    if (!visit || key === null || key !== visitSyncKey(listed)) continue;
+    attempted.add(key);
     sending.add(visit.clientId);
     try {
       await sendVisit(visit, send);

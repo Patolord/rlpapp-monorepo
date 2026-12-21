@@ -48,8 +48,8 @@ export interface ServiceVisit {
   checkIn: VisitPoint;
   /** O escritório já sabe do check-in. */
   checkInSent: boolean;
-  /** Formulário que o escritório marcou na OS; sem ele, vale o padrão do tipo. */
-  formId?: Id<"serviceOrderForms">;
+  /** O escritório escolheu o formulário desta OS: o técnico não troca. */
+  formFixed?: boolean;
   /** Cópia do formulário do momento do check-in, para preencher sem sinal. */
   form?: VisitForm;
   answers: Record<string, VisitAnswer>;
@@ -277,9 +277,9 @@ export async function finishVisit(clientId: string, checkOut: VisitPoint): Promi
   requestVisitSync();
 }
 
-/** Volta uma visita recusada pelo servidor para o preenchimento, com o formulário atual. */
-export function reopenVisit(clientId: string, form: VisitForm | undefined): void {
-  updateVisit(clientId, (visit) => ({ ...visit, form: form ?? visit.form, finishedAt: undefined, error: undefined }));
+/** Volta uma visita recusada pelo servidor para o preenchimento. */
+export function reopenVisit(clientId: string): void {
+  updateVisit(clientId, (visit) => ({ ...visit, finishedAt: undefined, error: undefined }));
 }
 
 export async function removeVisit(clientId: string): Promise<void> {

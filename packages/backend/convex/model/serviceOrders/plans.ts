@@ -281,7 +281,7 @@ export async function createPlan(
     recordId: planId,
     entityLabel: `${customer.name} · ${fields.name}`,
   });
-  await ensurePlanVisits(ctx, await loadPlan(ctx, planId), now);
+  await ensurePlanVisits(ctx, await loadPlan(ctx, planId), now, user._id);
   return planId;
 }
 
@@ -299,8 +299,8 @@ export async function updatePlan(
     updatedAt: now,
   });
   const after = await loadPlan(ctx, planId);
-  await movePlanVisits(ctx, before, after, now);
-  await ensurePlanVisits(ctx, after, now);
+  await movePlanVisits(ctx, before, after, now, user._id);
+  await ensurePlanVisits(ctx, after, now, user._id);
   await logAudit(ctx, user, {
     action: "maintenance_plan.update",
     tableName: "maintenancePlans",
@@ -319,7 +319,7 @@ export async function closePlan(
   if (!plan.active) return;
   const now = Date.now();
   await ctx.db.patch("maintenancePlans", planId, { active: false, updatedAt: now });
-  await cancelPlanVisits(ctx, planId, () => true, "Plano de PMOC encerrado", now);
+  await cancelPlanVisits(ctx, planId, () => true, "Plano de PMOC encerrado", now, user._id);
   await logAudit(ctx, user, {
     action: "maintenance_plan.close",
     tableName: "maintenancePlans",

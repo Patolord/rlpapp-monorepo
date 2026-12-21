@@ -8,8 +8,8 @@ import { logAudit } from "../../lib/audit";
 import { hasPermission } from "../../lib/rbac";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { isValidTimestamp } from "../kernel/timestamp";
-import { notify } from "../notifications/notify";
 import { cleanBlock, cleanLine } from "./input";
+import { notifyAssigned, notifyCanceled } from "./notices";
 import {
   loadOrder,
   nextOrderNumber,
@@ -107,35 +107,6 @@ function requireSchedule(scheduledFor: number): number {
   return scheduledFor;
 }
 
-async function notifyAssigned(
-  ctx: MutationCtx,
-  actor: Doc<"users">,
-  order: Doc<"serviceOrders">
-): Promise<void> {
-  const when = order.scheduledFor
-    ? new Intl.DateTimeFormat("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-        day: "2-digit",
-        month: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(order.scheduledFor)
-    : "Sem data";
-  await notify(
-    ctx,
-    [order.technicianId],
-    {
-      kind: "N20",
-      category: "ordens_servico",
-      title: "Ordem de serviço para você",
-      body: `${orderLabel(order)}. ${when}`,
-      target: "ordem_servico",
-      params: { orderId: order._id },
-    },
-    { actorId: actor._id }
-  );
-}
-
 export async function createOrder(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -179,7 +150,7 @@ export async function createOrder(
     recordId: orderId,
     entityLabel: orderLabel(order),
   });
-  await notifyAssigned(ctx, user, order);
+  await notifyAssigned(ctx, order, user._id);
   return orderId;
 }
 
@@ -217,7 +188,7 @@ export async function updateScheduledOrder(
   });
   const moved = order.scheduledFor !== scheduledFor;
   if (moved || order.technicianId !== (input.technicianId ?? undefined)) {
-    await notifyAssigned(ctx, user, await loadOrder(ctx, order._id));
+    await notifyAssigned(ctx, await loadOrder(ctx, order._id), user._id);
   }
 }
 
@@ -245,19 +216,7 @@ export async function cancelOrder(
     entityLabel: orderLabel(order),
     details: reason,
   });
-  await notify(
-    ctx,
-    [order.technicianId],
-    {
-      kind: "N20",
-      category: "ordens_servico",
-      title: "Ordem de serviço cancelada",
-      body: `${orderLabel(order)}. ${reason}`,
-      target: "ordem_servico",
-      params: { orderId: order._id },
-    },
-    { actorId: user._id }
-  );
+  await notifyCanceled(ctx, order, reason, user._id);
 }
 
 export async function resolvePending(

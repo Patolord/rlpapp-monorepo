@@ -1,9 +1,10 @@
+import { hasChecksDue } from "@rlpapp/shared/manutencao/pmoc";
 import { useRouter, type Href } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
 import { BigRow, StatusPill } from "@/components/campo/field-ui";
-import { SectionTitle } from "@/components/ui";
-import { answeredCount } from "@/lib/service-visit-form";
+import { Banner, SectionTitle } from "@/components/ui";
+import { answeredCount, hasCheckContent } from "@/lib/service-visit-form";
 import type { ServiceVisit } from "@/lib/service-visits";
 import { colors, space, type } from "@/lib/theme";
 
@@ -12,6 +13,15 @@ export function EquipmentList({ visit, error }: { visit: ServiceVisit; error?: s
   const router = useRouter();
   if (!visit.pmoc) return null;
   const { activities, equipment, unitName } = visit.pmoc;
+  if (!hasChecksDue(activities, equipment)) {
+    return (
+      <Banner
+        tone="info"
+        title={activities.length === 0 ? "Nenhuma atividade prevista neste mês" : "Nenhum equipamento neste plano"}
+        detail="Não há o que conferir. Conte o que foi feito e faça o check-out."
+      />
+    );
+  }
   const counts = new Map(equipment.map((item) => [item._id, answeredCount(visit.equipment[item._id], activities)]));
   const finished = [...counts.values()].filter((count) => count === activities.length).length;
 
@@ -24,6 +34,8 @@ export function EquipmentList({ visit, error }: { visit: ServiceVisit; error?: s
       {equipment.map((item) => {
         const count = counts.get(item._id) ?? 0;
         const done = count === activities.length;
+        const check = visit.equipment[item._id];
+        const noted = count === 0 && check !== undefined && hasCheckContent(check, activities);
         return (
           <BigRow
             key={item._id}
@@ -31,8 +43,8 @@ export function EquipmentList({ visit, error }: { visit: ServiceVisit; error?: s
             subtitle={[item.description, item.environment].filter(Boolean).join(" · ")}
             trailing={
               <StatusPill
-                label={done ? "Conferido" : count > 0 ? `${count} de ${activities.length}` : "Conferir"}
-                tone={done ? "success" : count > 0 ? "warning" : "neutral"}
+                label={done ? "Conferido" : count > 0 ? `${count} de ${activities.length}` : noted ? "Só anotado" : "Conferir"}
+                tone={done ? "success" : count > 0 || noted ? "warning" : "neutral"}
               />
             }
             onPress={() => router.push(`/os/visita/${visit.clientId}/equipamento/${item._id}` as Href)}

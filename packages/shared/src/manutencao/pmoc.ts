@@ -99,3 +99,14 @@ export function activitiesDue(
   if (elapsed < 0) return [];
   return activities.filter((activity) => elapsed % PMOC_FREQUENCY_MONTHS[activity.frequency] === 0);
 }
+
+/**
+ * A visita tem o que conferir? Num mês sem atividade prevista (ou num plano sem
+ * equipamento) ela se conclui com o relatório do que foi feito, sem conferência.
+ */
+export function hasChecksDue(
+  activities: readonly PmocActivity[],
+  equipment: readonly unknown[]
+): boolean {
+  return activities.length > 0 && equipment.length > 0;
+}

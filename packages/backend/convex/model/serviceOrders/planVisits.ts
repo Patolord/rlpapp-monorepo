@@ -1,7 +1,8 @@
 import { addMonths } from "@rlpapp/shared/manutencao/pmoc";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { nextOrderNumber } from "./orders";
+import { notifyAssigned, notifyCanceled } from "./notices";
+import { loadOrder, nextOrderNumber } from "./orders";
 
 // Visitas de PMOC: cada plano em vigor mantém agendadas a do mês corrente e a
 // do mês seguinte. A rotina diária repete a conta, que não duplica visita.
@@ -29,7 +30,8 @@ function inForce(plan: Doc<"maintenancePlans">, competence: string): boolean {
 export async function ensurePlanVisits(
   ctx: MutationCtx,
   plan: Doc<"maintenancePlans">,
-  now: number
+  now: number,
+  actorId?: Id<"users">
 ): Promise<number> {
   const current = competenceOf(now);
   let created = 0;
@@ -47,7 +49,7 @@ export async function ensurePlanVisits(
     const customer = await ctx.db.get("customers", plan.customerId);
     // Plano criado depois do dia combinado: a visita deste mês fica para já.
     const scheduledFor = Math.max(visitTime(plan, competence), now);
-    await ctx.db.insert("serviceOrders", {
+    const orderId = await ctx.db.insert("serviceOrders", {
       number: await nextOrderNumber(ctx),
       type: "pmoc",
       status: "scheduled",
@@ -65,6 +67,7 @@ export async function ensurePlanVisits(
       createdAt: now,
       updatedAt: now,
     });
+    await notifyAssigned(ctx, await loadOrder(ctx, orderId), actorId);
     created += 1;
   }
   return created;
@@ -88,7 +91,8 @@ export async function cancelPlanVisits(
   planId: Id<"maintenancePlans">,
   matches: (competence: string) => boolean,
   reason: string,
-  now: number
+  now: number,
+  actorId?: Id<"users">
 ): Promise<void> {
   for (const order of await scheduledVisits(ctx, planId)) {
     if (!order.competence || !matches(order.competence)) continue;
@@ -98,6 +102,7 @@ export async function cancelPlanVisits(
       cancelReason: reason,
       updatedAt: now,
     });
+    await notifyCanceled(ctx, order, reason, actorId);
   }
 }
 
@@ -109,14 +114,16 @@ export async function movePlanVisits(
   ctx: MutationCtx,
   before: Doc<"maintenancePlans">,
   after: Doc<"maintenancePlans">,
-  now: number
+  now: number,
+  actorId?: Id<"users">
 ): Promise<void> {
   await cancelPlanVisits(
     ctx,
     after._id,
     (competence) => !inForce(after, competence),
     OUT_OF_TERM_REASON,
-    now
+    now,
+    actorId
   );
   for (const order of await scheduledVisits(ctx, after._id)) {
     if (!order.competence) continue;
@@ -126,15 +133,19 @@ export async function movePlanVisits(
     const scheduledFor = dayChanged
       ? Math.max(visitTime(after, order.competence), now)
       : order.scheduledFor;
+    const technicianId =
+      order.technicianId === before.technicianId ? after.technicianId : order.technicianId;
     await ctx.db.patch("serviceOrders", order._id, {
-      technicianId:
-        order.technicianId === before.technicianId ? after.technicianId : order.technicianId,
+      technicianId,
       address: after.address,
       description: `PMOC · ${after.name}`,
       scheduledFor,
       date: scheduledFor ?? order.date,
       updatedAt: now,
     });
+    if (technicianId !== order.technicianId || scheduledFor !== order.scheduledFor) {
+      await notifyAssigned(ctx, await loadOrder(ctx, order._id), actorId);
+    }
   }
 }
 

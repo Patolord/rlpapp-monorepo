@@ -91,9 +91,10 @@ export async function loadOrder(
   return order;
 }
 
-/** O escritório vê todas as OS; o técnico, só as dele. */
+/** O escritório vê todas as OS; o técnico, só as dele e enquanto tiver o acesso. */
 export function canSeeOrder(user: Doc<"users">, order: Doc<"serviceOrders">): boolean {
-  return hasPermission(user, "ordens.read") || order.technicianId === user._id;
+  if (hasPermission(user, "ordens.read")) return true;
+  return order.technicianId === user._id && hasPermission(user, "ordens.campo");
 }
 
 export async function loadVisibleOrder(

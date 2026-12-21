@@ -83,6 +83,17 @@ const planInput = (technicianId?: Id<"users">) => ({
   ],
 });
 
+/** Avisos gravados: tipo, título e quem recebeu, na ordem. */
+const noticesOf = (t: TestConvex) =>
+  t.run(async (ctx) => {
+    const rows = await ctx.db.query("notifications").take(50);
+    const found = [];
+    for (const row of rows) {
+      found.push([row.kind, row.title, (await ctx.db.get("users", row.userId))!.name]);
+    }
+    return found;
+  });
+
 const refusal = (message: string) =>
   expect.objectContaining({ data: expect.objectContaining({ message }) });
 
@@ -263,6 +274,52 @@ describe("OS: conversa e pendências", () => {
     ]);
   });
 
+  test("quem perdeu a OS não recebe mais o texto da conversa", async () => {
+    const t = setup();
+    const { asEng, asTech, tech, other, customerId } = await seed(t);
+    const orderId = await asEng.mutation(api.serviceOrders.create, {
+      type: "call",
+      customerId,
+      technicianId: tech,
+      scheduledFor: NOW,
+    });
+    await asTech.mutation(api.serviceOrders.postMessage, { orderId, text: "Chego às 14h" });
+    await asEng.mutation(api.serviceOrders.updateScheduled, {
+      orderId,
+      technicianId: other,
+      scheduledFor: NOW,
+    });
+    await asEng.mutation(api.serviceOrders.postMessage, { orderId, text: "Senha da portaria" });
+    const received = (await noticesOf(t)).filter(([kind]) => kind === "N21");
+    expect(received.map(([, , name]) => name)).toEqual(["Eng", "Outro"]);
+  });
+
+  test("quem abriu a OS e perdeu o acesso não recebe mensagem nem pendência", async () => {
+    const t = setup();
+    const { asEng, asTech, tech, customerId } = await seed(t);
+    await withUser(t, { clerkId: "os-eng2", roles: ["engenharia"], name: "Eng 2" });
+    const orderId = await asEng.mutation(api.serviceOrders.create, {
+      type: "call",
+      customerId,
+      technicianId: tech,
+      scheduledFor: NOW,
+    });
+    await t.run(async (ctx) => {
+      const { createdByUserId } = (await ctx.db.get("serviceOrders", orderId))!;
+      await ctx.db.patch("users", createdByUserId, { permissionDenials: ["ordens.read"] });
+    });
+    await asTech.mutation(api.serviceOrders.postMessage, { orderId, text: "Sem acesso à laje" });
+    await asTech.mutation(
+      api.serviceOrdersField.complete,
+      visit("visita-0009", { orderId, outcome: "pending", pendingNote: "Voltar com escada" })
+    );
+    const received = (await noticesOf(t)).filter(([kind]) => kind !== "N20");
+    expect(received.map(([kind, , name]) => [kind, name])).toEqual([
+      ["N21", "Eng 2"],
+      ["N22", "Eng 2"],
+    ]);
+  });
+
   test("pendência fica aberta até o escritório resolver", async () => {
     const t = setup();
     const { asEng, asTech } = await seed(t);
@@ -314,6 +371,42 @@ describe("OS: formulários", () => {
     const detail = await asEng.query(api.serviceOrders.get, { orderId });
     expect(detail!.form!.questions).toHaveLength(form.questions.length);
     expect(detail!.answers).toHaveLength(3);
+  });
+
+  test("OS com formulário escolhido leva a versão da época e não conclui sem ela", async () => {
+    const t = setup();
+    const { asEng, asTech, tech, customerId } = await seed(t);
+    const question = { id: "q1", label: "Leitura do painel", kind: "text" as const, required: true };
+    const formId = await asEng.mutation(api.serviceOrderForms.save, {
+      name: "Painel",
+      defaultForTypes: [],
+      questions: [question],
+    });
+    const orderId = await asEng.mutation(api.serviceOrders.create, {
+      type: "call",
+      customerId,
+      technicianId: tech,
+      scheduledFor: NOW,
+      formId,
+    });
+    await asEng.mutation(api.serviceOrderForms.save, {
+      formId,
+      name: "Painel",
+      defaultForTypes: [],
+      questions: [{ ...question, label: "Outra pergunta" }],
+    });
+    const { open } = await asTech.query(api.serviceOrdersField.agenda, {});
+    expect(open[0].form).toMatchObject({ _id: formId, questions: [question] });
+
+    await expect(
+      asTech.mutation(api.serviceOrdersField.complete, visit("visita-0010", { orderId }))
+    ).rejects.toEqual(refusal("Falta responder: Leitura do painel"));
+    await asTech.mutation(
+      api.serviceOrdersField.complete,
+      visit("visita-0010", { orderId, formId, answers: [{ questionId: "q1", text: "E4" }] })
+    );
+    const detail = await asEng.query(api.serviceOrders.get, { orderId });
+    expect(detail).toMatchObject({ form: { _id: formId }, answers: [{ text: "E4" }] });
   });
 
   test("cada tipo de OS tem um só formulário padrão", async () => {
@@ -445,5 +538,116 @@ describe("PMOC", () => {
     expect(report[0].checks).toMatchObject([
       { equipmentLabel: "AC-01 · Split 24.000 BTU/h", environment: "Recepção", results: check.results },
     ]);
+  });
+
+  test("mês sem atividade prevista se conclui com o relatório, sem conferência", async () => {
+    const t = setup();
+    const { asEng, asTech, tech, customerId } = await seed(t);
+    const input = planInput(tech);
+    const planId = await asEng.mutation(api.maintenancePlans.create, {
+      customerId,
+      ...input,
+      activities: input.activities.filter((activity) => activity.frequency === "quarterly"),
+    });
+    await asEng.mutation(api.maintenancePlans.saveEquipmentItem, {
+      planId,
+      tag: "AC-01",
+      description: "Split",
+      active: true,
+    });
+    const { open } = await asTech.query(api.serviceOrdersField.agenda, {});
+    const [december, january] = [...open].sort((a, b) => a.date - b.date);
+    expect(january.pmoc!.activities).toEqual([]);
+    const base = { orderId: january._id, type: "pmoc" as const };
+    await expect(
+      asTech.mutation(
+        api.serviceOrdersField.complete,
+        visit("visita-jan1", { ...base, report: undefined })
+      )
+    ).rejects.toEqual(refusal("Escreva o que foi feito na visita"));
+    await asTech.mutation(
+      api.serviceOrdersField.complete,
+      visit("visita-jan1", { ...base, report: "Inspeção visual" })
+    );
+    expect(await asEng.query(api.serviceOrders.get, { orderId: january._id })).toMatchObject({
+      status: "completed",
+      outcome: "done",
+      pendingOpen: false,
+    });
+    // Em dezembro há atividade prevista: o relatório não substitui a conferência.
+    await expect(
+      asTech.mutation(
+        api.serviceOrdersField.complete,
+        visit("visita-dez1", { orderId: december._id, type: "pmoc", report: "Feito" })
+      )
+    ).rejects.toEqual(refusal("Confira ao menos um equipamento do plano"));
+  });
+
+  test("equipamento só com observação e foto fica na visita, mas não vale como conferência", async () => {
+    const t = setup();
+    const { asEng, asTech, tech, customerId } = await seed(t);
+    const planId = await asEng.mutation(api.maintenancePlans.create, {
+      customerId,
+      ...planInput(tech),
+    });
+    const equipmentId = await asEng.mutation(api.maintenancePlans.saveEquipmentItem, {
+      planId,
+      tag: "AC-01",
+      description: "Split",
+      active: true,
+    });
+    const photoId = await t.run((ctx) => ctx.storage.store(new Blob(["foto"])));
+    const { open } = await asTech.query(api.serviceOrdersField.agenda, {});
+    const [december] = [...open].sort((a, b) => a.date - b.date);
+    const base = {
+      orderId: december._id,
+      type: "pmoc" as const,
+      equipmentChecks: [
+        { equipmentId, results: [], note: "Sala trancada", photoIds: [photoId] },
+      ],
+    };
+    await expect(
+      asTech.mutation(api.serviceOrdersField.complete, visit("visita-nota", base))
+    ).rejects.toEqual(refusal("Confira ao menos um equipamento do plano"));
+    await asTech.mutation(
+      api.serviceOrdersField.complete,
+      visit("visita-nota", { ...base, outcome: "pending", pendingNote: "Pegar a chave" })
+    );
+    const detail = await asEng.query(api.serviceOrders.get, { orderId: december._id });
+    expect(detail!.equipmentChecks).toMatchObject([
+      { note: "Sala trancada", results: [], photos: [{ _id: photoId }] },
+    ]);
+  });
+
+  test("visitas do plano avisam o técnico; a rotina sem mudança não repete", async () => {
+    const t = setup();
+    const { asEng, tech, other, customerId } = await seed(t);
+    const planId = await asEng.mutation(api.maintenancePlans.create, {
+      customerId,
+      ...planInput(tech),
+    });
+    const assigned = "Ordem de serviço para você";
+    const created = [
+      ["N20", assigned, "Técnico"],
+      ["N20", assigned, "Técnico"],
+    ];
+    expect(await noticesOf(t)).toEqual(created);
+    await t.mutation(internal.maintenancePlans.ensureVisits, {});
+    await asEng.mutation(api.maintenancePlans.update, { planId, ...planInput(tech), notes: "x" });
+    expect(await noticesOf(t)).toEqual(created);
+
+    await asEng.mutation(api.maintenancePlans.update, { planId, ...planInput(other) });
+    const moved = [...created, ["N20", assigned, "Outro"], ["N20", assigned, "Outro"]];
+    expect(await noticesOf(t)).toEqual(moved);
+
+    // Em janeiro a rotina abre a visita de fevereiro: um aviso só.
+    vi.setSystemTime(Date.UTC(2027, 0, 2, 15));
+    await t.mutation(internal.maintenancePlans.ensureVisits, {});
+    await t.mutation(internal.maintenancePlans.ensureVisits, {});
+    expect(await noticesOf(t)).toEqual([...moved, ["N20", assigned, "Outro"]]);
+
+    await asEng.mutation(api.maintenancePlans.close, { planId });
+    const canceled = (await noticesOf(t)).filter(([, title]) => title.includes("cancelada"));
+    expect(canceled.map(([, , name]) => name)).toEqual(["Outro", "Outro", "Outro"]);
   });
 });
