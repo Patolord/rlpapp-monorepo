@@ -183,16 +183,18 @@ const MAX_SUPERSEDES_CHAIN = 50;
 
 /**
  * Recusa um supersedesId que fecharia um ciclo (A substitui B, B substitui A):
- * o resumo da obra tiraria as duas do total.
+ * o resumo da obra tiraria as duas do total. Vale também para OC nova
+ * (`orderId` ausente): a cadeia já longa demais é recusada na criação, e não
+ * só na primeira edição.
  */
 async function assertNoSupersedesCycle(
   ctx: QueryCtx,
   target: Doc<"purchaseOrders">,
-  orderId: Id<"purchaseOrders">
+  orderId: Id<"purchaseOrders"> | undefined
 ): Promise<void> {
   let current: Doc<"purchaseOrders"> | null = target;
   for (let step = 0; current && step < MAX_SUPERSEDES_CHAIN; step++) {
-    if (current._id === orderId) {
+    if (orderId && current._id === orderId) {
       throw ruleViolation(
         `A OC ${target.number} já é uma reemissão desta (direta ou indiretamente): a substituição fecharia um ciclo`
       );
@@ -267,7 +269,13 @@ async function preparePurchaseOrder(
     }
     const superseded = await ctx.db.get("purchaseOrders", supersedesId);
     if (!superseded) throw notFound("A OC substituída (supersedesId) não foi encontrada");
-    if (existing) await assertNoSupersedesCycle(ctx, superseded, existing._id);
+    // Reemissão é da mesma obra: o resumo de cada obra só enxerga as próprias OCs.
+    if (superseded.projectId !== project._id) {
+      throw ruleViolation(
+        `A OC ${superseded.number} é de outra obra: uma reemissão fica na obra da OC original`
+      );
+    }
+    await assertNoSupersedesCycle(ctx, superseded, existing?._id);
     if (supersedesId !== existing?.supersedesId) {
       const replacements = await ctx.db
         .query("purchaseOrders")
@@ -278,6 +286,18 @@ async function preparePurchaseOrder(
           `A OC ${superseded.number} já tem ${MAX_REPLACEMENTS_PER_ORDER} substitutas: exclua uma em rascunho ou tire de uma delas a OC substituída (purchaseOrders:update com supersedesId: null) antes`
         );
       }
+    }
+  }
+
+  if (existing && existing.projectId !== project._id) {
+    const replacement = await ctx.db
+      .query("purchaseOrders")
+      .withIndex("by_supersedesId", (q) => q.eq("supersedesId", existing._id))
+      .first();
+    if (replacement) {
+      throw ruleViolation(
+        `A OC ${replacement.number} é reemissão desta: mude as duas de obra juntas, tirando antes a OC substituída da reemissão`
+      );
     }
   }
 
@@ -440,12 +460,23 @@ export type UpsertPurchaseOrderResult = {
 export async function upsertPurchaseOrder(
   ctx: MutationCtx,
   user: Doc<"users">,
-  input: PurchaseOrderInput & { number: string }
+  input: PurchaseOrderInput & { number: string },
+  options: { beforeAppCutoff?: boolean } = {}
 ): Promise<UpsertPurchaseOrderResult> {
   const now = Date.now();
   const number = readPurchaseOrderNumber(input.number).number;
   const project = await resolvePurchaseOrderProject(ctx, input);
   const existing = await findPurchaseOrder(ctx, number, project._id);
+  // A carga da planilha não toca OC do app: nem a que já está lançada com data
+  // a partir do corte (mesmo que o item traga outra data), nem a que seria
+  // gravada com essa data.
+  const appCutoffError = () =>
+    ruleViolation(
+      `A partir de ${brasiliaDateLabel(PURCHASE_ORDER_APP_CUTOFF)} a OC nasce no app: lance-a com purchaseOrders:create ou purchaseOrders:upsert`
+    );
+  if (options.beforeAppCutoff && existing && existing.issuedAt >= PURCHASE_ORDER_APP_CUTOFF) {
+    throw appCutoffError();
+  }
   const prepared = await preparePurchaseOrder(
     ctx,
     { ...input, projectId: project._id },
@@ -453,6 +484,9 @@ export async function upsertPurchaseOrder(
     existing,
     now
   );
+  if (options.beforeAppCutoff && prepared.values.issuedAt >= PURCHASE_ORDER_APP_CUTOFF) {
+    throw appCutoffError();
+  }
   if (!existing) {
     const purchaseOrderId = await insertPurchaseOrder(ctx, user, prepared.values, now);
     return { purchaseOrderId, created: true, changed: true, warnings: prepared.warnings };
@@ -507,12 +541,7 @@ export async function bulkUpsertPurchaseOrders(
   const results: BulkUpsertItemResult[] = [];
   for (const [index, item] of items.entries()) {
     try {
-      if (item.issuedAt !== undefined && item.issuedAt >= PURCHASE_ORDER_APP_CUTOFF) {
-        throw ruleViolation(
-          `A partir de ${brasiliaDateLabel(PURCHASE_ORDER_APP_CUTOFF)} a OC nasce no app: lance-a com purchaseOrders:create ou purchaseOrders:upsert`
-        );
-      }
-      const result = await upsertPurchaseOrder(ctx, user, item);
+      const result = await upsertPurchaseOrder(ctx, user, item, { beforeAppCutoff: true });
       results.push({
         index,
         number: item.number.trim().toUpperCase(),

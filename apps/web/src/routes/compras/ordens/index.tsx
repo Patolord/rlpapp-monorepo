@@ -25,6 +25,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useNow } from "@/hooks/use-now";
+import { useStableQuery } from "@/hooks/use-stable-query";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/compras/ordens/")({
@@ -90,22 +92,28 @@ function OrdensCompraPage() {
 
 function OrdensCompraContent() {
   // Fixo enquanto a página está aberta: a assinatura não troca a cada render.
-  const [now] = useState(() => Date.now());
+  // Renovado a cada minuto: as filas de entrega acompanham o relógio com a tela aberta.
+  const now = useNow();
   const [queue, setQueue] = useState<QueueKey>("awaiting_authorization");
   const [status, setStatus] = useState<PurchaseOrderStatus | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<Id<"purchaseOrders"> | null>(null);
 
   const searchedNumber = parsePurchaseOrderNumber(search)?.number ?? null;
-  const overview = useQuery(api.purchaseOrders.overview, { now });
-  const result = useQuery(
+  const overview = useStableQuery(api.purchaseOrders.overview, { now });
+  const queueResult = useStableQuery(
+    api.purchaseOrders.list,
+    !searchedNumber && queue !== "all" ? { view: queue, now, limit: LIST_LIMIT } : "skip"
+  );
+  const otherResult = useQuery(
     api.purchaseOrders.list,
     searchedNumber
       ? { number: searchedNumber, limit: LIST_LIMIT }
       : queue === "all"
         ? { status: status ?? undefined, limit: LIST_LIMIT }
-        : { view: queue, now, limit: LIST_LIMIT }
+        : "skip"
   );
+  const result = queueResult ?? otherResult;
   const orders = result?.orders;
   const current = QUEUES.find((q) => q.key === queue) ?? QUEUES[0];
 

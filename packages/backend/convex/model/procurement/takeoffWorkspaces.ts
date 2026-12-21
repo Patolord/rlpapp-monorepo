@@ -276,6 +276,7 @@ export async function createTakeoffWorkspace(
       MAX_TAKEOFF_PROJECT_JSON_BYTES,
       "Arquivo do levantamento"
     );
+    await assertNotPurchaseOrderPdf(ctx, input.projectStorageId, "o arquivo do levantamento");
   }
   const now = Date.now();
   const id = await ctx.db.insert("takeoffWorkspaces", {
@@ -330,6 +331,7 @@ export async function saveTakeoffWorkspace(
     MAX_TAKEOFF_PROJECT_JSON_BYTES,
     "Arquivo do levantamento"
   );
+  await assertNotPurchaseOrderPdf(ctx, input.projectStorageId, "o arquivo do levantamento");
 
   const clean = sanitizeMetadata(input);
   const nextRevision = existing.revision + 1;
@@ -425,15 +427,7 @@ export async function registerTakeoffWorkspacePdf(
     )
     .unique();
 
-  // O PDF de uma OC não vira planta: a OC e o levantamento apagam o arquivo
-  // do storage cada um pelas suas regras.
-  const order = await ctx.db
-    .query("purchaseOrders")
-    .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", input.storageId))
-    .first();
-  if (order) {
-    throw alreadyExists(`Este arquivo é o PDF da OC ${order.number}: envie a planta à parte.`);
-  }
+  await assertNotPurchaseOrderPdf(ctx, input.storageId, "a planta");
 
   const url = await ctx.storage.getUrl(input.storageId);
   if (existing) {
@@ -526,7 +520,31 @@ export async function deleteUnreferencedWorkspaceBlob(
     .query("takeoffWorkspaceFiles")
     .withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
     .first();
-  if (!file) await ctx.storage.delete(storageId).catch(() => undefined);
+  if (file) return;
+  // Por garantia: o PDF de uma OC não sai do storage junto com o levantamento.
+  const order = await ctx.db
+    .query("purchaseOrders")
+    .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", storageId))
+    .first();
+  if (!order) await ctx.storage.delete(storageId).catch(() => undefined);
+}
+
+/**
+ * O PDF de uma OC não vira planta nem arquivo do levantamento: a OC e o
+ * levantamento apagam o arquivo do storage cada um pelas suas regras.
+ */
+async function assertNotPurchaseOrderPdf(
+  ctx: MutationCtx,
+  storageId: Id<"_storage">,
+  usage: string
+): Promise<void> {
+  const order = await ctx.db
+    .query("purchaseOrders")
+    .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", storageId))
+    .first();
+  if (order) {
+    throw alreadyExists(`Este arquivo é o PDF da OC ${order.number}: envie ${usage} à parte.`);
+  }
 }
 
 export async function deleteTakeoffWorkspace(

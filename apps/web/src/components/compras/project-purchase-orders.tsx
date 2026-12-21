@@ -11,6 +11,7 @@ import { PurchaseOrdersTable } from "@/components/compras/purchase-orders-table"
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCan } from "@/hooks/use-can";
+import { useNow } from "@/hooks/use-now";
 
 /** Até onde a aba da obra lista (a maior obra tem poucas centenas de OCs). */
 const PROJECT_LIST_LIMIT = 500;
@@ -20,7 +21,8 @@ export function ProjectPurchaseOrders({ projectId }: { projectId: Id<"projects">
   const result = useQuery(api.purchaseOrders.list, { projectId, limit: PROJECT_LIST_LIMIT });
   const orders = result?.orders;
   const canWrite = useCan("compras.write");
-  const [now] = useState(() => Date.now());
+  // Renovado a cada minuto: a OC que passa do prazo com a tela aberta vira "atrasada".
+  const now = useNow();
   const [selectedId, setSelectedId] = useState<Id<"purchaseOrders"> | null>(null);
   const [creating, setCreating] = useState(false);
 

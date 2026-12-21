@@ -310,3 +310,51 @@ describe("migrations:migrateQuoteProposalsToPurchaseOrders", () => {
     expect(second.items.map((item) => item.outcome)).toEqual(["would_create"]);
   });
 });
+
+describe("migração das OCs: propostas que ficam para conferir", () => {
+  test("proposta com preços além do que a migração lê, ou observações longas, fica", async () => {
+    const { t, admin, ids } = await seed();
+    await t.run(async (ctx) => {
+      const many = await ctx.db.insert("quoteProposals", {
+        supplierNameRaw: "Dufrio",
+        receivedAt: brt(2026, 3, 10),
+        weekStart: brt(2026, 3, 9),
+        projectId: ids.projectId,
+        reference: "26.37838CO",
+        createdAt: brt(2026, 3, 10),
+      });
+      for (let i = 0; i < 201; i++) {
+        await ctx.db.insert("priceEvents", {
+          rawDescription: "vb",
+          supplierNameRaw: "Dufrio",
+          unitPriceCents: 100,
+          quantity: 1,
+          source: "purchase",
+          occurredAt: brt(2026, 3, 10),
+          projectId: ids.projectId,
+          quoteProposalId: many,
+          reviewStatus: "unreviewed",
+          needsReview: true,
+          createdAt: brt(2026, 3, 10),
+        });
+      }
+      await ctx.db.insert("quoteProposals", {
+        supplierNameRaw: "Dufrio",
+        receivedAt: brt(2026, 3, 11),
+        weekStart: brt(2026, 3, 9),
+        projectId: ids.projectId,
+        notes: `OC 26.37839CO\n${"autoriza".repeat(8000)}`,
+        createdAt: brt(2026, 3, 11),
+      });
+    });
+    const started = Date.now();
+    const dry = await admin.mutation(api.migrations.migrateQuoteProposalsToPurchaseOrders, {
+      legacyNumber: 1779,
+    });
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(dry.items.map((item) => [item.outcome, item.message]).sort()).toEqual([
+      ["skipped", "Observações longas demais para uma OC (até 4.000 caracteres): confira à mão"],
+      ["skipped", "Proposta com mais de 200 preços: confira à mão"],
+    ]);
+  });
+});
