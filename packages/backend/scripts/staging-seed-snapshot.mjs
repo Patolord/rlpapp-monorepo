@@ -39,6 +39,13 @@ export const COPIED_TABLES = [
   "maintenanceLogs",
   "projectDisciplines",
   "serviceStages",
+  // ordens de serviço e PMOC
+  "serviceOrderForms",
+  "serviceOrders",
+  "serviceOrderEquipmentChecks",
+  "serviceOrderMessages",
+  "maintenancePlans",
+  "maintenancePlanEquipment",
   // estoque
   "inventoryLocations",
   "inventoryDocuments",

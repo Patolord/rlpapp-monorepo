@@ -52,6 +52,8 @@ const ENGINEERING: Permission[] = [
   "documentos.write",
   "servicos.read",
   "servicos.write",
+  "ordens.read",
+  "ordens.write",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",

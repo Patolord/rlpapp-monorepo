@@ -1,0 +1,362 @@
+import { v, type Infer } from "convex/values";
+import {
+  missingAnswers,
+  type ServiceOrderOutcome,
+  type ServiceOrderType,
+} from "@rlpapp/shared/manutencao/serviceOrders";
+import { activitiesDue } from "@rlpapp/shared/manutencao/pmoc";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { logAudit } from "../../lib/audit";
+import { notFound, ruleViolation } from "../../lib/domainErrors";
+import {
+  formAnswer,
+  pmocActivity,
+  pmocActivityResult,
+  type signature,
+} from "../../schema/serviceOrders";
+import { activeUsersWithRole, notify } from "../notifications/notify";
+import { listActiveForms } from "./forms";
+import {
+  cleanBlock,
+  cleanLine,
+  cleanSignature,
+  cleanVisitPoint,
+  type VisitPoint,
+} from "./input";
+import { nextOrderNumber, orderLabel, orderRowValidator, toOrderRows } from "./orders";
+import { equipmentRowValidator, listPlanEquipment } from "./plans";
+
+// OS pelo app do técnico. O aparelho pode estar sem sinal: a visita chega
+// inteira depois, com o `clientId` que ele gerou, e reenviar não duplica.
+
+const OPEN_LIMIT = 100;
+const RECENT_LIMIT = 30;
+const MAX_CUSTOMERS = 2000;
+const MAX_PHOTOS = 60;
+const MAX_CHECKS = 200;
+const MAX_ANSWERS = 80;
+
+export const pmocVisitValidator = v.object({
+  unitName: v.string(),
+  activities: v.array(pmocActivity),
+  equipment: v.array(equipmentRowValidator),
+});
+
+export const openOrderValidator = v.object({
+  ...orderRowValidator.fields,
+  formId: v.union(v.id("serviceOrderForms"), v.null()),
+  // Visita já iniciada: outro aparelho (ou o app reinstalado) continua a mesma.
+  clientId: v.union(v.string(), v.null()),
+  // O que conferir numa visita de PMOC; vem junto para abrir sem sinal.
+  pmoc: v.union(pmocVisitValidator, v.null()),
+});
+
+export const equipmentCheckInput = v.object({
+  equipmentId: v.id("maintenancePlanEquipment"),
+  results: v.array(pmocActivityResult),
+  note: v.optional(v.string()),
+  photoIds: v.array(v.id("_storage")),
+});
+
+async function pmocVisit(
+  ctx: QueryCtx,
+  order: Doc<"serviceOrders">
+): Promise<Infer<typeof pmocVisitValidator> | null> {
+  if (!order.planId || !order.competence) return null;
+  const plan = await ctx.db.get("maintenancePlans", order.planId);
+  if (!plan) return null;
+  return {
+    unitName: plan.name,
+    activities: activitiesDue(plan.activities, plan.startCompetence, order.competence),
+    equipment: (await listPlanEquipment(ctx, plan._id)).filter((item) => item.active),
+  };
+}
+
+/** Agenda do técnico: o que está aberto, com o que precisa para preencher, e o que fez há pouco. */
+export async function myAgenda(ctx: QueryCtx, user: Doc<"users">) {
+  const byStatus = (status: Doc<"serviceOrders">["status"]) =>
+    ctx.db
+      .query("serviceOrders")
+      .withIndex("by_technicianId_and_status_and_date", (q) =>
+        q.eq("technicianId", user._id).eq("status", status)
+      );
+  const openOrders: Doc<"serviceOrders">[] = [
+    ...(await byStatus("in_progress").take(OPEN_LIMIT)),
+    ...(await byStatus("scheduled").take(OPEN_LIMIT)),
+  ];
+  const rows = await toOrderRows(ctx, openOrders);
+  const open: Infer<typeof openOrderValidator>[] = [];
+  for (const [index, row] of rows.entries()) {
+    const order = openOrders[index];
+    open.push({
+      ...row,
+      formId: order.formId ?? null,
+      clientId: order.clientId ?? null,
+      pmoc: await pmocVisit(ctx, order),
+    });
+  }
+  const recent = await byStatus("completed").order("desc").take(RECENT_LIMIT);
+  return { open, recent: await toOrderRows(ctx, recent) };
+}
+
+/** Clientes e formulários para abrir uma OS no local, guardados no aparelho. */
+export async function fieldCatalog(ctx: QueryCtx) {
+  const customers = await ctx.db
+    .query("customers")
+    .withIndex("by_active", (q) => q.eq("active", true))
+    .take(MAX_CUSTOMERS);
+  return {
+    customers: customers
+      .map((customer) => ({
+        _id: customer._id,
+        name: customer.name,
+        address: customer.address ?? null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    forms: await listActiveForms(ctx),
+  };
+}
+
+export type VisitIdentity = {
+  clientId: string;
+  /** OS agendada que o técnico está atendendo; ausente quando ele abre uma no local. */
+  orderId?: Id<"serviceOrders">;
+  type: ServiceOrderType;
+  customerId?: Id<"customers">;
+  customerName?: string;
+  address?: string;
+};
+
+/** A OS aceita a visita deste técnico: é dele ou não tem dono, e não terminou. */
+function acceptsVisit(order: Doc<"serviceOrders">, user: Doc<"users">): boolean {
+  if (order.technicianId && order.technicianId !== user._id) return false;
+  return order.status !== "completed" && order.clientId === undefined;
+}
+
+/**
+ * Acha a OS desta visita ou abre uma. Se a OS agendada mudou de técnico ou foi
+ * concluída enquanto o aparelho estava sem sinal, a visita vira uma OS própria:
+ * o trabalho feito não se perde e o de outro técnico não é sobrescrito.
+ */
+async function resolveVisitOrder(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  visit: VisitIdentity,
+  checkIn: VisitPoint
+): Promise<Doc<"serviceOrders">> {
+  if (!/^[\w-]{8,80}$/.test(visit.clientId)) throw ruleViolation("Identificador da visita inválido");
+  const known = await ctx.db
+    .query("serviceOrders")
+    .withIndex("by_clientId", (q) => q.eq("clientId", visit.clientId))
+    .first();
+  if (known) {
+    if (known.technicianId !== user._id) throw notFound("Ordem de serviço não encontrada");
+    return known;
+  }
+  const now = Date.now();
+  const scheduled = visit.orderId ? await ctx.db.get("serviceOrders", visit.orderId) : null;
+  if (scheduled && acceptsVisit(scheduled, user)) {
+    await ctx.db.patch("serviceOrders", scheduled._id, {
+      clientId: visit.clientId,
+      technicianId: user._id,
+      checkIn,
+      date: checkIn.at,
+      updatedAt: now,
+      // A cancelada continua cancelada até a visita ser concluída de fato.
+      ...(scheduled.status === "scheduled" ? { status: "in_progress" as const } : {}),
+    });
+    return (await ctx.db.get("serviceOrders", scheduled._id))!;
+  }
+
+  const customerId = scheduled?.customerId ?? visit.customerId;
+  const customer = customerId ? await ctx.db.get("customers", customerId) : null;
+  const customerName =
+    customer?.name ?? scheduled?.customerName ?? cleanLine(visit.customerName, 120, "Cliente");
+  if (!customerName) throw ruleViolation("Informe o cliente");
+  const type = scheduled?.type ?? visit.type;
+  if (type === "pmoc" && !scheduled) throw ruleViolation("A OS de PMOC sai do plano do cliente");
+  const orderId = await ctx.db.insert("serviceOrders", {
+    number: await nextOrderNumber(ctx),
+    clientId: visit.clientId,
+    type,
+    status: "in_progress",
+    customerId: customer?._id,
+    customerName,
+    address:
+      cleanLine(visit.address, 200, "Endereço") || scheduled?.address || customer?.address,
+    technicianId: user._id,
+    date: checkIn.at,
+    checkIn,
+    planId: scheduled?.planId,
+    competence: scheduled?.competence,
+    pendingOpen: false,
+    createdByUserId: user._id,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const order = (await ctx.db.get("serviceOrders", orderId))!;
+  await logAudit(ctx, user, {
+    action: "service_order.create",
+    tableName: "serviceOrders",
+    recordId: orderId,
+    entityLabel: orderLabel(order),
+    source: "campo",
+  });
+  return order;
+}
+
+/** Check-in com sinal: o escritório já vê o técnico no cliente. */
+export async function checkInVisit(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: VisitIdentity & { checkIn: VisitPoint }
+): Promise<Id<"serviceOrders">> {
+  const checkIn = cleanVisitPoint(input.checkIn, Date.now());
+  const order = await resolveVisitOrder(ctx, user, input, checkIn);
+  return order._id;
+}
+
+export type CompleteVisitInput = VisitIdentity & {
+  checkIn: VisitPoint;
+  checkOut: VisitPoint;
+  formId?: Id<"serviceOrderForms">;
+  answers: Infer<typeof formAnswer>[];
+  equipmentChecks: Infer<typeof equipmentCheckInput>[];
+  report?: string;
+  outcome: ServiceOrderOutcome;
+  pendingNote?: string;
+  technicianSignature?: Infer<typeof signature>;
+  customerSignature?: Infer<typeof signature>;
+};
+
+async function cleanAnswers(
+  ctx: QueryCtx,
+  input: Pick<CompleteVisitInput, "formId" | "answers">
+): Promise<Infer<typeof formAnswer>[]> {
+  if (!input.formId) return [];
+  const form = await ctx.db.get("serviceOrderForms", input.formId);
+  if (!form) throw notFound("Formulário não encontrado");
+  if (input.answers.length > MAX_ANSWERS) throw ruleViolation("Respostas demais no formulário");
+  const known = new Set(form.questions.map((question) => question.id));
+  const answers = input.answers
+    .filter((answer) => known.has(answer.questionId))
+    .map((answer) => ({
+      ...answer,
+      ...(answer.text === undefined ? {} : { text: cleanBlock(answer.text, 4000, "Resposta") }),
+    }));
+  // Foto obrigatória é cobrada no aparelho: aqui ela pode ter sumido da memória
+  // do celular, e recusar prenderia a visita inteira na fila.
+  const missing = missingAnswers(form.questions, answers).filter(
+    (question) => question.kind !== "photo"
+  );
+  if (missing.length > 0) throw ruleViolation(`Falta responder: ${missing[0].label}`);
+  return answers;
+}
+
+async function saveEquipmentChecks(
+  ctx: MutationCtx,
+  order: Doc<"serviceOrders">,
+  checks: CompleteVisitInput["equipmentChecks"]
+): Promise<void> {
+  if (checks.length > MAX_CHECKS) throw ruleViolation("Equipamentos demais nesta visita");
+  const seen = new Set<string>();
+  for (const check of checks) {
+    if (seen.has(check.equipmentId)) continue;
+    seen.add(check.equipmentId);
+    const equipment = await ctx.db.get("maintenancePlanEquipment", check.equipmentId);
+    if (!equipment || equipment.planId !== order.planId) {
+      throw ruleViolation("Um dos equipamentos não é deste plano de PMOC");
+    }
+    if (check.results.length > 100) throw ruleViolation("Atividades demais neste equipamento");
+    await ctx.db.insert("serviceOrderEquipmentChecks", {
+      orderId: order._id,
+      equipmentId: equipment._id,
+      equipmentLabel: `${equipment.tag} · ${equipment.description}`,
+      environment: equipment.environment,
+      results: check.results.map((result) => ({
+        ...result,
+        label: cleanLine(result.label, 200, "Atividade"),
+      })),
+      note: cleanBlock(check.note, 1000, "Observação") || undefined,
+      photoIds: check.photoIds,
+    });
+  }
+}
+
+/** Check-out: grava a visita inteira. Repetir o envio devolve a mesma OS. */
+export async function completeVisit(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: CompleteVisitInput
+): Promise<Id<"serviceOrders">> {
+  const now = Date.now();
+  const checkIn = cleanVisitPoint(input.checkIn, now);
+  const order = await resolveVisitOrder(ctx, user, input, checkIn);
+  if (order.status === "completed") return order._id;
+
+  const photoCount =
+    input.answers.reduce((sum, answer) => sum + (answer.photoIds?.length ?? 0), 0) +
+    input.equipmentChecks.reduce((sum, check) => sum + check.photoIds.length, 0);
+  if (photoCount > MAX_PHOTOS) throw ruleViolation(`Use até ${MAX_PHOTOS} fotos por visita`);
+
+  const answers = await cleanAnswers(ctx, input);
+  const report = cleanBlock(input.report, 8000, "Relatório");
+  const pendingNote = cleanBlock(input.pendingNote, 1000, "Pendência");
+  const pending = input.outcome !== "done";
+  if (pending && !pendingNote) throw ruleViolation("Diga o que ficou pendente");
+  if (order.planId) {
+    if (input.equipmentChecks.length === 0 && !pending) {
+      throw ruleViolation("Confira ao menos um equipamento do plano");
+    }
+    await saveEquipmentChecks(ctx, order, input.equipmentChecks);
+  } else if (!input.formId && !report) {
+    throw ruleViolation("Escreva o que foi feito na visita");
+  }
+
+  const checkOut = cleanVisitPoint(input.checkOut, now);
+  await ctx.db.patch("serviceOrders", order._id, {
+    status: "completed",
+    canceledAt: undefined,
+    cancelReason: undefined,
+    checkIn,
+    checkOut: { ...checkOut, at: Math.max(checkOut.at, checkIn.at) },
+    date: checkIn.at,
+    formId: input.formId,
+    answers,
+    report: report || undefined,
+    outcome: input.outcome,
+    pendingNote: pending ? pendingNote : undefined,
+    pendingOpen: pending,
+    technicianSignature: cleanSignature(input.technicianSignature),
+    customerSignature: cleanSignature(input.customerSignature),
+    updatedAt: now,
+  });
+  await logAudit(ctx, user, {
+    action: "service_order.complete",
+    tableName: "serviceOrders",
+    recordId: order._id,
+    entityLabel: orderLabel(order),
+    source: "campo",
+  });
+  if (pending) {
+    const office =
+      order.createdByUserId === user._id
+        ? await activeUsersWithRole(ctx, "engenharia")
+        : [order.createdByUserId];
+    await notify(
+      ctx,
+      office,
+      {
+        kind: "N22",
+        category: "ordens_servico",
+        title: "OS com pendência",
+        body: `${orderLabel(order)}. ${pendingNote}`,
+        target: "ordem_servico",
+        params: { orderId: order._id },
+      },
+      { actorId: user._id }
+    );
+  }
+  return order._id;
+}

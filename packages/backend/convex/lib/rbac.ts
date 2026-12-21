@@ -324,6 +324,15 @@ export const documentosAction = permissionAction("documentos.write", { writes: t
 export const servicosQuery = permissionQuery("servicos.read");
 /** Definir as disciplinas da obra e conferir as etapas. */
 export const servicosMutation = permissionMutation("servicos.write");
+/** Ordens de serviço, formulários e planos de PMOC (escritório). */
+export const ordensQuery = permissionQuery("ordens.read");
+export const ordensMutation = permissionMutation("ordens.write");
+/** Atendimento da OS pelo técnico, no app. */
+export const ordensCampoQuery = permissionQuery("ordens.campo");
+export const ordensCampoMutation = permissionMutation("ordens.campo");
+/** Uma OS e a conversa dela: o escritório ou o técnico designado (o modelo confere). */
+export const ordensOuCampoQuery = anyPermissionQuery("ordens.read", "ordens.campo");
+export const ordensOuCampoMutation = anyPermissionMutation("ordens.write", "ordens.campo");
 export const orcamentosMutation = permissionMutation("orcamentos.write");
 /** Quadro de orçamentos (kanban) e a conferência com as pastas da TRELLO. */
 export const quadroOrcamentosQuery = permissionQuery("orcamentos.quadro.read");

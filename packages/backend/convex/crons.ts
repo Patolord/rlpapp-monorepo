@@ -80,4 +80,13 @@ crons.interval(
   {},
 );
 
+// 08:00 UTC = 05:00 America/Sao_Paulo: agenda as visitas de PMOC deste mês e do
+// próximo para os planos em vigor.
+crons.cron(
+  "pmoc: agendar visitas",
+  "0 8 * * *",
+  internal.maintenancePlans.ensureVisits,
+  {},
+);
+
 export default crons;

@@ -15,7 +15,7 @@ import type { notificationCategory } from "../../schema/notifications";
 
 export type NotificationCategory = Infer<typeof notificationCategory>;
 
-/** Códigos do catálogo da A2 (N1–N17) e os lembretes do ponto (N18–N19). */
+/** Códigos do catálogo da A2 (N1–N17), os lembretes do ponto (N18–N19) e as ordens de serviço (N20–N22). */
 export type NotificationKind =
   | "N1"
   | "N2a"
@@ -35,7 +35,11 @@ export type NotificationKind =
   | "N16"
   // Ponto: lembrete de entrada (N18) e de saída (N19).
   | "N18"
-  | "N19";
+  | "N19"
+  // Ordem de serviço: designada ou cancelada (N20), mensagem (N21), pendência (N22).
+  | "N20"
+  | "N21"
+  | "N22";
 
 /** Destinos que o app sabe abrir (A3 §5). */
 export type NotificationTarget =
@@ -51,7 +55,8 @@ export type NotificationTarget =
   | "takeoff"
   | "estoque_repor"
   | "medicao"
-  | "ponto";
+  | "ponto"
+  | "ordem_servico";
 
 export type NotificationInput = {
   kind: NotificationKind;

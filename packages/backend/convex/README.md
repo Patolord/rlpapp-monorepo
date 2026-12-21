@@ -44,6 +44,9 @@ convex/
     procurement/        Materials, suppliers, prices, takeoffs, and what the desktop
                         takeoff app shares company-wide (kits, settings, the AI
                         agent's memory)
+    serviceOrders/      Service orders (OS): office view, the technician's visit
+                        (idempotent, may arrive later from an offline device),
+                        forms, messages, PMOC plans and the visits they generate
     sharepoint/         Company files on SharePoint via Microsoft Graph: allowed
                         libraries and folders, Graph client, file operations
     whatsapp/           WhatsApp inbox (Chatwoot): conversations, phone match,

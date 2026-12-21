@@ -51,6 +51,7 @@ domain's model functions.
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
+| `serviceOrders` | Ordens de serviço (OS) de manutenção, formulários, check-ins e PMOC | notifications |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
 | `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot e o vínculo com cliente e obra | engineering, contracts, procurement, inventory |
 
@@ -260,6 +261,43 @@ A step of work the team records in the field for a discipline at a location,
 with photos and the people who did it; it either continues later (and says
 what is missing) or concludes the service. Engineering checks it.
 Avoid: confusing it with a budget card's stage.
+
+### Service order
+UI: "Ordem de serviço (OS)". Code: `serviceOrders` (domain `serviceOrders`;
+`status`: `scheduled` / `in_progress` / `completed` / `canceled`).
+One maintenance visit to a customer: who goes, check-in and check-out with
+position, the answered form, photos, signatures and how it ended. The office
+schedules it, a maintenance plan generates it, or the technician opens it on
+arrival (possibly for a customer not registered yet). It has nothing to do
+with a project's service stages.
+Avoid: "atendimento" (WhatsApp conversations) and "tarefa".
+
+### Service order form
+UI: "Formulário". Code: `serviceOrderForms`.
+The questions a technician answers on a visit. Its questions never change:
+editing archives it and creates another, so a past order keeps what was asked.
+Avoid: the equipment startup checklist (`checklistTemplates`).
+
+### Service order message
+UI: "Conversa" of the OS. Code: `serviceOrderMessages`.
+Messages between the office and the technician about one service order. Never
+reaches the customer; that is Atendimentos.
+
+### Maintenance plan (PMOC)
+UI: "Plano de PMOC". Code: `maintenancePlans`.
+The Plano de Manutenção, Operação e Controle of one customer unit: term,
+technical lead, activities with their frequency and the equipment covered. It
+generates one service order per month (its `competence`, "2026-12").
+
+### Maintenance plan equipment
+UI: "Equipamentos" of a PMOC plan. Code: `maintenancePlanEquipment`.
+A machine in the customer's unit covered by the plan. Not a project's planned
+equipment (`projectEquipment`), which RLP installs.
+
+### Equipment check
+UI: "Equipamentos conferidos". Code: `serviceOrderEquipmentChecks`.
+What was done to one plan equipment on one PMOC visit: each activity due that
+month as Sim / Não / N/A, with note and photos.
 
 ## WhatsApp
 
