@@ -18,6 +18,7 @@ import {
   Layers,
   Eye,
   FolderKanban,
+  MessageCircle,
   type LucideIcon,
 } from "lucide-react";
 
@@ -72,6 +73,11 @@ const AREA_DESTINATIONS: Record<DepartmentArea, Omit<Destination, "key" | "to">>
     description: "Clientes e empreiteiros.",
     icon: Briefcase,
   },
+  atendimentos: {
+    label: "WhatsApp",
+    description: "Conversas, cliente e obra ao lado do chat.",
+    icon: MessageCircle,
+  },
   orcamentos: {
     label: "Orçamentos",
     description: "Quadro dos orçamentos: para fazer, em andamento e responsáveis.",
@@ -91,6 +97,7 @@ const AREA_DESTINATIONS: Record<DepartmentArea, Omit<Destination, "key" | "to">>
 
 const AREA_ORDER: DepartmentArea[] = [
   "engenharia",
+  "atendimentos",
   "orcamentos",
   "compras",
   "estoque",

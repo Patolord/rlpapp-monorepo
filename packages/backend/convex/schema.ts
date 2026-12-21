@@ -9,6 +9,7 @@ import { identityTables } from "./schema/identity";
 import { inventoryTables } from "./schema/inventory";
 import { notificationsTables } from "./schema/notifications";
 import { procurementTables } from "./schema/procurement";
+import { whatsappTables } from "./schema/whatsapp";
 
 // Tabelas e validadores ficam em `schema/<domínio>.ts`; aqui só se monta o schema.
 export default defineSchema({
@@ -22,4 +23,5 @@ export default defineSchema({
   ...hrTables,
   ...notificationsTables,
   ...aiTables,
+  ...whatsappTables,
 });

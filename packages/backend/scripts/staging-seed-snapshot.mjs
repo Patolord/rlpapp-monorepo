@@ -75,6 +75,8 @@ export const COPIED_TABLES = [
   "materialAliases",
   "takeoffWorkspaces",
   "takeoffWorkspaceFiles",
+  // WhatsApp / Atendimentos: vínculo conversa Chatwoot ↔ cliente/obra
+  "whatsappConversationLinks",
 ];
 
 /** Tabelas do schema que não vão para o staging, e por quê. */

@@ -163,6 +163,10 @@ export const PERMISSIONS = [
   "campo.equipe",
   // Administração
   "admin.manage",
+  // WhatsApp / Atendimentos (Chatwoot)
+  "atendimentos.read",
+  "atendimentos.write",
+  "atendimentos.todas_linhas",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -218,6 +222,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "campo.todas_obras": "Todas as obras no campo",
   "campo.equipe": "Registros de campo da equipe",
   "admin.manage": "Administração do sistema",
+  "atendimentos.read": "Ver atendimentos do WhatsApp",
+  "atendimentos.write": "Responder e vincular atendimentos do WhatsApp",
+  "atendimentos.todas_linhas": "Todas as linhas do WhatsApp",
 };
 
 export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
@@ -293,6 +300,12 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
     "No app de campo, enxerga e opera todas as obras, não só as atribuídas.",
   "campo.equipe": "Ver o histórico de campo de outros técnicos.",
   "admin.manage": "Gestão de usuários, tokens e operações sensíveis.",
+  "atendimentos.read":
+    "Lista de conversas do WhatsApp (Chatwoot), mensagens e o painel do cliente/obra.",
+  "atendimentos.write":
+    "Enviar respostas pelo WhatsApp e vincular conversas a um cliente ou obra.",
+  "atendimentos.todas_linhas":
+    "Vê as conversas de todas as linhas. Sem ela, cada pessoa vê só as linhas de que é membro no Chatwoot (achada pelo e-mail).",
 };
 
 /** Agrupamento das permissões para telas de edição (Configurações → Usuários). */
@@ -393,6 +406,11 @@ export const PERMISSION_GROUPS: readonly {
     label: "Administração",
     permissions: ["admin.manage"],
   },
+  {
+    key: "atendimentos",
+    label: "WhatsApp",
+    permissions: ["atendimentos.read", "atendimentos.write", "atendimentos.todas_linhas"],
+  },
 ];
 
 /**
@@ -442,6 +460,8 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "rh.ponto.write": ["rh.ponto.read"],
   "rh.ponto.localizacao": ["rh.ponto.read"],
   "ponto.localizacao": ["ponto.registrar"],
+  "atendimentos.write": ["atendimentos.read"],
+  "atendimentos.todas_linhas": ["atendimentos.read"],
 };
 
 const ENGINEERING: readonly Permission[] = [
@@ -469,6 +489,8 @@ const ENGINEERING: readonly Permission[] = [
   "estoque.obras.write",
   "estoque.solicitacoes",
   "campo.equipe",
+  "atendimentos.read",
+  "atendimentos.write",
 ];
 
 /**
@@ -504,6 +526,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "estoque.central.read",
     "estoque.entrada",
     "estoque.cadastro",
+    "atendimentos.read",
+    "atendimentos.write",
   ],
   estoque: [
     "estoque.read",
@@ -586,6 +610,10 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "campo.todas_obras": "Acesso negado a esta obra",
   "campo.equipe": "Sem permissão para ver o histórico de outros usuários",
   "admin.manage": "Insufficient permissions",
+  "atendimentos.read": "Seu usuário não tem acesso aos atendimentos do WhatsApp",
+  "atendimentos.write":
+    "Seu usuário não pode responder nem vincular atendimentos do WhatsApp",
+  "atendimentos.todas_linhas": "Esta conversa é de uma linha que você não atende no Chatwoot.",
 };
 
 // ---------------------------------------------------------------------------

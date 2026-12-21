@@ -31,6 +31,13 @@ const app = defineApp({
     MS_GRAPH_TENANT_ID: v.optional(v.string()),
     MS_GRAPH_CLIENT_ID: v.optional(v.string()),
     MS_GRAPH_CLIENT_SECRET: v.optional(v.string()),
+    // API do Chatwoot (WhatsApp / Atendimentos). Sem o token a tela avisa e
+    // não quebra; base e conta têm padrão da RLP Engenharia.
+    CHATWOOT_API_TOKEN: v.optional(v.string()),
+    CHATWOOT_BASE_URL: v.optional(v.string()),
+    CHATWOOT_ACCOUNT_ID: v.optional(v.string()),
+    // "true" libera responder e marcar como lida. Sem ela o ambiente só lê o Chatwoot.
+    CHATWOOT_SEND_ENABLED: v.optional(v.string()),
     // Certificado ICP-Brasil A1 (e-CNPJ) da desenvolvedora do REP-P, que assina
     // o comprovante (PAdES), o AFD e o AEJ (.p7s) e o espelho de ponto
     // (timeClockSigning.ts, com a biblioteca @upcraft/ponto/signing): o .pfx em base64 (passando de 8 KiB,
