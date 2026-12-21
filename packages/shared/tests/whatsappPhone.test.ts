@@ -32,6 +32,13 @@ describe("telefone brasileiro", () => {
     expect(phonesMatch("", "11985782307")).toBe(false);
   });
 
+  test("fixo nunca ganha nem perde o 9º dígito", () => {
+    expect(canonicalBrazilianPhone("(11) 3234-5678")).toBe("551132345678");
+    expect(phonesMatch("(11) 3234-5678", "+55 11 93234-5678")).toBe(false);
+    expect(phonesMatch("(11) 5555-1234", "11955551234")).toBe(false);
+    expect(brazilianPhoneKeys("+55 11 93234-5678")).not.toContain("1132345678");
+  });
+
   test("ignora 00 e o zero do DDD", () => {
     expect(nationalBrazilianDigits("005511985782307")).toBe("11985782307");
     expect(nationalBrazilianDigits("011985782307")).toBe("11985782307");

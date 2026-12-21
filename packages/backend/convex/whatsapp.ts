@@ -9,7 +9,6 @@ import { appErrorData } from "@rlpapp/shared/errors";
 import {
   chatwootConfig,
   chatwootError,
-  listConversations,
   listInboxes,
   listMessages,
   sendMessage,
@@ -17,6 +16,7 @@ import {
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
 import { linkConversation, unlinkConversation } from "./model/whatsapp/links";
 import { conversationMetrics } from "./model/whatsapp/metrics";
+import { conversationPages } from "./model/whatsapp/conversations";
 import {
   conversationContextValidator,
   inboxListResultValidator,
@@ -79,7 +79,7 @@ export const listAccountConversations = atendimentosReadAction({
     inboxId: v.optional(v.number()),
     status: v.optional(v.string()),
     search: v.optional(v.string()),
-    page: v.optional(v.number()),
+    pages: v.optional(v.number()),
   },
   returns: conversationListResultValidator,
   handler: async (_ctx, args) => {
@@ -89,17 +89,19 @@ export const listAccountConversations = atendimentosReadAction({
         configured: false,
         message: notConfiguredMessage(),
         conversations: [],
+        hasMore: false,
         meta: { mineCount: null, unassignedCount: null, assignedCount: null, allCount: null },
       };
     }
     try {
-      const result = await listConversations(args);
+      const result = await conversationPages(args);
       return { configured: true, message: null, ...result };
     } catch (error) {
       return {
         configured: true,
         message: chatwootFailureMessage(error, "Não foi possível listar as conversas."),
         conversations: [],
+        hasMore: false,
         meta: { mineCount: null, unassignedCount: null, assignedCount: null, allCount: null },
       };
     }
@@ -107,7 +109,7 @@ export const listAccountConversations = atendimentosReadAction({
 });
 
 export const listAccountMessages = atendimentosReadAction({
-  args: { conversationId: v.number() },
+  args: { conversationId: v.number(), before: v.optional(v.number()) },
   returns: messagesResultValidator,
   handler: async (_ctx, args) => {
     const config = chatwootConfig();
@@ -117,10 +119,11 @@ export const listAccountMessages = atendimentosReadAction({
         message: notConfiguredMessage(),
         conversation: null,
         messages: [],
+        hasOlder: false,
       };
     }
     try {
-      const result = await listMessages(args.conversationId);
+      const result = await listMessages(args.conversationId, args.before);
       return { configured: true, message: null, ...result };
     } catch (error) {
       return {
@@ -128,6 +131,7 @@ export const listAccountMessages = atendimentosReadAction({
         message: chatwootFailureMessage(error, "Não foi possível carregar as mensagens."),
         conversation: null,
         messages: [],
+        hasOlder: false,
       };
     }
   },
@@ -184,7 +188,7 @@ export const getContext = atendimentosQuery({
   },
   returns: conversationContextValidator,
   handler: async (ctx, args) => {
-    return await getConversationContext(ctx, args);
+    return await getConversationContext(ctx, ctx.user, args);
   },
 });
 

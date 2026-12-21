@@ -35,6 +35,9 @@ export const chatwootMessageValidator = v.object({
   contentType: v.union(v.string(), v.null()),
   createdAt: v.union(v.number(), v.null()),
   private: v.boolean(),
+  // sent | delivered | read | failed | progress (WhatsApp); null quando o Chatwoot não informa.
+  status: v.union(v.string(), v.null()),
+  errorMessage: v.union(v.string(), v.null()),
   attachments: v.array(chatwootAttachmentValidator),
 });
 
@@ -54,6 +57,7 @@ export const conversationListResultValidator = v.object({
   configured: v.boolean(),
   message: v.union(v.string(), v.null()),
   conversations: v.array(chatwootConversationValidator),
+  hasMore: v.boolean(),
   meta: v.object({
     mineCount: v.union(v.number(), v.null()),
     unassignedCount: v.union(v.number(), v.null()),
@@ -67,6 +71,7 @@ export const messagesResultValidator = v.object({
   message: v.union(v.string(), v.null()),
   conversation: v.union(chatwootConversationValidator, v.null()),
   messages: v.array(chatwootMessageValidator),
+  hasOlder: v.boolean(),
 });
 
 export const inboxListResultValidator = v.object({
@@ -170,13 +175,15 @@ export const projectHistoryValidator = v.object({
   startDate: v.union(v.number(), v.null()),
   endDate: v.union(v.number(), v.null()),
   notes: v.union(v.string(), v.null()),
-  contracts: v.array(contractSummaryValidator),
-  medicoes: v.array(medicaoSummaryValidator),
-  takeoffs: v.array(takeoffSummaryValidator),
-  quotes: v.array(quoteSummaryValidator),
-  requests: v.array(requestSummaryValidator),
-  contractTotalCents: v.number(),
-  receivedTotalCents: v.number(),
+  // Cada seção vem null quando o usuário não tem a permissão que a lê no
+  // resto do app (contratos.read, medicoes.read, suprimentos.read, estoque.read).
+  contracts: v.union(v.array(contractSummaryValidator), v.null()),
+  medicoes: v.union(v.array(medicaoSummaryValidator), v.null()),
+  takeoffs: v.union(v.array(takeoffSummaryValidator), v.null()),
+  quotes: v.union(v.array(quoteSummaryValidator), v.null()),
+  requests: v.union(v.array(requestSummaryValidator), v.null()),
+  contractTotalCents: v.union(v.number(), v.null()),
+  receivedTotalCents: v.union(v.number(), v.null()),
 });
 
 export const conversationLinkValidator = v.object({

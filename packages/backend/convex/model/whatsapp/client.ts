@@ -1,3 +1,4 @@
+import { digitsOnly } from "@rlpapp/shared/whatsapp/phone";
 import { ConvexError } from "convex/values";
 import { env } from "../../_generated/server";
 
@@ -106,6 +107,8 @@ export type ChatwootMessage = {
   contentType: string | null;
   createdAt: number | null;
   private: boolean;
+  status: string | null;
+  errorMessage: string | null;
   attachments: ChatwootAttachment[];
 };
 
@@ -181,6 +184,7 @@ function parseMessage(value: unknown): ChatwootMessage | null {
   const row = asRecord(value);
   const id = asNumber(row?.id);
   if (id === null) return null;
+  const contentAttributes = asRecord(row?.content_attributes);
   return {
     id,
     content: asString(row?.content),
@@ -188,6 +192,8 @@ function parseMessage(value: unknown): ChatwootMessage | null {
     contentType: asString(row?.content_type),
     createdAt: chatwootTimestamp(row?.created_at),
     private: asBoolean(row?.private),
+    status: asString(row?.status),
+    errorMessage: asString(contentAttributes?.external_error),
     attachments: asArray(row?.attachments)
       .map(parseAttachment)
       .filter((item): item is ChatwootAttachment => item !== null),
@@ -277,37 +283,25 @@ export async function listInboxes(): Promise<ChatwootInbox[]> {
 export async function listConversations(input: {
   inboxId?: number;
   status?: string;
-  search?: string;
   page?: number;
 }): Promise<ChatwootConversationList> {
-  const search = input.search?.trim();
-  const parsed = search
-    ? await chatwootFetch("/conversations/search", {
-        query: {
-          q: search,
-          page: input.page ?? 1,
-        },
-      })
-    : await chatwootFetch("/conversations", {
-        query: {
-          status: input.status && input.status !== "all" ? input.status : "all",
-          assignee_type: "all",
-          inbox_id: input.inboxId,
-          page: input.page ?? 1,
-        },
-      });
+  const parsed = await chatwootFetch("/conversations", {
+    query: {
+      status: input.status && input.status !== "all" ? input.status : "all",
+      assignee_type: "all",
+      inbox_id: input.inboxId,
+      page: input.page ?? 1,
+    },
+  });
   const record = asRecord(parsed);
   const data = asRecord(record?.data) ?? record;
   const meta = asRecord(data?.meta) ?? asRecord(record?.meta);
-  let conversations = payloadOf(parsed)
-    .map(parseConversation)
-    .filter((item): item is ChatwootConversation => item !== null);
-  if (input.inboxId != null) {
-    conversations = conversations.filter((row) => row.inboxId === input.inboxId);
-  }
-  if (input.status && input.status !== "all") {
-    conversations = conversations.filter((row) => row.status === input.status);
-  }
+  const conversations = filterConversations(
+    payloadOf(parsed)
+      .map(parseConversation)
+      .filter((item): item is ChatwootConversation => item !== null),
+    input
+  );
   return {
     conversations,
     meta: {
@@ -319,11 +313,73 @@ export async function listConversations(input: {
   };
 }
 
-export async function listMessages(conversationId: number): Promise<{
+function filterConversations(
+  conversations: ChatwootConversation[],
+  input: { inboxId?: number; status?: string }
+) {
+  return conversations.filter(
+    (row) =>
+      (input.inboxId == null || row.inboxId === input.inboxId) &&
+      (!input.status || input.status === "all" || row.status === input.status)
+  );
+}
+
+// O Chatwoot pagina a lista em 25 conversas.
+export const CHATWOOT_CONVERSATIONS_PAGE_SIZE = 25;
+const SEARCH_CONTACT_LIMIT = 10;
+
+/** Telefone digitado com pontuação vira só dígitos, como o Chatwoot guarda (+55…). */
+function contactSearchTerm(search: string): string {
+  const digits = digitsOnly(search);
+  return /^[\d\s()+\-.]+$/.test(search) && digits.length >= 4 ? digits : search;
+}
+
+/**
+ * Busca por nome ou telefone do contato. `/conversations/search` procura no
+ * texto das mensagens, então a busca passa pelos contatos
+ * (`/contacts/search`: nome, e-mail, telefone) e lista as conversas de cada um.
+ */
+export async function searchConversations(input: {
+  search: string;
+  inboxId?: number;
+  status?: string;
+}): Promise<ChatwootConversation[]> {
+  const contacts = payloadOf(
+    await chatwootFetch("/contacts/search", {
+      query: { q: contactSearchTerm(input.search.trim()), page: 1 },
+    })
+  )
+    .map((row) => asNumber(asRecord(row)?.id))
+    .filter((id): id is number => id !== null)
+    .slice(0, SEARCH_CONTACT_LIMIT);
+  const perContact = await Promise.all(
+    contacts.map(async (contactId) =>
+      payloadOf(await chatwootFetch(`/contacts/${contactId}/conversations`))
+        .map(parseConversation)
+        .filter((item): item is ChatwootConversation => item !== null)
+    )
+  );
+  const byId = new Map<number, ChatwootConversation>();
+  for (const row of perContact.flat()) byId.set(row.id, row);
+  return filterConversations([...byId.values()], input).sort(
+    (a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0)
+  );
+}
+
+// O Chatwoot devolve as mensagens em páginas de 20 (as mais recentes, ou as anteriores a `before`).
+const CHATWOOT_MESSAGES_PAGE_SIZE = 20;
+
+export async function listMessages(
+  conversationId: number,
+  before?: number
+): Promise<{
   conversation: ChatwootConversation | null;
   messages: ChatwootMessage[];
+  hasOlder: boolean;
 }> {
-  const parsed = await chatwootFetch(`/conversations/${conversationId}/messages`);
+  const parsed = await chatwootFetch(`/conversations/${conversationId}/messages`, {
+    query: { before },
+  });
   const record = asRecord(parsed);
   const payload = record?.payload;
   let messagesRaw: unknown[] = [];
@@ -342,6 +398,7 @@ export async function listMessages(conversationId: number): Promise<{
   return {
     conversation: parseConversation(conversationRaw),
     messages,
+    hasOlder: messagesRaw.length >= CHATWOOT_MESSAGES_PAGE_SIZE,
   };
 }
 

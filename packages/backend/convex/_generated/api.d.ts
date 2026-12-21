@@ -232,6 +232,7 @@ import type * as model_sharepoint_libraries from "../model/sharepoint/libraries.
 import type * as model_sharepoint_trello from "../model/sharepoint/trello.js";
 import type * as model_whatsapp_client from "../model/whatsapp/client.js";
 import type * as model_whatsapp_context from "../model/whatsapp/context.js";
+import type * as model_whatsapp_conversations from "../model/whatsapp/conversations.js";
 import type * as model_whatsapp_links from "../model/whatsapp/links.js";
 import type * as model_whatsapp_match from "../model/whatsapp/match.js";
 import type * as model_whatsapp_metrics from "../model/whatsapp/metrics.js";
@@ -529,6 +530,7 @@ declare const fullApi: ApiFromModules<{
   "model/sharepoint/trello": typeof model_sharepoint_trello;
   "model/whatsapp/client": typeof model_whatsapp_client;
   "model/whatsapp/context": typeof model_whatsapp_context;
+  "model/whatsapp/conversations": typeof model_whatsapp_conversations;
   "model/whatsapp/links": typeof model_whatsapp_links;
   "model/whatsapp/match": typeof model_whatsapp_match;
   "model/whatsapp/metrics": typeof model_whatsapp_metrics;

@@ -1,9 +1,8 @@
 import type { ChatwootConversation } from "./client";
-import { listConversations, listInboxes } from "./client";
+import { CHATWOOT_CONVERSATIONS_PAGE_SIZE, listConversations, listInboxes } from "./client";
 
-// O Chatwoot devolve 25 conversas por página; as métricas varrem no máximo
-// MAX_PAGES páginas de conversas abertas para contar quem aguarda retorno.
-const CHATWOOT_PAGE_SIZE = 25;
+// As métricas varrem no máximo MAX_PAGES páginas de conversas abertas para
+// contar quem aguarda retorno.
 const MAX_PAGES = 10;
 
 function isWaiting(conversation: ChatwootConversation): boolean {
@@ -19,7 +18,7 @@ async function allOpenConversations() {
     const result = await listConversations({ status: "open", page });
     allCount ??= result.meta.allCount;
     conversations.push(...result.conversations);
-    if (result.conversations.length < CHATWOOT_PAGE_SIZE) break;
+    if (result.conversations.length < CHATWOOT_CONVERSATIONS_PAGE_SIZE) break;
   }
   return { conversations, allCount };
 }

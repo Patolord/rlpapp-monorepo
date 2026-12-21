@@ -2,6 +2,7 @@ import { canonicalBrazilianPhone } from "@rlpapp/shared/whatsapp/phone";
 import { normalizeText } from "../kernel/text";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { hasPermission, type Permission } from "../../lib/rbac";
 import { isProjectArchived } from "../engineering/projects";
 import {
   findCustomerByPhone,
@@ -44,123 +45,159 @@ async function customerNameOf(
   return customer?.name ?? null;
 }
 
+const SEARCH_LIMIT = 20;
+
 export async function searchProjects(
   ctx: QueryCtx,
   search: string
 ): Promise<ProjectOption[]> {
   const term = normalizeText(search);
-  const projects = await ctx.db.query("projects").order("desc").take(200);
-  const matches = projects.filter((project) => {
-    if (isProjectArchived(project)) return false;
-    if (!term) return true;
+  // Sem índice de busca em projects: percorre da mais recente até achar
+  // SEARCH_LIMIT obras, então uma obra antiga também aparece.
+  const matches: Doc<"projects">[] = [];
+  for await (const project of ctx.db.query("projects").order("desc")) {
+    if (isProjectArchived(project)) continue;
     const hay = `${project.name} ${project.legacyNumber ?? ""} ${project.client ?? ""}`;
-    return normalizeText(hay).includes(term) || (project.slug ?? "").includes(search.trim());
-  });
-  const sliced = matches.slice(0, 20);
+    if (
+      !term ||
+      normalizeText(hay).includes(term) ||
+      (project.slug ?? "").includes(search.trim())
+    ) {
+      matches.push(project);
+      if (matches.length >= SEARCH_LIMIT) break;
+    }
+  }
   return await Promise.all(
-    sliced.map(async (project) =>
+    matches.map(async (project) =>
       projectOption(project, await customerNameOf(ctx, project.customerId))
     )
   );
 }
 
-async function projectHistory(ctx: QueryCtx, project: Doc<"projects">) {
-  const customerName = await customerNameOf(ctx, project.customerId);
-  const contracts = await ctx.db
-    .query("contracts")
-    .withIndex("by_project", (q) => q.eq("projectId", project._id))
-    .take(20);
-  const medicoes = await ctx.db
-    .query("medicoes")
-    .withIndex("by_project", (q) => q.eq("projectId", project._id))
-    .take(20);
-  const takeoffs = await ctx.db
-    .query("takeoffs")
-    .withIndex("by_project", (q) => q.eq("projectId", project._id))
-    .take(20);
-  const quotes = await ctx.db
-    .query("quoteProposals")
-    .withIndex("by_projectId_and_receivedAt", (q) => q.eq("projectId", project._id))
-    .order("desc")
-    .take(10);
-  const requests = await ctx.db
-    .query("inventoryRequests")
-    .withIndex("by_project", (q) => q.eq("projectId", project._id))
-    .order("desc")
-    .take(10);
+// Itens de cada seção mostrados no painel; os totais somam todos os registros.
+const DOSSIER_ITEMS = 8;
 
-  const clientContracts = contracts.filter(
-    (contract) => contract.direction !== "contractor_hire"
-  );
-  const contractTotalCents = clientContracts.reduce(
-    (sum, contract) => sum + contract.valueCents,
-    0
-  );
-  const receivedTotalCents = medicoes.reduce(
-    (sum, row) => sum + (row.receivedCents ?? (row.status === "paga" ? row.amountCents : 0)),
-    0
-  );
+async function projectHistory(
+  ctx: QueryCtx,
+  user: Doc<"users">,
+  project: Doc<"projects">
+) {
+  const customerName = await customerNameOf(ctx, project.customerId);
+  const can = (permission: Permission) => hasPermission(user, permission);
+
+  const contracts = can("contratos.read")
+    ? (
+        // eslint-disable-next-line @convex-dev/no-collect-in-query -- uma obra tem poucas dezenas
+        await ctx.db
+          .query("contracts")
+          .withIndex("by_project", (q) => q.eq("projectId", project._id))
+          .collect()
+      ).filter((contract) => contract.direction !== "contractor_hire")
+    : null;
+  const medicoes = can("medicoes.read")
+    ? // eslint-disable-next-line @convex-dev/no-collect-in-query -- uma obra tem poucas dezenas
+      await ctx.db
+        .query("medicoes")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .collect()
+    : null;
+  const takeoffs = can("suprimentos.read")
+    ? // eslint-disable-next-line @convex-dev/no-collect-in-query -- uma obra tem poucas dezenas
+      await ctx.db
+        .query("takeoffs")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .collect()
+    : null;
+  const quotes = can("suprimentos.read")
+    ? await ctx.db
+        .query("quoteProposals")
+        .withIndex("by_projectId_and_receivedAt", (q) => q.eq("projectId", project._id))
+        .order("desc")
+        .take(DOSSIER_ITEMS)
+    : null;
+  const requests = can("estoque.read")
+    ? await ctx.db
+        .query("inventoryRequests")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .order("desc")
+        .take(DOSSIER_ITEMS)
+    : null;
 
   return {
     project: projectOption(project, customerName),
     startDate: project.startDate ?? null,
     endDate: project.endDate ?? null,
     notes: project.notes ?? null,
-    contracts: clientContracts.map((contract) => ({
-      _id: contract._id,
-      title: contract.title,
-      contractNumber: contract.contractNumber ?? null,
-      direction: contract.direction ?? null,
-      valueCents: contract.valueCents,
-      signedAt: contract.signedAt ?? null,
-      projectId: contract.projectId ?? null,
-    })),
-    medicoes: medicoes
-      .sort((a, b) => b.referenceDate - a.referenceDate)
-      .slice(0, 8)
-      .map((row) => ({
-        _id: row._id,
-        sequence: row.sequence,
-        description: row.description ?? null,
-        amountCents: row.amountCents,
-        status: row.status,
-        referenceDate: row.referenceDate,
-        receivedCents: row.receivedCents ?? null,
-      })),
-    takeoffs: takeoffs
-      .sort((a, b) => (b.publishedAt ?? b.createdAt) - (a.publishedAt ?? a.createdAt))
-      .slice(0, 8)
-      .map((takeoff) => {
-        const sheets = takeoff.budget?.sheets ?? [];
-        const totalCents = sheets.reduce((sum, sheet) => sum + sheet.proposalCents, 0);
-        return {
-          _id: takeoff._id,
-          name: takeoff.name,
-          status: takeoff.status ?? null,
-          publishedAt: takeoff.publishedAt ?? null,
-          totalCents: sheets.length > 0 ? totalCents : null,
-          proposalNumber: takeoff.budget?.proposalNumber ?? null,
-        };
-      }),
-    quotes: quotes.map((quote) => ({
-      _id: quote._id,
-      supplierName: quote.supplierNameRaw ?? null,
-      receivedAt: quote.receivedAt,
-      reference: quote.reference ?? null,
-    })),
-    requests: requests.map((request) => ({
-      _id: request._id,
-      status: request.status,
-      createdAt: request.createdAt,
-      notes: request.notes ?? null,
-    })),
-    contractTotalCents,
-    receivedTotalCents,
+    contracts:
+      contracts
+        ?.sort((a, b) => (b.signedAt ?? b.createdAt) - (a.signedAt ?? a.createdAt))
+        .slice(0, DOSSIER_ITEMS)
+        .map((contract) => ({
+          _id: contract._id,
+          title: contract.title,
+          contractNumber: contract.contractNumber ?? null,
+          direction: contract.direction ?? null,
+          valueCents: contract.valueCents,
+          signedAt: contract.signedAt ?? null,
+          projectId: contract.projectId ?? null,
+        })) ?? null,
+    medicoes:
+      medicoes
+        ?.sort((a, b) => b.referenceDate - a.referenceDate)
+        .slice(0, DOSSIER_ITEMS)
+        .map((row) => ({
+          _id: row._id,
+          sequence: row.sequence,
+          description: row.description ?? null,
+          amountCents: row.amountCents,
+          status: row.status,
+          referenceDate: row.referenceDate,
+          receivedCents: row.receivedCents ?? null,
+        })) ?? null,
+    takeoffs:
+      takeoffs
+        ?.sort((a, b) => (b.publishedAt ?? b.createdAt) - (a.publishedAt ?? a.createdAt))
+        .slice(0, DOSSIER_ITEMS)
+        .map((takeoff) => {
+          const sheets = takeoff.budget?.sheets ?? [];
+          const totalCents = sheets.reduce((sum, sheet) => sum + sheet.proposalCents, 0);
+          return {
+            _id: takeoff._id,
+            name: takeoff.name,
+            status: takeoff.status ?? null,
+            publishedAt: takeoff.publishedAt ?? null,
+            totalCents: sheets.length > 0 ? totalCents : null,
+            proposalNumber: takeoff.budget?.proposalNumber ?? null,
+          };
+        }) ?? null,
+    quotes:
+      quotes?.map((quote) => ({
+        _id: quote._id,
+        supplierName: quote.supplierNameRaw ?? null,
+        receivedAt: quote.receivedAt,
+        reference: quote.reference ?? null,
+      })) ?? null,
+    requests:
+      requests?.map((request) => ({
+        _id: request._id,
+        status: request.status,
+        createdAt: request.createdAt,
+        notes: request.notes ?? null,
+      })) ?? null,
+    contractTotalCents:
+      contracts?.reduce((sum, contract) => sum + contract.valueCents, 0) ?? null,
+    receivedTotalCents:
+      medicoes?.reduce(
+        (sum, row) =>
+          sum + (row.receivedCents ?? (row.status === "paga" ? row.amountCents : 0)),
+        0
+      ) ?? null,
   };
 }
 
 export async function getConversationContext(
   ctx: QueryCtx,
+  user: Doc<"users">,
   input: {
     chatwootConversationId: number;
     chatwootContactId?: number;
@@ -242,6 +279,6 @@ export async function getConversationContext(
         projectOption(project, customer?.name ?? null)
       )
     ),
-    history: selected && !selected.archivedAt ? await projectHistory(ctx, selected) : null,
+    history: selected && !selected.archivedAt ? await projectHistory(ctx, user, selected) : null,
   };
 }

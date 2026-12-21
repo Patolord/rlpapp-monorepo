@@ -47,11 +47,17 @@ export function InboxWorkspace() {
   const [statusFilter, setStatusFilter] = useState("open");
   const [search, setSearch] = useState("");
   const [searchDraft, setSearchDraft] = useState("");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [pages, setPages] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  // A conversa aberta continua na tela mesmo que saia da lista (outro filtro,
+  // resolvida por um colega); a cópia é atualizada sempre que ela volta na lista.
+  const [selectedSnapshot, setSelectedSnapshot] = useState<Conversation | null>(null);
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
 
+  const selectedId = selectedSnapshot?.id ?? null;
   const selected = useMemo(
-    () => conversations.find((row) => row.id === selectedId) ?? null,
-    [conversations, selectedId]
+    () => conversations.find((row) => row.id === selectedId) ?? selectedSnapshot,
+    [conversations, selectedId, selectedSnapshot]
   );
 
   const context = useQuery(
@@ -107,11 +113,13 @@ export function InboxWorkspace() {
           inboxId,
           status: statusFilter,
           search: search.trim() || undefined,
+          pages,
         });
         if (cancelled) return;
         setConfigured(result.configured);
         setConfigMessage(result.message);
         setConversations(result.conversations);
+        setHasMore(result.hasMore);
       } catch (error) {
         if (cancelled) return;
         setConfigured(true);
@@ -126,14 +134,19 @@ export function InboxWorkspace() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [inboxFilter, listConversations, search, statusFilter]);
+  }, [inboxFilter, listConversations, pages, search, statusFilter]);
 
   useEffect(() => {
-    if (!selectedId && conversations[0]) setSelectedId(conversations[0].id);
-    if (selectedId && !conversations.some((row) => row.id === selectedId) && conversations[0]) {
-      setSelectedId(conversations[0].id);
-    }
-  }, [conversations, selectedId]);
+    setSelectedSnapshot((current) => {
+      if (!current) return conversations[0] ?? null;
+      return conversations.find((row) => row.id === current.id) ?? current;
+    });
+  }, [conversations]);
+
+  function changeFilter(apply: () => void) {
+    apply();
+    setPages(1);
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#f7f8fc]">
@@ -159,7 +172,10 @@ export function InboxWorkspace() {
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          <Select value={inboxFilter} onValueChange={setInboxFilter}>
+          <Select
+            value={inboxFilter}
+            onValueChange={(value) => changeFilter(() => setInboxFilter(value))}
+          >
             <SelectTrigger className="w-[240px] bg-white">
               <SelectValue placeholder="Caixa de entrada" />
             </SelectTrigger>
@@ -173,7 +189,10 @@ export function InboxWorkspace() {
               ))}
             </SelectContent>
           </Select>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <Select
+            value={statusFilter}
+            onValueChange={(value) => changeFilter(() => setStatusFilter(value))}
+          >
             <SelectTrigger className="w-[160px] bg-white">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
@@ -189,7 +208,7 @@ export function InboxWorkspace() {
             className="min-w-[200px] flex-1"
             onSubmit={(event) => {
               event.preventDefault();
-              setSearch(searchDraft);
+              changeFilter(() => setSearch(searchDraft));
             }}
           >
             <Input
@@ -207,10 +226,20 @@ export function InboxWorkspace() {
           conversations={conversations}
           selectedId={selectedId}
           loading={loadingList}
-          onSelect={setSelectedId}
+          onSelect={setSelectedSnapshot}
+          hasMore={hasMore}
+          onLoadMore={() => setPages((current) => current + 1)}
         />
         {selected ? (
-          <ConversationThread conversation={selected} canWrite={canWrite} />
+          <ConversationThread
+            key={`conversa-${selected.id}`}
+            conversation={selected}
+            canWrite={canWrite}
+            draft={drafts[selected.id] ?? ""}
+            onDraftChange={(draft) =>
+              setDrafts((current) => ({ ...current, [selected.id]: draft }))
+            }
+          />
         ) : (
           <div className="flex flex-col items-center justify-center gap-2 border-x border-slate-100 bg-white text-center">
             <MessageCircle className="size-8 text-slate-300" />
@@ -219,7 +248,12 @@ export function InboxWorkspace() {
             </p>
           </div>
         )}
-        <ContextPanel conversation={selected} context={context} canWrite={canWrite} />
+        <ContextPanel
+          key={`contexto-${selected?.id ?? "nenhuma"}`}
+          conversation={selected}
+          context={context}
+          canWrite={canWrite}
+        />
       </div>
     </div>
   );

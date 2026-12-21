@@ -6,7 +6,10 @@ import {
 import type { FunctionReturnType } from "convex/server";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+import { attachmentLabel } from "./message-bubble";
 
 type Conversation = FunctionReturnType<
   typeof api.whatsapp.listAccountConversations
@@ -28,14 +31,11 @@ function statusVariant(status: string) {
 function preview(conversation: Conversation) {
   const last = conversation.lastMessage;
   if (!last) return "Sem mensagens";
-  if (last.attachments.length > 0 && !last.content) {
-    const kind = last.attachments[0]?.fileType;
-    if (kind === "audio") return "Áudio";
-    if (kind === "image") return "Imagem";
-    if (kind === "video") return "Vídeo";
-    return "Anexo";
-  }
-  return last.content ?? "—";
+  const text =
+    last.attachments.length > 0 && !last.content
+      ? attachmentLabel(last.attachments[0]?.fileType ?? null)
+      : (last.content ?? "—");
+  return last.private ? `Nota interna: ${text}` : text;
 }
 
 function when(conversation: Conversation) {
@@ -54,11 +54,15 @@ export function ConversationList({
   selectedId,
   loading,
   onSelect,
+  hasMore,
+  onLoadMore,
 }: {
   conversations: Conversation[];
   selectedId: number | null;
   loading: boolean;
-  onSelect: (id: number) => void;
+  onSelect: (conversation: Conversation) => void;
+  hasMore: boolean;
+  onLoadMore: () => void;
 }) {
   return (
     <div className="min-h-0 overflow-auto border-r border-slate-100 bg-white">
@@ -74,7 +78,7 @@ export function ConversationList({
               <li key={conversation.id}>
                 <button
                   type="button"
-                  onClick={() => onSelect(conversation.id)}
+                  onClick={() => onSelect(conversation)}
                   className={cn(
                     "flex w-full flex-col gap-1 border-b border-slate-100 px-3 py-3 text-left transition-colors",
                     selectedId === conversation.id ? "bg-slate-50" : "hover:bg-slate-50/70"
@@ -91,7 +95,14 @@ export function ConversationList({
                   <p className="truncate text-xs text-slate-500">
                     {conversation.sender.phoneNumber ?? "Sem telefone"}
                   </p>
-                  <p className="line-clamp-2 text-xs text-slate-600">{preview(conversation)}</p>
+                  <p
+                    className={cn(
+                      "line-clamp-2 text-xs",
+                      conversation.lastMessage?.private ? "italic text-amber-800" : "text-slate-600"
+                    )}
+                  >
+                    {preview(conversation)}
+                  </p>
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                     <Badge variant={statusVariant(conversation.status)}>
                       {statusLabel(conversation.status)}
@@ -108,6 +119,13 @@ export function ConversationList({
               </li>
             );
           })}
+          {hasMore ? (
+            <li className="flex justify-center p-3">
+              <Button type="button" variant="outline" size="sm" onClick={onLoadMore}>
+                Carregar mais conversas
+              </Button>
+            </li>
+          ) : null}
         </ul>
       )}
     </div>

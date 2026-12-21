@@ -247,10 +247,16 @@ function ProjectDossier({
 }) {
   return (
     <div className="space-y-4 border-t border-slate-100 pt-4">
-      <section className="grid grid-cols-2 gap-2">
-        <Stat label="Contratos" value={formatCurrency(history.contractTotalCents)} />
-        <Stat label="Recebido" value={formatCurrency(history.receivedTotalCents)} />
-      </section>
+      {history.contractTotalCents !== null || history.receivedTotalCents !== null ? (
+        <section className="grid grid-cols-2 gap-2">
+          {history.contractTotalCents !== null ? (
+            <Stat label="Contratos" value={formatCurrency(history.contractTotalCents)} />
+          ) : null}
+          {history.receivedTotalCents !== null ? (
+            <Stat label="Recebido" value={formatCurrency(history.receivedTotalCents)} />
+          ) : null}
+        </section>
+      ) : null}
 
       {history.startDate || history.endDate ? (
         <p className="text-xs text-slate-500">
@@ -262,7 +268,7 @@ function ProjectDossier({
       <DossierList
         title="Contratos"
         empty="Nenhum contrato nesta obra."
-        items={history.contracts.map((contract) => ({
+        items={history.contracts?.map((contract) => ({
           id: contract._id,
           title: contract.title,
           meta: [
@@ -273,12 +279,12 @@ function ProjectDossier({
           ]
             .filter(Boolean)
             .join(" · "),
-        }))}
+        })) ?? null}
       />
       <DossierList
         title="Medições"
         empty="Nenhuma medição."
-        items={history.medicoes.map((row) => ({
+        items={history.medicoes?.map((row) => ({
           id: row._id,
           title: `Medição nº ${row.sequence}`,
           meta: [
@@ -286,12 +292,12 @@ function ProjectDossier({
             formatCurrency(row.amountCents),
             formatDate(row.referenceDate),
           ].join(" · "),
-        }))}
+        })) ?? null}
       />
       <DossierList
         title="Orçamentos (takeoffs)"
         empty="Nenhum orçamento publicado."
-        items={history.takeoffs.map((takeoff) => ({
+        items={history.takeoffs?.map((takeoff) => ({
           id: takeoff._id,
           title: takeoff.name,
           meta: [
@@ -301,25 +307,25 @@ function ProjectDossier({
           ]
             .filter(Boolean)
             .join(" · "),
-        }))}
+        })) ?? null}
       />
       <DossierList
         title="Cotações recentes"
         empty="Nenhuma cotação nesta obra."
-        items={history.quotes.map((quote) => ({
+        items={history.quotes?.map((quote) => ({
           id: quote._id,
           title: quote.supplierName ?? quote.reference ?? "Proposta",
           meta: formatDate(quote.receivedAt),
-        }))}
+        })) ?? null}
       />
       <DossierList
         title="Pedidos de material"
         empty="Nenhum pedido de obra."
-        items={history.requests.map((request) => ({
+        items={history.requests?.map((request) => ({
           id: request._id,
           title: INVENTORY_REQUEST_STATUS_LABELS[request.status] ?? request.status,
           meta: formatDate(request.createdAt),
-        }))}
+        })) ?? null}
       />
     </div>
   );
@@ -341,8 +347,10 @@ function DossierList({
 }: {
   title: string;
   empty: string;
-  items: { id: string; title: string; meta: string }[];
+  /** null: o usuário não tem permissão para ver esta seção. */
+  items: { id: string; title: string; meta: string }[] | null;
 }) {
+  if (!items) return null;
   return (
     <section className="space-y-1.5">
       <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{title}</p>
