@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
-import { useAction } from "convex/react";
+import { useAction, useQuery } from "convex/react";
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -43,6 +43,14 @@ const STATUS_CHIPS: { value: StatusFilter; label: string }[] = [
 ];
 
 export function InboxWorkspace() {
+  const user = useQuery(api.users.getCurrentUser);
+  if (!user) return null;
+  // Uma mudança de linha precisa descartar a conversa, o painel e os dados já carregados.
+  const key = [user._id, user.email, user.whatsappInboxId, user.permissions.join(",")].join("|");
+  return <ScopedInbox key={key} />;
+}
+
+function ScopedInbox() {
   const canWrite = useCan("atendimentos.write");
   const listInboxes = useAction(api.whatsapp.listAccountInboxes);
   const listConversations = useAction(api.whatsapp.listAccountConversations);
@@ -50,8 +58,7 @@ export function InboxWorkspace() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   // null até a resposta chegar: o campo fica liberado e o backend recusa se for o caso.
   const [sendEnabled, setSendEnabled] = useState<boolean | null>(null);
-  // Sem `atendimentos.todas_linhas` (nem admin no Chatwoot), só as linhas de que a pessoa é membro.
-  const [allInboxes, setAllInboxes] = useState(true);
+  const [allInboxes, setAllInboxes] = useState(false);
   const [configMessage, setConfigMessage] = useState<string | null>(null);
   const [inboxes, setInboxes] = useState<
     FunctionReturnType<typeof api.whatsapp.listAccountInboxes>["inboxes"]
@@ -204,26 +211,35 @@ export function InboxWorkspace() {
       >
         <div className="flex h-[60px] shrink-0 items-center justify-between gap-3 px-4">
           <h1 className="text-[22px] font-bold tracking-tight text-slate-900">Atendimentos</h1>
-          <Select
-            value={inboxFilter}
-            onValueChange={(value) => changeFilter(() => setInboxFilter(value))}
-          >
-            <SelectTrigger
-              aria-label="Linha"
-              className="h-8 w-auto max-w-[200px] gap-1 rounded-full border-0 bg-[#f0f3f8] px-3 text-[13px] font-medium text-slate-700 shadow-none"
+          {inboxes.length === 1 ? (
+            <span
+              title={inboxes[0].name}
+              className="truncate rounded-full bg-[#f0f3f8] px-3 py-1.5 text-[13px] font-medium text-slate-700"
             >
-              <SelectValue placeholder="Linha" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{allInboxes ? "Todas as linhas" : "Minhas linhas"}</SelectItem>
-              {inboxes.map((inbox) => (
-                <SelectItem key={inbox.id} value={String(inbox.id)}>
-                  {inbox.name}
-                  {inbox.phoneNumber ? ` · ${inbox.phoneNumber}` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              {inboxes[0].name}
+            </span>
+          ) : inboxes.length > 1 ? (
+            <Select
+              value={inboxFilter}
+              onValueChange={(value) => changeFilter(() => setInboxFilter(value))}
+            >
+              <SelectTrigger
+                aria-label="Linha"
+                className="h-8 w-auto max-w-[200px] gap-1 rounded-full border-0 bg-[#f0f3f8] px-3 text-[13px] font-medium text-slate-700 shadow-none"
+              >
+                <SelectValue placeholder="Linha" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{allInboxes ? "Todas as linhas" : "Minhas linhas"}</SelectItem>
+                {inboxes.map((inbox) => (
+                  <SelectItem key={inbox.id} value={String(inbox.id)}>
+                    {inbox.name}
+                    {inbox.phoneNumber ? ` · ${inbox.phoneNumber}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
         </div>
         <div className="shrink-0 space-y-2.5 px-3 pb-2.5">
           <form

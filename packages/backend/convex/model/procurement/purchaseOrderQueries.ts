@@ -13,6 +13,7 @@ import {
   purchaseOrderStatus,
 } from "../../schema/procurement";
 import { ruleViolation } from "../../lib/domainErrors";
+import { MAX_REPLACEMENTS_PER_ORDER } from "./purchaseOrderRules";
 import { externalRefOf, externalRefReturnFields } from "../kernel/externalRef";
 
 /**
@@ -25,8 +26,6 @@ const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
 /** Teto de documentos lidos por filtro feito depois do índice. */
 const MAX_SCAN = 4000;
-/** Substitutas lidas por OC (reemissões da mesma OC são poucas). */
-const MAX_REPLACEMENTS = 20;
 /** Compras de uma obra cabem folgadas nisto (a maior tem poucas centenas). */
 const MAX_PROJECT_ORDERS = 2000;
 const MAX_PROJECT_CONTRACTS = 200;
@@ -120,7 +119,7 @@ async function toItem(
   const replacements = await ctx.db
     .query("purchaseOrders")
     .withIndex("by_supersedesId", (q) => q.eq("supersedesId", order._id))
-    .take(MAX_REPLACEMENTS);
+    .take(MAX_REPLACEMENTS_PER_ORDER);
   const replacement = replacements.find(
     (candidate) => candidate.status !== "draft" && candidate.status !== "cancelled"
   );
@@ -272,10 +271,19 @@ export type ListPurchaseOrdersArgs = {
   limit?: number;
 };
 
+export const purchaseOrderListValidator = v.object({
+  orders: v.array(purchaseOrderItemValidator),
+  /**
+   * false quando a busca parou no limite de leitura antes de juntar `limit`
+   * OCs: pode haver outras que casam com os filtros (busque pelo número).
+   */
+  complete: v.boolean(),
+});
+
 export async function listPurchaseOrders(
   ctx: QueryCtx,
   args: ListPurchaseOrdersArgs
-): Promise<PurchaseOrderItem[]> {
+): Promise<Infer<typeof purchaseOrderListValidator>> {
   if (
     (args.view === "deliveries_week" || args.view === "overdue_delivery") &&
     args.now === undefined
@@ -284,15 +292,19 @@ export async function listPurchaseOrders(
   }
   const limit = Math.min(Math.max(Math.floor(args.limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
   const lookups = newLookups();
-  const items: PurchaseOrderItem[] = [];
+  const orders: PurchaseOrderItem[] = [];
   let scanned = 0;
+  let complete = true;
   for await (const order of baseQuery(ctx, args)) {
-    if (++scanned > MAX_SCAN) break;
+    if (++scanned > MAX_SCAN) {
+      complete = false;
+      break;
+    }
     if (!matchesFilters(order, args)) continue;
-    items.push(await toItem(ctx, order, lookups));
-    if (items.length >= limit) break;
+    orders.push(await toItem(ctx, order, lookups));
+    if (orders.length >= limit) break;
   }
-  return items;
+  return { orders, complete };
 }
 
 export async function getPurchaseOrder(

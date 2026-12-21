@@ -24,6 +24,8 @@ import {
  * histórico de preços e a fila de revisão.
  */
 
+/** Referência, origem e observações lidas da proposta (as da OC vão até 4.000). */
+const MAX_PARSED_TEXT = 4600;
 /** Propostas lidas por chamada da migração. */
 const MIGRATION_PAGE_SIZE = 100;
 const OC_NUMBER_RE = /\b(\d{2})\.(\d{5})\s*-?\s*CO\b/i;
@@ -37,16 +39,16 @@ const DELIVERED_RE = new RegExp(
   String.raw`(?:\bentregues?|\bentrega\s+(?:realizada|feita)|\bmaterial\s+recebido)\s*(?:em|:|-)?\s*${DATE_RE}`,
   "iu"
 );
-const ISSUED_RE = new RegExp(String.raw`emiss\p{L}*\s*(?:em|:|-)?\s*${DATE_RE}`, "iu");
+const ISSUED_RE = new RegExp(String.raw`emiss\p{L}{0,8}\s*(?:em|:|-)?\s*${DATE_RE}`, "iu");
 const EXPECTED_RE = new RegExp(
-  String.raw`previs\p{L}*(?:\s+de\s+entrega)?\s*(?:em|:|-|para)?\s*${DATE_RE}`,
+  String.raw`previs\p{L}{0,8}(?:\s+de\s+entrega)?\s*(?:em|:|-|para)?\s*${DATE_RE}`,
   "iu"
 );
 const AUTHORIZED_RE = new RegExp(
-  String.raw`autoriza\p{L}*\s*(?:em|:|-)?\s*${DATE_RE}(?:\s*(?:por|-|,)\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60}))?`,
+  String.raw`autoriza\p{L}{0,8}\s*(?:em|:|-)?\s*${DATE_RE}(?:\s*(?:por|-|,)\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60}))?`,
   "iu"
 );
-const AUTHORIZED_BY_RE = /autoriza\p{L}*\s+por\s*:?\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60})/iu;
+const AUTHORIZED_BY_RE = /autoriza\p{L}{0,8}\s+por\s*:?\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60})/iu;
 
 /** dd/mm/aaaa → meio-dia em Brasília (ms UTC); null se não for uma data. */
 function parseBrDate(day: string, month: string, year: string): number | null {
@@ -119,7 +121,7 @@ async function proposalLines(
   return await ctx.db
     .query("priceEvents")
     .withIndex("by_quote_proposal", (q) => q.eq("quoteProposalId", proposalId))
-    .take(MAX_PROPOSAL_LINES);
+    .take(MAX_PROPOSAL_LINES + 1);
 }
 
 function orderFromProposal(
@@ -127,9 +129,17 @@ function orderFromProposal(
   lines: Doc<"priceEvents">[],
   projectId: Id<"projects">
 ): { input: PurchaseOrderInput & { number: string }; parsed: ReturnType<typeof parseLegacyOrderNotes> } | { skip: string } {
+  // A migração decide e apaga pela proposta inteira: com preços além dos que
+  // lê, ou observações longas demais para a OC, fica para conferir à mão.
+  if (lines.length > MAX_PROPOSAL_LINES) {
+    return { skip: `Proposta com mais de ${MAX_PROPOSAL_LINES} preços: confira à mão` };
+  }
   const text = [proposal.reference, proposal.externalId, proposal.notes]
     .filter(Boolean)
     .join("\n");
+  if (text.length > MAX_PARSED_TEXT) {
+    return { skip: "Observações longas demais para uma OC (até 4.000 caracteres): confira à mão" };
+  }
   const parsed = parseLegacyOrderNotes(text);
   if (!parsed.number) return { skip: "Número de OC não encontrado na referência nem nas observações" };
   // Só o formato antigo, em que a OC entrava como proposta com um preço "vb"

@@ -15,7 +15,7 @@ import {
  * Linhas que o usuário enxerga. O token do Chatwoot é um só (de administrador),
  * então quem atende é achado pelo e-mail: vê as linhas de que é membro no
  * Chatwoot. Administrador do Chatwoot e quem tem `atendimentos.todas_linhas`
- * veem todas.
+ * veem todas, salvo a restrição individual em Configurações → Usuários.
  */
 export type InboxScope =
   | { kind: "all" }
@@ -61,16 +61,35 @@ async function loadDirectory(): Promise<Directory> {
 }
 
 /** O que a action precisa saber de quem pede (as actions não leem o banco). */
-export type InboxViewer = { email: string | null; allInboxes: boolean };
+export type InboxViewer = {
+  email: string | null;
+  allInboxes: boolean;
+  inboxId?: number;
+};
 
 export function inboxViewer(user: Doc<"users">): InboxViewer {
   return {
     email: user.email?.trim().toLowerCase() || null,
     allInboxes: hasPermission(user, "atendimentos.todas_linhas"),
+    inboxId: user.whatsappInboxId,
   };
 }
 
 export async function resolveInboxScope(viewer: InboxViewer): Promise<InboxScope> {
+  const scope = await permittedInboxes(viewer);
+  // A restrição só reduz o acesso. Não libera uma linha de outra pessoa nem
+  // volta a mostrar as demais quando a pessoa sai da linha selecionada.
+  if (viewer.inboxId === undefined || scope.kind === "none") return scope;
+  if (!scopeAllowsInbox(scope, viewer.inboxId)) {
+    return {
+      kind: "none",
+      message: "Você não tem acesso à linha escolhida. Peça ao administrador para revisar seu cadastro.",
+    };
+  }
+  return { kind: "inboxes", inboxIds: [viewer.inboxId] };
+}
+
+async function permittedInboxes(viewer: InboxViewer): Promise<InboxScope> {
   if (viewer.allInboxes) return { kind: "all" };
   const email = viewer.email;
   if (!email) {
