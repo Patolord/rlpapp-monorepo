@@ -1,9 +1,13 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import { internalMutation } from "./_generated/server";
+import { logAudit } from "./lib/audit";
 import {
   atendimentosMutation,
   atendimentosQuery,
   atendimentosReadAction,
   atendimentosWriteAction,
+  requireUser,
 } from "./lib/rbac";
 import { appErrorData } from "@rlpapp/shared/errors";
 import {
@@ -140,12 +144,39 @@ export const listAccountMessages = atendimentosReadAction({
 export const sendAccountMessage = atendimentosWriteAction({
   args: { conversationId: v.number(), content: v.string() },
   returns: chatwootMessageValidator,
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const content = args.content.trim();
     if (!content) {
       throw chatwootError("CHATWOOT_ERROR", "Escreva a mensagem antes de enviar.");
     }
-    return await sendMessage(args.conversationId, content);
+    const sent = await sendMessage(args.conversationId, content);
+    await ctx.runMutation(internal.whatsapp.recordSent, {
+      conversationId: args.conversationId,
+      messageId: sent.id,
+      length: content.length,
+    });
+    return sent;
+  },
+});
+
+/**
+ * No Chatwoot toda resposta sai como o dono do token; a auditoria guarda quem
+ * do rlpapp enviou.
+ */
+export const recordSent = internalMutation({
+  args: { conversationId: v.number(), messageId: v.number(), length: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    await logAudit(ctx, user, {
+      action: "create",
+      tableName: "whatsappMessages",
+      recordId: `${args.conversationId}:${args.messageId}`,
+      entityLabel: `Conversa ${args.conversationId}`,
+      details: `Resposta enviada pelo WhatsApp (${args.length} caracteres)`,
+      source: "chatwoot",
+    });
+    return null;
   },
 });
 
@@ -207,7 +238,7 @@ export const searchObras = atendimentosQuery({
   args: { search: v.string() },
   returns: v.array(projectOptionValidator),
   handler: async (ctx, args) => {
-    return await searchProjects(ctx, args.search);
+    return await searchProjects(ctx, ctx.user, args.search);
   },
 });
 

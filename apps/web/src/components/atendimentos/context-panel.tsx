@@ -38,7 +38,11 @@ export function ContextPanel({
   const linkConversation = useMutation(api.whatsapp.link);
   const unlinkConversation = useMutation(api.whatsapp.unlink);
   const [search, setSearch] = useState("");
-  const obras = useQuery(api.whatsapp.searchObras, search.trim().length >= 2 ? { search } : "skip");
+  const canSeeProjects = context?.access.projects ?? false;
+  const obras = useQuery(
+    api.whatsapp.searchObras,
+    canSeeProjects && search.trim().length >= 2 ? { search } : "skip"
+  );
 
   const linkedProjectId = context?.link?.projectId ?? null;
   const options = useMemo(() => {
@@ -113,12 +117,20 @@ export function ContextPanel({
         ) : customer ? (
           <div className="rounded-lg border border-slate-200 p-3">
             <p className="font-semibold text-slate-900">{customer.name}</p>
+            {!context.access.customerDetails ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Dados do cadastro exigem a permissão "Ver clientes e empreiteiros".
+              </p>
+            ) : null}
             {customer.legalName ? (
               <p className="text-xs text-slate-500">{customer.legalName}</p>
             ) : null}
-            <p className="mt-1 text-sm text-slate-600">
-              {[customer.phone, customer.email].filter(Boolean).join(" · ") || "Sem telefone/e-mail no cadastro"}
-            </p>
+            {context.access.customerDetails ? (
+              <p className="mt-1 text-sm text-slate-600">
+                {[customer.phone, customer.email].filter(Boolean).join(" · ") ||
+                  "Sem telefone/e-mail no cadastro"}
+              </p>
+            ) : null}
             {customer.address ? <p className="text-xs text-slate-500">{customer.address}</p> : null}
             {customer.matchedContactName ? (
               <p className="mt-1 text-xs text-slate-500">
@@ -148,7 +160,8 @@ export function ContextPanel({
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Nenhum cliente com este telefone. Vincule uma obra para associar o cadastro.
+            Nenhum cliente com este telefone.
+            {context.access.projects ? " Vincule uma obra para associar o cadastro." : ""}
           </p>
         )}
       </section>
@@ -165,7 +178,11 @@ export function ContextPanel({
             </Button>
           ) : null}
         </div>
-        {history ? (
+        {context && !canSeeProjects ? (
+          <p className="text-sm text-muted-foreground">
+            Obras e vínculo exigem a permissão "Ver obras".
+          </p>
+        ) : history ? (
           <Link
             to={OBRA_DETAIL_PATH}
             params={obraDetailParams(history.project.slug)}
@@ -194,7 +211,7 @@ export function ContextPanel({
           <p className="text-sm text-muted-foreground">Nenhuma obra vinculada a esta conversa.</p>
         )}
 
-        {canWrite ? (
+        {canWrite && canSeeProjects ? (
           <div className="space-y-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-400" />

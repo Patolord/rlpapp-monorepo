@@ -120,6 +120,7 @@ export type ChatwootConversation = {
   createdAt: number | null;
   lastActivityAt: number | null;
   waitingSince: number | null;
+  canReply: boolean;
   sender: ChatwootSender;
   lastMessage: ChatwootMessage | null;
 };
@@ -215,9 +216,23 @@ function parseConversation(value: unknown): ChatwootConversation | null {
     createdAt: chatwootTimestamp(row?.created_at),
     lastActivityAt: chatwootTimestamp(row?.last_activity_at) ?? chatwootTimestamp(row?.timestamp),
     waitingSince: chatwootTimestamp(row?.waiting_since),
+    canReply: row?.can_reply !== false,
     sender: parseSender(meta?.sender ?? row?.meta),
     lastMessage: lastFromList,
   };
+}
+
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** A API do Chatwoot responde em inglês (e o Cloudflare, em HTML); a tela recebe pt-BR. */
+function chatwootStatusMessage(status: number, detail: string | null): string {
+  if (status === 401) return "O Chatwoot recusou o token (CHATWOOT_API_TOKEN inválido ou revogado).";
+  if (status === 403) return "O Chatwoot negou o acesso (permissão do token ou bloqueio na rede).";
+  if (status === 404) return "Conversa ou conta não encontrada no Chatwoot.";
+  if (status === 429) return "O Chatwoot limitou as requisições. Tente de novo em instantes.";
+  if (status >= 500) return "O Chatwoot está fora do ar ou com erro. Tente de novo em instantes.";
+  const base = `O Chatwoot recusou a operação (HTTP ${status}).`;
+  return detail ? `${base} Detalhe: ${detail.slice(0, 200)}` : base;
 }
 
 async function chatwootFetch(
@@ -239,27 +254,39 @@ async function chatwootFetch(
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(init.body);
   }
-  const response = await fetch(url.toString(), {
-    method: init?.method ?? "GET",
-    headers,
-    body,
-  });
-  const text = await response.text();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(url.toString(), {
+      method: init?.method ?? "GET",
+      headers,
+      body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    text = await response.text();
+  } catch {
+    throw chatwootError(
+      "CHATWOOT_ERROR",
+      "Não foi possível falar com o Chatwoot (rede ou tempo esgotado). Tente de novo."
+    );
+  }
   let parsed: unknown = null;
+  let isJson = false;
   if (text) {
     try {
       parsed = JSON.parse(text) as unknown;
+      isJson = true;
     } catch {
-      parsed = { message: text };
+      parsed = null;
     }
   }
   if (!response.ok) {
-    const record = asRecord(parsed);
-    const message =
-      asString(record?.error) ??
-      asString(record?.message) ??
-      `Chatwoot respondeu ${response.status}`;
-    throw chatwootError("CHATWOOT_ERROR", message);
+    const record = isJson ? asRecord(parsed) : null;
+    const detail = asString(record?.error) ?? asString(record?.message);
+    throw chatwootError("CHATWOOT_ERROR", chatwootStatusMessage(response.status, detail));
+  }
+  if (text && !isJson) {
+    throw chatwootError("CHATWOOT_ERROR", "O Chatwoot respondeu algo que não é JSON.");
   }
   return parsed;
 }

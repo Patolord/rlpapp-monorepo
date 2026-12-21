@@ -2,6 +2,7 @@ import { canonicalBrazilianPhone } from "@rlpapp/shared/whatsapp/phone";
 import { normalizeText } from "../kernel/text";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { forbidden } from "../../lib/accessErrors";
 import { hasPermission, type Permission } from "../../lib/rbac";
 import { isProjectArchived } from "../engineering/projects";
 import {
@@ -49,8 +50,12 @@ const SEARCH_LIMIT = 20;
 
 export async function searchProjects(
   ctx: QueryCtx,
+  user: Doc<"users">,
   search: string
 ): Promise<ProjectOption[]> {
+  if (!hasPermission(user, "obras.read")) {
+    throw forbidden("Buscar obras exige a permissão de ver obras.", "obras.read");
+  }
   const term = normalizeText(search);
   // Sem índice de busca em projects: percorre da mais recente até achar
   // SEARCH_LIMIT obras, então uma obra antiga também aparece.
@@ -242,11 +247,14 @@ export async function getConversationContext(
     }
   }
 
-  const projects = customer
-    ? await listProjectsForCustomer(ctx, customer._id)
-    : [];
-  const selected =
-    linkedProject ?? (linkedProjectId == null && projects.length === 1 ? (projects[0] ?? null) : null);
+  const canSeeCustomerDetails = hasPermission(user, "cadastros.read");
+  const canSeeProjects = hasPermission(user, "obras.read");
+  const projects =
+    customer && canSeeProjects ? await listProjectsForCustomer(ctx, customer._id) : [];
+  const selected = !canSeeProjects
+    ? null
+    : (linkedProject ??
+      (linkedProjectId == null && projects.length === 1 ? (projects[0] ?? null) : null));
 
   return {
     link: link
@@ -257,21 +265,34 @@ export async function getConversationContext(
           phoneNormalized:
             link.phoneNormalized ?? canonicalBrazilianPhone(input.phone ?? "") ?? null,
           customerId: link.customerId ?? null,
-          projectId: link.projectId ?? null,
+          projectId: canSeeProjects ? (link.projectId ?? null) : null,
         }
       : null,
     customer: customer
       ? {
           _id: customer._id,
           name: customer.name,
-          legalName: customer.legalName ?? null,
-          phone: customer.phone ?? null,
-          email: customer.email ?? null,
-          taxId: customer.taxId ?? null,
-          address: customer.address ?? null,
-          notes: customer.notes ?? null,
-          matchedContactName,
-          matchedContactPhone,
+          ...(canSeeCustomerDetails
+            ? {
+                legalName: customer.legalName ?? null,
+                phone: customer.phone ?? null,
+                email: customer.email ?? null,
+                taxId: customer.taxId ?? null,
+                address: customer.address ?? null,
+                notes: customer.notes ?? null,
+                matchedContactName,
+                matchedContactPhone,
+              }
+            : {
+                legalName: null,
+                phone: null,
+                email: null,
+                taxId: null,
+                address: null,
+                notes: null,
+                matchedContactName: null,
+                matchedContactPhone: null,
+              }),
         }
       : null,
     matchKind,
@@ -281,5 +302,6 @@ export async function getConversationContext(
       )
     ),
     history: selected && !selected.archivedAt ? await projectHistory(ctx, user, selected) : null,
+    access: { customerDetails: canSeeCustomerDetails, projects: canSeeProjects },
   };
 }

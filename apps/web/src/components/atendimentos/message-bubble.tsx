@@ -1,6 +1,6 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
-import { AlertTriangle, Lock, Paperclip } from "lucide-react";
+import { AlertTriangle, Bot, Lock, Paperclip } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -28,7 +28,8 @@ function messageTime(ts: number | null) {
 
 export function MessageBubble({ message }: { message: Message }) {
   const note = message.private;
-  const outgoing = message.messageType === "outgoing" || note;
+  const automatic = message.messageType === "template";
+  const outgoing = message.messageType === "outgoing" || automatic || note;
   const failed = message.status === "failed";
   return (
     <div className={cn("flex", outgoing ? "justify-end" : "justify-start")}>
@@ -47,6 +48,11 @@ export function MessageBubble({ message }: { message: Message }) {
           <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-amber-800">
             <Lock className="size-3" />
             Nota interna · o cliente não vê
+          </p>
+        ) : automatic ? (
+          <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-white/70">
+            <Bot className="size-3" />
+            Mensagem automática
           </p>
         ) : null}
         {message.content ? <p className="whitespace-pre-wrap">{message.content}</p> : null}

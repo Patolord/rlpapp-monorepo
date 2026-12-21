@@ -53,6 +53,7 @@ export function ConversationThread({
     () => [...byId.values()].sort((a, b) => a.id - b.id),
     [byId]
   );
+  const canSend = canWrite && conversation.canReply;
   const newestId = messages.length > 0 ? messages[messages.length - 1]?.id : null;
   const oldestId = messages[0]?.id ?? null;
 
@@ -106,7 +107,7 @@ export function ConversationThread({
 
   async function onSend() {
     const content = draft.trim();
-    if (!content || sending) return;
+    if (!content || sending || !canSend) return;
     setSending(true);
     try {
       const sent = await sendMessage({ conversationId: conversation.id, content });
@@ -153,6 +154,12 @@ export function ConversationThread({
         ))}
         <div ref={bottomRef} />
       </div>
+      {canWrite && !conversation.canReply ? (
+        <p className="shrink-0 border-t border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Fora da janela de 24 horas do WhatsApp: o cliente não escreveu nas últimas 24 h. Responda
+          pelo Chatwoot com um modelo aprovado.
+        </p>
+      ) : null}
       <form
         className="shrink-0 border-t border-slate-100 bg-white p-3"
         onSubmit={(event) => {
@@ -164,8 +171,14 @@ export function ConversationThread({
           <Textarea
             value={draft}
             onChange={(event) => onDraftChange(event.target.value)}
-            placeholder={canWrite ? "Escreva a resposta…" : "Sem permissão para responder"}
-            disabled={!canWrite || sending}
+            placeholder={
+              !canWrite
+                ? "Sem permissão para responder"
+                : conversation.canReply
+                  ? "Escreva a resposta…"
+                  : "Resposta livre indisponível nesta conversa"
+            }
+            disabled={!canSend || sending}
             rows={2}
             className="min-h-[52px] resize-none bg-[#f7f8fc]"
             onKeyDown={(event) => {
@@ -175,7 +188,7 @@ export function ConversationThread({
               }
             }}
           />
-          <Button type="submit" disabled={!canWrite || sending || !draft.trim()}>
+          <Button type="submit" disabled={!canSend || sending || !draft.trim()}>
             <Send />
             Enviar
           </Button>

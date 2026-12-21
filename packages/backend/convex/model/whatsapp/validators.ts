@@ -49,6 +49,8 @@ export const chatwootConversationValidator = v.object({
   createdAt: v.union(v.number(), v.null()),
   lastActivityAt: v.union(v.number(), v.null()),
   waitingSince: v.union(v.number(), v.null()),
+  // false fora da janela de 24 h do WhatsApp: só modelo aprovado sai.
+  canReply: v.boolean(),
   sender: chatwootSenderValidator,
   lastMessage: v.union(chatwootMessageValidator, v.null()),
 });
@@ -209,4 +211,7 @@ export const conversationContextValidator = v.object({
   ),
   projects: v.array(projectOptionValidator),
   history: v.union(projectHistoryValidator, v.null()),
+  // Sem `cadastros.read` o cliente vem só com o nome; sem `obras.read`, sem
+  // obras, dossiê nem busca e vínculo de obra.
+  access: v.object({ customerDetails: v.boolean(), projects: v.boolean() }),
 });

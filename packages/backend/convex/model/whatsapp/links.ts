@@ -2,7 +2,9 @@ import { canonicalBrazilianPhone } from "@rlpapp/shared/whatsapp/phone";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
+import { forbidden } from "../../lib/accessErrors";
 import { notFound } from "../../lib/domainErrors";
+import { hasPermission } from "../../lib/rbac";
 import { findLinkByConversation } from "./match";
 
 export type LinkConversationInput = {
@@ -27,6 +29,9 @@ export async function linkConversation(
   // A obra escolhida decide o cliente: vincular a obra de outro cliente troca o cliente também.
   let customerId = input.customerId ?? existing?.customerId;
   if (input.projectId) {
+    if (!hasPermission(user, "obras.read")) {
+      throw forbidden("Vincular obra exige a permissão de ver obras.", "obras.read");
+    }
     const project = await ctx.db.get("projects", input.projectId);
     if (!project || project.archivedAt) {
       throw notFound("Obra não encontrada");

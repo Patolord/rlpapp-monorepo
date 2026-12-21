@@ -138,6 +138,7 @@ describe("WhatsApp / Chatwoot", () => {
     const list = await asEng.action(api.whatsapp.listAccountConversations, { status: "open" });
     expect(list.conversations[0]).toMatchObject({
       id: 101,
+      canReply: true,
       inboxId: 16,
       sender: { name: "Maria Silva", phoneNumber: "+5511985782307" },
       lastMessage: { messageType: "incoming" },
@@ -157,6 +158,35 @@ describe("WhatsApp / Chatwoot", () => {
 
     await asEng.action(api.whatsapp.listAccountMessages, { conversationId: 101, before: 9 });
     expect(calls.at(-1)?.url).toContain("/conversations/101/messages?before=9");
+  });
+
+  test("erros do Chatwoot chegam em português, sem o HTML da resposta", async () => {
+    const t = setup();
+    stubChatwoot((url) => {
+      if (url.includes("/conversations/101/messages")) {
+        return new Response("<!DOCTYPE html><title>Just a moment...</title>", {
+          status: 403,
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      if (url.startsWith(`${CHATWOOT}/conversations`)) {
+        return json({ error: "Invalid Access Token" }, 401);
+      }
+      return undefined;
+    });
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    const thread = await asEng.action(api.whatsapp.listAccountMessages, { conversationId: 101 });
+    expect(thread.message).toMatch(/negou o acesso/);
+    expect(thread.message).not.toContain("<");
+    const list = await asEng.action(api.whatsapp.listAccountConversations, {});
+    expect(list.message).toMatch(/recusou o token/);
+
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("fetch failed");
+    });
+    await expect(
+      asEng.action(api.whatsapp.sendAccountMessage, { conversationId: 101, content: "Oi" })
+    ).rejects.toThrow(/Não foi possível falar com o Chatwoot/);
   });
 
   test("carrega mais páginas de conversas e diz quando há mais", async () => {
@@ -235,6 +265,14 @@ describe("WhatsApp / Chatwoot", () => {
       content: "Fechamos para amanhã",
     });
     expect(sent.content).toBe("Fechamos para amanhã");
+    const audit = await t.run(async (ctx) =>
+      ctx.db
+        .query("auditLogs")
+        .filter((q) => q.eq(q.field("tableName"), "whatsappMessages"))
+        .collect()
+    );
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ recordId: "101:11", action: "create" });
     const asQr = await withUser(t, { clerkId: "qr1", roles: ["qr_operator"] });
     await expect(asQr.action(api.whatsapp.listAccountConversations, {})).rejects.toThrow(
       "atendimentos do WhatsApp"
@@ -502,6 +540,43 @@ describe("WhatsApp / Chatwoot", () => {
     expect(rows.map((row) => row.name)).toEqual(["Residencial Bosque"]);
     const recent = await asEng.query(api.whatsapp.searchObras, { search: "" });
     expect(recent).toHaveLength(20);
+  });
+
+  test("compras não vê cadastro do cliente nem obras", async () => {
+    const t = setup();
+    const asBuyer = await withUser(t, { clerkId: "buy1", roles: ["compras"] });
+    const projectId = await t.run(async (ctx) => {
+      const customerId = await ctx.db.insert("customers", {
+        name: "Maria Silva",
+        nameNormalized: "maria silva",
+        phone: "11985782307",
+        taxId: "123.456.789-00",
+        notes: "Paga em dia",
+        active: true,
+        createdAt: Date.now(),
+      });
+      return await ctx.db.insert("projects", {
+        name: "Edifício Aurora",
+        slug: "edificio-aurora",
+        customerId,
+        floors: [],
+        createdAt: Date.now(),
+      });
+    });
+    const context = await asBuyer.query(api.whatsapp.getContext, {
+      chatwootConversationId: 500,
+      phone: "+5511985782307",
+    });
+    expect(context.customer).toMatchObject({ name: "Maria Silva", taxId: null, notes: null });
+    expect(context.projects).toEqual([]);
+    expect(context.history).toBeNull();
+    expect(context.access).toEqual({ customerDetails: false, projects: false });
+    await expect(asBuyer.query(api.whatsapp.searchObras, { search: "aurora" })).rejects.toThrow(
+      /ver obras/
+    );
+    await expect(
+      asBuyer.mutation(api.whatsapp.link, { chatwootConversationId: 500, projectId })
+    ).rejects.toThrow(/ver obras/);
   });
 
   test("dossiê soma todos os contratos e respeita as permissões", async () => {
