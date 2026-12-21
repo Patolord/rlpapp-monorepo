@@ -113,6 +113,7 @@ export type UpdateUserInput = {
   /** Lista completa, substitui a atual; só o que difere dos acessos é gravado. */
   permissionGrants?: Permission[];
   permissionDenials?: Permission[];
+  whatsappInboxId?: number | null;
   phone?: string | null;
   isActive?: boolean;
 };
@@ -133,6 +134,7 @@ export async function updateUser(
     roles,
     permissionGrants,
     permissionDenials,
+    whatsappInboxId,
     ...updates
   } = input;
   const existing = await ctx.db.get("users", id);
@@ -166,6 +168,12 @@ export async function updateUser(
   const patch: Partial<Doc<"users">> = filterDefined(updates);
   if (email !== undefined) patch.email = email ?? undefined;
   if (phone !== undefined) patch.phone = phone ?? undefined;
+  if (whatsappInboxId !== undefined) {
+    if (whatsappInboxId !== null && (!Number.isSafeInteger(whatsappInboxId) || whatsappInboxId <= 0)) {
+      throw ruleViolation("Escolha uma linha válida do WhatsApp.");
+    }
+    patch.whatsappInboxId = whatsappInboxId ?? undefined;
+  }
   if (roles !== undefined) {
     Object.assign(patch, accessFields(roles));
   }

@@ -11,6 +11,7 @@ import {
   isPendingInvite,
   type User,
 } from "@/components/configuracoes/usuarios/admin-user";
+import { WhatsAppInboxField } from "@/components/configuracoes/usuarios/whatsapp-inbox-field";
 import { UserStatusBadge } from "@/components/configuracoes/usuarios/user-badges";
 import {
   DIALOG_CLASS,
@@ -48,6 +49,7 @@ type EditFormData = {
   email: string;
   phone: string;
   roles: Role[];
+  whatsappInboxId: number | null;
   overrides: PermissionOverrides;
 };
 
@@ -97,6 +99,7 @@ function EditUserForm({
     email: user.email ?? "",
     phone: user.phone ?? "",
     roles: user.roles,
+    whatsappInboxId: user.whatsappInboxId ?? null,
     overrides: {
       permissionGrants: user.permissionGrants,
       permissionDenials: user.permissionDenials,
@@ -108,7 +111,9 @@ function EditUserForm({
   const update = (patch: Partial<EditFormData>) =>
     setForm((f) => ({ ...f, ...patch }));
 
+  const inboxChanged = form.whatsappInboxId !== (user.whatsappInboxId ?? null);
   const isDirty =
+    inboxChanged ||
     form.name.trim() !== user.name ||
     form.email.trim() !== (user.email ?? "") ||
     form.phone.trim() !== (user.phone ?? "") ||
@@ -120,9 +125,8 @@ function EditUserForm({
 
   // Mesma regra do backend (users.update): quem edita a si mesmo mantém a
   // gestão de usuários (acesso de administração/diretoria e sem retirá-la).
-  const removesOwnAdmin =
-    isSelf &&
-    !getPermissions({ roles: form.roles, ...form.overrides }).includes("admin.manage");
+  const permissions = getPermissions({ roles: form.roles, ...form.overrides });
+  const removesOwnAdmin = isSelf && !permissions.includes("admin.manage");
 
   const canSubmit = form.name.trim() !== "" && isDirty && !removesOwnAdmin;
 
@@ -138,6 +142,7 @@ function EditUserForm({
           // Convite pendente: o email é a chave do convite e fica como está.
           email: pending ? undefined : form.email.trim() || null,
           phone: form.phone.trim() || null,
+          whatsappInboxId: inboxChanged ? form.whatsappInboxId : undefined,
           roles: form.roles,
           permissionGrants: form.overrides.permissionGrants,
           permissionDenials: form.overrides.permissionDenials,
@@ -274,6 +279,12 @@ function EditUserForm({
             onChange={(overrides) => update({ overrides })}
           />
         </FormSection>
+        {permissions.includes("atendimentos.read") && (
+          <WhatsAppInboxField
+            value={form.whatsappInboxId}
+            onChange={(whatsappInboxId) => update({ whatsappInboxId })}
+          />
+        )}
       </DialogBody>
 
       <DialogActions

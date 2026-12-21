@@ -27,6 +27,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCan } from "@/hooks/use-can";
+import { useNow } from "@/hooks/use-now";
+import { useStableQuery } from "@/hooks/use-stable-query";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/compras/ordens/")({
@@ -92,7 +94,8 @@ function OrdensCompraPage() {
 
 function OrdensCompraContent() {
   // Fixo enquanto a página está aberta: a assinatura não troca a cada render.
-  const [now] = useState(() => Date.now());
+  // Renovado a cada minuto: as filas de entrega acompanham o relógio com a tela aberta.
+  const now = useNow();
   const [queue, setQueue] = useState<QueueKey>("awaiting_authorization");
   const [status, setStatus] = useState<PurchaseOrderStatus | null>(null);
   const [search, setSearch] = useState("");
@@ -101,15 +104,21 @@ function OrdensCompraContent() {
   const canWrite = useCan("compras.write");
 
   const searchedNumber = parsePurchaseOrderNumber(search)?.number ?? null;
-  const overview = useQuery(api.purchaseOrders.overview, { now });
-  const orders = useQuery(
+  const overview = useStableQuery(api.purchaseOrders.overview, { now });
+  const queueResult = useStableQuery(
+    api.purchaseOrders.list,
+    !searchedNumber && queue !== "all" ? { view: queue, now, limit: LIST_LIMIT } : "skip"
+  );
+  const otherResult = useQuery(
     api.purchaseOrders.list,
     searchedNumber
       ? { number: searchedNumber, limit: LIST_LIMIT }
       : queue === "all"
         ? { status: status ?? undefined, limit: LIST_LIMIT }
-        : { view: queue, now, limit: LIST_LIMIT }
+        : "skip"
   );
+  const result = queueResult ?? otherResult;
+  const orders = result?.orders;
   const current = QUEUES.find((q) => q.key === queue) ?? QUEUES[0];
   const disciplines = useMemo(
     () =>
@@ -235,13 +244,12 @@ function OrdensCompraContent() {
             now={now}
             onSelect={setSelectedId}
           />
-          {!searchedNumber && isQueueIncomplete(overview, queue) ? (
+          {result && !result.complete ? (
             <p className="border-t px-6 py-3 text-xs text-muted-foreground">
-              Este filtro passou do limite de leitura: a contagem é um mínimo e a lista pode não ter
-              todas as OCs. Busque pelo número para achar uma OC específica.
+              Este filtro passou do limite de leitura: a lista pode não ter todas as OCs. Busque
+              pelo número para achar uma OC específica.
             </p>
-          ) : null}
-          {orders && orders.length >= LIST_LIMIT ? (
+          ) : orders && orders.length >= LIST_LIMIT ? (
             <p className="border-t px-6 py-3 text-xs text-muted-foreground">
               Mostrando as {LIST_LIMIT} OCs mais recentes. Busque pelo número para achar uma OC
               mais antiga.

@@ -181,6 +181,7 @@ export const update = adminMutation({
      */
     permissionGrants: v.optional(v.array(permissionValidator)),
     permissionDenials: v.optional(v.array(permissionValidator)),
+    whatsappInboxId: v.optional(v.union(v.number(), v.null())),
     phone: v.optional(v.union(v.string(), v.null())),
     isActive: v.optional(v.boolean()),
   },

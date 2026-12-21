@@ -128,7 +128,8 @@ describe("purchaseOrders: upsert e validações", () => {
     expect(other.created).toBe(true);
     expect(other.warnings).toEqual(["A OC 26.36908CO também está lançada na obra 1766"]);
     const list = await buyer.query(api.purchaseOrders.list, { number: "26.36908CO" });
-    expect(list).toHaveLength(2);
+    expect(list.orders).toHaveLength(2);
+    expect(list.complete).toBe(true);
   });
 
   test("recusa número fora do padrão, ano que não bate, datas absurdas, valor e obra arquivada", async () => {
@@ -205,7 +206,9 @@ describe("purchaseOrders: upsert e validações", () => {
   test("engenharia lê as OCs (vê contratos) mas não lança", async () => {
     const { buyer, engineer, ids } = await seed();
     await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
-    expect(await engineer.query(api.purchaseOrders.list, { projectId: ids.p1779 })).toHaveLength(1);
+    expect(
+      (await engineer.query(api.purchaseOrders.list, { projectId: ids.p1779 })).orders
+    ).toHaveLength(1);
     await expect(
       engineer.mutation(api.purchaseOrders.upsert, { ...baseOrder, number: "26.37840CO" })
     ).rejects.toThrow(/ordens de compra/);
@@ -227,7 +230,9 @@ describe("purchaseOrders: lote, número e status", () => {
     expect(results[1]!.message).toMatch(/fora do intervalo/);
     expect(results[2]!.message).toMatch(/A partir de 01\/01\/2027 a OC nasce no app/);
     // O item recusado não deixou nada gravado.
-    expect(await buyer.query(api.purchaseOrders.list, { number: "25.35572CO" })).toEqual([]);
+    expect((await buyer.query(api.purchaseOrders.list, { number: "25.35572CO" })).orders).toEqual(
+      []
+    );
   });
 
   test("create sem número continua a sequência com o ano corrente", async () => {
@@ -800,7 +805,192 @@ describe("purchaseOrders: terceira revisão", () => {
       expectedDeliveryAt: brt(2026, 5, 1),
     });
     const overdue = await buyer.query(api.purchaseOrders.list, { view: "overdue_delivery", now });
-    expect(overdue.map((order) => order.number)).toEqual(["26.38010CO"]);
+    expect(overdue.orders.map((order) => order.number)).toEqual(["26.38010CO"]);
+    expect(overdue.complete).toBe(true);
     expect((await buyer.query(api.purchaseOrders.overview, { now })).overdueDeliveries).toBe(1);
+  });
+
+  test("uma OC aceita até 20 substitutas, e a reemitida é achada entre elas", async () => {
+    const { buyer } = await seed();
+    const original = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    const drafts = [];
+    for (let i = 0; i < 19; i++) {
+      drafts.push(await buyer.mutation(api.purchaseOrders.upsert, {
+        ...baseOrder,
+        number: `26.381${String(i).padStart(2, "0")}CO`,
+        status: "draft",
+        supersedesId: original.purchaseOrderId,
+      }));
+    }
+    const issued = await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      number: "26.38199CO",
+      supersedesId: original.purchaseOrderId,
+    });
+    expect(
+      (await buyer.query(api.purchaseOrders.get, { purchaseOrderId: original.purchaseOrderId }))
+        ?.supersededById
+    ).toBe(issued.purchaseOrderId);
+    await expect(
+      buyer.mutation(api.purchaseOrders.upsert, {
+        ...baseOrder,
+        number: "26.38200CO",
+        status: "draft",
+        supersedesId: original.purchaseOrderId,
+      })
+    ).rejects.toThrow(/já tem 20 substitutas/);
+    // Tirar a referência de uma libera a vaga (cancelar não libera).
+    await buyer.mutation(api.purchaseOrders.update, {
+      purchaseOrderId: drafts[0]!.purchaseOrderId,
+      supersedesId: null,
+    });
+    await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      number: "26.38200CO",
+      status: "draft",
+      supersedesId: original.purchaseOrderId,
+    });
+    // Reenviar a 20ª (já substituta) não esbarra no teto.
+    await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      number: "26.38199CO",
+      supersedesId: original.purchaseOrderId,
+    });
+  });
+
+  test("list avisa quando a busca para no limite de leitura", async () => {
+    const { t, buyer, ids } = await seed();
+    await t.run(async (ctx) => {
+      const user = (await ctx.db.query("users").first())!;
+      for (let i = 0; i < 4001; i++) {
+        await ctx.db.insert("purchaseOrders", {
+          number: `26.${String(40000 + i)}CO`,
+          sequence: 40000 + i,
+          projectId: ids.p1779,
+          supplierNameRaw: "Dufrio",
+          amountCents: 100,
+          billing: "rlp",
+          deliveryLocation: "obra",
+          status: "awaiting_authorization",
+          issuedAt: brt(2026, 3, 10) + i,
+          createdAt: brt(2026, 3, 10),
+          createdByUserId: user._id,
+        } as never);
+      }
+    });
+    const result = await buyer.query(api.purchaseOrders.list, {
+      projectId: ids.p1779,
+      view: "overdue_delivery",
+      now: brt(2026, 6, 1),
+    });
+    expect(result).toEqual({ orders: [], complete: false });
+  });
+});
+
+describe("purchaseOrders: quarta revisão", () => {
+  async function pdfInStorage(t: Awaited<ReturnType<typeof seed>>["t"]) {
+    return await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+      await ctx.db.patch("_storage" as never, id as never, { contentType: "application/pdf" } as never);
+      return id;
+    });
+  }
+
+  test("o PDF da OC não vira arquivo de levantamento, nem o arquivo de levantamento vira PDF", async () => {
+    const { t, buyer, admin } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    const ocPdf = await pdfInStorage(t);
+    await buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId: ocPdf });
+    await expect(
+      admin.mutation(api.takeoffWorkspaces.create, { name: "Lev", projectStorageId: ocPdf })
+    ).rejects.toThrow(/PDF da OC 26\.37838CO: envie o arquivo do levantamento à parte/);
+
+    const projectFile = await pdfInStorage(t);
+    await admin.mutation(api.takeoffWorkspaces.create, { name: "Lev", projectStorageId: projectFile });
+    await expect(
+      buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId: projectFile })
+    ).rejects.toThrow(/arquivo do levantamento .{1,2}Lev/);
+  });
+
+  test("a reemissão fica na obra da OC original, também ao mudar de obra", async () => {
+    const { buyer, ids } = await seed();
+    const original = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    await expect(
+      buyer.mutation(api.purchaseOrders.upsert, {
+        ...baseOrder,
+        number: "26.37900CO",
+        projectLegacyNumber: 1766,
+        supersedesId: original.purchaseOrderId,
+      })
+    ).rejects.toThrow(/é de outra obra/);
+
+    const replacement = await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      number: "26.37900CO",
+      supersedesId: original.purchaseOrderId,
+    });
+    await expect(
+      buyer.mutation(api.purchaseOrders.update, {
+        purchaseOrderId: original.purchaseOrderId,
+        projectId: ids.p1766,
+      })
+    ).rejects.toThrow(/26\.37900CO é reemissão desta/);
+    await expect(
+      buyer.mutation(api.purchaseOrders.update, {
+        purchaseOrderId: replacement.purchaseOrderId,
+        projectId: ids.p1766,
+      })
+    ).rejects.toThrow(/é de outra obra/);
+  });
+
+  test("a cadeia de reemissões longa demais é recusada já na criação", async () => {
+    const { buyer } = await seed();
+    let previous = (await buyer.mutation(api.purchaseOrders.upsert, baseOrder)).purchaseOrderId;
+    for (let i = 1; i <= 50; i++) {
+      previous = (
+        await buyer.mutation(api.purchaseOrders.upsert, {
+          ...baseOrder,
+          number: `26.${String(38000 + i)}CO`,
+          supersedesId: previous,
+        })
+      ).purchaseOrderId;
+    }
+    await expect(
+      buyer.mutation(api.purchaseOrders.upsert, {
+        ...baseOrder,
+        number: "26.38100CO",
+        supersedesId: previous,
+      })
+    ).rejects.toThrow(/cadeia de reemissões desta OC é longa demais/);
+    // A última da cadeia aceita continua editável.
+    await buyer.mutation(api.purchaseOrders.update, {
+      purchaseOrderId: previous,
+      notes: "conferida",
+    });
+  });
+
+  test("a carga em lote não muda a OC de 2027 mesmo quando o item traz uma data anterior", async () => {
+    const { t, buyer, ids } = await seed();
+    await t.run(async (ctx) => {
+      const user = (await ctx.db.query("users").first())!;
+      await ctx.db.insert("purchaseOrders", {
+        number: "27.00001CO",
+        sequence: 1,
+        projectId: ids.p1779,
+        supplierNameRaw: "Dufrio",
+        amountCents: 100,
+        billing: "rlp",
+        deliveryLocation: "obra",
+        status: "awaiting_authorization",
+        issuedAt: brt(2027, 1, 5),
+        createdAt: brt(2027, 1, 5),
+        createdByUserId: user._id,
+      } as never);
+    });
+    const [result] = await buyer.mutation(api.purchaseOrders.bulkUpsert, {
+      items: [{ ...baseOrder, number: "27.00001CO", notes: "da planilha" }],
+    });
+    expect(result).toMatchObject({ outcome: "error" });
+    expect(result!.message).toMatch(/A partir de 01\/01\/2027 a OC nasce no app/);
   });
 });

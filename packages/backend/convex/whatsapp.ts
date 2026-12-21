@@ -5,6 +5,7 @@ import { type ActionCtx, internalMutation, internalQuery } from "./_generated/se
 import { logAudit } from "./lib/audit";
 import { ruleViolation } from "./lib/domainErrors";
 import {
+  adminReadAction,
   atendimentosMarkReadAction,
   atendimentosQuery,
   atendimentosReadAction,
@@ -40,6 +41,7 @@ import {
   messagesResultValidator,
   metricsResultValidator,
   projectOptionValidator,
+  chatwootInboxValidator,
   chatwootMessageValidator,
 } from "./model/whatsapp/validators";
 
@@ -56,13 +58,25 @@ function chatwootFailureMessage(error: unknown, fallback: string) {
 
 export const viewer = internalQuery({
   args: {},
-  returns: v.object({ email: v.union(v.string(), v.null()), allInboxes: v.boolean() }),
+  returns: v.object({
+    email: v.union(v.string(), v.null()),
+    allInboxes: v.boolean(),
+    inboxId: v.optional(v.number()),
+  }),
   handler: async (ctx) => inboxViewer(await requireUser(ctx)),
 });
 
 async function scopeOf(ctx: ActionCtx): Promise<InboxScope> {
   return await resolveInboxScope(await ctx.runQuery(internal.whatsapp.viewer, {}));
 }
+
+// Configurações → Usuários precisa listar as opções mesmo quando o administrador
+// restringiu o próprio atendimento. Nenhuma conversa é retornada aqui.
+export const listInboxOptions = adminReadAction({
+  args: {},
+  returns: v.array(chatwootInboxValidator),
+  handler: async () => await listInboxes(),
+});
 
 export const listAccountInboxes = atendimentosReadAction({
   args: {},

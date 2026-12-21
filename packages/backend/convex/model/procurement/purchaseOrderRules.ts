@@ -20,6 +20,12 @@ import { isProjectArchived } from "../engineering/projects";
 
 const MAX_TEXT = 500;
 const MAX_NOTES = 4000;
+/**
+ * Quantas OCs podem apontar para a mesma em supersedesId. Com o teto, ler as
+ * substitutas de uma OC (por exemplo, para saber se ela foi reemitida) é
+ * sempre completo.
+ */
+export const MAX_REPLACEMENTS_PER_ORDER = 20;
 
 /** O número da OC normalizado ("26.37838co" → "26.37838CO"), ou recusa. */
 export function readPurchaseOrderNumber(raw: string): {
