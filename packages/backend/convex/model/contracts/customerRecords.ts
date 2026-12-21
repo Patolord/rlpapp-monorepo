@@ -141,11 +141,12 @@ export async function listCustomers(
   }
   if (input.search?.trim()) {
     const term = normalizeText(input.search);
+    const digits = term.replace(/\D/g, "");
     customers = customers.filter(
       (c) =>
         c.nameNormalized.includes(term) ||
         (c.legalName && normalizeText(c.legalName).includes(term)) ||
-        (c.taxIdNormalized && c.taxIdNormalized.includes(term.replace(/\D/g, "")))
+        (digits && c.taxIdNormalized?.includes(digits))
     );
   }
   return customers.map(toCustomerRow);

@@ -12,6 +12,7 @@ export const chatwootSenderValidator = v.object({
   name: v.union(v.string(), v.null()),
   phoneNumber: v.union(v.string(), v.null()),
   email: v.union(v.string(), v.null()),
+  company: v.union(v.string(), v.null()),
   thumbnail: v.union(v.string(), v.null()),
 });
 
@@ -122,6 +123,9 @@ export const customerSummaryValidator = v.object({
   taxId: v.union(v.string(), v.null()),
   address: v.union(v.string(), v.null()),
   notes: v.union(v.string(), v.null()),
+  matchedContactId: v.union(v.id("customerContacts"), v.null()),
+  matchedContactRole: v.union(v.string(), v.null()),
+  matchedContactEmail: v.union(v.string(), v.null()),
   matchedContactName: v.union(v.string(), v.null()),
   matchedContactPhone: v.union(v.string(), v.null()),
 });
@@ -199,6 +203,7 @@ export const projectHistoryValidator = v.object({
 export const conversationLinkValidator = v.object({
   _id: v.id("whatsappConversationLinks"),
   chatwootConversationId: v.number(),
+  budgetCardId: v.union(v.id("budgetCards"), v.null()),
   chatwootContactId: v.union(v.number(), v.null()),
   phoneNormalized: v.union(v.string(), v.null()),
   customerId: v.union(v.id("customers"), v.null()),
