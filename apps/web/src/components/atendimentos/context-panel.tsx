@@ -1,27 +1,23 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { formatCurrency, formatDate } from "@rlpapp/shared";
-import {
-  CONTRACT_DIRECTION_LABELS,
-  INVENTORY_REQUEST_STATUS_LABELS,
-  MEDICAO_STATUS_LABELS,
-  PROJECT_STATUS_LABELS,
-  TAKEOFF_STATUS_LABELS,
-} from "@rlpapp/shared/whatsapp/labels";
+import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { Link } from "@tanstack/react-router";
 import { useAction, useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
-import { Building2, Link2Off, Search, X } from "lucide-react";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { Building2, Link2Off, Pencil, Search, UserRoundPlus, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 
+import { CustomerSearch } from "@/components/backoffice/clientes/customer-search";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getErrorMessage } from "@/lib/errors";
+import { useCan } from "@/hooks/use-can";
+import { getErrorMessage, runWithToast } from "@/lib/errors";
 import { OBRA_DETAIL_PATH, obraDetailParams } from "@/lib/engenharia/obra-paths";
 
 import { ContactAvatar } from "./contact-avatar";
+import { ContactEditor, type ContactEditorMode } from "./contact-editor";
+import { ConversationBudgets } from "./conversation-budgets";
+import { ProjectDossier } from "./project-dossier";
 
 type Conversation = FunctionReturnType<
   typeof api.whatsapp.listAccountConversations
@@ -31,12 +27,19 @@ type Context = FunctionReturnType<typeof api.whatsapp.getContext> | undefined;
 export function ContextPanel({
   conversation,
   canWrite,
+  sendEnabled,
   onClose,
 }: {
   conversation: Conversation;
   canWrite: boolean;
+  sendEnabled: boolean;
   onClose: () => void;
 }) {
+  const canEditContacts = useCan("cadastros.write") && canWrite;
+  const canEditChatwoot = useCan("atendimentos.contatos") && sendEnabled;
+  const canSeeBudgets = useCan("orcamentos.quadro.read");
+  const [editor, setEditor] = useState<ContactEditorMode | null>(null);
+  const [busy, setBusy] = useState(false);
   const linkConversation = useAction(api.whatsapp.link);
   const unlinkConversation = useAction(api.whatsapp.unlink);
   const getContext = useAction(api.whatsapp.getContext);
@@ -48,6 +51,7 @@ export function ContextPanel({
 
   // A action confirma a linha no Chatwoot. Atualiza ao vincular e enquanto o painel estiver aberto.
   useEffect(() => {
+    if (editor) return;
     let cancelled = false;
     let timer: number;
     async function refresh() {
@@ -70,7 +74,7 @@ export function ContextPanel({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [chatwootConversationId, getContext, revision]);
+  }, [chatwootConversationId, editor, getContext, revision]);
 
   const canSeeProjects = context?.access.projects ?? false;
   const obras = useQuery(
@@ -87,31 +91,48 @@ export function ContextPanel({
     return [...fromCustomer, ...extra].filter((obra) => obra._id !== linkedProjectId);
   }, [context?.projects, linkedProjectId, obras]);
 
-  async function bindProject(projectId: Id<"projects">) {
-    try {
-      await linkConversation({
-        chatwootConversationId,
-        customerId: context?.customer?._id,
-        projectId,
-      });
-      setRevision((value) => value + 1);
-      toast.success("Obra vinculada à conversa.");
+  function refreshPanel() {
+    setEditor(null);
+    setRevision((value) => value + 1);
+  }
+
+  async function changeLink(
+    fields: Omit<FunctionArgs<typeof api.whatsapp.link>, "chatwootConversationId"> | null,
+    message: string
+  ) {
+    if (busy) return false;
+    setBusy(true);
+    const ok = await runWithToast(
+      () =>
+        fields
+          ? linkConversation({ chatwootConversationId, ...fields })
+          : unlinkConversation({ chatwootConversationId }),
+      message,
+      "Não foi possível alterar o vínculo."
+    );
+    setBusy(false);
+    if (ok) {
+      refreshPanel();
       setSearch("");
-    } catch (error) {
-      toast.error(getErrorMessage(error, "Não foi possível vincular a obra."));
     }
+    return ok;
   }
 
-  async function unbind() {
-    try {
-      await unlinkConversation({ chatwootConversationId });
-      setRevision((value) => value + 1);
-      toast.success("Vínculo removido: o cliente volta a ser identificado pelo telefone.");
-    } catch (error) {
-      toast.error(getErrorMessage(error, "Não foi possível desvincular."));
-    }
-  }
-
+  const sender = context?.sender ?? conversation.sender;
+  const link = context?.link;
+  const customerOnly = !linkedProjectId && !link?.budgetCardId;
+  const visibleCustomerId = context?.access.customerDetails ? context.customer?._id : undefined;
+  const contactForm =
+    context && editor ? (
+      <ContactEditor
+        key={editor}
+        mode={editor}
+        context={context}
+        conversationId={conversation.id}
+        onCancel={() => setEditor(null)}
+        onSaved={refreshPanel}
+      />
+    ) : null;
   const history = context?.history ?? null;
   const customer = context?.customer ?? null;
 
@@ -130,24 +151,38 @@ export function ContextPanel({
         <h2 className="text-base font-medium text-slate-900">Dados do contato</h2>
       </header>
       <div className="min-h-0 flex-1 space-y-2.5 overflow-auto pb-6">
-        <section className="flex flex-col items-center bg-white px-6 pt-7 pb-5 text-center">
+        <section className="flex flex-col items-center gap-3 bg-white px-6 py-5 text-center [overflow-wrap:anywhere]">
           <ContactAvatar
-            name={conversation.sender.name}
-            thumbnail={conversation.sender.thumbnail}
-            seed={conversation.sender.id}
-            className="size-[120px] text-[40px]"
+            name={sender.name}
+            thumbnail={sender.thumbnail}
+            seed={sender.id}
+            className="size-20 text-2xl"
           />
-          <p className="mt-4 text-xl text-slate-900">
-            {conversation.sender.name ?? conversation.sender.phoneNumber ?? "Sem nome"}
-          </p>
-          <p className="mt-0.5 text-[15px] text-slate-500">
-            {conversation.sender.phoneNumber ?? "Sem telefone"}
-          </p>
+          <div className="max-w-full space-y-0.5 text-sm text-slate-600">
+            <p className="text-lg font-medium text-slate-900">{sender.name ?? "Sem nome"}</p>
+            {sender.company ? <p className="font-medium">{sender.company}</p> : null}
+            <p>{sender.phoneNumber ?? "Sem telefone"}</p>
+            {sender.email ? <p>{sender.email}</p> : null}
+          </div>
+          {editor === "chatwoot" ? (
+            contactForm
+          ) : canEditChatwoot && context && sender.id != null ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy || !!editor}
+              onClick={() => setEditor("chatwoot")}
+            >
+              <Pencil /> Editar no Chatwoot
+            </Button>
+          ) : null}
         </section>
 
         <PanelSection title="Cliente no rlpapp">
           {contextError ? (
-            <p role="alert" className="text-sm text-rose-700">{contextError}</p>
+            <p role="alert" className="text-sm text-rose-700">
+              {contextError}
+            </p>
           ) : context === undefined ? (
             <p className="text-sm text-muted-foreground">Buscando cliente...</p>
           ) : customer ? (
@@ -161,21 +196,35 @@ export function ContextPanel({
               {customer.legalName ? (
                 <p className="text-xs text-slate-500">{customer.legalName}</p>
               ) : null}
-              {context.access.customerDetails ? (
+              {context.access.customerDetails && (customer.phone || customer.email) ? (
                 <p className="mt-1 text-sm text-slate-600">
-                  {[customer.phone, customer.email].filter(Boolean).join(" · ") ||
-                    "Sem telefone/e-mail no cadastro"}
+                  {[customer.phone, customer.email].filter(Boolean).join(" · ")}
                 </p>
               ) : null}
-              {customer.address ? <p className="text-xs text-slate-500">{customer.address}</p> : null}
-              {customer.matchedContactName ? (
-                <p className="mt-1 text-xs text-slate-500">
-                  Contato do cadastro: {customer.matchedContactName}
-                  {customer.matchedContactPhone ? ` · ${customer.matchedContactPhone}` : ""}
-                </p>
+              {customer.address ? (
+                <p className="text-xs text-slate-500">{customer.address}</p>
               ) : null}
-              {context.projects.length > 0 ? (
-                <ul className="mt-2 space-y-1 border-t border-slate-100 pt-2">
+              {customer.matchedContactId ? (
+                <div className="mt-3 border-l-2 border-primary pl-3 text-sm text-slate-600 [overflow-wrap:anywhere]">
+                  <p className="text-xs text-slate-500">Contato identificado pelo telefone</p>
+                  <p className="font-medium text-slate-900">{customer.matchedContactName}</p>
+                  {customer.matchedContactRole ? <p>{customer.matchedContactRole}</p> : null}
+                  {customer.matchedContactEmail ? <p>{customer.matchedContactEmail}</p> : null}
+                  <p>{customer.matchedContactPhone}</p>
+                  {canEditContacts && !editor ? (
+                    <Button
+                      variant="link"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => setEditor("edit")}
+                    >
+                      <Pencil /> Editar contato
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+              {context.projects.length > 0 && !editor ? (
+                <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto border-t border-slate-100 pt-2">
                   {context.projects.map((obra) => (
                     <li key={obra._id} className="flex items-center justify-between gap-2 text-xs">
                       <Link
@@ -187,7 +236,9 @@ export function ContextPanel({
                         {obra.legacyNumber != null ? ` · nº ${obra.legacyNumber}` : ""}
                       </Link>
                       {obra.status ? (
-                        <Badge variant="muted">{PROJECT_STATUS_LABELS[obra.status] ?? obra.status}</Badge>
+                        <Badge variant="muted">
+                          {PROJECT_STATUS_LABELS[obra.status] ?? obra.status}
+                        </Badge>
                       ) : null}
                     </li>
                   ))}
@@ -195,18 +246,111 @@ export function ContextPanel({
               ) : null}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Nenhum cliente com este telefone.
-              {context.access.projects ? " Vincule uma obra para associar o cadastro." : ""}
-            </p>
+            <p className="text-sm text-muted-foreground">Nenhum cliente com este telefone.</p>
           )}
+          {context && !editor && customer ? (
+            <p className="text-xs text-slate-500">
+              {link?.customerId
+                ? "Cliente vinculado a esta conversa."
+                : context.matchKind === "contact"
+                  ? "Sugerido por outra conversa."
+                  : "Identificado pelo telefone."}
+            </p>
+          ) : null}
+          {editor && editor !== "chatwoot" ? contactForm : null}
+          {context && canWrite && !editor ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1 empty:hidden">
+                {customer && !link?.customerId && context.access.customerDetails ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void changeLink({ customerId: customer._id }, "Cliente vinculado.")
+                    }
+                  >
+                    Vincular cliente
+                  </Button>
+                ) : null}
+                {customer && !customer.matchedContactId && canEditContacts && sender.phoneNumber ? (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => setEditor("add")}
+                  >
+                    <UserRoundPlus /> Cadastrar contato
+                  </Button>
+                ) : null}
+                {link?.customerId && customerOnly ? (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void changeLink(null, "Vínculo com o cliente removido.")}
+                  >
+                    <Link2Off /> Desvincular cliente
+                  </Button>
+                ) : null}
+              </div>
+              {context.access.customerDetails && (customerOnly || !link?.customerId) ? (
+                <>
+                  <CustomerSearch
+                    key={link?.customerId}
+                    disabled={busy}
+                    onSelect={(row) =>
+                      void changeLink({ customerId: row._id }, "Cliente vinculado.")
+                    }
+                  />
+                  {canEditContacts && sender.phoneNumber ? (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setEditor("new")}
+                    >
+                      <UserRoundPlus /> Novo cliente
+                    </Button>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </PanelSection>
 
+        {context && canSeeBudgets ? (
+          <ConversationBudgets
+            context={context}
+            canWrite={canWrite && !editor}
+            busy={busy}
+            onChange={(budgetCardId) =>
+              changeLink(
+                !budgetCardId && !link?.customerId && !linkedProjectId
+                  ? null
+                  : { budgetCardId, customerId: budgetCardId ? visibleCustomerId : undefined },
+                budgetCardId ? "Orçamento vinculado." : "Orçamento desvinculado."
+              )
+            }
+          />
+        ) : null}
+
         <PanelSection
-          title="Obra vinculada"
+          title={history && !linkedProjectId ? "Obra sugerida" : "Obra vinculada"}
           action={
-            canWrite && linkedProjectId ? (
-              <Button variant="ghost" size="sm" className="-my-1" onClick={() => void unbind()}>
+            canWrite && !editor && linkedProjectId ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-my-1"
+                disabled={busy}
+                onClick={() =>
+                  void changeLink(
+                    link?.customerId || link?.budgetCardId ? { projectId: null } : null,
+                    "Obra desvinculada."
+                  )
+                }
+              >
                 <Link2Off />
                 Desvincular
               </Button>
@@ -246,7 +390,7 @@ export function ContextPanel({
             <p className="text-sm text-muted-foreground">Nenhuma obra vinculada a esta conversa.</p>
           )}
 
-          {canWrite && canSeeProjects ? (
+          {canWrite && !editor && canSeeProjects ? (
             <div className="space-y-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-400" />
@@ -263,7 +407,13 @@ export function ContextPanel({
                     <li key={obra._id}>
                       <button
                         type="button"
-                        onClick={() => void bindProject(obra._id)}
+                        disabled={busy}
+                        onClick={() =>
+                          void changeLink(
+                            { projectId: obra._id, customerId: visibleCustomerId },
+                            "Obra vinculada à conversa."
+                          )
+                        }
                         className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-[#f4f6fa]"
                       >
                         <span className="font-medium">{obra.name}</span>
@@ -297,7 +447,7 @@ function PanelSection({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-2 bg-white px-6 py-4">
+    <section className="space-y-2 bg-white px-6 py-4 [overflow-wrap:anywhere]">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm text-slate-500">{title}</h3>
         {action}
@@ -309,137 +459,7 @@ function PanelSection({
 
 function linkOrigin(context: Context) {
   if (context?.link?.projectId) return "Vinculada a esta conversa.";
-  if (context?.matchKind === "contact") return "Sugerida: vinculada em outra conversa deste contato.";
+  if (context?.matchKind === "contact")
+    return "Sugerida: vinculada em outra conversa deste contato.";
   return "Sugerida: única obra do cliente encontrado pelo telefone.";
-}
-
-function ProjectDossier({
-  history,
-}: {
-  history: NonNullable<NonNullable<Context>["history"]>;
-}) {
-  return (
-    <section className="space-y-4 bg-white px-6 py-4">
-      <h3 className="text-sm text-slate-500">Histórico da obra</h3>
-      {history.contractTotalCents !== null || history.paidTotalCents !== null ? (
-        <section className="grid grid-cols-2 gap-2">
-          {history.contractTotalCents !== null ? (
-            <Stat label="Contratos" value={formatCurrency(history.contractTotalCents)} />
-          ) : null}
-          {history.paidTotalCents !== null ? (
-            <Stat label="Medições pagas" value={formatCurrency(history.paidTotalCents)} />
-          ) : null}
-        </section>
-      ) : null}
-
-      {history.startDate || history.endDate ? (
-        <p className="text-xs text-slate-500">
-          {history.startDate ? `Início ${formatDate(history.startDate)}` : "Sem início"}
-          {history.endDate ? ` · Término ${formatDate(history.endDate)}` : ""}
-        </p>
-      ) : null}
-
-      <DossierList
-        title="Contratos"
-        empty="Nenhum contrato nesta obra."
-        items={history.contracts?.map((contract) => ({
-          id: contract._id,
-          title: contract.title,
-          meta: [
-            contract.contractNumber,
-            contract.direction ? CONTRACT_DIRECTION_LABELS[contract.direction] : null,
-            formatCurrency(contract.valueCents),
-            contract.signedAt ? formatDate(contract.signedAt) : null,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        })) ?? null}
-      />
-      <DossierList
-        title="Medições"
-        empty="Nenhuma medição."
-        items={history.medicoes?.map((row) => ({
-          id: row._id,
-          title: `Medição nº ${row.sequence}`,
-          meta: [
-            MEDICAO_STATUS_LABELS[row.status] ?? row.status,
-            formatCurrency(row.amountCents),
-            formatDate(row.referenceDate),
-          ].join(" · "),
-        })) ?? null}
-      />
-      <DossierList
-        title="Orçamentos (takeoffs)"
-        empty="Nenhum orçamento publicado."
-        items={history.takeoffs?.map((takeoff) => ({
-          id: takeoff._id,
-          title: takeoff.name,
-          meta: [
-            takeoff.status ? TAKEOFF_STATUS_LABELS[takeoff.status] ?? takeoff.status : null,
-            takeoff.totalCents != null ? formatCurrency(takeoff.totalCents) : null,
-            takeoff.publishedAt ? formatDate(takeoff.publishedAt) : null,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        })) ?? null}
-      />
-      <DossierList
-        title="Cotações recentes"
-        empty="Nenhuma cotação nesta obra."
-        items={history.quotes?.map((quote) => ({
-          id: quote._id,
-          title: quote.supplierName ?? quote.reference ?? "Proposta",
-          meta: formatDate(quote.receivedAt),
-        })) ?? null}
-      />
-      <DossierList
-        title="Pedidos de material"
-        empty="Nenhum pedido de obra."
-        items={history.requests?.map((request) => ({
-          id: request._id,
-          title: INVENTORY_REQUEST_STATUS_LABELS[request.status] ?? request.status,
-          meta: formatDate(request.createdAt),
-        })) ?? null}
-      />
-    </section>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-[#f0f3f8] px-3 py-2">
-      <p className="text-[11px] uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="text-sm font-semibold tabular-nums">{value}</p>
-    </div>
-  );
-}
-
-function DossierList({
-  title,
-  empty,
-  items,
-}: {
-  title: string;
-  empty: string;
-  /** null: o usuário não tem permissão para ver esta seção. */
-  items: { id: string; title: string; meta: string }[] | null;
-}) {
-  if (!items) return null;
-  return (
-    <section className="space-y-1.5">
-      <p className="text-[13px] font-medium text-slate-700">{title}</p>
-      {items.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{empty}</p>
-      ) : (
-        <ul className="space-y-1.5">
-          {items.map((item) => (
-            <li key={item.id} className="rounded-md bg-[#f4f6fa] px-2.5 py-1.5">
-              <p className="text-sm font-medium text-slate-800">{item.title}</p>
-              {item.meta ? <p className="text-[11px] text-slate-500">{item.meta}</p> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
 }

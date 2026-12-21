@@ -6,6 +6,7 @@ import { forbidden } from "../../lib/accessErrors";
 import { hasPermission, type Permission } from "../../lib/rbac";
 import { isProjectArchived } from "../engineering/projects";
 import {
+  findContactForCustomer,
   findCustomerByPhone,
   findLinkByContact,
   findLinkByConversation,
@@ -227,15 +228,18 @@ export async function getConversationContext(
       ? "contact"
       : "none";
   let customer: Doc<"customers"> | null = null;
-  let matchedContactName: string | null = null;
+  let matchedContact: Doc<"customerContacts"> | null = null;
   let matchedContactPhone: string | null = null;
 
+  const canSeeBudgets = hasPermission(user, "orcamentos.quadro.read");
+  const budgetCardId = canSeeBudgets ? link?.budgetCardId : undefined;
+  const budget = budgetCardId ? await ctx.db.get("budgetCards", budgetCardId) : null;
   const linkedProjectId = link?.projectId ?? inherited?.projectId;
   const linkedProject =
     linkedProjectId != null ? await ctx.db.get("projects", linkedProjectId) : null;
   // A obra pode ter mudado de cliente depois do vínculo; vale o cliente atual dela.
   const linkedCustomerId =
-    linkedProject?.customerId ?? link?.customerId ?? inherited?.customerId;
+    linkedProject?.customerId ?? budget?.customerId ?? link?.customerId ?? inherited?.customerId;
   if (linkedCustomerId) {
     customer = await ctx.db.get("customers", linkedCustomerId);
   }
@@ -244,20 +248,24 @@ export async function getConversationContext(
     const phoneMatch = await findCustomerByPhone(ctx, input.phone);
     if (phoneMatch) {
       customer = phoneMatch.customer;
-      matchedContactName = phoneMatch.contact?.name ?? null;
+      matchedContact = phoneMatch.contact;
       matchedContactPhone = phoneMatch.phone;
       if (matchKind === "none") matchKind = "phone";
     }
   }
 
   const canSeeCustomerDetails = hasPermission(user, "cadastros.read");
+  if (canSeeCustomerDetails && customer && input.phone && !matchedContact) {
+    matchedContact = await findContactForCustomer(ctx, customer._id, input.phone);
+    matchedContactPhone = matchedContact?.phone ?? matchedContactPhone;
+  }
   const canSeeProjects = hasPermission(user, "obras.read");
   const projects =
     customer && canSeeProjects ? await listProjectsForCustomer(ctx, customer._id) : [];
   const selected = !canSeeProjects
     ? null
     : (linkedProject ??
-      (linkedProjectId == null && projects.length === 1 ? (projects[0] ?? null) : null));
+      (!link && linkedProjectId == null && projects.length === 1 ? (projects[0] ?? null) : null));
 
   return {
     link: link
@@ -268,6 +276,7 @@ export async function getConversationContext(
           phoneNormalized:
             link.phoneNormalized ?? canonicalBrazilianPhone(input.phone ?? "") ?? null,
           customerId: link.customerId ?? null,
+          budgetCardId: budgetCardId ?? null,
           projectId: canSeeProjects ? (link.projectId ?? null) : null,
         }
       : null,
@@ -283,7 +292,10 @@ export async function getConversationContext(
                 taxId: customer.taxId ?? null,
                 address: customer.address ?? null,
                 notes: customer.notes ?? null,
-                matchedContactName,
+                matchedContactId: matchedContact?._id ?? null,
+                matchedContactName: matchedContact?.name ?? null,
+                matchedContactRole: matchedContact?.role ?? null,
+                matchedContactEmail: matchedContact?.email ?? null,
                 matchedContactPhone,
               }
             : {
@@ -293,6 +305,9 @@ export async function getConversationContext(
                 taxId: null,
                 address: null,
                 notes: null,
+                matchedContactId: null,
+                matchedContactRole: null,
+                matchedContactEmail: null,
                 matchedContactName: null,
                 matchedContactPhone: null,
               }),

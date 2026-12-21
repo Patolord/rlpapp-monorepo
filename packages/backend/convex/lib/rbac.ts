@@ -420,6 +420,7 @@ export const atendimentosMarkReadAction = permissionAction("atendimentos.read", 
 export const atendimentosReadAction = permissionAction("atendimentos.read", {
   writes: false,
 });
+export const atendimentosContactAction = permissionAction("atendimentos.contatos", { writes: true });
 export const atendimentosWriteAction = permissionAction("atendimentos.write", {
   writes: true,
 });

@@ -14,7 +14,7 @@ export function chatwootError(code: ChatwootErrorCode, message: string) {
 export type ChatwootConfig = {
   configured: boolean;
   /**
-   * `CHATWOOT_SEND_ENABLED=true` libera o que muda o Chatwoot (responder, marcar
+   * `CHATWOOT_SEND_ENABLED=true` libera o que muda o Chatwoot (editar contato, responder, marcar
    * como lida). Sem ela o ambiente só lê: dev, preview e staging não respondem
    * cliente de verdade nem mexem no "não lidas" de quem atende.
    */
@@ -105,6 +105,7 @@ export type ChatwootSender = {
   name: string | null;
   phoneNumber: string | null;
   email: string | null;
+  company: string | null;
   thumbnail: string | null;
 };
 
@@ -173,6 +174,7 @@ function parseSender(value: unknown): ChatwootSender {
     name: asString(row?.name),
     phoneNumber: asString(row?.phone_number) ?? asString(row?.identifier),
     email: asString(row?.email),
+    company: asString(asRecord(row?.additional_attributes)?.company_name),
     thumbnail: asString(row?.thumbnail),
   };
 }
@@ -514,4 +516,29 @@ export async function markConversationSeen(conversationId: number): Promise<bool
   if (!chatwootConfig().sendEnabled) return false;
   await chatwootFetch(`/conversations/${conversationId}/update_last_seen`, { method: "POST" });
   return true;
+}
+
+/** Altera somente os campos do perfil, preservando os demais atributos do contato. */
+export async function updateChatwootContact(
+  contactId: number,
+  fields: { name: string; email: string; company: string }
+) {
+  requireSendEnabled();
+  const path = `/contacts/${contactId}`;
+  const result = asRecord(await chatwootFetch(path));
+  const contact = asRecord(result?.payload) ?? result;
+  if (asNumber(contact?.id) !== contactId) {
+    throw chatwootError("CHATWOOT_ERROR", "O Chatwoot não devolveu o contato.");
+  }
+  await chatwootFetch(path, {
+    method: "PUT",
+    body: {
+      name: fields.name.trim(),
+      email: fields.email.trim() || null,
+      additional_attributes: {
+        ...asRecord(contact?.additional_attributes),
+        company_name: fields.company.trim(),
+      },
+    },
+  });
 }
