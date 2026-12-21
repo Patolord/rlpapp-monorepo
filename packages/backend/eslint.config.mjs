@@ -25,6 +25,7 @@ export const DOMAIN_DEPENDENCIES = {
   budgetBoard: [],
   sharepoint: [],
   fieldServices: ["engineering"],
+  whatsapp: ["engineering"],
 };
 
 export default [

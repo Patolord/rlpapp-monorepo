@@ -411,3 +411,13 @@ export const pontoReadAction = permissionAction("rh.ponto.read", { writes: false
 export const localizacaoEquipeQuery = permissionQuery("rh.ponto.localizacao");
 /** Bater o próprio ponto pelo app (dever pessoal, liberado por usuário). */
 export const registrarPontoMutation = permissionMutation("ponto.registrar");
+
+// WhatsApp / Atendimentos (Chatwoot)
+export const atendimentosQuery = permissionQuery("atendimentos.read");
+export const atendimentosMutation = permissionMutation("atendimentos.write");
+export const atendimentosReadAction = permissionAction("atendimentos.read", {
+  writes: false,
+});
+export const atendimentosWriteAction = permissionAction("atendimentos.write", {
+  writes: true,
+});

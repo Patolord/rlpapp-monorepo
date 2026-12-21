@@ -1,0 +1,348 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { api } from "../convex/_generated/api";
+import { setup, withUser } from "./helpers";
+
+const CHATWOOT = "https://chatwoot.upcraftcrew.com/api/v1/accounts/4";
+
+type Call = { url: string; method: string; body: string | null };
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function stubChatwoot(handler: (url: string, call: Call) => Response | undefined): Call[] {
+  const calls: Call[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    let body: string | null = null;
+    if (typeof init?.body === "string") body = init.body;
+    const call: Call = { url, method: init?.method ?? "GET", body };
+    calls.push(call);
+    return handler(url, call) ?? json({ error: "not found" }, 404);
+  });
+  return calls;
+}
+
+const conversationPayload = {
+  id: 101,
+  inbox_id: 16,
+  status: "open",
+  unread_count: 1,
+  created_at: 1_700_000_000,
+  last_activity_at: 1_700_000_100,
+  waiting_since: 1_700_000_090,
+  meta: {
+    sender: {
+      id: 55,
+      name: "Maria Silva",
+      phone_number: "+5511985782307",
+    },
+  },
+  messages: [
+    {
+      id: 9,
+      content: "Oi, e o prazo da obra?",
+      message_type: 0,
+      created_at: 1_700_000_090,
+      private: false,
+      attachments: [],
+    },
+  ],
+};
+
+beforeEach(() => {
+  process.env.CHATWOOT_API_TOKEN = "cw-test-token";
+  process.env.CHATWOOT_BASE_URL = "https://chatwoot.upcraftcrew.com";
+  process.env.CHATWOOT_ACCOUNT_ID = "4";
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env.CHATWOOT_API_TOKEN;
+  delete process.env.CHATWOOT_BASE_URL;
+  delete process.env.CHATWOOT_ACCOUNT_ID;
+});
+
+describe("WhatsApp / Chatwoot", () => {
+  test("sem token avisa e não quebra a listagem", async () => {
+    delete process.env.CHATWOOT_API_TOKEN;
+    const t = setup();
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    const status = await asEng.action(api.whatsapp.getStatus, {});
+    expect(status.configured).toBe(false);
+    expect(status.message).toMatch(/CHATWOOT_API_TOKEN/);
+    const list = await asEng.action(api.whatsapp.listAccountConversations, {});
+    expect(list.configured).toBe(false);
+    expect(list.conversations).toEqual([]);
+  });
+
+  test("lista caixas, conversas e mensagens da API", async () => {
+    const t = setup();
+    const calls = stubChatwoot((url) => {
+      if (url.startsWith(`${CHATWOOT}/inboxes`)) {
+        return json({
+          payload: [
+            {
+              id: 16,
+              name: "Rlp Engenharia WhatsApp",
+              channel_type: "Channel::Whatsapp",
+              phone_number: "+5511985782307",
+            },
+          ],
+        });
+      }
+      if (url.startsWith(`${CHATWOOT}/conversations/101/messages`)) {
+        return json({
+          payload: [
+            {
+              id: 9,
+              content: "Oi, e o prazo da obra?",
+              message_type: 0,
+              created_at: 1_700_000_090,
+              private: false,
+              attachments: [{ id: 1, file_type: "audio", data_url: "https://x/a.ogg" }],
+            },
+            {
+              id: 10,
+              content: "Vou verificar",
+              message_type: 1,
+              created_at: 1_700_000_120,
+              private: false,
+              attachments: [],
+            },
+          ],
+        });
+      }
+      if (url.startsWith(`${CHATWOOT}/conversations`)) {
+        return json({ data: { payload: [conversationPayload], meta: { all_count: 1 } } });
+      }
+      return undefined;
+    });
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    const inboxes = await asEng.action(api.whatsapp.listAccountInboxes, {});
+    expect(inboxes.inboxes[0]?.name).toBe("Rlp Engenharia WhatsApp");
+    const list = await asEng.action(api.whatsapp.listAccountConversations, { status: "open" });
+    expect(list.conversations[0]).toMatchObject({
+      id: 101,
+      inboxId: 16,
+      sender: { name: "Maria Silva", phoneNumber: "+5511985782307" },
+      lastMessage: { messageType: "incoming" },
+    });
+    const thread = await asEng.action(api.whatsapp.listAccountMessages, { conversationId: 101 });
+    expect(thread.messages).toHaveLength(2);
+    expect(thread.messages[0]?.attachments[0]?.fileType).toBe("audio");
+    expect(calls[0]?.url).toContain("/inboxes");
+  });
+
+  test("envia resposta e recusa técnico sem a permissão", async () => {
+    const t = setup();
+    stubChatwoot((url, call) => {
+      if (call.method === "POST" && url.includes("/messages")) {
+        expect(JSON.parse(call.body ?? "{}")).toMatchObject({
+          content: "Fechamos para amanhã",
+          message_type: "outgoing",
+        });
+        return json({
+          id: 11,
+          content: "Fechamos para amanhã",
+          message_type: 1,
+          created_at: 1_700_000_200,
+          private: false,
+          attachments: [],
+        });
+      }
+      return undefined;
+    });
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    const sent = await asEng.action(api.whatsapp.sendAccountMessage, {
+      conversationId: 101,
+      content: "Fechamos para amanhã",
+    });
+    expect(sent.content).toBe("Fechamos para amanhã");
+    const asQr = await withUser(t, { clerkId: "qr1", roles: ["qr_operator"] });
+    await expect(asQr.action(api.whatsapp.listAccountConversations, {})).rejects.toThrow(
+      "atendimentos do WhatsApp"
+    );
+  });
+
+  test("localiza cliente pelo telefone e vincula a obra", async () => {
+    const t = setup();
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    const { customerId, projectId } = await t.run(async (ctx) => {
+      const customerId = await ctx.db.insert("customers", {
+        name: "Maria Silva",
+        nameNormalized: "maria silva",
+        phone: "(11) 98578-2307",
+        active: true,
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("customerContacts", {
+        customerId,
+        name: "Maria",
+        phone: "1185782307",
+        createdAt: Date.now(),
+      });
+      const projectId = await ctx.db.insert("projects", {
+        name: "Edifício Aurora",
+        slug: "edificio-aurora",
+        customerId,
+        legacyNumber: 1823,
+        status: "in_progress",
+        floors: [],
+        createdAt: Date.now(),
+      });
+      return { customerId, projectId };
+    });
+
+    const found = await asEng.query(api.whatsapp.getContext, {
+      chatwootConversationId: 101,
+      chatwootContactId: 55,
+      phone: "+55 11 98578-2307",
+    });
+    expect(found.matchKind).toBe("phone");
+    expect(found.customer?._id).toBe(customerId);
+    expect(found.projects[0]?._id).toBe(projectId);
+
+    const linkId = await asEng.mutation(api.whatsapp.link, {
+      chatwootConversationId: 101,
+      chatwootContactId: 55,
+      phone: "+5511985782307",
+      projectId,
+    });
+    expect(linkId).toBeTruthy();
+    const linked = await asEng.query(api.whatsapp.getContext, {
+      chatwootConversationId: 101,
+      phone: "+5511985782307",
+    });
+    expect(linked.matchKind).toBe("link");
+    expect(linked.history?.project.name).toBe("Edifício Aurora");
+    expect(linked.history?.contractTotalCents).toBe(0);
+
+    const sameContact = await asEng.query(api.whatsapp.getContext, {
+      chatwootConversationId: 105,
+      chatwootContactId: 55,
+    });
+    expect(sameContact.matchKind).toBe("contact");
+    expect(sameContact.link).toBeNull();
+    expect(sameContact.history?.project._id).toBe(projectId);
+    await asEng.mutation(api.whatsapp.unlink, { chatwootConversationId: 105 });
+    const stillLinked = await asEng.query(api.whatsapp.getContext, { chatwootConversationId: 101 });
+    expect(stillLinked.link?.projectId).toBe(projectId);
+
+    await asEng.mutation(api.whatsapp.unlink, { chatwootConversationId: 101 });
+    const after = await asEng.query(api.whatsapp.getContext, {
+      chatwootConversationId: 101,
+      phone: "+5511985782307",
+    });
+    expect(after.link).toBeNull();
+    expect(after.matchKind).toBe("phone");
+  });
+
+  test("vincular a obra de outro cliente troca o cliente do vínculo", async () => {
+    const t = setup();
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    const { phoneCustomerId, otherCustomerId, otherProjectId } = await t.run(async (ctx) => {
+      const phoneCustomerId = await ctx.db.insert("customers", {
+        name: "Maria Silva",
+        nameNormalized: "maria silva",
+        phone: "11985782307",
+        active: true,
+        createdAt: Date.now(),
+      });
+      const otherCustomerId = await ctx.db.insert("customers", {
+        name: "Construtora Alfa",
+        nameNormalized: "construtora alfa",
+        active: true,
+        createdAt: Date.now(),
+      });
+      const otherProjectId = await ctx.db.insert("projects", {
+        name: "Torre Alfa",
+        slug: "torre-alfa",
+        customerId: otherCustomerId,
+        floors: [],
+        createdAt: Date.now(),
+      });
+      return { phoneCustomerId, otherCustomerId, otherProjectId };
+    });
+
+    await asEng.mutation(api.whatsapp.link, {
+      chatwootConversationId: 202,
+      phone: "+5511985782307",
+      customerId: phoneCustomerId,
+    });
+    const customerOnly = await asEng.query(api.whatsapp.getContext, {
+      chatwootConversationId: 202,
+    });
+    expect(customerOnly.customer?._id).toBe(phoneCustomerId);
+    expect(customerOnly.history).toBeNull();
+
+    await asEng.mutation(api.whatsapp.link, {
+      chatwootConversationId: 202,
+      projectId: otherProjectId,
+    });
+    const manual = await asEng.query(api.whatsapp.getContext, { chatwootConversationId: 202 });
+    expect(manual.link?.projectId).toBe(otherProjectId);
+    expect(manual.link?.phoneNormalized).toBe("5511985782307");
+    expect(manual.customer?._id).toBe(otherCustomerId);
+    expect(manual.history?.project._id).toBe(otherProjectId);
+  });
+
+  test("conta conversas abertas e aguardando retorno por linha", async () => {
+    const t = setup();
+    stubChatwoot((url) => {
+      if (url.startsWith(`${CHATWOOT}/inboxes`)) {
+        return json({
+          payload: [
+            { id: 16, name: "Rlp Engenharia WhatsApp" },
+            { id: 17, name: "Lilian Rlp Engenharia WhatsApp" },
+          ],
+        });
+      }
+      if (url.includes("status=open")) {
+        return json({
+          data: {
+            payload: [
+              conversationPayload,
+              { ...conversationPayload, id: 102, inbox_id: 17, waiting_since: null, messages: [] },
+            ],
+          },
+        });
+      }
+      if (url.includes("status=pending")) {
+        return json({ data: { payload: [{ ...conversationPayload, id: 103, status: "pending" }] } });
+      }
+      return undefined;
+    });
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    const metrics = await asEng.action(api.whatsapp.getMetrics, {});
+    expect(metrics).toMatchObject({ openCount: 2, waitingCount: 1, pendingCount: 1 });
+    expect(metrics.byInbox.find((row) => row.inboxId === 16)).toMatchObject({
+      openCount: 1,
+      waitingCount: 1,
+    });
+    expect(metrics.byInbox.find((row) => row.inboxId === 17)).toMatchObject({
+      inboxName: "Lilian Rlp Engenharia WhatsApp",
+      openCount: 1,
+      waitingCount: 0,
+    });
+  });
+
+  test("busca obras pelo nome", async () => {
+    const t = setup();
+    const asEng = await withUser(t, { clerkId: "eng1", roles: ["engenharia"] });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("projects", {
+        name: "Residencial Bosque",
+        slug: "residencial-bosque",
+        legacyNumber: 99,
+        floors: [],
+        createdAt: Date.now(),
+      });
+    });
+    const rows = await asEng.query(api.whatsapp.searchObras, { search: "bosque" });
+    expect(rows[0]?.name).toBe("Residencial Bosque");
+  });
+});

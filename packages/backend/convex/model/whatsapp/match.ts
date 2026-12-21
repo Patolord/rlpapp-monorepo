@@ -1,0 +1,80 @@
+import {
+  brazilianPhoneKeys,
+  canonicalBrazilianPhone,
+  phonesMatch,
+} from "@rlpapp/shared/whatsapp/phone";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+
+const MATCH_SCAN_LIMIT = 3000;
+
+export type PhoneMatch = {
+  customer: Doc<"customers">;
+  contact: Doc<"customerContacts"> | null;
+  phone: string;
+};
+
+export async function findLinkByConversation(
+  ctx: QueryCtx,
+  conversationId: number
+) {
+  return await ctx.db
+    .query("whatsappConversationLinks")
+    .withIndex("by_conversation", (q) => q.eq("chatwootConversationId", conversationId))
+    .unique();
+}
+
+export async function findLinkByContact(ctx: QueryCtx, contactId: number) {
+  return await ctx.db
+    .query("whatsappConversationLinks")
+    .withIndex("by_contact", (q) => q.eq("chatwootContactId", contactId))
+    .order("desc")
+    .first();
+}
+
+export async function findLinkByPhone(ctx: QueryCtx, phone: string) {
+  const canonical = canonicalBrazilianPhone(phone);
+  if (!canonical) return null;
+  return await ctx.db
+    .query("whatsappConversationLinks")
+    .withIndex("by_phone", (q) => q.eq("phoneNormalized", canonical))
+    .order("desc")
+    .first();
+}
+
+export async function findCustomerByPhone(
+  ctx: QueryCtx,
+  phone: string
+): Promise<PhoneMatch | null> {
+  const keys = new Set(brazilianPhoneKeys(phone));
+  if (keys.size === 0) return null;
+
+  const customers = await ctx.db.query("customers").take(MATCH_SCAN_LIMIT);
+  for (const customer of customers) {
+    if (customer.archivedAt || !customer.active) continue;
+    if (customer.phone && phonesMatch(customer.phone, phone)) {
+      return { customer, contact: null, phone: customer.phone };
+    }
+  }
+
+  const contacts = await ctx.db.query("customerContacts").take(MATCH_SCAN_LIMIT);
+  for (const contact of contacts) {
+    if (contact.active === false || !contact.phone) continue;
+    if (!phonesMatch(contact.phone, phone)) continue;
+    const customer = await ctx.db.get("customers", contact.customerId);
+    if (!customer || customer.archivedAt || !customer.active) continue;
+    return { customer, contact, phone: contact.phone };
+  }
+  return null;
+}
+
+export async function listProjectsForCustomer(
+  ctx: QueryCtx,
+  customerId: Id<"customers">
+) {
+  const projects = await ctx.db
+    .query("projects")
+    .withIndex("by_customer", (q) => q.eq("customerId", customerId))
+    .take(50);
+  return projects.filter((project) => project.archivedAt == null);
+}
