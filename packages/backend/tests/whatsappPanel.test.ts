@@ -304,3 +304,36 @@ test("busca de cliente ignora documentos sem relação com o nome e recusa telef
   ).rejects.toThrow(/telefone mudou/);
   expect((await eng.query(api.customers.get, { customerId }))?.contacts).toEqual([]);
 });
+
+test("desvincula obra e orçamento mesmo depois de cliente, obra ou card saírem do cadastro", async () => {
+  const t = setup();
+  const eng = await withUser(t, engineer);
+  const customerId = await eng.mutation(api.customers.create, { name: "Omini" });
+  const cardId = await eng.mutation(api.budgetBoard.create, {
+    customerId,
+    stage: "para_fazer",
+    title: "Dome Lapa",
+  });
+  const projectId = await t.run((ctx) =>
+    ctx.db.insert("projects", { name: "Dome Lapa", customerId, floors: [], createdAt: Date.now() })
+  );
+  await eng.action(api.whatsapp.link, { ...conversation, budgetCardId: cardId, projectId });
+  await t.run(async (ctx) => {
+    await ctx.db.patch("customers", customerId, { active: false, archivedAt: Date.now() });
+    await ctx.db.patch("projects", projectId, { archivedAt: Date.now() });
+    await ctx.db.delete("budgetCards", cardId);
+  });
+  await eng.action(api.whatsapp.link, { ...conversation, projectId: null });
+  await eng.action(api.whatsapp.link, { ...conversation, budgetCardId: null });
+  const { link } = await eng.action(api.whatsapp.getContext, conversation);
+  expect(link).toMatchObject({ customerId, projectId: null, budgetCardId: null });
+  for (const stale of [{ projectId }, { budgetCardId: cardId }]) {
+    await expect(eng.action(api.whatsapp.link, { ...conversation, ...stale })).rejects.toThrow(
+      /não encontrad/
+    );
+  }
+  await eng.action(api.whatsapp.unlink, conversation);
+  await expect(eng.action(api.whatsapp.link, { ...conversation, customerId })).rejects.toThrow(
+    /Cliente não encontrado/
+  );
+});

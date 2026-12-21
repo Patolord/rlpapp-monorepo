@@ -38,10 +38,14 @@ export async function linkConversation(
     throw forbidden("Vincular obra exige a permissão de ver obras.", "obras.read");
   }
   if (budgetCardId || existing?.budgetCardId) requirePermission(user, "orcamentos.quadro.read");
+  // Só o que está sendo escolhido agora é conferido: o que já estava no vínculo pode ter sido
+  // arquivado ou excluído depois, e isso não pode impedir de desvincular o resto.
   const project = projectId ? await ctx.db.get("projects", projectId) : null;
-  if (projectId && (!project || isProjectArchived(project))) throw notFound("Obra não encontrada");
+  if (input.projectId && (!project || isProjectArchived(project))) {
+    throw notFound("Obra não encontrada");
+  }
   const card = budgetCardId ? await ctx.db.get("budgetCards", budgetCardId) : null;
-  if (budgetCardId && !card) throw notFound("Orçamento não encontrado");
+  if (input.budgetCardId && !card) throw notFound("Orçamento não encontrado");
   if (card?.customerId && project?.customerId && card.customerId !== project.customerId) {
     throw ruleViolation("A obra e o orçamento pertencem a clientes diferentes.");
   }
@@ -60,10 +64,11 @@ export async function linkConversation(
     requirePermission(user, "cadastros.read");
   }
   const customerId = owner ?? input.customerId ?? existing?.customerId;
-  if (customerId) {
+  if (customerId && customerId !== existing?.customerId) {
     const customer = await ctx.db.get("customers", customerId);
-    if (!customer || customer.archivedAt || !customer.active)
+    if (!customer || customer.archivedAt || (!owner && !customer.active)) {
       throw notFound("Cliente não encontrado");
+    }
   }
   if (!customerId && !projectId && !budgetCardId) {
     throw ruleViolation("Escolha a obra, o cliente ou o orçamento a vincular à conversa.");

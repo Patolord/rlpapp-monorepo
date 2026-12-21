@@ -328,7 +328,7 @@ export function ContextPanel({
               changeLink(
                 !budgetCardId && !link?.customerId && !linkedProjectId
                   ? null
-                  : { budgetCardId, customerId: visibleCustomerId },
+                  : { budgetCardId, customerId: budgetCardId ? visibleCustomerId : undefined },
                 budgetCardId ? "Orçamento vinculado." : "Orçamento desvinculado."
               )
             }
