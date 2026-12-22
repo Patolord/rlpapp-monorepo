@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteRouteImport } from './routes/app/route'
+import { Route as AtendimentosRouteRouteImport } from './routes/atendimentos/route'
 import { Route as BackofficeRouteRouteImport } from './routes/backoffice/route'
 import { Route as ComprasRouteRouteImport } from './routes/compras/route'
 import { Route as ConfiguracoesRouteRouteImport } from './routes/configuracoes/route'
@@ -32,6 +33,7 @@ import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as SuporteRouteImport } from './routes/suporte'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AtendimentosIndexRouteImport } from './routes/atendimentos/index'
 import { Route as BackofficeIndexRouteImport } from './routes/backoffice/index'
 import { Route as ComprasIndexRouteImport } from './routes/compras/index'
 import { Route as ConfiguracoesIndexRouteImport } from './routes/configuracoes/index'
@@ -89,6 +91,8 @@ import { Route as RhFuncionariosIndexRouteImport } from './routes/rh/funcionario
 import { Route as RhPontoIndexRouteImport } from './routes/rh/ponto/index'
 import { Route as RhPontoConfiguracoesRouteImport } from './routes/rh/ponto/configuracoes'
 import { Route as RhPontoDiaRouteImport } from './routes/rh/ponto/dia'
+import { Route as RhPontoEspelhoRouteImport } from './routes/rh/ponto/espelho'
+import { Route as RhPontoHorariosRouteImport } from './routes/rh/ponto/horarios'
 import { Route as RhPontoMensalRouteImport } from './routes/rh/ponto/mensal'
 import { Route as TakeoffPainelAppRouteImport } from './routes/takeoff/_painel/app'
 import { Route as TakeoffPainelDutosRouteImport } from './routes/takeoff/_painel/dutos'
@@ -132,6 +136,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtendimentosRouteRoute = AtendimentosRouteRouteImport.update({
+  id: '/atendimentos',
+  path: '/atendimentos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BackofficeRouteRoute = BackofficeRouteRouteImport.update({
@@ -239,6 +248,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppRouteRoute,
+} as any)
+const AtendimentosIndexRoute = AtendimentosIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AtendimentosRouteRoute,
 } as any)
 const BackofficeIndexRoute = BackofficeIndexRouteImport.update({
   id: '/',
@@ -536,6 +550,16 @@ const RhPontoDiaRoute = RhPontoDiaRouteImport.update({
   path: '/dia',
   getParentRoute: () => RhPontoRouteRoute,
 } as any)
+const RhPontoEspelhoRoute = RhPontoEspelhoRouteImport.update({
+  id: '/espelho',
+  path: '/espelho',
+  getParentRoute: () => RhPontoRouteRoute,
+} as any)
+const RhPontoHorariosRoute = RhPontoHorariosRouteImport.update({
+  id: '/horarios',
+  path: '/horarios',
+  getParentRoute: () => RhPontoRouteRoute,
+} as any)
 const RhPontoMensalRoute = RhPontoMensalRouteImport.update({
   id: '/mensal',
   path: '/mensal',
@@ -737,6 +761,7 @@ const QrOperadorObrasObraSlugEtiquetaTokenRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteRouteWithChildren
+  '/atendimentos': typeof AtendimentosRouteRouteWithChildren
   '/backoffice': typeof BackofficeRouteRouteWithChildren
   '/compras': typeof ComprasRouteRouteWithChildren
   '/configuracoes': typeof ConfiguracoesRouteRouteWithChildren
@@ -779,6 +804,7 @@ export interface FileRoutesByFullPath {
   '/takeoff': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app/': typeof AppIndexRoute
+  '/atendimentos/': typeof AtendimentosIndexRoute
   '/backoffice/': typeof BackofficeIndexRoute
   '/compras/': typeof ComprasIndexRoute
   '/configuracoes/': typeof ConfiguracoesIndexRoute
@@ -800,6 +826,8 @@ export interface FileRoutesByFullPath {
   '/qr-operador/obras/$obraSlug': typeof QrOperadorObrasObraSlugRouteWithChildren
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
+  '/rh/ponto/espelho': typeof RhPontoEspelhoRoute
+  '/rh/ponto/horarios': typeof RhPontoHorariosRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
   '/takeoff/app': typeof TakeoffPainelAppRoute
   '/takeoff/dutos': typeof TakeoffPainelDutosRoute
@@ -882,6 +910,7 @@ export interface FileRoutesByTo {
   '/takeoff': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app': typeof AppIndexRoute
+  '/atendimentos': typeof AtendimentosIndexRoute
   '/backoffice': typeof BackofficeIndexRoute
   '/compras': typeof ComprasIndexRoute
   '/configuracoes': typeof ConfiguracoesIndexRoute
@@ -900,6 +929,8 @@ export interface FileRoutesByTo {
   '/qr-operador/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
+  '/rh/ponto/espelho': typeof RhPontoEspelhoRoute
+  '/rh/ponto/horarios': typeof RhPontoHorariosRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
   '/takeoff/app': typeof TakeoffPainelAppRoute
   '/takeoff/dutos': typeof TakeoffPainelDutosRoute
@@ -954,6 +985,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRouteRouteWithChildren
+  '/atendimentos': typeof AtendimentosRouteRouteWithChildren
   '/backoffice': typeof BackofficeRouteRouteWithChildren
   '/compras': typeof ComprasRouteRouteWithChildren
   '/configuracoes': typeof ConfiguracoesRouteRouteWithChildren
@@ -996,6 +1028,7 @@ export interface FileRoutesById {
   '/takeoff/_painel': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app/': typeof AppIndexRoute
+  '/atendimentos/': typeof AtendimentosIndexRoute
   '/backoffice/': typeof BackofficeIndexRoute
   '/compras/': typeof ComprasIndexRoute
   '/configuracoes/': typeof ConfiguracoesIndexRoute
@@ -1017,6 +1050,8 @@ export interface FileRoutesById {
   '/qr-operador_/obras/$obraSlug': typeof QrOperadorObrasObraSlugRouteWithChildren
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
+  '/rh/ponto/espelho': typeof RhPontoEspelhoRoute
+  '/rh/ponto/horarios': typeof RhPontoHorariosRoute
   '/rh/ponto/mensal': typeof RhPontoMensalRoute
   '/takeoff/_painel/app': typeof TakeoffPainelAppRoute
   '/takeoff/_painel/dutos': typeof TakeoffPainelDutosRoute
@@ -1072,6 +1107,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/app'
+    | '/atendimentos'
     | '/backoffice'
     | '/compras'
     | '/configuracoes'
@@ -1114,6 +1150,7 @@ export interface FileRouteTypes {
     | '/takeoff'
     | '/takeoff/conectar'
     | '/app/'
+    | '/atendimentos/'
     | '/backoffice/'
     | '/compras/'
     | '/configuracoes/'
@@ -1135,6 +1172,8 @@ export interface FileRouteTypes {
     | '/qr-operador/obras/$obraSlug'
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
+    | '/rh/ponto/espelho'
+    | '/rh/ponto/horarios'
     | '/rh/ponto/mensal'
     | '/takeoff/app'
     | '/takeoff/dutos'
@@ -1217,6 +1256,7 @@ export interface FileRouteTypes {
     | '/takeoff'
     | '/takeoff/conectar'
     | '/app'
+    | '/atendimentos'
     | '/backoffice'
     | '/compras'
     | '/configuracoes'
@@ -1235,6 +1275,8 @@ export interface FileRouteTypes {
     | '/qr-operador/estoque/$obraSlug'
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
+    | '/rh/ponto/espelho'
+    | '/rh/ponto/horarios'
     | '/rh/ponto/mensal'
     | '/takeoff/app'
     | '/takeoff/dutos'
@@ -1288,6 +1330,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/app'
+    | '/atendimentos'
     | '/backoffice'
     | '/compras'
     | '/configuracoes'
@@ -1330,6 +1373,7 @@ export interface FileRouteTypes {
     | '/takeoff/_painel'
     | '/takeoff/conectar'
     | '/app/'
+    | '/atendimentos/'
     | '/backoffice/'
     | '/compras/'
     | '/configuracoes/'
@@ -1351,6 +1395,8 @@ export interface FileRouteTypes {
     | '/qr-operador_/obras/$obraSlug'
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
+    | '/rh/ponto/espelho'
+    | '/rh/ponto/horarios'
     | '/rh/ponto/mensal'
     | '/takeoff/_painel/app'
     | '/takeoff/_painel/dutos'
@@ -1405,6 +1451,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRouteRoute: typeof AppRouteRouteWithChildren
+  AtendimentosRouteRoute: typeof AtendimentosRouteRouteWithChildren
   BackofficeRouteRoute: typeof BackofficeRouteRouteWithChildren
   ComprasRouteRoute: typeof ComprasRouteRouteWithChildren
   ConfiguracoesRouteRoute: typeof ConfiguracoesRouteRouteWithChildren
@@ -1453,6 +1500,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/atendimentos': {
+      id: '/atendimentos'
+      path: '/atendimentos'
+      fullPath: '/atendimentos'
+      preLoaderRoute: typeof AtendimentosRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/backoffice': {
@@ -1601,6 +1655,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRouteRoute
+    }
+    '/atendimentos/': {
+      id: '/atendimentos/'
+      path: '/'
+      fullPath: '/atendimentos/'
+      preLoaderRoute: typeof AtendimentosIndexRouteImport
+      parentRoute: typeof AtendimentosRouteRoute
     }
     '/backoffice/': {
       id: '/backoffice/'
@@ -2001,6 +2062,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RhPontoDiaRouteImport
       parentRoute: typeof RhPontoRouteRoute
     }
+    '/rh/ponto/espelho': {
+      id: '/rh/ponto/espelho'
+      path: '/espelho'
+      fullPath: '/rh/ponto/espelho'
+      preLoaderRoute: typeof RhPontoEspelhoRouteImport
+      parentRoute: typeof RhPontoRouteRoute
+    }
+    '/rh/ponto/horarios': {
+      id: '/rh/ponto/horarios'
+      path: '/horarios'
+      fullPath: '/rh/ponto/horarios'
+      preLoaderRoute: typeof RhPontoHorariosRouteImport
+      parentRoute: typeof RhPontoRouteRoute
+    }
     '/rh/ponto/mensal': {
       id: '/rh/ponto/mensal'
       path: '/mensal'
@@ -2253,6 +2328,17 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
   AppRouteRouteChildren,
 )
+
+interface AtendimentosRouteRouteChildren {
+  AtendimentosIndexRoute: typeof AtendimentosIndexRoute
+}
+
+const AtendimentosRouteRouteChildren: AtendimentosRouteRouteChildren = {
+  AtendimentosIndexRoute: AtendimentosIndexRoute,
+}
+
+const AtendimentosRouteRouteWithChildren =
+  AtendimentosRouteRoute._addFileChildren(AtendimentosRouteRouteChildren)
 
 interface BackofficeRouteRouteChildren {
   BackofficeIndexRoute: typeof BackofficeIndexRoute
@@ -2511,6 +2597,8 @@ const OrcamentosRouteRouteWithChildren = OrcamentosRouteRoute._addFileChildren(
 interface RhPontoRouteRouteChildren {
   RhPontoConfiguracoesRoute: typeof RhPontoConfiguracoesRoute
   RhPontoDiaRoute: typeof RhPontoDiaRoute
+  RhPontoEspelhoRoute: typeof RhPontoEspelhoRoute
+  RhPontoHorariosRoute: typeof RhPontoHorariosRoute
   RhPontoMensalRoute: typeof RhPontoMensalRoute
   RhPontoIndexRoute: typeof RhPontoIndexRoute
 }
@@ -2518,6 +2606,8 @@ interface RhPontoRouteRouteChildren {
 const RhPontoRouteRouteChildren: RhPontoRouteRouteChildren = {
   RhPontoConfiguracoesRoute: RhPontoConfiguracoesRoute,
   RhPontoDiaRoute: RhPontoDiaRoute,
+  RhPontoEspelhoRoute: RhPontoEspelhoRoute,
+  RhPontoHorariosRoute: RhPontoHorariosRoute,
   RhPontoMensalRoute: RhPontoMensalRoute,
   RhPontoIndexRoute: RhPontoIndexRoute,
 }
@@ -2596,6 +2686,7 @@ const QrOperadorObrasObraSlugRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRouteRoute: AppRouteRouteWithChildren,
+  AtendimentosRouteRoute: AtendimentosRouteRouteWithChildren,
   BackofficeRouteRoute: BackofficeRouteRouteWithChildren,
   ComprasRouteRoute: ComprasRouteRouteWithChildren,
   ConfiguracoesRouteRoute: ConfiguracoesRouteRouteWithChildren,

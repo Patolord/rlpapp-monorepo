@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { withLivePositions } from "@/lib/rh/live-location";
+import { withLivePositions, type LiveLocationRow } from "@/lib/rh/live-location";
 
 import { countByStatus, crewByObra, crewInService, isLocated, type CrewMember } from "./crew";
 
@@ -66,7 +66,7 @@ describe("isLocated", () => {
   it("entra no mapa quem bateu o ponto sem GPS mas tem posição em tempo real", () => {
     const merged = withLivePositions(crewInService(ROSTER), [
       {
-        userId: "Álvaro" as CrewMember["userId"],
+        userId: "Álvaro" as LiveLocationRow["userId"],
         latitude: -23.5,
         longitude: -46.6,
         accuracyMeters: null,

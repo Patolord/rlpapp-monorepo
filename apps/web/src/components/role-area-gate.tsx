@@ -30,7 +30,12 @@ export function RoleAreaGate({
 }) {
   const currentUser = useQuery(api.users.getCurrentUser);
   const navigate = useNavigate();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // A página montada, e não `state.location`: ao clicar num link, a location já
+  // é a do destino enquanto esta área continua na tela, e o acesso por página
+  // (`canOpenPage`) seria negado no meio da navegação, mandando para o início.
+  const pathname = useRouterState({
+    select: (state) => state.matches.at(-1)?.pathname ?? state.location.pathname,
+  });
 
   const areaAllowed =
     !!area &&

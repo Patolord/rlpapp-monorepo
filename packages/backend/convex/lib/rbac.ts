@@ -264,6 +264,18 @@ export const authedMutation = customMutation(
   customCtx(async (ctx) => ({ user: await requireUser(ctx) }))
 );
 
+/**
+ * Qualquer usuário autenticado e ativo, numa action (sem `ctx.db`, a checagem
+ * roda numa query interna sob a mesma identidade antes do handler).
+ */
+export const authedAction = customAction(
+  action,
+  customCtx(async (ctx) => {
+    await ctx.runQuery(internal.users.assertSignedIn, {});
+    return {};
+  })
+);
+
 /** Roles internas (exclui qr_operator). */
 export const staffQuery = customQuery(
   query,
@@ -286,6 +298,7 @@ export const staffMutation = customMutation(
 
 // Administração
 export const adminQuery = permissionQuery("admin.manage");
+export const adminReadAction = permissionAction("admin.manage", { writes: false });
 export const adminMutation = permissionMutation("admin.manage");
 
 // Engenharia: obras (prédio, sistemas, equipamentos, QR codes, relatórios)
@@ -393,11 +406,29 @@ export const inventoryRulesMutation = permissionMutation("estoque.rules");
 // Recursos humanos
 export const funcionariosQuery = permissionQuery("rh.funcionarios.read");
 export const funcionariosMutation = permissionMutation("rh.funcionarios.write");
+/** Criar o login de um funcionário e ligar a ficha a um usuário. */
+export const funcionariosLoginQuery = permissionQuery("rh.funcionarios.login");
+export const funcionariosLoginMutation = permissionMutation("rh.funcionarios.login");
+export const funcionariosLoginAction = permissionAction("rh.funcionarios.login", { writes: true });
 export const folhaQuery = permissionQuery("rh.folha.read");
 export const folhaMutation = permissionMutation("rh.folha.write");
 export const pontoQuery = permissionQuery("rh.ponto.read");
 export const pontoMutation = permissionMutation("rh.ponto.write");
+/** Arquivos fiscais assinados (AFD, AEJ) e o certificado de assinatura do REP-P. */
+export const pontoReadAction = permissionAction("rh.ponto.read", { writes: false });
 /** Mapa com a última posição de quem está em serviço. */
 export const localizacaoEquipeQuery = permissionQuery("rh.ponto.localizacao");
 /** Bater o próprio ponto pelo app (dever pessoal, liberado por usuário). */
 export const registrarPontoMutation = permissionMutation("ponto.registrar");
+
+// WhatsApp / Atendimentos (Chatwoot)
+export const atendimentosQuery = permissionQuery("atendimentos.read");
+// Ler a conversa atualiza o Chatwoot. Tokens somente-leitura não podem fazer esse POST.
+export const atendimentosMarkReadAction = permissionAction("atendimentos.read", { writes: true });
+export const atendimentosReadAction = permissionAction("atendimentos.read", {
+  writes: false,
+});
+export const atendimentosContactAction = permissionAction("atendimentos.contatos", { writes: true });
+export const atendimentosWriteAction = permissionAction("atendimentos.write", {
+  writes: true,
+});

@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import {
-  dueReminderKinds,
-  sendDueTimeClockReminders,
-} from "../convex/model/hr/timeClockReminders";
+import { sendDueTimeClockReminders } from "../convex/model/hr/timeClockReminders";
 import { setup, withUser } from "./helpers";
 
 // Segunda-feira, 23/11/2026, em Brasília (UTC-3).
@@ -62,36 +59,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-});
-
-describe("lembretes do ponto: regra", () => {
-  const settings = {
-    entryReminderTime: "08:00",
-    exitReminderTime: "18:00",
-    reminderWeekdays: [1, 2, 3, 4, 5],
-  };
-  const none = { entrada: null, saida: null };
-
-  test("sai no horário e até 1 h depois, uma vez por dia", () => {
-    expect(dueReminderKinds(settings, none, brt(7, 55))).toEqual([]);
-    expect(dueReminderKinds(settings, none, brt(8, 0))).toEqual(["entrada"]);
-    expect(dueReminderKinds(settings, none, brt(8, 59))).toEqual(["entrada"]);
-    expect(dueReminderKinds(settings, none, brt(9, 0))).toEqual([]);
-    expect(dueReminderKinds(settings, { entrada: "2026-11-23", saida: null }, brt(8, 5))).toEqual([]);
-    expect(dueReminderKinds(settings, { entrada: "2026-11-22", saida: null }, brt(8, 5))).toEqual([
-      "entrada",
-    ]);
-    expect(dueReminderKinds(settings, none, brt(18, 5))).toEqual(["saida"]);
-  });
-
-  test("respeita os dias da semana e o lembrete desligado", () => {
-    // 22/11/2026 é domingo.
-    expect(dueReminderKinds(settings, none, brt(8, 5, 22))).toEqual([]);
-    expect(
-      dueReminderKinds({ ...settings, reminderWeekdays: [0] }, none, brt(8, 5, 22))
-    ).toEqual(["entrada"]);
-    expect(dueReminderKinds({ ...settings, entryReminderTime: null }, none, brt(8, 5))).toEqual([]);
-  });
 });
 
 describe("lembretes do ponto: envio", () => {

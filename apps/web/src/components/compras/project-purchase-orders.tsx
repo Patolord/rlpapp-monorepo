@@ -11,15 +11,18 @@ import { PurchaseOrdersTable } from "@/components/compras/purchase-orders-table"
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCan } from "@/hooks/use-can";
+import { useNow } from "@/hooks/use-now";
 
 /** Até onde a aba da obra lista (a maior obra tem poucas centenas de OCs). */
 const PROJECT_LIST_LIMIT = 500;
 
 /** As OCs da obra na aba Compras: resumo contra o contrato, tabela e emissão. */
 export function ProjectPurchaseOrders({ projectId }: { projectId: Id<"projects"> }) {
-  const orders = useQuery(api.purchaseOrders.list, { projectId, limit: PROJECT_LIST_LIMIT });
+  const result = useQuery(api.purchaseOrders.list, { projectId, limit: PROJECT_LIST_LIMIT });
+  const orders = result?.orders;
   const canWrite = useCan("compras.write");
-  const [now] = useState(() => Date.now());
+  // Renovado a cada minuto: a OC que passa do prazo com a tela aberta vira "atrasada".
+  const now = useNow();
   const [selectedId, setSelectedId] = useState<Id<"purchaseOrders"> | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -60,6 +63,12 @@ export function ProjectPurchaseOrders({ projectId }: { projectId: Id<"projects">
             now={now}
             onSelect={setSelectedId}
           />
+          {result && (!result.complete || result.orders.length >= PROJECT_LIST_LIMIT) ? (
+            <p className="border-t px-6 py-3 text-xs text-muted-foreground">
+              A lista mostra as OCs mais recentes da obra, não todas. Busque pelo número em Compras
+              → Ordens de compra para achar uma OC mais antiga.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 

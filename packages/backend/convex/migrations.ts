@@ -15,6 +15,8 @@ import {
   migrateQuoteProposalsToPurchaseOrders as migrateQuoteProposalsToOrders,
   migrationItemValidator,
 } from "./model/procurement/purchaseOrderMigration";
+import { components } from "./_generated/api";
+import { mutatePonto } from "./model/hr/ponto";
 
 /**
  * Backfill idempotente: cria, para cada obra que ainda não tem torres, uma
@@ -1026,34 +1028,65 @@ export const migrateUserAccess = internalMutation({
 });
 
 /**
- * Apaga o vínculo antigo `employees.userId` (o ponto agora é do próprio
- * usuário e nada lê esse campo). Idempotente e em lotes, continua sozinha até
- * o fim. Rodar uma vez após o deploy:
+ * Converte a jornada antiga do ponto (a da empresa e as próprias das pessoas)
+ * em horários com nome, de hoje em diante (Ponto → Horários). Os dias de
+ * trabalho são os dias dos lembretes (padrão segunda a sexta); os outros ficam
+ * de folga. As linhas antigas de `clockScheduleChanges` ficam: os dias
+ * anteriores continuam lidos pela jornada da época. Sem rodar, nada muda: a
+ * jornada antiga continua valendo até o RH escolher um horário. Idempotente.
+ * Rodar uma vez após o deploy:
  *
- *   npx convex run migrations:clearEmployeeUserLinks
- *
- * Depois disso `employees.userId` pode sair do schema.
+ *   npx convex run migrations:migrateWorkSchedules
  */
-export const clearEmployeeUserLinks = internalMutation({
-  args: { cursor: v.optional(v.union(v.string(), v.null())) },
-  returns: v.object({ cleared: v.number(), done: v.boolean() }),
+export const migrateWorkSchedules = internalMutation({
+  args: {},
+  returns: v.object({
+    created: v.number(),
+    companyMigrated: v.boolean(),
+    peopleMigrated: v.number(),
+  }),
+  handler: async (ctx) => await mutatePonto(ctx, components.ponto.migration.migrateWorkSchedules, {}),
+});
+
+/**
+ * Ponto vira REP-P (Portaria 671, Anexo IX): leva o que já existe para a ARP.
+ *
+ * 1. Grava o registro "2" do empregador (se a identificação já está em
+ *    Configurar) e a inclusão ("5") de quem bate ponto e tem CPF, com os NSR
+ *    seguintes aos das marcações que já existem (nenhum NSR muda).
+ * 2. Calcula o hash do registro "7" das marcações antigas, em ordem de NSR
+ *    desde o 1, com o CPF que o AFD já usava (histórico de CPFs), em lotes
+ *    agendados (`backfillPunchAfdHashes`). Marcações feitas enquanto ela
+ *    roda ficam com o hash "em cálculo" e entram no lote delas.
+ *
+ * Informe antes os CPFs que faltam (Ponto → Configurar → Quem bate ponto):
+ * a marcação antiga sem CPF fica com zeros no AFD para sempre. Idempotente.
+ * Rodar uma vez após o deploy:
+ *
+ *   npx convex run migrations:startRepRegistry
+ */
+export const startRepRegistry = internalMutation({
+  args: {},
+  returns: v.object({ employer: v.boolean(), people: v.number() }),
+  handler: async (ctx) => {
+    const state = await mutatePonto(ctx, components.ponto.migration.recordInitialArp, {});
+    await ctx.scheduler.runAfter(0, internal.migrations.backfillPunchAfdHashes, { afterNsr: 0 });
+    return state;
+  },
+});
+
+/** Um lote do passo 2 de `startRepRegistry`; agenda o seguinte. */
+export const backfillPunchAfdHashes = internalMutation({
+  args: { afterNsr: v.number() },
+  returns: v.object({ filled: v.number(), nextAfterNsr: v.union(v.number(), v.null()) }),
   handler: async (ctx, args) => {
-    const page = await ctx.db
-      .query("employees")
-      .paginate({ numItems: 200, cursor: args.cursor ?? null });
-    let cleared = 0;
-    for (const employee of page.page) {
-      if (employee.userId === undefined) continue;
-      await ctx.db.patch("employees", employee._id, { userId: undefined });
-      cleared += 1;
-    }
-    if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.migrations.clearEmployeeUserLinks, {
-        cursor: page.continueCursor,
+    const result = await mutatePonto(ctx, components.ponto.migration.backfillAfdHashes, args);
+    if (result.nextAfterNsr !== null) {
+      await ctx.scheduler.runAfter(0, internal.migrations.backfillPunchAfdHashes, {
+        afterNsr: result.nextAfterNsr,
       });
     }
-    console.log("clearEmployeeUserLinks", { cleared, done: page.isDone });
-    return { cleared, done: page.isDone };
+    return result;
   },
 });
 
@@ -1064,6 +1097,11 @@ export const clearEmployeeUserLinks = internalMutation({
  * o relatório (número, valor, NF, datas lidas das observações). Com
  * `dryRun: false` lança as OCs (upsert por número + obra: pode repetir) e, com
  * `deleteSource: true`, apaga a proposta e o preço "vb" de cada OC lançada.
+ * Só propostas cujas linhas são todas "vb" (sem material) viram OC: uma
+ * proposta com preços de material fica no histórico de preços.
+ *
+ * Lê 100 propostas por chamada: enquanto `isDone` vier false, chame de novo
+ * com `cursor` = `continueCursor` (com os mesmos `dryRun` e `deleteSource`).
  *
  *   npx convex run --prod migrations:migrateQuoteProposalsToPurchaseOrders \
  *     '{"legacyNumber":1779}' --identity '{"subject":"<clerkId de um admin>"}'
@@ -1073,16 +1111,20 @@ export const migrateQuoteProposalsToPurchaseOrders = adminMutation({
     legacyNumber: v.number(),
     dryRun: v.optional(v.boolean()),
     deleteSource: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
   },
   returns: v.object({
     projectId: v.id("projects"),
     items: v.array(migrationItemValidator),
+    continueCursor: v.string(),
+    isDone: v.boolean(),
   }),
   handler: async (ctx, args) => {
     return await migrateQuoteProposalsToOrders(ctx, ctx.user, {
       legacyNumber: args.legacyNumber,
       dryRun: args.dryRun ?? true,
       deleteSource: args.deleteSource ?? false,
+      cursor: args.cursor ?? null,
     });
   },
 });

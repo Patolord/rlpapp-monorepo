@@ -48,7 +48,7 @@ export class ClerkApiError extends Error {
 async function clerkRequest<T>(
   path: string,
   body?: Record<string, unknown>,
-  method: "GET" | "POST" | "PATCH" = "POST"
+  method: "GET" | "POST" | "PATCH" | "DELETE" = "POST"
 ): Promise<T> {
   const response = await fetch(`${CLERK_API}${path}`, {
     method,
@@ -92,6 +92,11 @@ export async function createClerkUser(args: {
     skip_password_checks: false,
   });
   return user.id;
+}
+
+/** Apaga uma conta do Clerk (desfaz um cadastro que não chegou ao banco). */
+export async function deleteClerkUser(clerkId: string): Promise<void> {
+  await clerkRequest<unknown>(`/users/${clerkId}`, undefined, "DELETE");
 }
 
 /**

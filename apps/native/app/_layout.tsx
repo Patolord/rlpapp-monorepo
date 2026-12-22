@@ -69,6 +69,7 @@ function StackLayout() {
       <Stack.Screen name="pendentes" options={{ headerShown: true }} />
       <Stack.Screen name="notificacoes" />
       <Stack.Screen name="minhas-marcacoes" />
+      <Stack.Screen name="espelho-ponto" />
       <Stack.Screen name="ponto-equipe" />
       <Stack.Screen name="funcionario/[employeeId]" />
       <Stack.Screen name="aprovacoes" />

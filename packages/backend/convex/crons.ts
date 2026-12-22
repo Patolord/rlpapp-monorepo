@@ -26,7 +26,7 @@ crons.cron(
 );
 
 // Segunda 11:00 UTC = 08:00 America/Sao_Paulo: conferência semanal das OCs
-// (aviso N20 para quem tem compras.write): paradas aguardando autorização,
+// (aviso N23 para quem tem compras.write): paradas aguardando autorização,
 // entregas atrasadas, sem NF, sem PDF e números em mais de uma obra. Só avisa
 // quando há algo a resolver.
 crons.cron(
@@ -42,6 +42,16 @@ crons.cron(
   "ponto: lembretes",
   "*/5 * * * *",
   internal.timeClockReminders.run,
+  {},
+);
+
+// Relógio do REP-P × Hora Legal Brasileira (Portaria 671, Anexo IX, item 2):
+// grava a diferença do relógio do servidor para a hora do Observatório
+// Nacional; o painel do ponto avisa o RH acima de 30 s ou com falhas seguidas.
+crons.interval(
+  "ponto: conferir hora legal",
+  { minutes: 60 },
+  internal.timeClockHoraLegal.check,
   {},
 );
 

@@ -245,24 +245,30 @@ call mutation '{
 
 `warnings` avisa sem impedir: o mesmo número em outra obra, entrega antes da emissão. A carga da
 planilha vai em lotes de até 100 com `purchaseOrders:bulkUpsert` (`{ "items": [...] }`, os mesmos
-campos), que só aceita OCs emitidas antes de 01/01/2027: dali em diante a OC nasce no app.
+campos), que só aceita OCs emitidas antes de 01/01/2027: dali em diante a OC nasce no app, e o
+lote também não altera uma OC já lançada com emissão a partir dessa data. A reemissão
+(`supersedesId`) fica na obra da OC original.
 Se o número da obra estiver em mais de uma obra, a OC é recusada: informe `projectId`.
 
 Recarregar uma OC que já existe nunca a faz voltar no fluxo: um `status` anterior ao atual é
 ignorado (com um aviso em `warnings`), e os dados só a avançam quando trazem algo novo (a NF,
-a data de entrega). Para voltar um passo, use `purchaseOrders:setStatus`.
+a data de entrega). Para voltar um passo, use `purchaseOrders:setStatus`. Voltar de faturada para
+entregue apaga a NF da OC: corrija também a planilha, senão a próxima carga traz a NF de volta
+(para a OC ela é um dado novo) e a OC volta a faturada.
 
 Depois, o status anda com `purchaseOrders:setStatus` (`at` = data do evento, `by` = quem
 autorizou ou recebeu, `invoiceNumber` ao faturar).
 
 **Autorizar** pede, além de `compras.write`, a permissão `compras.autorizar` ("Autorizar ordens
-de compra": diretoria e administração, ou ajuste individual em Configurações → Usuários; o acesso
-Compras emite, mas não autoriza). Sem ela, o dono do token recebe `FORBIDDEN` (403) com
+de compra": por padrão só a diretoria; os demais, administração inclusive, por ajuste individual
+em Configurações → Usuários; o acesso Compras emite, mas não autoriza). Sem ela, o dono do token recebe `FORBIDDEN` (403) com
 `permission: "compras.autorizar"` quando a escrita autoriza a OC: `setStatus` para `authorized`
 vindo de `draft` ou `awaiting_authorization`, e `create`, `update` ou `upsert` cujo resultado
 está autorizado (status `authorized` ou adiante, informado ou inferido, ou `authorizedAt` /
 `authorizedBy` preenchidos) numa OC que ainda não estava, ou que trocam a data ou o autor da
-autorização. Voltar de `delivered` para `authorized` só desfaz a entrega e não pede a permissão.
+autorização, ou que mudam o valor, o fornecedor ou a obra de uma OC já autorizada (sem a
+permissão, volte a OC para `awaiting_authorization`, edite e peça a autorização de novo), ou que
+levam a emissão de uma OC autorizada para 01/01/2027 em diante. Voltar de `delivered` para `authorized` só desfaz a entrega e não pede a permissão.
 
 Exceção da carga histórica: `upsert` e `bulkUpsert` de OCs emitidas antes de 01/01/2027 (antes e
 depois da escrita) não pedem `compras.autorizar`. Essas OCs foram autorizadas fora do app, na
@@ -272,7 +278,9 @@ funciona com o token de alguém de compras. Em `bulkUpsert`, a recusa de um item
 
 Para consultar: `purchaseOrders:list`
 (`projectId`, `status`, `number`, `view`: `awaiting_authorization`, `deliveries_week`,
-`without_invoice`, `overdue_delivery`, os dois últimos com `now`), `purchaseOrders:get`,
+`without_invoice`, `overdue_delivery`; `deliveries_week` e `overdue_delivery` pedem `now`;
+devolve `{ orders, complete }`, e `complete: false` quer dizer que a busca parou no limite de
+leitura e pode haver outras OCs: busque pelo número), `purchaseOrders:get`,
 `purchaseOrders:projectSummary` (contrato de material, comprado e saldo) e
 `purchaseOrders:reconciliation` (conferência semanal: paradas, atrasadas, sem NF, sem PDF,
 números em mais de uma obra).
@@ -290,15 +298,17 @@ Se o `setPdf` falhar, apague o arquivo enviado com `purchaseOrders:discardPdfUpl
 
 Quando a OC traz preço por material, as linhas podem entrar também como proposta com
 `"source": "purchase"`, para alimentar o histórico de preços. Não lance a OC só como proposta:
-uma linha "vb" com o total não é preço de material.
+uma linha "vb" com o total não é preço de material. O número da OC se repete entre obras, então
+`externalId` e `reference` levam também o número da obra: com só o número da OC, a proposta da
+segunda obra acharia a da primeira e a levaria para lá.
 
 ```bash
 call mutation '{
   "path": "quoteProposals:upsert",
   "args": {
-    "externalSource": "CO", "externalId": "26.37787",
+    "externalSource": "CO", "externalId": "1779/26.37787",
     "supplierId": "<id do fornecedor>", "projectId": "<id da obra>",
-    "receivedAt": 1781092800000, "reference": "26.37787CO",
+    "receivedAt": 1781092800000, "reference": "26.37787CO (obra 1779)",
     "source": "purchase", "paymentTerms": "28 ddl",
     "lines": [
       { "materialId": "<id do material>", "unitPriceCents": 12990, "unit": "m", "quantity": 120 },

@@ -1,4 +1,10 @@
 import {
+  BRAZIL_STATES,
+  EMPLOYMENT_TYPES,
+  EMPLOYMENT_TYPE_LABELS,
+  type EmploymentType,
+} from "@rlpapp/shared/rh/employeeDocuments";
+import {
   STAFF_GROUPS,
   STAFF_GROUP_DESCRIPTIONS,
   STAFF_GROUP_LABELS,
@@ -171,6 +177,7 @@ export function EmployeeFields({
           </div>
         </div>
       </div>
+      <EmployeeDocumentFields form={form} setForm={setForm} />
       <div>
         <p className="text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
           Padrões da folha
@@ -261,6 +268,116 @@ export function EmployeeFields({
             />
             Recebe cesta básica
           </label>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Sem valor nos selects (o Select não aceita valor vazio). */
+const NONE = "none";
+
+function EmployeeDocumentFields({
+  form,
+  setForm,
+}: {
+  form: EmployeeForm;
+  setForm: (form: EmployeeForm) => void;
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+        Documentos e vínculo
+      </p>
+      <div className="grid gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="employee-employment">Vínculo</Label>
+            <Select
+              value={form.employmentType || NONE}
+              onValueChange={(value) =>
+                setForm({
+                  ...form,
+                  employmentType: value === NONE ? "" : (value as EmploymentType),
+                })
+              }
+            >
+              <SelectTrigger id="employee-employment">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>Não informado (conta como CLT)</SelectItem>
+                {EMPLOYMENT_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {EMPLOYMENT_TYPE_LABELS[type]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Sócio e PJ ficam fora da folha mensal.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="employee-pis">PIS/PASEP</Label>
+            <Input
+              id="employee-pis"
+              inputMode="numeric"
+              placeholder="000.00000.00-0"
+              value={form.pis}
+              onChange={(event) => setForm({ ...form, pis: event.target.value })}
+            />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="employee-rg">RG</Label>
+          <Input
+            id="employee-rg"
+            value={form.rg}
+            onChange={(event) => setForm({ ...form, rg: event.target.value })}
+          />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[1fr_110px_100px]">
+          <div className="space-y-2">
+            <Label htmlFor="employee-ctps">CTPS</Label>
+            <Input
+              id="employee-ctps"
+              inputMode="numeric"
+              placeholder="Número"
+              value={form.ctpsNumber}
+              onChange={(event) => setForm({ ...form, ctpsNumber: event.target.value })}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="employee-ctps-series">Série</Label>
+            <Input
+              id="employee-ctps-series"
+              inputMode="numeric"
+              value={form.ctpsSeries}
+              onChange={(event) => setForm({ ...form, ctpsSeries: event.target.value })}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="employee-ctps-state">UF</Label>
+            <Select
+              value={form.ctpsState || NONE}
+              onValueChange={(value) =>
+                setForm({ ...form, ctpsState: value === NONE ? "" : String(value) })
+              }
+            >
+              <SelectTrigger id="employee-ctps-state">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>—</SelectItem>
+                {BRAZIL_STATES.map((state) => (
+                  <SelectItem key={state} value={state}>
+                    {state}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
     </div>

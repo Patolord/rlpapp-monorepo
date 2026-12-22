@@ -17,7 +17,9 @@ import {
 import { obraLinkSlug } from "@/lib/engenharia/obra-paths";
 import { cn } from "@/lib/utils";
 
-export type PurchaseOrderRow = FunctionReturnType<typeof api.purchaseOrders.list>[number];
+export type PurchaseOrderRow = FunctionReturnType<
+  typeof api.purchaseOrders.list
+>["orders"][number];
 
 /**
  * OCs em tabela. Clicar na linha (ou no número) abre o detalhe; com

@@ -4,6 +4,8 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { ExternalLink, FolderInput, Link2, Loader2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { CustomerSearch } from "@/components/backoffice/clientes/customer-search";
+import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -42,6 +44,7 @@ export type CardDialogTarget =
 interface FormState {
   title: string;
   client: string;
+  customerId: Id<"customers"> | null;
   prcNumber: string;
   stage: BudgetStage;
   assigneeIds: Set<Id<"users">>;
@@ -54,6 +57,7 @@ function initialForm(target: CardDialogTarget): FormState {
     return {
       title: "",
       client: "",
+      customerId: null,
       prcNumber: "",
       stage: target.stage,
       assigneeIds: new Set(),
@@ -65,6 +69,7 @@ function initialForm(target: CardDialogTarget): FormState {
   return {
     title: card.title,
     client: card.client ?? "",
+    customerId: card.customerId,
     prcNumber: card.prcNumber ?? "",
     stage: card.stage,
     assigneeIds: new Set(card.assignees.map((user) => user._id)),
@@ -88,6 +93,7 @@ export function BudgetCardDialog({
   orphans: FolderCheck["orphans"];
   onFoldersChanged: () => void;
 }) {
+  const canChooseCustomer = useCan("cadastros.read");
   const assignees = useQuery(api.budgetBoard.listAssignees, target ? {} : "skip");
   const create = useMutation(api.budgetBoard.create);
   const update = useMutation(api.budgetBoard.update);
@@ -133,6 +139,7 @@ export function BudgetCardDialog({
     const fields = {
       title: form.title,
       client: form.client || null,
+      customerId: canChooseCustomer ? form.customerId : undefined,
       prcNumber: form.prcNumber || null,
       assigneeIds: [...form.assigneeIds],
       dueDate: form.dueDate || null,
@@ -213,13 +220,36 @@ export function BudgetCardDialog({
         <div className="grid gap-4">
           <div className="grid gap-1.5">
             <Label htmlFor="card-client">Cliente</Label>
-            <Input
-              id="card-client"
-              value={form.client}
-              disabled={readOnly}
-              onChange={(event) => set("client", event.target.value)}
-              placeholder="Tegra Incorporadora"
-            />
+            {canChooseCustomer && !readOnly && !form.customerId ? (
+              <CustomerSearch
+                freeText={{
+                  id: "card-client",
+                  value: form.client,
+                  onChange: (name) => set("client", name),
+                }}
+                onSelect={(customer) =>
+                  setForm({ ...form, customerId: customer._id, client: customer.name })
+                }
+              />
+            ) : (
+              <Input
+                id="card-client"
+                value={form.client}
+                disabled={readOnly || !!form.customerId}
+                onChange={(event) => set("client", event.target.value)}
+                placeholder="Nome do cliente"
+              />
+            )}
+            {canChooseCustomer && !readOnly && form.customerId ? (
+              <Button
+                variant="link"
+                size="xs"
+                className="justify-self-start"
+                onClick={() => set("customerId", null)}
+              >
+                Remover vínculo com o cadastro
+              </Button>
+            ) : null}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="card-title">Obra</Label>

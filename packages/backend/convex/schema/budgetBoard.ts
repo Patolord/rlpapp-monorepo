@@ -21,6 +21,7 @@ export const budgetBoardTables = {
   budgetCards: defineTable({
     /** Obra ou descrição do orçamento. */
     title: v.string(),
+    customerId: v.optional(v.id("customers")),
     client: v.optional(v.string()),
     /** Número da proposta ("26.37108PRC"). */
     prcNumber: v.optional(v.string()),
@@ -44,6 +45,7 @@ export const budgetBoardTables = {
     createdAt: v.number(),
     updatedAt: v.number(),
   })
+    .index("by_customerId_and_stage", ["customerId", "stage"])
     .index("by_stage_and_position", ["stage", "position"])
     .index("by_folderItemId", ["folderItemId"]),
 };

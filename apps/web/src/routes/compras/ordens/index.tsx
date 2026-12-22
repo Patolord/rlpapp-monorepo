@@ -27,6 +27,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCan } from "@/hooks/use-can";
+import { useNow } from "@/hooks/use-now";
+import { useStableQuery } from "@/hooks/use-stable-query";
 import { cn } from "@/lib/utils";
 
 type OrdensCompraSearch = { fila?: QueueKey };
@@ -80,6 +82,11 @@ const QUEUES: {
   { key: "all", label: "Todas", empty: "Nenhuma OC com esses filtros." },
 ];
 
+/** A busca deste filtro parou no limite de leitura do servidor? */
+function isQueueIncomplete(overview: Overview | undefined, queue: QueueKey): boolean {
+  return queue !== "all" && (overview?.incomplete.includes(queue) ?? false);
+}
+
 function parseQueue(value: unknown): QueueKey | undefined {
   return QUEUES.find((q) => q.key === value)?.key;
 }
@@ -96,8 +103,8 @@ function OrdensCompraPage() {
 }
 
 function OrdensCompraContent() {
-  // Fixo enquanto a página está aberta: a assinatura não troca a cada render.
-  const [now] = useState(() => Date.now());
+  // Renovado a cada minuto: as filas de entrega acompanham o relógio com a tela aberta.
+  const now = useNow();
   const { fila } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queue: QueueKey = fila ?? "awaiting_authorization";
@@ -109,15 +116,21 @@ function OrdensCompraContent() {
   const canWrite = useCan("compras.write");
 
   const searchedNumber = parsePurchaseOrderNumber(search)?.number ?? null;
-  const overview = useQuery(api.purchaseOrders.overview, { now });
-  const orders = useQuery(
+  const overview = useStableQuery(api.purchaseOrders.overview, { now });
+  const queueResult = useStableQuery(
+    api.purchaseOrders.list,
+    !searchedNumber && queue !== "all" ? { view: queue, now, limit: LIST_LIMIT } : "skip"
+  );
+  const otherResult = useQuery(
     api.purchaseOrders.list,
     searchedNumber
       ? { number: searchedNumber, limit: LIST_LIMIT }
       : queue === "all"
         ? { status: status ?? undefined, limit: LIST_LIMIT }
-        : { view: queue, now, limit: LIST_LIMIT }
+        : "skip"
   );
+  const result = queueResult ?? otherResult;
+  const orders = result?.orders;
   const current = QUEUES.find((q) => q.key === queue) ?? QUEUES[0];
   const disciplines = useMemo(
     () =>
@@ -149,6 +162,7 @@ function OrdensCompraContent() {
         {QUEUES.map((item) => {
           const active = !searchedNumber && item.key === queue;
           const count = item.count && overview ? item.count(overview) : null;
+          const atLimit = isQueueIncomplete(overview, item.key);
           return (
             <button
               key={item.key}
@@ -174,7 +188,7 @@ function OrdensCompraContent() {
                     !active && count > 0 && item.key === "overdue_delivery" && "text-destructive"
                   )}
                 >
-                  {count}
+                  {atLimit ? `${count}+` : count}
                 </span>
               ) : null}
             </button>
@@ -242,7 +256,12 @@ function OrdensCompraContent() {
             now={now}
             onSelect={setSelectedId}
           />
-          {orders && orders.length >= LIST_LIMIT ? (
+          {result && !result.complete ? (
+            <p className="border-t px-6 py-3 text-xs text-muted-foreground">
+              Este filtro passou do limite de leitura: a lista pode não ter todas as OCs. Busque
+              pelo número para achar uma OC específica.
+            </p>
+          ) : orders && orders.length >= LIST_LIMIT ? (
             <p className="border-t px-6 py-3 text-xs text-muted-foreground">
               Mostrando as {LIST_LIMIT} OCs mais recentes. Busque pelo número para achar uma OC
               mais antiga.

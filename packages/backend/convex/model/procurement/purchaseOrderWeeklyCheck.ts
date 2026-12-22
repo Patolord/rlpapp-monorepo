@@ -4,7 +4,7 @@ import { activeUsersWithPermission, notify } from "../notifications/notify";
 import { purchaseOrderReconciliation, RECONCILIATION_LIST_CAP } from "./purchaseOrderQueries";
 
 /**
- * Conferência semanal das OCs entregue como aviso (N20): toda segunda de
+ * Conferência semanal das OCs entregue como aviso (N23): toda segunda de
  * manhã, quem emite OCs (`compras.write`) recebe um resumo do que
  * `purchaseOrderReconciliation` achou, só quando há algo a resolver. O aviso
  * abre Compras → Ordens de compra no web, na fila com mais OCs.
@@ -104,7 +104,7 @@ export async function notifyPurchaseOrderWeeklyCheck(
 
   const recipients = await activeUsersWithPermission(ctx, "compras.write");
   const notified = await notify(ctx, recipients, {
-    kind: "N20",
+    kind: "N23",
     category: "compras_estoque",
     title: summary.title,
     body: summary.body,

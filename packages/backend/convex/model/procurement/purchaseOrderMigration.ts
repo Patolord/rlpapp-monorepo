@@ -24,26 +24,31 @@ import {
  * histórico de preços e a fila de revisão.
  */
 
+/** Referência, origem e observações lidas da proposta (as da OC vão até 4.000). */
+const MAX_PARSED_TEXT = 4600;
+/** Propostas lidas por chamada da migração. */
+const MIGRATION_PAGE_SIZE = 100;
 const OC_NUMBER_RE = /\b(\d{2})\.(\d{5})\s*-?\s*CO\b/i;
 const DATE_RE = String.raw`(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})`;
 const INVOICE_RE = /\bN\.?\s*F\.?(?:-?e)?\s*(?:n[º°o.]?\s*)?[:#-]?\s*(\d[\d./-]*\d|\d)/i;
 // `\p{L}` (com a flag u) em vez de `\w`, que não casa "ã" nem "ç":
 // "Emissão", "Previsão", "Autorização".
 // Entrega feita, não a prevista: "Previsão de entrega em" fica em EXPECTED_RE.
+// "Recebido" sozinho não conta (o boleto também é recebido): só "material recebido".
 const DELIVERED_RE = new RegExp(
-  String.raw`(?:\bentregues?|\bentrega\s+(?:realizada|feita)|\brecebid[oa]s?)\s*(?:em|:|-)?\s*${DATE_RE}`,
+  String.raw`(?:\bentregues?|\bentrega\s+(?:realizada|feita)|\bmaterial\s+recebido)\s*(?:em|:|-)?\s*${DATE_RE}`,
   "iu"
 );
-const ISSUED_RE = new RegExp(String.raw`emiss\p{L}*\s*(?:em|:|-)?\s*${DATE_RE}`, "iu");
+const ISSUED_RE = new RegExp(String.raw`emiss\p{L}{0,8}\s*(?:em|:|-)?\s*${DATE_RE}`, "iu");
 const EXPECTED_RE = new RegExp(
-  String.raw`previs\p{L}*(?:\s+de\s+entrega)?\s*(?:em|:|-|para)?\s*${DATE_RE}`,
+  String.raw`previs\p{L}{0,8}(?:\s+de\s+entrega)?\s*(?:em|:|-|para)?\s*${DATE_RE}`,
   "iu"
 );
 const AUTHORIZED_RE = new RegExp(
-  String.raw`autoriza\p{L}*\s*(?:em|:|-)?\s*${DATE_RE}(?:\s*(?:por|-|,)\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60}))?`,
+  String.raw`autoriza\p{L}{0,8}\s*(?:em|:|-)?\s*${DATE_RE}(?:\s*(?:por|-|,)\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60}))?`,
   "iu"
 );
-const AUTHORIZED_BY_RE = /autoriza\p{L}*\s+por\s*:?\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60})/iu;
+const AUTHORIZED_BY_RE = /autoriza\p{L}{0,8}\s+por\s*:?\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,60})/iu;
 
 /** dd/mm/aaaa → meio-dia em Brasília (ms UTC); null se não for uma data. */
 function parseBrDate(day: string, month: string, year: string): number | null {
@@ -116,7 +121,7 @@ async function proposalLines(
   return await ctx.db
     .query("priceEvents")
     .withIndex("by_quote_proposal", (q) => q.eq("quoteProposalId", proposalId))
-    .take(MAX_PROPOSAL_LINES);
+    .take(MAX_PROPOSAL_LINES + 1);
 }
 
 function orderFromProposal(
@@ -124,20 +129,29 @@ function orderFromProposal(
   lines: Doc<"priceEvents">[],
   projectId: Id<"projects">
 ): { input: PurchaseOrderInput & { number: string }; parsed: ReturnType<typeof parseLegacyOrderNotes> } | { skip: string } {
+  // A migração decide e apaga pela proposta inteira: com preços além dos que
+  // lê, ou observações longas demais para a OC, fica para conferir à mão.
+  if (lines.length > MAX_PROPOSAL_LINES) {
+    return { skip: `Proposta com mais de ${MAX_PROPOSAL_LINES} preços: confira à mão` };
+  }
   const text = [proposal.reference, proposal.externalId, proposal.notes]
     .filter(Boolean)
     .join("\n");
+  if (text.length > MAX_PARSED_TEXT) {
+    return { skip: "Observações longas demais para uma OC (até 4.000 caracteres): confira à mão" };
+  }
   const parsed = parseLegacyOrderNotes(text);
   if (!parsed.number) return { skip: "Número de OC não encontrado na referência nem nas observações" };
+  // Só o formato antigo, em que a OC entrava como proposta com um preço "vb"
+  // pelo total, vira OC. Uma proposta com preços de material ligada a uma OC
+  // alimenta o histórico de preços e fica como está.
+  if (!isLegacyPlaceholder(lines)) {
+    return { skip: "Proposta com preços de material: fica como proposta (só a linha vb vira OC)" };
+  }
   const amountCents = Math.round(
     lines.reduce((total, line) => total + line.unitPriceCents * (line.quantity ?? 1), 0)
   );
   if (amountCents <= 0) return { skip: "Proposta sem valor" };
-  const description =
-    lines
-      .map((line) => line.rawDescription?.trim())
-      .filter((value): value is string => Boolean(value) && value!.toLowerCase() !== "vb")
-      .join("; ") || undefined;
   return {
     parsed,
     input: {
@@ -145,7 +159,6 @@ function orderFromProposal(
       projectId,
       supplierId: proposal.supplierId,
       supplierNameRaw: proposal.supplierId ? undefined : proposal.supplierNameRaw,
-      description,
       amountCents,
       issuedAt: parsed.issuedAt ?? proposal.receivedAt,
       authorizedAt: parsed.authorizedAt,
@@ -159,6 +172,16 @@ function orderFromProposal(
       externalId: parsed.number,
     },
   };
+}
+
+/** A proposta é o lançamento antigo de uma OC: só preços "vb", sem material. */
+function isLegacyPlaceholder(lines: Doc<"priceEvents">[]): boolean {
+  return (
+    lines.length > 0 &&
+    lines.every(
+      (line) => !line.materialId && (line.rawDescription ?? "").trim().toLowerCase() === "vb"
+    )
+  );
 }
 
 async function deleteProposal(
@@ -182,8 +205,13 @@ async function deleteProposal(
 export async function migrateQuoteProposalsToPurchaseOrders(
   ctx: MutationCtx,
   user: Doc<"users">,
-  args: { legacyNumber: number; dryRun: boolean; deleteSource: boolean }
-): Promise<{ projectId: Id<"projects">; items: MigrationItem[] }> {
+  args: { legacyNumber: number; dryRun: boolean; deleteSource: boolean; cursor: string | null }
+): Promise<{
+  projectId: Id<"projects">;
+  items: MigrationItem[];
+  continueCursor: string;
+  isDone: boolean;
+}> {
   const project = (
     await ctx.db
       .query("projects")
@@ -192,12 +220,14 @@ export async function migrateQuoteProposalsToPurchaseOrders(
   )[0];
   if (!project) throw notFound(`Obra ${args.legacyNumber} não encontrada`);
 
-  const proposals = await ctx.db
+  // Em páginas: as propostas puladas (sem OC, com preço de material) ficam no
+  // lugar, então a próxima chamada segue do cursor, não do começo.
+  const page = await ctx.db
     .query("quoteProposals")
     .withIndex("by_projectId_and_receivedAt", (q) => q.eq("projectId", project._id))
-    .take(500);
+    .paginate({ numItems: MIGRATION_PAGE_SIZE, cursor: args.cursor });
   const items: MigrationItem[] = [];
-  for (const proposal of proposals) {
+  for (const proposal of page.page) {
     const lines = await proposalLines(ctx, proposal._id);
     const built = orderFromProposal(proposal, lines, project._id);
     const base = {
@@ -256,5 +286,10 @@ export async function migrateQuoteProposalsToPurchaseOrders(
       });
     }
   }
-  return { projectId: project._id, items };
+  return {
+    projectId: project._id,
+    items,
+    continueCursor: page.continueCursor,
+    isDone: page.isDone,
+  };
 }

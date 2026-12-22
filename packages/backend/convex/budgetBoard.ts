@@ -10,6 +10,9 @@ import {
 } from "./lib/rbac";
 import {
   budgetBoardValidator,
+  budgetCardViewValidator,
+  conversationCardArgs,
+  conversationCards,
   cardFieldsValidator,
   createCard,
   deleteCard,
@@ -42,6 +45,15 @@ export const list = quadroOrcamentosQuery({
   handler: async (ctx) => {
     return await listBoard(ctx);
   },
+});
+
+export const forConversation = quadroOrcamentosQuery({
+  args: conversationCardArgs.fields,
+  returns: v.object({
+    linked: v.union(budgetCardViewValidator, v.null()),
+    options: v.array(budgetCardViewValidator),
+  }),
+  handler: async (ctx, args) => await conversationCards(ctx, args),
 });
 
 /** Quem pode ser responsável por um card (usuários ativos que veem o quadro). */

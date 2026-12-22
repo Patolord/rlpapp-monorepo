@@ -62,6 +62,8 @@ describe("formulário de OC", () => {
     expect(parsePurchaseOrderForm({ ...filled, amount: "abc" }).ok).toBe(false);
     expect(parsePurchaseOrderForm({ ...filled, amount: "10.50" }).ok).toBe(false);
     expect(parsePurchaseOrderForm({ ...filled, amount: "10,50,20" }).ok).toBe(false);
+    expect(parsePurchaseOrderForm({ ...filled, amount: "10 50" }).ok).toBe(false);
+    expect(parsePurchaseOrderForm({ ...filled, amount: "1.234 ,56" }).ok).toBe(false);
   });
 
   test("aceita valores em reais como se digita no Brasil", () => {
@@ -72,6 +74,7 @@ describe("formulário de OC", () => {
     expect(cents("1.234,56")).toBe(123456);
     expect(cents("1234,5")).toBe(123450);
     expect(cents("R$ 10,00")).toBe(1000);
+    expect(cents("  R$10,00 ")).toBe(1000);
     expect(cents("1.000")).toBe(100000);
     expect(parsePurchaseOrderForm({ ...filled, issuedAt: "" }).ok).toBe(false);
     expect(parsePurchaseOrderForm({ ...filled, pdfSharePointUrl: "http://x" }).ok).toBe(false);

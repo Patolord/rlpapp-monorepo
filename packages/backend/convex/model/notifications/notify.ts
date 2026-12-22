@@ -37,7 +37,7 @@ export type NotificationKind =
   | "N18"
   | "N19"
   // Compras: conferência semanal das ordens de compra (segunda de manhã).
-  | "N20";
+  | "N23";
 
 /** Destinos que o app sabe abrir (A3 §5). */
 export type NotificationTarget =

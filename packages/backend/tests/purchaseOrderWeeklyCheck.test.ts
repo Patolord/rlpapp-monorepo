@@ -70,7 +70,7 @@ async function seed() {
   };
 }
 
-describe("purchaseOrders: conferência semanal (N20)", () => {
+describe("purchaseOrders: conferência semanal (N23)", () => {
   test("avisa quem tem compras.write, com as contagens e a fila de mais OCs", async () => {
     const s = await seed();
     await s.insertOrders([
@@ -115,7 +115,7 @@ describe("purchaseOrders: conferência semanal (N20)", () => {
       const inbox = await client.query(api.notifications.listMine, {});
       expect(inbox).toHaveLength(1);
       expect(inbox[0]).toMatchObject({
-        kind: "N20",
+        kind: "N23",
         category: "compras_estoque",
         title: "Conferência das OCs",
         body: "2 aguardando autorização, 1 entrega atrasada, 1 sem NF, 1 sem PDF e 1 número em mais de uma obra.",

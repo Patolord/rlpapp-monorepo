@@ -84,6 +84,8 @@ describe("acessos combináveis (roles)", () => {
       "estoque.entrada",
       "estoque.cadastro",
       "estoque.obras.write",
+      "atendimentos.read",
+      "atendimentos.write",
     ]);
     expect(me?.homeArea).toBe("compras");
     await expect(
@@ -217,13 +219,15 @@ describe("users.getCurrentUser", () => {
       "estoque.central.read",
       "estoque.entrada",
       "estoque.cadastro",
+      "atendimentos.read",
+      "atendimentos.write",
     ]);
 
     const asDirector = await withUser(t, { clerkId: "dir1", role: "director" });
     const director = await asDirector.query(api.users.getCurrentUser, {});
     expect(director?.homeArea).toBeNull();
     expect(director?.permissions).toContain("admin.manage");
-    // Autorizar OC: diretoria e administração; compras (acima) emite mas não autoriza.
+    // Autorizar OC: só diretoria; compras (acima) emite mas não autoriza.
     expect(director?.permissions).toContain("compras.autorizar");
     expect(me?.permissions).not.toContain("compras.autorizar");
 

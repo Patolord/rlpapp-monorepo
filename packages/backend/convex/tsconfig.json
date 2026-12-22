@@ -19,7 +19,13 @@
     "forceConsistentCasingInFileNames": true,
     "module": "ESNext",
     "isolatedModules": true,
-    "noEmit": true
+    "noEmit": true,
+
+    /* Uma instância só dos tipos do Convex: o componente @upcraft/ponto (outro
+     * pacote do workspace) resolve o seu `convex` por outra variante do pnpm. */
+    "paths": {
+      "convex/*": ["../node_modules/convex/dist/esm-types/*/index.d.ts"]
+    }
   },
   "include": ["./**/*"],
   "exclude": ["./_generated"]

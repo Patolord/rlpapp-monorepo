@@ -1,4 +1,5 @@
 import type { Infer } from "convex/values";
+import { components } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { accessRoles } from "../../schema/identity";
@@ -102,10 +103,13 @@ export async function inviteDeletionBlocker(
   ctx: QueryCtx,
   id: Id<"users">
 ): Promise<string | null> {
-  const clockRecord = await ctx.db
-    .query("clockPunchRequests")
-    .withIndex("by_user", (q) => q.eq("userId", id))
-    .first();
+  // O ponto é do componente REP-P; a tabela antiga do app vale até a virada.
+  const clockRecord =
+    (await ctx.runQuery(components.ponto.people.hasClockRecords, { userId: id })) ||
+    (await ctx.db
+      .query("clockPunchRequests")
+      .withIndex("by_user", (q) => q.eq("userId", id))
+      .first()) !== null;
   return clockRecord
     ? "Esta pessoa já tem horários no ponto. Desative o usuário em vez de cancelar o convite."
     : null;

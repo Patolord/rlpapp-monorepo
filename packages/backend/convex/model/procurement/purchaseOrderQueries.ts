@@ -13,6 +13,7 @@ import {
   purchaseOrderStatus,
 } from "../../schema/procurement";
 import { ruleViolation } from "../../lib/domainErrors";
+import { MAX_REPLACEMENTS_PER_ORDER } from "./purchaseOrderRules";
 import { externalRefOf, externalRefReturnFields } from "../kernel/externalRef";
 
 /**
@@ -27,6 +28,7 @@ const MAX_LIMIT = 500;
 const MAX_SCAN = 4000;
 /** Compras de uma obra cabem folgadas nisto (a maior tem poucas centenas). */
 const MAX_PROJECT_ORDERS = 2000;
+const MAX_PROJECT_CONTRACTS = 200;
 
 export const purchaseOrderListView = v.union(
   v.literal("awaiting_authorization"),
@@ -112,10 +114,15 @@ async function toItem(
   const supplier = order.supplierId
     ? await cachedGet(ctx, lookups.suppliers, "suppliers", order.supplierId)
     : null;
-  const replacement = await ctx.db
+  // Só uma substituta já emitida torna esta OC reemitida: em rascunho ou
+  // cancelada, a original continua valendo (como no resumo da obra).
+  const replacements = await ctx.db
     .query("purchaseOrders")
     .withIndex("by_supersedesId", (q) => q.eq("supersedesId", order._id))
-    .first();
+    .take(MAX_REPLACEMENTS_PER_ORDER);
+  const replacement = replacements.find(
+    (candidate) => candidate.status !== "draft" && candidate.status !== "cancelled"
+  );
   return {
     _id: order._id,
     number: order.number,
@@ -196,10 +203,14 @@ function baseQuery(
       return orders
         .withIndex("by_status_and_issuedAt", (q) => q.eq("status", "delivered"))
         .order("desc");
-    case "overdue_delivery":
-      return orders
-        .withIndex("by_status_and_issuedAt", (q) => q.eq("status", "authorized"))
-        .order("desc");
+    case "overdue_delivery": {
+      // Só as autorizadas com previsão vencida, das mais atrasadas para as
+      // menos: as autorizadas com entrega futura não gastam o limite da busca.
+      const now = args.now ?? 0;
+      return orders.withIndex("by_status_and_expectedDeliveryAt", (q) =>
+        q.eq("status", "authorized").gte("expectedDeliveryAt", 0).lt("expectedDeliveryAt", now)
+      );
+    }
     case "deliveries_week": {
       const week = currentWeek(args.now ?? 0);
       return orders.withIndex("by_expectedDeliveryAt", (q) =>
@@ -260,10 +271,19 @@ export type ListPurchaseOrdersArgs = {
   limit?: number;
 };
 
+export const purchaseOrderListValidator = v.object({
+  orders: v.array(purchaseOrderItemValidator),
+  /**
+   * false quando a busca parou no limite de leitura antes de juntar `limit`
+   * OCs: pode haver outras que casam com os filtros (busque pelo número).
+   */
+  complete: v.boolean(),
+});
+
 export async function listPurchaseOrders(
   ctx: QueryCtx,
   args: ListPurchaseOrdersArgs
-): Promise<PurchaseOrderItem[]> {
+): Promise<Infer<typeof purchaseOrderListValidator>> {
   if (
     (args.view === "deliveries_week" || args.view === "overdue_delivery") &&
     args.now === undefined
@@ -272,15 +292,19 @@ export async function listPurchaseOrders(
   }
   const limit = Math.min(Math.max(Math.floor(args.limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
   const lookups = newLookups();
-  const items: PurchaseOrderItem[] = [];
+  const orders: PurchaseOrderItem[] = [];
   let scanned = 0;
+  let complete = true;
   for await (const order of baseQuery(ctx, args)) {
-    if (++scanned > MAX_SCAN) break;
+    if (++scanned > MAX_SCAN) {
+      complete = false;
+      break;
+    }
     if (!matchesFilters(order, args)) continue;
-    items.push(await toItem(ctx, order, lookups));
-    if (items.length >= limit) break;
+    orders.push(await toItem(ctx, order, lookups));
+    if (orders.length >= limit) break;
   }
-  return items;
+  return { orders, complete };
 }
 
 export async function getPurchaseOrder(
@@ -326,27 +350,38 @@ export const purchaseOrderOverviewValidator = v.object({
   deliveriesThisWeek: v.number(),
   withoutInvoice: v.number(),
   overdueDeliveries: v.number(),
+  /**
+   * Filtros cuja busca parou no limite de leitura: a contagem é um mínimo e
+   * a lista do filtro pode não ter todas as OCs.
+   */
+  incomplete: v.array(purchaseOrderListView),
 });
 
-/** Contagens dos filtros da tela de Compras (cada uma até MAX_SCAN). */
+/** Contagens dos filtros da tela de Compras (cada uma lê até MAX_SCAN OCs). */
 export async function purchaseOrderOverview(
   ctx: QueryCtx,
   now: number
 ): Promise<Infer<typeof purchaseOrderOverviewValidator>> {
-  const count = async (args: ListPurchaseOrdersArgs) => {
+  const incomplete: ListView[] = [];
+  const count = async (view: ListView) => {
+    const args: ListPurchaseOrdersArgs = { view, now };
     let total = 0;
     let scanned = 0;
     for await (const order of baseQuery(ctx, args)) {
-      if (++scanned > MAX_SCAN) break;
+      if (++scanned > MAX_SCAN) {
+        incomplete.push(view);
+        break;
+      }
       if (matchesFilters(order, args)) total++;
     }
     return total;
   };
   return {
-    awaitingAuthorization: await count({ view: "awaiting_authorization", now }),
-    deliveriesThisWeek: await count({ view: "deliveries_week", now }),
-    withoutInvoice: await count({ view: "without_invoice", now }),
-    overdueDeliveries: await count({ view: "overdue_delivery", now }),
+    awaitingAuthorization: await count("awaiting_authorization"),
+    deliveriesThisWeek: await count("deliveries_week"),
+    withoutInvoice: await count("without_invoice"),
+    overdueDeliveries: await count("overdue_delivery"),
+    incomplete,
   };
 }
 
@@ -364,6 +399,15 @@ export const projectPurchaseSummaryValidator = v.object({
   /** Contrato de material menos o comprado; null sem valor de material no contrato. */
   balanceCents: v.union(v.number(), v.null()),
   orderCount: v.number(),
+  /**
+   * false quando a obra passa do limite de OCs ou de contratos lidos: os
+   * totais são parciais e o saldo vem null.
+   */
+  complete: v.boolean(),
+  /** As OCs da obra couberam no limite lido (o comprado é o total). */
+  ordersComplete: v.boolean(),
+  /** Os contratos da obra couberam no limite lido (o contrato de material é o total). */
+  contractsComplete: v.boolean(),
   byStatus: v.array(
     v.object({ status: purchaseOrderStatus, count: v.number(), amountCents: v.number() })
   ),
@@ -385,7 +429,9 @@ export async function projectPurchaseSummary(
   const orders = await ctx.db
     .query("purchaseOrders")
     .withIndex("by_projectId_and_issuedAt", (q) => q.eq("projectId", projectId))
-    .take(MAX_PROJECT_ORDERS);
+    .take(MAX_PROJECT_ORDERS + 1);
+  const ordersTruncated = orders.length > MAX_PROJECT_ORDERS;
+  if (ordersTruncated) orders.pop();
   // Uma OC reemitida (outra aponta para ela em supersedesId) sai do total
   // quando a que a substitui foi emitida: uma substituta em rascunho ou
   // cancelada ainda não tira a original.
@@ -412,7 +458,10 @@ export async function projectPurchaseSummary(
   const contracts = await ctx.db
     .query("contracts")
     .withIndex("by_project", (q) => q.eq("projectId", projectId))
-    .take(200);
+    .take(MAX_PROJECT_CONTRACTS + 1);
+  const contractsTruncated = contracts.length > MAX_PROJECT_CONTRACTS;
+  if (contractsTruncated) contracts.pop();
+  const complete = !ordersTruncated && !contractsTruncated;
   const sales = contracts.filter((c) => (c.direction ?? "client_sale") === "client_sale");
   const sumOptional = (values: (number | undefined)[]) =>
     values.some((value) => value !== undefined)
@@ -429,8 +478,12 @@ export async function projectPurchaseSummary(
     purchasedCents,
     purchasedDirectCents,
     purchasedRlpCents,
-    balanceCents: materialsContractCents === null ? null : materialsContractCents - purchasedCents,
+    balanceCents:
+      !complete || materialsContractCents === null ? null : materialsContractCents - purchasedCents,
     orderCount: orders.length,
+    complete,
+    ordersComplete: !ordersTruncated,
+    contractsComplete: !contractsTruncated,
     byStatus: PURCHASE_ORDER_STATUSES.flatMap((status) => {
       const entry = byStatus.get(status);
       return entry ? [{ status, ...entry }] : [];

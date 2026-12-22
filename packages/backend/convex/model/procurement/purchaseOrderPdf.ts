@@ -1,7 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
-import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 import { assertValidPdfUpload } from "../engineering/documents";
 import { cleanSharePointUrl } from "./purchaseOrderRules";
 
@@ -27,7 +27,37 @@ export async function releasePurchaseOrderPdf(
     .query("purchaseOrders")
     .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", fileId))
     .first();
-  if (!stillUsed) await ctx.storage.delete(fileId);
+  if (stillUsed) return;
+  // Por garantia: um arquivo que outro módulo também usa não sai do storage.
+  if (await otherStorageOwner(ctx, fileId)) return;
+  await ctx.storage.delete(fileId);
+}
+
+/**
+ * Quem, fora das OCs, usa este arquivo do storage: um documento da obra, uma
+ * planta ou o arquivo de um levantamento. Cada um apaga o arquivo pelas suas
+ * regras, então a OC não divide arquivo com eles.
+ */
+export async function otherStorageOwner(
+  ctx: QueryCtx,
+  storageId: Id<"_storage">
+): Promise<string | null> {
+  const document = await ctx.db
+    .query("projectDocuments")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first();
+  if (document) return `o documento "${document.name}" da obra`;
+  const plan = await ctx.db
+    .query("takeoffWorkspaceFiles")
+    .withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
+    .first();
+  if (plan) return `a planta "${plan.fileName}" de um levantamento`;
+  const workspace = await ctx.db
+    .query("takeoffWorkspaces")
+    .withIndex("by_project_storage", (q) => q.eq("projectStorageId", storageId))
+    .first();
+  if (workspace) return `o arquivo do levantamento "${workspace.name}"`;
+  return null;
 }
 
 /**
@@ -51,7 +81,11 @@ export async function setPurchaseOrderPdf(
     updatedByUserId: user._id,
   };
   if (input.storageId !== undefined) {
-    if (input.storageId) await assertValidPdfUpload(ctx, input.storageId);
+    if (input.storageId) {
+      await assertValidPdfUpload(ctx, input.storageId);
+      const owner = await otherStorageOwner(ctx, input.storageId);
+      if (owner) throw alreadyExists(`Este arquivo é ${owner}: envie o PDF da OC à parte`);
+    }
     patch.pdfFileId = input.storageId ?? undefined;
   }
   if (input.sharePointUrl !== undefined) {
@@ -87,6 +121,8 @@ export async function discardPurchaseOrderPdfUpload(
     .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", storageId))
     .first();
   if (referenced) throw ruleViolation(`Este arquivo é o PDF da OC ${referenced.number}`);
+  const owner = await otherStorageOwner(ctx, storageId);
+  if (owner) throw ruleViolation(`Este arquivo é ${owner}`);
   const metadata = await ctx.db.system.get("_storage", storageId);
   if (!metadata) return;
   if (Date.now() - metadata._creationTime > DISCARDABLE_UPLOAD_MAX_AGE_MS) {

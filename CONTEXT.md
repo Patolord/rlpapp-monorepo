@@ -47,11 +47,12 @@ domain's model functions.
 | `contracts` | Clientes, empreiteiros, contratos, medições | engineering, notifications |
 | `procurement` | Compras: materiais, fornecedores, preços, takeoffs, App Takeoff | engineering, notifications |
 | `inventory` | Estoque: locais, movimentações, saldos, reposição, pedidos de obra | engineering, procurement, notifications |
-| `hr` | RH: funcionários, folha de pagamento, ponto e seus lembretes | notifications |
+| `hr` | RH: funcionários, folha de pagamento e a ligação do app com o ponto (componente `@upcraft/ponto`) | notifications |
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
+| `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot e o vínculo com cliente e obra | engineering, contracts, procurement, inventory |
 
 Every domain may use `kernel`; `kernel` uses none. Cross-cutting
 infrastructure (auth, permissions, audit, errors, crypto) lives in `convex/lib/`
@@ -62,7 +63,9 @@ and is not a domain.
 ### User
 UI: "Usuário". Code: `users`.
 A person who signs in (Clerk). Not an employee record: payroll lives in
-Employee, and the time clock belongs to the user.
+Employee, and the time clock belongs to the user. A user may have no employee
+record (an outside partner, a consultant); every active employee should have a
+user (Employee login).
 
 ### Access role
 UI: the role names in Configurações → Usuários ("Engenharia", "Compras",
@@ -265,6 +268,34 @@ with photos and the people who did it; it either continues later (and says
 what is missing) or concludes the service. Engineering checks it.
 Avoid: confusing it with a budget card's stage.
 
+## WhatsApp
+
+### Inbox conversation
+UI: "WhatsApp", "Atendimentos". Code: `whatsappConversationLinks`
+(`chatwootConversationId`, `chatwootContactId`, `phoneNormalized`).
+A WhatsApp chat from Chatwoot (account of RLP Engenharia) linked to a
+Customer and optionally a Budget card (`budgetCardId`) or Project, so the office sees the customer's works,
+contracts and takeoffs beside the thread. Statuses of the Chatwoot
+conversation (`open`, `pending`, `snoozed`, `resolved`) stay in Chatwoot;
+this table only stores the link. The phone is normalized to Brazilian
+E.164 digits (`55` + DDD + number) for matching.
+Avoid: ticket, chat session (the AI assistant's).
+
+### WhatsApp line
+UI: "Linha". Code: `inboxId` (a Chatwoot inbox).
+One of RLP's WhatsApp numbers connected to Chatwoot (the company line and
+Lilian's); each conversation arrives on one line. Each user sees only the
+lines whose Chatwoot agent (matched by e-mail) is a member; a Chatwoot
+administrator or the `atendimentos.todas_linhas` permission sees all by default.
+When set, `users.whatsappInboxId` limits those permissions to one line, even
+for administrators and directors. It never grants access to another line.
+Avoid: "caixa de entrada" in the UI (Chatwoot's word for it).
+
+### Awaiting reply
+UI: "Aguardando retorno". Code: `awaitingReply`.
+An open conversation whose last word is the customer's (Chatwoot's
+`waiting_since`, or the last message is incoming): the office owes an answer.
+
 ## Contracts
 
 ### Customer
@@ -368,7 +399,8 @@ sequence that runs across years) can repeat across projects, so an order is
 identified by number + project (`purchaseOrders:upsert`, `bulkUpsert`). From
 01/01/2027 every order is born in the app; the purchasing spreadsheet becomes
 read-only and only orders issued before that date can be bulk loaded.
-Authorizing an order ("Autorizar") needs `compras.autorizar` on top of `compras.write`;
+Authorizing an order ("Autorizar") needs `compras.autorizar` on top of `compras.write`
+(by default only the director role; anyone else by an individual grant);
 orders issued before that date load already authorized without it.
 Every Monday at 08:00 the weekly check ("Conferência das OCs", `purchaseOrders:reconciliation`) goes as a notification to whoever has `compras.write`, only when something needs action.
 Avoid: pedido (alone: a material request is "Pedido de material"), quote
@@ -546,10 +578,27 @@ Avoid: purchase order.
 ## HR
 
 ### Employee
-UI: "Funcionário". Code: `employees`; `staffGroup`: `obra`, `escritorio`,
-`diretoria` ("Equipe"); `status`: `active`, `on_leave` ("Afastado"),
+UI: "Funcionário". Code: `employees`; `staffGroup`: `obra`, `manutencao`,
+`escritorio` ("Equipe"; sócios não são equipe, entram pelo vínculo); `status`: `active`, `on_leave` ("Afastado"),
 `terminated` ("Desligado").
-A person on the payroll. Not a user: an employee may never sign in.
+A person on the payroll. Not a user, but linked to one (Employee login). Holds
+the CPF, admission date and job title that the time clock uses, plus PIS, RG,
+CTPS and `employmentType` ("Vínculo": `clt`, `pro_labore` "Sócio / Pró-labore",
+`pj`; absent counts as CLT), the documents the directors' payroll sheet tracks.
+Only CLT employees enter the payroll run (`entersPayroll` in the shared package):
+partners and contractors may have an employee record for their documents and a
+login, but stay out of the payroll and its counts. A partner who only needs to
+sign in gets just a user, with no employee record.
+
+### Employee login
+UI: "Login e ponto" (RH → Funcionários → detalhe). Code: `employees.userId`,
+`model/hr/employeeLogin.ts`, permission `rh.funcionarios.login`.
+The user an employee signs in as: at most one non-archived employee per user.
+HR either links an existing user or creates one from the employee record, with
+username and password only (no email) and no access role, just
+`ponto.registrar` when enabled. Only a linked employee with a CPF clocks in;
+the CPF, admission date and job title go from the employee to the time clock
+(`model/hr/employeePonto.ts`). Archiving the employee removes `ponto.registrar`.
 
 ### Payroll run
 UI: "Folha de pagamento", "Folha"; its month is the "Competência". Code:
@@ -567,36 +616,126 @@ UI: "Pensão". Code: `employeeAlimonies`, `payrollAlimonyLines`.
 A monthly payment to a beneficiary on behalf of an employee, its own line of
 the payroll, not part of the employee's deductions or total.
 
+### REP-P component
+UI: not named (it is the "Ponto" of the panel and the app). Code: Convex
+component `ponto` from `@upcraft/ponto` (`packages/upcraft-ponto`, mounted in
+`convex/convex.config.ts`), its client `Ponto` and the app's glue in
+`model/hr/ponto.ts`.
+The electronic time clock (REP-P, Portaria 671) as a program of its own,
+developed by UpCraftCrew and licensed to RLP: it owns every table of the time
+clock (punches, NSR, REP events, schedules, treatment, settings, Hora Legal
+checks) and builds the fiscal files, the receipt and the timesheet. Users,
+permissions, notifications, worksites, photos and the audit log stay in the
+app: the app passes the person (`{ userId, name }`), the permission answers
+and the geofenced worksites, and receives back what to audit and which days
+changed. Ids of the component cross to the app as text.
+
+### Clock person
+UI: "Quem bate ponto" (Ponto → Configurar). Code: `clockPeople` (component).
+The component's copy of a user as the time clock needs it (name, login,
+active, has the permission to clock in, removed), kept by the app on every
+change to the user (`people.sync`, which demands the CPF from whoever starts
+to clock in and moves the ARP) and refreshed before operations on a person
+(`people.refresh`). The user stays the app's.
+
+### Time clock migration
+UI: not named (maintenance; the app keeps punches waiting for connection).
+Code: `clockComponentState` (component), `convex/timeClockMigration.ts`,
+`model/hr/timeClockMigration.ts`, component `migration.ts`.
+The one-time copy of the time clock that lived in the app's own tables (the
+`clock*` tables and `timeClockCounters` of `schema/hr.ts`, read-only after it)
+into the component, with the same NSRs, hashes and times; the old id stays in
+`legacyId` and the old `_creationTime` in `createdAt`. Until the switch
+(`goLive`) the component refuses to record, and the app keeps offline punches
+queued. Runbook in the README (Ponto → Migração para o componente).
+
 ### Time clock punch
 UI: "Ponto", "Marcação". Code: `clockPunches`; `kind`: `entrada`,
 `almoco_saida` ("Saída almoço"), `almoco_retorno` ("Retorno almoço"),
 `saida`.
 One clock-in or clock-out of a user, with photo and/or position, a sequential
-number (NSR, from `timeClockCounters`) and a hash for the receipt. The kind
-comes from its position in the day.
+number (NSR, from `timeClockCounters`, shared with the REP events) and, as
+the AFD record "7" requires, the CPF the person had (`cpf`), the server's
+recording time (`recordedAt`) and the legal SHA-256 hash (`afdHash`),
+chained to the previous punch's, all stored when the punch is made. That hash
+is the one on the receipt and in the AFD. A person without a CPF still
+punches (zeros in the AFD); enabling someone to clock in requires a CPF. The
+kind comes from the reading of the day.
 
 ### Punch flag
 UI: "Alerta" of a punch ("Sem localização", "Sem foto", "Foto antiga",
 "Relógio do aparelho divergente", "Enviada com muito atraso", "Toque
 repetido"). Code: `clockPunches.flags`; labels in
-`@rlpapp/shared/rh/punchFlags`.
+`@upcraft/ponto/punchFlags`.
 What broke a rule when the punch was made. The punch is never refused for
 it: it is registered and HR sees the alert. Its time is the server's when
 online; offline it is the device's clock at capture (never in the future),
-which a slow device clock can put earlier than the real moment.
+which a slow device clock can put earlier than the real moment (see offline
+clock check).
 Avoid: rejected punch, invalid punch.
+
+### Offline clock check
+UI: "Relógio do aparelho conferido / divergente / mexido / não conferido",
+"Hora estimada" (Ponto → Dia → pessoa; Mensal → Integridade). Code:
+`clockPunches.clockCheck` and `clockEvidence`, `@upcraft/ponto/clockSync`
+(`assessOfflineClock`), component `model/timeClockDeviceClock.ts`.
+For a punch made without internet, the check of the device's clock done when
+it reaches the server, from what the app sends with it: the app's monotonic
+clock at capture and at sending (and whether the app reopened in between),
+the device time at sending and the last device↔server offset measured before
+the punch. The server estimates the real time and the bounds it must lie in;
+a device clock off by more than 30 s ("divergente") or a device time outside
+the bounds ("mexido", changed around the punch) gets the "Relógio do aparelho
+divergente" flag. The punch keeps the device time (it is what the AFD records,
+marked offline): the estimate is information beside it. Old app versions send
+nothing, and their offline punches show as "não conferido".
+
+### Hora Legal check
+UI: "Relógio do REP-P" (Ponto → Configurações, and a warning above every tab
+of the panel). Code: `clockServerTimeChecks`, component `horaLegal.ts` and
+`model/timeClockHoraLegal.ts`, `convex/timeClockHoraLegal.ts`, cron "ponto: conferir hora legal".
+The hourly measurement of the server clock (the REP-P's clock) against the
+Hora Legal Brasileira of the Observatório Nacional (Portaria 671, Anexo IX,
+item 2: at most 30 s), read over HTTP from the ON's legal time page, with
+NTP.br's HTTPS `Date` header as a fallback. Only measures, never adjusts the
+clock. Kept for 5 years. HR is warned when the offset passes 30 s or three
+checks in a row fail.
 
 ### Punch chain
 UI: "Selo da cadeia", "Conferir cadeia" (Ponto → Mensal). Code:
-`clockPunches.hashVersion` 2 and `prevHash`; `model/hr/timeClockIntegrity.ts`.
+`clockPunches.hashVersion` 2 and `prevHash`; component `model/timeClockIntegrity.ts`.
 A version 2 punch's hash covers what was recorded (NSR, person, punch and
 capture times, position, photo, offline, the role answered in the app, flags)
-and the hash of the punch with the previous NSR, so changing one of those or
-deleting a punch breaks the chain. Fields derived later (worksite name,
+and the hash of the previous punch (by NSR; the NSRs in between belong to REP
+events), so changing one of those or deleting a punch or event breaks the
+chain. The check also recomputes each punch's AFD hash. Fields derived later (worksite name,
 geofence status, time label) are not covered. Punches from before version 2
 are checked by their own hash but have no link to the previous one. The seal
 is the NSR and hash of the latest punch, kept outside the system when the
 month closes.
+
+### REP event
+UI: "Eventos do REP" (Ponto → Configurar). Code: `clockRepEvents`,
+component `model/timeClockArp.ts`; records in `@upcraft/ponto/afd`.
+An operation of the REP-P other than a punch, kept in the ARP ("Armazenamento
+de Registro de Ponto") with the next NSR of the same sequence as the punches:
+the employer's identification (AFD record "2", when HR saves a change), an
+employee included, changed or excluded (record "5", following who clocks in,
+their CPF and name) and sensitive events (record "6": service unavailable or
+back, registered by HR). Never changed or deleted. The clock is the server's,
+kept by the infrastructure and only measured by the REP-P (Hora Legal check),
+so there are no clock adjustments (record "4").
+
+### Punch receipt
+UI: "Comprovante de Registro de Ponto do Trabalhador" (app: after punching and
+in Minhas marcações). Code: `@upcraft/ponto/punchReceipt`,
+component `model/timeClockReceipt.ts`, `timeClockPunch.myReceipt`.
+What Portaria 671 art. 79 requires for each punch: NSR, employer (as in the
+last record "2" before it), place, person and CPF, date and time, INPI number
+and the AFD hash. The PDF ("Baixar PDF" in the app, the download button in the
+person's day on the panel; `timeClockSigning.receiptPdf`,
+`@upcraft/ponto/signing`) is built on request from the same rows and
+signed in PAdES with the REP signing certificate; it is never stored.
 
 ### Clock day
 UI: not named ("homem-dia" report). Code: `clockDays`.
@@ -604,10 +743,20 @@ The daily summary of one user's punches, the base of the monthly man-day
 report.
 
 ### Work schedule
-UI: "Jornada". Code: `clockScheduleChanges` (`effectiveFrom`, `schedule`).
-The expected hours a day is read against: the company's, or a person's own.
-Each change is valid from a date on, so past days keep the schedule of their
-time.
+UI: "Horário" (RH > Ponto > Horários; "Jornada" for one day). Code:
+`clockWorkSchedules` (the current week of each), `clockWorkScheduleVersions`
+(the week from each `effectiveFrom` on), `clockScheduleChanges` (who follows
+which: the company default without `userId`, a person with it); rules in
+`@upcraft/ponto/workSchedules`.
+A named weekly schedule ("Horário Comercial Obra"): for each weekday one or two
+work periods (Entrada 1 / Saída 1, Entrada 2 / Saída 2) or a day off ("Folga"),
+and whether lunch is free ("Almoço livre": its time may move, only its length
+counts). Each person who clocks in follows one, or the company default. A day
+is read against its weekday. Every change is valid from today on, so past days
+keep the schedule of their time; rows from before the named schedules keep a
+single `schedule` for every day and are still read that way. A used schedule
+is never deleted, only made inactive.
+Avoid: escala, turno.
 
 ### Forgotten punch
 UI: "Horário esquecido", "Horário informado" (asked in the app, approved by
@@ -615,7 +764,11 @@ HR). Code:
 `clockPunchRequests`.
 A time a person says they clocked in or out without punching, or that HR
 adds. It never becomes a punch: the timesheet shows it apart from the
-registered punches.
+registered punches. The person always gives a justification ("Justificativa",
+stored in `note`) and can only inform days up to `missedRequestMaxAgeDays`
+back (3 to 7, in the clock settings); older days only HR can add. HR sees how
+many forgotten punches each person had in the month ("Esquecimentos no mês",
+`getMonthMissedCounts`); canceled requests do not count.
 Avoid: correction, edited punch.
 
 ### Punch adjustment
@@ -626,28 +779,73 @@ effect, and all of them are kept.
 
 ### Clock settings
 UI: "Configurar ponto". Code: `clockSettings`.
-Whether photo and position are required, the duplicate window and the
-man-day cost. `repIdentity` holds the employer, INPI number and developer that
-go in the fiscal files.
+Whether photo and position are required, the duplicate window, how many days
+back a person can inform a forgotten punch and the man-day cost.
+`repIdentity` holds the employer, INPI number and developer that go in the
+fiscal files.
 
 ### Clock person CPF
-UI: "CPF" (Ponto → Configurar → Quem bate ponto). Code: `clockPersonCpfs`.
-The CPF of a user who clocks in, entered by HR. Users have no CPF of their own
-and are not linked to payroll employees. The first CPF covers unassigned
+UI: "CPF" (Ponto → Configurar → Quem bate ponto, read-only). Code: `clockPersonCpfs`.
+The CPF of a user who clocks in, copied from the linked employee
+(Employee login) whenever the employee's CPF changes; nobody edits it in the
+time clock. Required before enabling someone to clock in and never removed
+while they clock in (only changed). The first CPF covers unassigned
 records, including those of inactive users. When HR changes or removes it,
 `through` preserves the old CPF up to the last punch or request recorded
 on the server. Later offline submissions use the CPF in effect on receipt.
 
+### Clock person details
+UI: "Admissão", "Cargo/função" (Ponto → espelho de ponto → Dados do
+trabalhador, read-only). Code: `clockPersonDetails`.
+The admission date and job title of a user who clocks in, for the timesheet,
+copied from the linked employee (`employees.hiredAt`, `employees.jobTitle`).
+A field still empty is read straight from the linked employee.
+
 ### Fiscal time files
 UI: "Arquivos fiscais", "AFD", "AEJ" (Ponto → Mensal). Code:
-`@rlpapp/shared/rh/repFiles`, `model/hr/timeClockRepFiles.ts`.
+`@upcraft/ponto/repFiles`, component `model/timeClockRepFiles.ts`.
 The files the labor inspection and the courts ask for (Portaria 671): the AFD
 lists every punch with its NSR and a SHA-256 chain, the AEJ lists the punches
 read as entry or exit, the informed times and the contracted hours. They are
-official only with the program registered at the INPI and a `.p7s` signature
-made outside the app with an ICP-Brasil certificate. The REP manufacturer
-or developer signs the AFD and the time processing software developer signs
-the AEJ. Missing CPFs block the AFD through the last NSR in the period.
+official only with the program registered at the INPI and signed by the
+developer: the server builds each file (`timeClockSigning.afdFile`,
+`aejFile`) and delivers it with a detached CAdES signature (`.p7s`, the file
+name plus ".p7s") made with the REP signing certificate over the exact bytes
+downloaded. The AFD carries, in NSR order, the punches (record "7", with the
+hash stored at punch time) and the REP events (records "2", "5", "6") of the
+period; a punch recorded without a CPF goes out with zeros and a warning.
+
+### Timesheet
+UI: "Espelho de ponto" (Ponto → Mensal → Por pessoa → Espelho; app: Minhas
+marcações → Espelho do mês). Code: `@upcraft/ponto/timeSheet`,
+component `model/timeClockSheet.ts`, `model/hr/timeClockSheet.ts` (payroll fill),
+`convex/timeClockSheet.ts`.
+The monthly report of one person required by Portaria 671 (art. 84): employer
+and worker identification, the contracted hours, for each day the punches as
+registered (with NSR) and as treated (included and disregarded, with the
+reason), the worked duration and the month totals. The treated punches come
+from the same reading as the AEJ (`fiscalDayItems`, `aejDayMarks`), so the two
+never disagree. HR sees anyone's; each person sees only their own. The PDF is
+built on the server and signed in PAdES with the REP signing certificate (art.
+84 does not require it).
+Avoid: folha de ponto, cartão de ponto.
+
+### REP signing certificate
+UI: "Certificado de assinatura" (Ponto → Configurações). Code:
+`@upcraft/ponto/signing` (`certificate.ts`; the cryptography in `cms.ts`,
+`pades.ts`, `signingCertificate.ts`), `timeClockSigning.certificateStatus`,
+`@upcraft/ponto/repSignature`.
+The ICP-Brasil A1 certificate (e-CNPJ) of the REP-P developer (UpCraftCrew)
+that signs the outputs of the REP (Portaria 671, arts. 86 to 88): the punch
+receipt PDF in PAdES, the AFD and the AEJ with a detached CAdES `.p7s`, and
+the timesheet PDF. It lives only in the deployment's environment variables
+(`PONTO_SIGNING_PFX_BASE64`, continued in `_2`/`_3`, and
+`PONTO_SIGNING_PFX_PASSWORD`) and is read only inside the app's Node actions
+(`convex/timeClockSigning.ts`; Convex components cannot run Node); the panel
+sees its holder, CNPJ, issuer and validity, never the key. Without it (or
+expired, or unreadable) every file still downloads, unsigned, with a warning
+("Arquivo sem assinatura: ...").
+Avoid: certificado da empresa (it is the developer's, not RLP's).
 
 ### Live location
 UI: "Localização em serviço" (app: card na tela de ponto; painel: Ponto →
@@ -689,6 +887,7 @@ UI: "Quadro de orçamentos" (Engenharia → Orçamentos), "Card"; stages
 `para_fazer` ("Para Fazer"), `em_andamento` ("Em Andamento"), `concluido`
 ("Concluído"), `obsoleto` ("Obsoletos"). Code: `budgetCards` (`stage`,
 `folderStage`).
+The optional `customerId` links to a Customer. The `client` text also supports leads without a record.
 One budget being prepared for a client: stage, people responsible, due date
 and notes. The board is the source of truth; the budget's folder in the
 SharePoint TRELLO folder is only checked against it (`folderStage` says where

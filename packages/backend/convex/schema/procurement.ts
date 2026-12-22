@@ -1078,6 +1078,7 @@ export const procurementTables = {
     .index("by_supplierId_and_issuedAt", ["supplierId", "issuedAt"])
     .index("by_issuedAt", ["issuedAt"])
     .index("by_expectedDeliveryAt", ["expectedDeliveryAt"])
+    .index("by_status_and_expectedDeliveryAt", ["status", "expectedDeliveryAt"])
     .index("by_supersedesId", ["supersedesId"])
     .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
   // Proposals sent by the RLP Takeoff desktop app (`takeoffMaterials.proposeAsUser`).

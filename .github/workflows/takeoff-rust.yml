@@ -23,7 +23,8 @@ permissions:
 
 jobs:
   rust:
-    runs-on: ubuntu-latest
+    # Avrea managed runner (README → CI → Runners); 4 vCPU speeds up the clippy build.
+    runs-on: avrea-ubuntu-latest-4-vcpu
     timeout-minutes: 30
     defaults:
       run:

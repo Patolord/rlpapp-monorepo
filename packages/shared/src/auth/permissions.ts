@@ -150,6 +150,7 @@ export const PERMISSIONS = [
   // Recursos humanos
   "rh.funcionarios.read",
   "rh.funcionarios.write",
+  "rh.funcionarios.login",
   "rh.folha.read",
   "rh.folha.write",
   "rh.ponto.read",
@@ -163,6 +164,11 @@ export const PERMISSIONS = [
   "campo.equipe",
   // Administração
   "admin.manage",
+  // WhatsApp / Atendimentos (Chatwoot)
+  "atendimentos.read",
+  "atendimentos.write",
+  "atendimentos.contatos",
+  "atendimentos.todas_linhas",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -208,6 +214,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "estoque.rules": "Regras de compatibilidade",
   "rh.funcionarios.read": "Ver funcionários",
   "rh.funcionarios.write": "Editar funcionários",
+  "rh.funcionarios.login": "Login de funcionários",
   "rh.folha.read": "Ver folha de pagamento",
   "rh.folha.write": "Editar folha de pagamento",
   "rh.ponto.read": "Ver ponto",
@@ -218,6 +225,10 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "campo.todas_obras": "Todas as obras no campo",
   "campo.equipe": "Registros de campo da equipe",
   "admin.manage": "Administração do sistema",
+  "atendimentos.read": "Ver atendimentos do WhatsApp",
+  "atendimentos.write": "Responder e vincular atendimentos do WhatsApp",
+  "atendimentos.contatos": "Editar contatos do Chatwoot",
+  "atendimentos.todas_linhas": "Todas as linhas do WhatsApp",
 };
 
 export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
@@ -278,6 +289,8 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "estoque.rules": "Configurar as regras de compatibilidade de materiais.",
   "rh.funcionarios.read": "Cadastro de funcionários.",
   "rh.funcionarios.write": "Criar, editar e arquivar funcionários.",
+  "rh.funcionarios.login":
+    "Criar o login de um funcionário (sem e-mail, só usuário e senha) e vincular a ficha a um usuário. O login nasce sem acessos, só com o ponto quando liberado.",
   "rh.folha.read": "Folha de pagamento, empréstimos e pensões.",
   "rh.folha.write": "Editar, fechar e reabrir folhas; empréstimos e pensões.",
   "rh.ponto.read": "Controle de ponto: agora, dia e mês.",
@@ -293,6 +306,13 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
     "No app de campo, enxerga e opera todas as obras, não só as atribuídas.",
   "campo.equipe": "Ver o histórico de campo de outros técnicos.",
   "admin.manage": "Gestão de usuários, tokens e operações sensíveis.",
+  "atendimentos.read":
+    "Lista de conversas do WhatsApp (Chatwoot), mensagens e o painel do cliente/obra.",
+  "atendimentos.write":
+    "Enviar respostas pelo WhatsApp e vincular conversas a um cliente, orçamento ou obra.",
+  "atendimentos.contatos": "Editar nome, e-mail e empresa no Chatwoot nas linhas que atende.",
+  "atendimentos.todas_linhas":
+    "Permite ver todas as linhas, respeitando a linha de atendimento definida no cadastro. Administradores do Chatwoot também têm esse acesso.",
 };
 
 /** Agrupamento das permissões para telas de edição (Configurações → Usuários). */
@@ -381,6 +401,7 @@ export const PERMISSION_GROUPS: readonly {
     permissions: [
       "rh.funcionarios.read",
       "rh.funcionarios.write",
+      "rh.funcionarios.login",
       "rh.folha.read",
       "rh.folha.write",
       "rh.ponto.read",
@@ -392,6 +413,11 @@ export const PERMISSION_GROUPS: readonly {
     key: "admin",
     label: "Administração",
     permissions: ["admin.manage"],
+  },
+  {
+    key: "atendimentos",
+    label: "WhatsApp",
+    permissions: ["atendimentos.read", "atendimentos.write", "atendimentos.contatos", "atendimentos.todas_linhas"],
   },
 ];
 
@@ -436,12 +462,16 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "estoque.solicitacoes": ["estoque.read"],
   "estoque.rules": ["estoque.read"],
   "rh.funcionarios.write": ["rh.funcionarios.read"],
+  "rh.funcionarios.login": ["rh.funcionarios.write"],
   "rh.folha.read": ["rh.funcionarios.read"],
   "rh.folha.write": ["rh.folha.read"],
   "rh.ponto.read": ["rh.funcionarios.read"],
   "rh.ponto.write": ["rh.ponto.read"],
   "rh.ponto.localizacao": ["rh.ponto.read"],
   "ponto.localizacao": ["ponto.registrar"],
+  "atendimentos.write": ["atendimentos.read"],
+  "atendimentos.contatos": ["atendimentos.write"],
+  "atendimentos.todas_linhas": ["atendimentos.read"],
 };
 
 const ENGINEERING: readonly Permission[] = [
@@ -469,6 +499,9 @@ const ENGINEERING: readonly Permission[] = [
   "estoque.obras.write",
   "estoque.solicitacoes",
   "campo.equipe",
+  "atendimentos.read",
+  "atendimentos.write",
+  "atendimentos.contatos",
 ];
 
 /**
@@ -482,19 +515,29 @@ export const PERSONAL_PERMISSIONS: readonly Permission[] = [
   "ponto.localizacao",
 ];
 
-/** Tudo o que diretoria e administração recebem: o catálogo menos os deveres pessoais. */
+/** Tudo o que a diretoria recebe: o catálogo menos os deveres pessoais. */
 const ALL_ACCESS: readonly Permission[] = PERMISSIONS.filter(
   (permission) => !PERSONAL_PERMISSIONS.includes(permission)
 );
 
+/**
+ * Decisões que são da diretoria: a administração cuida do sistema, mas não
+ * aprova compra. Outro usuário só as recebe por ajuste individual.
+ */
+export const DIRECTOR_ONLY_PERMISSIONS: readonly Permission[] = ["compras.autorizar"];
+
+/** O que a administração recebe: o da diretoria menos as decisões da diretoria. */
+const ADMIN_ACCESS: readonly Permission[] = ALL_ACCESS.filter(
+  (permission) => !DIRECTOR_ONLY_PERMISSIONS.includes(permission)
+);
+
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   director: ALL_ACCESS,
-  admin: ALL_ACCESS,
+  admin: ADMIN_ACCESS,
   engenheiro: ENGINEERING,
   engenharia: ENGINEERING,
   // Compras emite a OC, mas não a autoriza: "compras.autorizar" vem da
-  // diretoria/administração ou de ajuste individual (quem emite não aprova a
-  // própria compra).
+  // diretoria ou de ajuste individual (quem emite não aprova a própria compra).
   compras: [
     "suprimentos.read",
     "compras.read",
@@ -507,6 +550,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "estoque.central.read",
     "estoque.entrada",
     "estoque.cadastro",
+    "atendimentos.read",
+    "atendimentos.write",
   ],
   estoque: [
     "estoque.read",
@@ -519,6 +564,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   rh: [
     "rh.funcionarios.read",
     "rh.funcionarios.write",
+    "rh.funcionarios.login",
     "rh.folha.read",
     "rh.folha.write",
     "rh.ponto.read",
@@ -577,6 +623,7 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "estoque.rules": "Apenas administradores podem configurar regras de estoque",
   "rh.funcionarios.read": "Acesso restrito à área de recursos humanos",
   "rh.funcionarios.write": "Seu usuário não pode editar funcionários",
+  "rh.funcionarios.login": "Seu usuário não pode criar nem vincular o login de funcionários",
   "rh.folha.read": "Seu usuário não tem acesso à folha de pagamento",
   "rh.folha.write": "Seu usuário não pode editar a folha de pagamento",
   "rh.ponto.read": "Seu usuário não tem acesso ao ponto",
@@ -588,6 +635,11 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "campo.todas_obras": "Acesso negado a esta obra",
   "campo.equipe": "Sem permissão para ver o histórico de outros usuários",
   "admin.manage": "Insufficient permissions",
+  "atendimentos.read": "Seu usuário não tem acesso aos atendimentos do WhatsApp",
+  "atendimentos.write":
+    "Seu usuário não pode responder nem vincular atendimentos do WhatsApp",
+  "atendimentos.contatos": "Seu usuário não pode editar contatos do Chatwoot",
+  "atendimentos.todas_linhas": "Esta conversa é de uma linha que você não atende no Chatwoot.",
 };
 
 // ---------------------------------------------------------------------------
