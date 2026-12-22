@@ -7,7 +7,9 @@ import {
   cardCls,
   type Overview,
 } from "@/components/dashboard/dashboard-card";
+import { civilDateToInput } from "@/lib/civil-date";
 import { obraLinkSlug } from "@/lib/engenharia/obra-paths";
+import { todayDateKey } from "@/lib/rh/time-clock";
 
 const statusLabels: Record<string, string> = {
   planning: "Planejamento",
@@ -57,7 +59,10 @@ function ProjectRow({
     : "Sem prazo";
   const overdueDays =
     project.overdue && project.endDate
-      ? Math.floor((now - project.endDate) / (1000 * 60 * 60 * 24))
+      ? Math.round(
+          (Date.parse(todayDateKey(new Date(now))) - Date.parse(civilDateToInput(project.endDate))) /
+            (1000 * 60 * 60 * 24)
+        )
       : 0;
 
   return (
@@ -99,7 +104,7 @@ function ProjectRow({
           <>
             <p className="text-xs font-medium text-red-600">Atrasada</p>
             <p className="text-xs text-slate-400">
-              {overdueDays > 0 ? `${overdueDays} dias` : "no prazo final"}
+              {overdueDays === 1 ? "1 dia" : `${overdueDays} dias`}
             </p>
           </>
         ) : (
