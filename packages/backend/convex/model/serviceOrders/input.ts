@@ -22,6 +22,17 @@ export function cleanLine(value: string | undefined, max: number, label: string)
   return limit((value ?? "").trim().replace(/\s+/g, " "), max, label);
 }
 
+/**
+ * Linha que o técnico não digitou (ex.: o endereço do cadastro do cliente, que
+ * não tem limite): corta no tamanho em vez de recusar, porque ele não tem como
+ * corrigir e a visita ficaria presa no aparelho.
+ */
+export function clipLine(value: string | undefined, max: number): string {
+  // Por caractere inteiro: cortar um par substituto ao meio daria texto inválido.
+  const line = Array.from((value ?? "").trim().replace(/\s+/g, " "));
+  return line.slice(0, max).join("").trimEnd();
+}
+
 /** Texto longo: mantém as quebras de linha. */
 export function cleanBlock(value: string | undefined, max: number, label: string): string {
   return limit((value ?? "").trim(), max, label);

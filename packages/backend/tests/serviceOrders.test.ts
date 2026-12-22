@@ -123,6 +123,43 @@ describe("OS: atendimento em campo", () => {
     expect(detail).toMatchObject({ customerId, customerName: "ETC Escritórios" });
   });
 
+  test("endereço longo do cadastro do cliente não prende a visita", async () => {
+    const t = setup();
+    const { asEng, asTech, customerId } = await seed(t);
+    const address = `Avenida ${"Paulista ".repeat(40)}`;
+    await t.run((ctx) => ctx.db.patch("customers", customerId, { address }));
+    const identity = { customerId, address };
+    await asTech.mutation(api.serviceOrdersField.checkIn, {
+      clientId: "visita-0011",
+      type: "call",
+      customerName: "ETC Escritórios",
+      checkIn: point(NOW - HOUR),
+      ...identity,
+    });
+    const orderId = await asTech.mutation(
+      api.serviceOrdersField.complete,
+      visit("visita-0011", identity)
+    );
+    const detail = await asEng.query(api.serviceOrders.get, { orderId });
+    expect(detail?.address?.length).toBeLessThanOrEqual(200);
+    expect(detail?.address).toMatch(/^Avenida Paulista/);
+  });
+
+  test("pendência de OS aberta em campo avisa também quem só tem o acesso Engenheiro", async () => {
+    const t = setup();
+    const { asTech } = await seed(t);
+    await withUser(t, { clerkId: "os-engr", roles: ["engenheiro"], name: "Engenheiro" });
+    await asTech.mutation(
+      api.serviceOrdersField.complete,
+      visit("visita-0012", { outcome: "pending", pendingNote: "Falta a placa" })
+    );
+    const received = (await noticesOf(t)).map(([kind, , name]) => [kind, name]);
+    expect(received).toEqual([
+      ["N22", "Eng"],
+      ["N22", "Engenheiro"],
+    ]);
+  });
+
   test("check-in aparece para o escritório antes do check-out", async () => {
     const t = setup();
     const { asEng, asTech, tech, customerId } = await seed(t);

@@ -33,7 +33,7 @@ export async function officeContacts(
     const creator = await currentReaders(ctx, order, [order.createdByUserId]);
     if (creator.length > 0) return creator;
   }
-  return await activeUsersWithRole(ctx, "engenharia");
+  return await activeUsersWithRole(ctx, "engenharia", "engenheiro");
 }
 
 export async function notifyOrder(

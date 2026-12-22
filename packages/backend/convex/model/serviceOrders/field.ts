@@ -21,6 +21,7 @@ import {
   cleanLine,
   cleanSignature,
   cleanVisitPoint,
+  clipLine,
   type VisitPoint,
 } from "./input";
 import { notifyOrder, officeContacts } from "./notices";
@@ -187,7 +188,7 @@ async function resolveVisitOrder(
     customerId: customer?._id,
     customerName,
     address:
-      cleanLine(visit.address, 200, "Endereço") || scheduled?.address || customer?.address,
+      clipLine(visit.address, 200) || scheduled?.address || customer?.address,
     technicianId: user._id,
     date: checkIn.at,
     checkIn,
