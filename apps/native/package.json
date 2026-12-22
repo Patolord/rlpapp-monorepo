@@ -18,7 +18,8 @@
     "prebuild": "doppler run -- expo prebuild",
     "web": "EXPO_NO_DOTENV=1 doppler run -- expo start --web",
     "check-types": "tsc --noEmit",
-    "lint": "eslint app components lib"
+    "lint": "eslint app components lib",
+    "test": "vitest run"
   },
   "dependencies": {
     "@clerk/expo": "^4.5.0",
@@ -80,6 +81,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "vitest": "^5.0.5",
     "@rlpapp/config": "workspace:*",
     "@types/node": "^25.6.2",
     "@types/react": "~19.2.14",

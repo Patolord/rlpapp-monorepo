@@ -1,4 +1,7 @@
-import { can, type HomeArea, type Permission, type Role } from "@rlpapp/shared/auth/permissions";
+import { can, type Permission } from "@rlpapp/shared/auth/permissions";
+import { canOpenScreen, type ScreenUser } from "@rlpapp/shared/auth/screens";
+
+import { screenAtPath } from "@/lib/web-menu";
 
 // "backoffice", "configuracoes" e "takeoff" não são departamentos de usuário:
 // backoffice é a área de cadastros compartilhados (clientes, empreiteiros),
@@ -21,7 +24,7 @@ export type DepartmentArea =
 /**
  * Permissões (qualquer uma) que abrem cada área do dashboard. Espelha o que
  * as funções do backend de cada módulo exigem; quem nega continua sendo o
- * backend. Também usada pela sidebar para montar a navegação. Dentro de cada
+ * backend. A sidebar sai do mapa de telas (`lib/web-menu.ts`). Dentro de cada
  * área, as páginas de uma funcionalidade específica usam `PermissionGate`.
  */
 export const AREA_PERMISSIONS: Record<DepartmentArea, Permission[]> = {
@@ -48,26 +51,13 @@ export const AREA_PERMISSIONS: Record<DepartmentArea, Permission[]> = {
 };
 
 /**
- * Páginas de uma área que abrem também com outras permissões (qualquer uma),
- * para quem não abre a área inteira; a página e as subpáginas dela. Espelha o
- * backend: as OCs se leem com compras.read ou contratos.read
- * (`ordensCompraQuery`), então Compras → Ordens de compra abre para quem vê
- * contratos sem ter a área de Compras. A sidebar mostra a esse usuário só
- * estas páginas do grupo.
+ * A página abre para o usuário pelo mapa de telas, mesmo sem a permissão da
+ * área? Ex.: Compras → Ordens de compra abre para quem vê contratos sem ter a
+ * área de Compras. Vale a página e as subpáginas dela.
  */
-export const PAGE_PERMISSIONS: Readonly<Record<string, readonly Permission[]>> = {
-  "/compras/ordens": ["compras.read", "contratos.read"],
-};
-
-/** A página abre para o usuário por `PAGE_PERMISSIONS`, fora da permissão da área? */
-export function canOpenPage(
-  user: { permissions: readonly Permission[] } | null | undefined,
-  path: string
-): boolean {
-  return Object.entries(PAGE_PERMISSIONS).some(
-    ([page, permissions]) =>
-      (path === page || path.startsWith(`${page}/`)) && can(user, ...permissions)
-  );
+export function canOpenPage(user: ScreenUser | null | undefined, path: string): boolean {
+  const screen = screenAtPath(path);
+  return !!screen && canOpenScreen(user, screen.key, "web");
 }
 
 /** Caminho de entrada de cada área (a primeira página dela). */
@@ -103,20 +93,13 @@ export function firstOfficeArea(
  */
 export const UNIVERSAL_HOME_PATH = "/conta";
 
-export type HomeUser = {
-  permissions: readonly Permission[];
-  roles: readonly Role[];
-  isStaff: boolean;
-  homeArea: HomeArea;
-};
-
 /**
  * Para onde o usuário vai ao entrar (e quando abre uma área sem acesso).
  * Parte da área inicial calculada pelo backend (`homeArea`), mas só a usa se
  * o usuário de fato abre essa área; senão, a primeira área que as
  * permissões abrem e, por fim, o início pessoal, que sempre abre.
  */
-export function resolveHomePath(user: HomeUser): string {
+export function resolveHomePath(user: ScreenUser): string {
   if (user.homeArea === "qr-operador") return "/qr-operador";
   if (user.homeArea === null) return "/app";
   if (can(user, ...AREA_PERMISSIONS[user.homeArea])) {

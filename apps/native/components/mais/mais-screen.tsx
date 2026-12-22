@@ -8,13 +8,16 @@ import {
   Bell,
   Building2,
   ChevronRight,
+  ClipboardList,
   ExternalLink,
   HelpCircle,
   History,
   LogOut,
   Package,
   ShieldCheck,
+  ShoppingCart,
   Trash2,
+  Users,
   Warehouse,
   Wrench,
 } from "lucide-react-native";
@@ -28,6 +31,7 @@ import { hasBell } from "@/lib/notifications";
 import { unregisterStoredToken } from "@/lib/push";
 import { listPendingPunches } from "@/lib/punch-queue";
 import { PROFILE_LABEL, type CurrentUser, type Profile } from "@/lib/profile";
+import { areaPath, consultsPurchasing, otherAreas, type OfficeArea } from "@/lib/screen-access";
 import { colors, space, type } from "@/lib/theme";
 import { usePendingCount } from "@/lib/use-pending-records";
 
@@ -58,6 +62,22 @@ function Group({ title, rows }: { title?: string; rows: Row[] }) {
   );
 }
 
+type AreaRow = { title: string; subtitle: string; icon: typeof Bell };
+
+const AREA_ROWS: Record<OfficeArea, AreaRow> = {
+  obras: { title: "Obras", subtitle: "Todas as obras, com o que você pode ver", icon: Building2 },
+  engenharia: { title: "Engenharia", subtitle: "Equipamentos, contratos e cadastros", icon: ClipboardList },
+  compras: { title: "Compras", subtitle: "Materiais, fornecedores, preços e revisão", icon: ShoppingCart },
+  estoque: { title: "Estoque", subtitle: "Movimentações e pedidos de material", icon: Warehouse },
+  rh: { title: "Recursos Humanos", subtitle: "Funcionários, folha e ponto da equipe", icon: Users },
+};
+
+const PURCHASING_CONSULT: AreaRow = {
+  title: "Materiais e preços",
+  subtitle: "Materiais, fornecedores e preços (consulta)",
+  icon: Package,
+};
+
 function initials(name: string) {
   return name
     .split(" ")
@@ -78,20 +98,12 @@ export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Prof
   const [leaving, setLeaving] = useState(false);
   const ic = (Icon: typeof Bell, color: string = colors.text) => <Icon size={20} color={color} strokeWidth={2} />;
 
-  const outras: Row[] = [];
-  // A engenharia consulta o estoque de cada obra (o central é do Estoque e da Compras).
-  if (profile === "compras") {
-    outras.push({ key: "estoque", title: "Estoque", subtitle: "Saldos, movimentações e pedidos (consulta)", icon: ic(Warehouse), onPress: () => router.push("/(tabs)/estoque") });
-  }
-  if (profile === "engenharia") {
-    outras.push({
-      key: "materiais",
-      title: "Materiais e preços",
-      subtitle: "Materiais, fornecedores e preços (consulta)",
-      icon: ic(Package),
-      onPress: () => router.push("/(tabs)/compras/materiais" as Href),
-    });
-  }
+  // Áreas liberadas para a pessoa que não têm aba no perfil dela.
+  const outras: Row[] = otherAreas(user, profile).map((area) => {
+    const consult = area === "compras" && consultsPurchasing(user);
+    const { title, subtitle, icon } = consult ? PURCHASING_CONSULT : AREA_ROWS[area];
+    return { key: area, title, subtitle, icon: ic(icon), onPress: () => router.push(areaPath(user, area) as Href) };
+  });
 
   // O técnico tem a aba OS; quem é do escritório e também atende entra por aqui.
   if (profile !== "tecnico" && can(user, "ordens.campo")) {
@@ -151,7 +163,7 @@ export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Prof
           {user.username ? <Text style={[type.caption, { color: colors.textSecondary }]}>@{user.username}</Text> : null}
         </View>
       </Surface>
-      {outras.length ? <Group title="Outras áreas" rows={outras} /> : null}
+      {outras.length ? <Group title="Outros acessos" rows={outras} /> : null}
       {campo.length ? <Group title="Campo" rows={campo} /> : null}
       {hasBell(profile) ? (
         <Group

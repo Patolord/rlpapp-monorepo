@@ -74,8 +74,11 @@ export function NeedRow({
   );
 }
 
+/** Lista de `NeedRow`; as linhas que a pessoa não abre ficam de fora (`cond ? <NeedRow/> : null`). */
 export function NeedList({ children }: { children: React.ReactNode }) {
-  return <Surface padded={false}>{children}</Surface>;
+  const rows = React.Children.toArray(children) as React.ReactElement<{ first?: boolean }>[];
+  if (rows.length === 0) return null;
+  return <Surface padded={false}>{rows.map((row, i) => React.cloneElement(row, { first: i === 0 }))}</Surface>;
 }
 
 /** Atalho grande azul (escanear, marcar ponto). Um por tela. */

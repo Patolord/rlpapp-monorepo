@@ -1,5 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { Doc } from "@rlpapp/backend/convex/_generated/dataModel";
+import { can } from "@rlpapp/shared/auth/permissions";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
 import {
@@ -22,12 +22,13 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, Banner, EmptyState, LoadingState, MetricStrip, SectionTitle, Surface, screenStyles } from "@/components/ui";
 import { toBrtDateKey } from "@/lib/brt-date";
-import { PROFILE_LABEL, type Profile } from "@/lib/profile";
+import { PROFILE_LABEL, type CurrentUser, type Profile } from "@/lib/profile";
+import { opensScreen, otherAreas } from "@/lib/screen-access";
 import { colors, status, type } from "@/lib/theme";
 
 import { HeroAction, HomeHeader, NeedList, NeedRow, ObraProgress, PontoHero } from "./parts";
 
-type User = Doc<"users">;
+type User = CurrentUser;
 
 function Scroll({ children, header }: { children: React.ReactNode; header: React.ReactNode }) {
   return (
@@ -44,11 +45,11 @@ const icon = (Icon: typeof Inbox, color: string = colors.primary) => <Icon size=
 export function DirectorHome({ user, right }: { user: User; right?: React.ReactNode }) {
   const router = useRouter();
   const [now] = useState(() => Date.now());
-  const overview = useQuery(api.dashboard.getDirectorOverview, { now });
+  const overview = useQuery(api.dashboard.getDirectorOverview, can(user, "obras.read") ? { now } : "skip");
 
   return (
     <Scroll header={<HomeHeader name={user.name} right={right} />}>
-      {overview === undefined ? (
+      {!can(user, "obras.read") ? null : overview === undefined ? (
         <LoadingState />
       ) : (
         <>
@@ -62,7 +63,6 @@ export function DirectorHome({ user, right }: { user: User; right?: React.ReactN
           <SectionTitle title="Precisa de atenção" style={styles.section} />
           <NeedList>
             <NeedRow
-              first
               icon={icon(AlertTriangle, status.warning)}
               title="Obras em atraso"
               subtitle="Previsão de entrega vencida"
@@ -118,11 +118,13 @@ export function DirectorHome({ user, right }: { user: User; right?: React.ReactN
 // ------------------------------------------------------------------ engenharia (S5)
 export function EngineeringHome({ user, right }: { user: User; right?: React.ReactNode }) {
   const router = useRouter();
-  const approvals = useQuery(api.inventory.listPendingApprovals);
-  const requests = useQuery(api.inventoryRequests.listOfficeRequests, { status: "pending" });
-  const equipment = useQuery(api.equipment.list);
-  const batches = useQuery(api.qrCodes.listBatchesWithoutProject);
-  const projects = useQuery(api.projects.list, {});
+  const readsStock = can(user, "estoque.read");
+  const readsProjects = can(user, "obras.read");
+  const approvals = useQuery(api.inventory.listPendingApprovals, readsStock ? {} : "skip");
+  const requests = useQuery(api.inventoryRequests.listOfficeRequests, readsStock ? { status: "pending" } : "skip");
+  const equipment = useQuery(api.equipment.list, readsProjects ? {} : "skip");
+  const batches = useQuery(api.qrCodes.listBatchesWithoutProject, readsProjects ? {} : "skip");
+  const projects = useQuery(api.projects.list, readsProjects ? {} : "skip");
 
   const errors = equipment?.filter((e) => e.status === "error").length ?? 0;
   const warnings = equipment?.filter((e) => e.status === "warning").length ?? 0;
@@ -136,54 +138,65 @@ export function EngineeringHome({ user, right }: { user: User; right?: React.Rea
         subtitle="Abre o equipamento e o histórico"
         onPress={() => router.push("/scanner")}
       />
-      <SectionTitle title="Precisa de você" style={styles.section} />
+      {readsStock || readsProjects ? <SectionTitle title="Precisa de você" style={styles.section} /> : null}
       <NeedList>
-        <NeedRow
-          first
-          icon={icon(ShieldAlert, status.warning)}
-          title="Aprovações de estoque"
-          subtitle="Envio com material incompatível"
-          count={approvals?.length ?? 0}
-          onPress={() => router.push("/aprovacoes" as Href)}
-        />
-        <NeedRow
-          icon={icon(Inbox)}
-          title="Pedidos de material"
-          subtitle="Pedidos das obras esperando aprovação"
-          count={requests?.length ?? 0}
-          onPress={() => router.push("/(tabs)/estoque/requisicoes" as Href)}
-        />
-        <NeedRow
-          icon={icon(AlertTriangle, status.danger)}
-          title="Equipamentos com erro"
-          subtitle={`${errors} em erro e ${warnings} em atenção`}
-          count={errors}
-          onPress={() => router.push("/(tabs)/engenharia/equipamentos" as Href)}
-        />
-        <NeedRow
-          icon={icon(QrCode)}
-          title="Lotes sem obra"
-          subtitle="Etiquetas geradas que ainda não têm obra"
-          count={batches?.length ?? 0}
-          onPress={() => router.push("/(tabs)/engenharia/qr-codes" as Href)}
-        />
-      </NeedList>
-      <SectionTitle title="Suas obras" action="Ver todas" onAction={() => router.push("/(tabs)/obras")} style={styles.section} />
-      {projects === undefined ? (
-        <LoadingState />
-      ) : mine.length === 0 ? (
-        <EmptyState title="Nenhuma obra sua" description="As obras em que você é o responsável aparecem aqui." />
-      ) : (
-        mine.slice(0, 5).map((p) => (
-          <ObraProgress
-            key={p._id}
-            name={p.name}
-            installed={p.installedItems}
-            total={p.totalItems}
-            onPress={() => router.push({ pathname: "/obra/[projectId]", params: { projectId: p._id } })}
+        {readsStock && opensScreen(user, "engenharia.aprovacoes") ? (
+          <NeedRow
+            icon={icon(ShieldAlert, status.warning)}
+            title="Aprovações de estoque"
+            subtitle="Envio com material incompatível"
+            count={approvals?.length ?? 0}
+            onPress={() => router.push("/aprovacoes" as Href)}
           />
-        ))
-      )}
+        ) : null}
+        {readsStock ? (
+          <NeedRow
+            icon={icon(Inbox)}
+            title="Pedidos de material"
+            subtitle="Pedidos das obras esperando aprovação"
+            count={requests?.length ?? 0}
+            onPress={() => router.push("/(tabs)/estoque/requisicoes" as Href)}
+          />
+        ) : null}
+        {readsProjects ? (
+          <NeedRow
+            icon={icon(AlertTriangle, status.danger)}
+            title="Equipamentos com erro"
+            subtitle={`${errors} em erro e ${warnings} em atenção`}
+            count={errors}
+            onPress={() => router.push("/(tabs)/engenharia/equipamentos" as Href)}
+          />
+        ) : null}
+        {readsProjects ? (
+          <NeedRow
+            icon={icon(QrCode)}
+            title="Lotes sem obra"
+            subtitle="Etiquetas geradas que ainda não têm obra"
+            count={batches?.length ?? 0}
+            onPress={() => router.push("/(tabs)/engenharia/qr-codes" as Href)}
+          />
+        ) : null}
+      </NeedList>
+      {readsProjects ? (
+        <>
+          <SectionTitle title="Suas obras" action="Ver todas" onAction={() => router.push("/(tabs)/obras")} style={styles.section} />
+          {projects === undefined ? (
+            <LoadingState />
+          ) : mine.length === 0 ? (
+            <EmptyState title="Nenhuma obra sua" description="As obras em que você é o responsável aparecem aqui." />
+          ) : (
+            mine.slice(0, 5).map((p) => (
+              <ObraProgress
+                key={p._id}
+                name={p.name}
+                installed={p.installedItems}
+                total={p.totalItems}
+                onPress={() => router.push({ pathname: "/obra/[projectId]", params: { projectId: p._id } })}
+              />
+            ))
+          )}
+        </>
+      ) : null}
     </Scroll>
   );
 }
@@ -191,36 +204,43 @@ export function EngineeringHome({ user, right }: { user: User; right?: React.Rea
 // ------------------------------------------------------------------ estoque (S4)
 export function StockHome({ user, right }: { user: User; right?: React.ReactNode }) {
   const router = useRouter();
-  const approved = useQuery(api.inventoryRequests.listOfficeRequests, { status: "approved" });
-  const waiting = usePaginatedQuery(api.inventory.listDocuments, { status: "pending_approval" }, { initialNumItems: 50 });
-  const health = useQuery(api.inventory.centralHealth, {});
+  const readsStock = can(user, "estoque.read");
+  const readsCentral = can(user, "estoque.central.read");
+  const approved = useQuery(api.inventoryRequests.listOfficeRequests, readsStock ? { status: "approved" } : "skip");
+  const waiting = usePaginatedQuery(api.inventory.listDocuments, readsStock ? { status: "pending_approval" } : "skip", { initialNumItems: 50 });
+  const health = useQuery(api.inventory.centralHealth, readsCentral ? {} : "skip");
 
   return (
     <Scroll header={<HomeHeader name={user.name} area={PROFILE_LABEL.estoque} right={right} />}>
       <SectionTitle title="Precisa de você" style={styles.section} />
       <NeedList>
-        <NeedRow
-          first
-          icon={icon(Truck)}
-          title="Pedidos para atender"
-          subtitle="Aprovados pela engenharia, esperando envio"
-          count={approved?.length ?? 0}
-          onPress={() => router.push("/(tabs)/estoque/requisicoes" as Href)}
-        />
-        <NeedRow
-          icon={icon(ShieldAlert, status.warning)}
-          title="Esperando o engenheiro"
-          subtitle="Envios com material incompatível"
-          count={waiting.results.length}
-          onPress={() => router.push("/(tabs)/estoque/movimentacoes?filtro=aguardando" as Href)}
-        />
-        <NeedRow
-          icon={icon(Package, status.danger)}
-          title="Estoque baixo"
-          subtitle={health ? `${health.critical} críticos e ${health.reorder} para repor` : "Materiais abaixo do ponto de reposição"}
-          count={health ? health.critical + health.reorder : undefined}
-          onPress={() => router.push("/(tabs)/estoque?filtro=repor" as Href)}
-        />
+        {readsStock ? (
+          <NeedRow
+            icon={icon(Truck)}
+            title="Pedidos para atender"
+            subtitle="Aprovados pela engenharia, esperando envio"
+            count={approved?.length ?? 0}
+            onPress={() => router.push("/(tabs)/estoque/requisicoes" as Href)}
+          />
+        ) : null}
+        {readsStock ? (
+          <NeedRow
+            icon={icon(ShieldAlert, status.warning)}
+            title="Esperando o engenheiro"
+            subtitle="Envios com material incompatível"
+            count={waiting.results.length}
+            onPress={() => router.push("/(tabs)/estoque/movimentacoes?filtro=aguardando" as Href)}
+          />
+        ) : null}
+        {readsCentral ? (
+          <NeedRow
+            icon={icon(Package, status.danger)}
+            title="Estoque baixo"
+            subtitle={health ? `${health.critical} críticos e ${health.reorder} para repor` : "Materiais abaixo do ponto de reposição"}
+            count={health ? health.critical + health.reorder : undefined}
+            onPress={() => router.push("/(tabs)/estoque?filtro=repor" as Href)}
+          />
+        ) : null}
       </NeedList>
       <PontoHero onPress={() => router.push("/(tabs)/ponto")} />
     </Scroll>
@@ -231,48 +251,61 @@ export function StockHome({ user, right }: { user: User; right?: React.ReactNode
 export function PurchasingHome({ user, right }: { user: User; right?: React.ReactNode }) {
   const router = useRouter();
   const [now] = useState(() => Date.now());
-  const stats = useQuery(api.priceEvents.dashboardStats, { now });
-  const health = useQuery(api.inventory.centralHealth, {});
+  const readsPrices = can(user, "compras.read");
+  const readsCentral = can(user, "estoque.central.read");
+  const stats = useQuery(api.priceEvents.dashboardStats, readsPrices ? { now } : "skip");
+  const health = useQuery(api.inventory.centralHealth, readsCentral ? {} : "skip");
 
   return (
     <Scroll header={<HomeHeader name={user.name} area={PROFILE_LABEL.compras} right={right} />}>
       <SectionTitle title="Precisa de você" style={styles.section} />
       <NeedList>
-        <NeedRow
-          first
-          icon={icon(Tag)}
-          title="Fila de revisão"
-          subtitle="Preços esperando revisão"
-          count={stats?.unreviewedPrices ?? 0}
-          onPress={() => router.push("/(tabs)/compras/fila-revisao" as Href)}
-        />
-        <NeedRow
-          icon={icon(FileText)}
-          title="Orçamentos para precificar"
-          subtitle="Takeoffs com itens sem preço"
-          count={stats?.takeoffsNeedingPricing ?? 0}
-          onPress={() => router.push("/(tabs)/compras")}
-        />
-        <NeedRow
-          icon={icon(ClipboardCheck, status.warning)}
-          title="Preços desatualizados"
-          subtitle="Materiais com último preço antigo"
-          count={stats?.stalePrices ?? 0}
-          onPress={() => router.push("/(tabs)/compras/eventos-preco" as Href)}
-        />
-        <NeedRow
-          icon={icon(Package, status.danger)}
-          title="Materiais para repor"
-          subtitle={health ? `${health.critical} críticos e ${health.reorder} abaixo do ponto de reposição` : "Estoque central abaixo do ponto de reposição"}
-          count={health ? health.critical + health.reorder : undefined}
-          onPress={() => router.push("/(tabs)/estoque?filtro=repor" as Href)}
-        />
+        {readsPrices ? (
+          <NeedRow
+            icon={icon(Tag)}
+            title="Fila de revisão"
+            subtitle="Preços esperando revisão"
+            count={stats?.unreviewedPrices ?? 0}
+            onPress={() => router.push("/(tabs)/compras/fila-revisao" as Href)}
+          />
+        ) : null}
+        {readsPrices ? (
+          <NeedRow
+            icon={icon(FileText)}
+            title="Orçamentos para precificar"
+            subtitle="Takeoffs com itens sem preço"
+            count={stats?.takeoffsNeedingPricing ?? 0}
+            onPress={() => router.push("/(tabs)/compras")}
+          />
+        ) : null}
+        {readsPrices ? (
+          <NeedRow
+            icon={icon(ClipboardCheck, status.warning)}
+            title="Preços desatualizados"
+            subtitle="Materiais com último preço antigo"
+            count={stats?.stalePrices ?? 0}
+            onPress={() => router.push("/(tabs)/compras/eventos-preco" as Href)}
+          />
+        ) : null}
+        {readsCentral ? (
+          <NeedRow
+            icon={icon(Package, status.danger)}
+            title="Materiais para repor"
+            subtitle={health ? `${health.critical} críticos e ${health.reorder} abaixo do ponto de reposição` : "Estoque central abaixo do ponto de reposição"}
+            count={health ? health.critical + health.reorder : undefined}
+            onPress={() => router.push("/(tabs)/estoque?filtro=repor" as Href)}
+          />
+        ) : null}
       </NeedList>
-      <SectionTitle title="Atalhos" style={styles.section} />
-      <View style={styles.shortcuts}>
-        <AppButton label="Materiais" variant="secondary" style={styles.shortcut} onPress={() => router.push("/(tabs)/compras/materiais" as Href)} />
-        <AppButton label="Fornecedores" variant="secondary" style={styles.shortcut} onPress={() => router.push("/(tabs)/compras/fornecedores" as Href)} />
-      </View>
+      {readsPrices ? (
+        <>
+          <SectionTitle title="Atalhos" style={styles.section} />
+          <View style={styles.shortcuts}>
+            <AppButton label="Materiais" variant="secondary" style={styles.shortcut} onPress={() => router.push("/(tabs)/compras/materiais" as Href)} />
+            <AppButton label="Fornecedores" variant="secondary" style={styles.shortcut} onPress={() => router.push("/(tabs)/compras/fornecedores" as Href)} />
+          </View>
+        </>
+      ) : null}
     </Scroll>
   );
 }
@@ -281,35 +314,44 @@ export function PurchasingHome({ user, right }: { user: User; right?: React.Reac
 export function HrHome({ user, right }: { user: User; right?: React.ReactNode }) {
   const router = useRouter();
   const [today] = useState(() => toBrtDateKey(Date.now()));
-  const live = useQuery(api.timeClock.getLiveStatus, { date: today });
-  const runs = useQuery(api.payroll.listRuns, { year: new Date().getFullYear() });
+  const readsClock = can(user, "rh.ponto.read");
+  const readsPayroll = can(user, "rh.folha.read");
+  const live = useQuery(api.timeClock.getLiveStatus, readsClock ? { date: today } : "skip");
+  const runs = useQuery(api.payroll.listRuns, readsPayroll ? { year: new Date().getFullYear() } : "skip");
   const latest = runs ? [...runs].sort((a, b) => b.year - a.year || b.paymentMonth - a.paymentMonth)[0] : undefined;
 
   return (
     <Scroll header={<HomeHeader name={user.name} area={PROFILE_LABEL.rh} right={right} />}>
-      <SectionTitle title="Ponto agora" action="Ver equipe" onAction={() => router.push("/(tabs)/rh/ponto" as Href)} style={styles.section} />
-      {live === undefined ? (
-        <LoadingState />
-      ) : (
-        <MetricStrip
-          onPress={() => router.push("/(tabs)/rh/ponto" as Href)}
-          items={[
-            { label: "Na obra", value: live.summary.onSite, hint: `de ${live.summary.total} pessoas` },
-            { label: "Almoço", value: live.summary.lunch },
-            { label: "Ausentes", value: live.summary.absent, hint: live.summary.outsideFence ? `${live.summary.outsideFence} fora da cerca` : null },
-          ]}
-        />
-      )}
-      <SectionTitle title="Folha" style={styles.section} />
-      <NeedList>
-        <NeedRow
-          first
-          icon={icon(Wallet)}
-          title={latest ? `Folha de ${latest.label}` : "Folha do mês"}
-          subtitle={latest ? (latest.status === "closed" ? "Fechada" : "Em aberto") : "Ainda não criada"}
-          onPress={() => router.push("/(tabs)/rh/folha" as Href)}
-        />
-      </NeedList>
+      {readsClock ? (
+        <>
+          <SectionTitle title="Ponto agora" action="Ver equipe" onAction={() => router.push("/(tabs)/rh/ponto" as Href)} style={styles.section} />
+          {live === undefined ? (
+            <LoadingState />
+          ) : (
+            <MetricStrip
+              onPress={() => router.push("/(tabs)/rh/ponto" as Href)}
+              items={[
+                { label: "Na obra", value: live.summary.onSite, hint: `de ${live.summary.total} pessoas` },
+                { label: "Almoço", value: live.summary.lunch },
+                { label: "Ausentes", value: live.summary.absent, hint: live.summary.outsideFence ? `${live.summary.outsideFence} fora da cerca` : null },
+              ]}
+            />
+          )}
+        </>
+      ) : null}
+      {readsPayroll ? (
+        <>
+          <SectionTitle title="Folha" style={styles.section} />
+          <NeedList>
+            <NeedRow
+              icon={icon(Wallet)}
+              title={latest ? `Folha de ${latest.label}` : "Folha do mês"}
+              subtitle={latest ? (latest.status === "closed" ? "Fechada" : "Em aberto") : "Ainda não criada"}
+              onPress={() => router.push("/(tabs)/rh/folha" as Href)}
+            />
+          </NeedList>
+        </>
+      ) : null}
     </Scroll>
   );
 }
@@ -317,13 +359,18 @@ export function HrHome({ user, right }: { user: User; right?: React.ReactNode })
 // ------------------------------------------------------------------ sem área (S8)
 export function NoAreaHome({ user, right }: { user: User; right?: React.ReactNode }) {
   const router = useRouter();
+  const hasOther = otherAreas(user, "sem_area").length > 0;
   return (
     <Scroll header={<HomeHeader name={user.name} right={right} />}>
       <Banner
         tone="info"
         icon={<Info size={20} color={status.info} />}
         title="Seu usuário ainda não tem área"
-        detail="Peça a um administrador para definir sua área (Engenharia, Compras, Estoque ou RH). Enquanto isso, você pode marcar o ponto."
+        detail={
+          hasOther
+            ? "O que já foi liberado para você está na aba Mais, em Outros acessos."
+            : "Peça a um administrador para definir sua área (Engenharia, Compras, Estoque ou RH). Enquanto isso, você pode marcar o ponto."
+        }
       />
       <PontoHero onPress={() => router.push("/(tabs)/ponto")} />
     </Scroll>

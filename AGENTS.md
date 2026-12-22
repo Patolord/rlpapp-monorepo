@@ -150,12 +150,17 @@ com secrets. Vercel, Convex Dashboard e EAS têm cópias próprias.
   permissão no catálogo (com grupo, rótulo, descrição e pré-requisitos) e um wrapper nomeado. Nos
   apps, use `can(currentUser, "funcionalidade.verbo")` (ou o hook `useCan` no web) a partir do que
   `users.getCurrentUser` devolve; não compare os campos legados `role`/`department` à mão.
+- Telas: `packages/shared/src/auth/screens.ts` é a lista única das telas do web e do celular, com
+  a área e a permissão que abre cada uma. O menu do web, as abas da obra, as abas e os menus do
+  app mobile e a página Configurações → Telas e acessos saem dela. Rota nova entra na lista (os
+  `screen-routes.test.ts` do web e do native falham sem isso). A lista decide o que aparece; quem
+  barra o acesso continua sendo o backend.
 - Mensagens de commit em português, no formato `Área: descrição` (ex.: `Materiais: tabela com
   filtro de status`). Tudo entra no `master` por PR.
 - Sem arquivos-deus: um arquivo que passa de ~600 linhas costuma juntar mais de uma
   responsabilidade; divida pelas costuras reais (componente, capacidade), não uma função por
   arquivo, e sem `helpers.ts`/`utils.ts` genéricos.
-- Testes ao lado do código (`*.test.ts` em `apps/web/src`, `apps/takeoff/src`), exceto backend
+- Testes ao lado do código (`*.test.ts` em `apps/web/src`, `apps/takeoff/src`, `apps/native/lib`), exceto backend
   (`packages/backend/tests`) e shared (`packages/shared/tests`). E2E do web: Playwright em
   `apps/web/e2e` (`pnpm -F web test:e2e`).
 - Lint: ESLint (`eslint.config.mjs` por pacote) em web, native, internal-agent e

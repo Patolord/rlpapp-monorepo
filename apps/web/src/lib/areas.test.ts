@@ -6,6 +6,7 @@ import {
   type Permission,
   type Role,
 } from "@rlpapp/shared/auth/permissions";
+import type { ScreenUser } from "@rlpapp/shared/auth/screens";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -13,11 +14,10 @@ import {
   UNIVERSAL_HOME_PATH,
   canOpenPage,
   resolveHomePath,
-  type HomeUser,
 } from "./areas";
 
 /** Usuário como `users.getCurrentUser` devolve (só o que a navegação lê). */
-function user(roles: Role[], permissionGrants: Permission[] = []): HomeUser {
+function user(roles: Role[], permissionGrants: Permission[] = []): ScreenUser {
   const subject = { roles, permissionGrants };
   return {
     roles,

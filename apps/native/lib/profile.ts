@@ -9,6 +9,7 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import { useAuth } from "@clerk/expo";
 
+import type { Profile } from "@/lib/profile-tabs";
 import { useCachedQuery } from "@/lib/use-cached-query";
 import { useOnline } from "@/lib/use-online";
 
@@ -19,15 +20,7 @@ import { useOnline } from "@/lib/use-online";
 // administração veem tudo, e os demais ficam na área inicial que a política
 // resolve. É navegação, não autorização: quem barra é o backend.
 // ---------------------------------------------------------------------------
-export type Profile =
-  | "cliente"
-  | "tecnico"
-  | "diretoria"
-  | "engenharia"
-  | "compras"
-  | "estoque"
-  | "rh"
-  | "sem_area";
+export type { Profile };
 
 export type CurrentUser = NonNullable<FunctionReturnType<typeof api.users.getCurrentUser>>;
 
@@ -54,19 +47,6 @@ export const PROFILE_LABEL: Record<Profile, string> = {
   sem_area: "Sem área definida",
 };
 
-/** Abas da barra principal (escritório e diretoria). O técnico usa app/campo. */
-export type MainTab = "index" | "obras" | "engenharia" | "compras" | "estoque" | "rh" | "areas" | "ponto" | "mais";
-
-export const PROFILE_TABS: Record<Exclude<Profile, "tecnico">, MainTab[]> = {
-  diretoria: ["index", "obras", "areas", "ponto", "mais"],
-  engenharia: ["index", "obras", "engenharia", "ponto", "mais"],
-  compras: ["index", "obras", "compras", "ponto", "mais"],
-  estoque: ["index", "obras", "estoque", "ponto", "mais"],
-  rh: ["index", "rh", "ponto", "mais"],
-  sem_area: ["index", "ponto", "mais"],
-  cliente: [],
-};
-
 /**
  * Usuário atual e perfil. `undefined` enquanto carrega; `null` sem usuário. Sem
  * sinal, vale a última cópia do aparelho: o app aberto no subsolo não fica
@@ -84,9 +64,4 @@ export function useProfile():
   if (user === undefined) return undefined;
   if (user === null) return null;
   return { user, profile: resolveProfile(user) };
-}
-
-/** Quem é administrador no backend (diretoria ou administração). */
-export function isAdmin(user: AccessSubject | null | undefined): boolean {
-  return user ? hasAdminAccess(user) : false;
 }

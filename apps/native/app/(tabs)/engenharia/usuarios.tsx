@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { normalizeUsername, sanitizeUsernameInput } from "@rlpapp/shared";
-import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, type Role } from "@rlpapp/shared/auth/permissions";
+import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, can, type Role } from "@rlpapp/shared/auth/permissions";
 import type { FunctionReturnType } from "convex/server";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { Eye, EyeOff, Lock, Plus, UserRound, Users } from "lucide-react-native";
@@ -9,7 +9,6 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, Banner, Chips, ChoiceChips, ConfirmDialog, EmptyState, Field, IconButton, ListRow, LoadingState, Pill, SearchField, Sheet, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
-import { isAdmin } from "@/lib/profile";
 import { colors, space, type } from "@/lib/theme";
 
 type User = FunctionReturnType<typeof api.users.list>[number];
@@ -38,10 +37,10 @@ function RolesField({ roles, onChange, error }: { roles: Role[]; onChange: (role
   );
 }
 
-/** Usuários (ficha G12): só diretoria e administradores. */
+/** Usuários (ficha G12): só quem administra o sistema. */
 export default function UsuariosScreen() {
   const me = useQuery(api.users.getCurrentUser);
-  const admin = isAdmin(me);
+  const admin = can(me, "admin.manage");
   const users = useQuery(api.users.list, admin ? {} : "skip");
   const [filter, setFilter] = useState<Filter>("active");
   const [search, setSearch] = useState("");

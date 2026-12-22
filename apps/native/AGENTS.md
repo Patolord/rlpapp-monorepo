@@ -7,14 +7,18 @@ especificação tela a tela ficam no projeto "RLP" do claude.ai
 ## Estrutura
 
 - `app/(tabs)`: barra de abas do escritório, montada por perfil (`lib/profile.ts`:
-  `resolveProfile` e `PROFILE_TABS`). Áreas com abas internas (Estoque, Compras, RH) usam
+  `resolveProfile`; `lib/profile-tabs.ts`: `PROFILE_TABS`). A permissão tira as abas que a
+  pessoa não abre e leva as áreas liberadas fora do perfil para Mais › Outros acessos
+  (`lib/screen-access.ts`, sobre o mapa de telas de `@rlpapp/shared/auth/screens`). Áreas com abas internas (Estoque, Compras, RH) usam
   `components/navigation/area-tabs.tsx`; Engenharia é uma pilha com menu.
 - `app/campo`: app do técnico (`qr_operator`): Obras · OS · Escanear · Pendentes · Ponto · Mais.
   A aba OS só aparece para quem tem `ordens.campo`.
 - `app/os`: ordens de serviço em tela cheia (detalhe, conversa, visita, equipamento do PMOC),
   usadas pelo técnico e por quem é do escritório e também atende (Mais › Ordens de serviço).
   Componentes em `components/ordens-servico`.
-- `app/obra/[projectId]`: obra no escritório, com a faixa de abas por perfil no `_layout`.
+- `app/obra/[projectId]`: obra no escritório, com a faixa de abas por permissão no `_layout`.
+- Tela nova entra no mapa (`packages/shared/src/auth/screens.ts`); `lib/screen-routes.test.ts`
+  falha sem isso. Testes (vitest) só para lógica pura, em `lib/*.test.ts`.
 - Telas empilhadas na raiz (`app/_layout.tsx`): notificações, aprovações, takeoff, lote,
   funcionário, ponto da equipe, equipamento, minhas marcações, portal do cliente.
 

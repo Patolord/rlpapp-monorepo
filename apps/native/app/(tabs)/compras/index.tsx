@@ -10,13 +10,14 @@ import { NeedList, NeedRow } from "@/components/inicio/parts";
 import { EmptyState, LoadingState, MetricStrip, Pill, SectionTitle, Surface } from "@/components/ui";
 import { formatShortDateTime } from "@/lib/format";
 import { useProfile } from "@/lib/profile";
+import { consultsPurchasing } from "@/lib/screen-access";
 import { colors, radius, space, status, type } from "@/lib/theme";
 
 /** Painel de Compras (ficha K1) com os orçamentos de todas as obras (K8). */
 export default function ComprasPainelScreen() {
   const router = useRouter();
   const me = useProfile();
-  const consult = me?.profile === "engenharia";
+  const consult = consultsPurchasing(me?.user);
   const [now] = useState(() => Date.now());
   const stats = useQuery(api.priceEvents.dashboardStats, { now });
   const takeoffs = useQuery(api.takeoffs.list, {});

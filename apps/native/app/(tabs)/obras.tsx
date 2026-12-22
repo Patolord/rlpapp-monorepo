@@ -1,4 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import { can } from "@rlpapp/shared/auth/permissions";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { Building2, Plus, Warehouse } from "lucide-react-native";
@@ -23,17 +24,17 @@ import { useProfile } from "@/lib/profile";
 import { colors } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
-// Aba Obras (A3 §2): o que cada perfil pode ler no backend.
-// - Engenharia e diretoria: todas as obras com andamento; abrem com as abas.
+// Aba Obras (A3 §2): o que cada pessoa pode ler no backend.
+// - Quem vê obras (engenharia e diretoria): todas as obras com andamento; abrem com as abas.
 // - Compras: nomes das obras; abrem no Orçamento.
 // - Estoque: obras com movimento de estoque; abrem no Estoque da obra.
 // ---------------------------------------------------------------------------
 export default function ObrasScreen() {
   const me = useProfile();
   if (!me) return <LoadingScreen />;
-  if (me.profile === "estoque") return <StockObras />;
-  if (me.profile === "compras") return <PurchasingObras />;
-  return <EngineeringObras canCreate={me.profile === "engenharia" || me.profile === "diretoria"} />;
+  if (can(me.user, "obras.read")) return <EngineeringObras canCreate={can(me.user, "obras.gestao")} />;
+  if (can(me.user, "suprimentos.read")) return <PurchasingObras />;
+  return <StockObras />;
 }
 
 const STATUS_FILTERS = [

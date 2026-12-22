@@ -38,6 +38,7 @@ import { Route as BackofficeIndexRouteImport } from './routes/backoffice/index'
 import { Route as ComprasIndexRouteImport } from './routes/compras/index'
 import { Route as ConfiguracoesIndexRouteImport } from './routes/configuracoes/index'
 import { Route as ConfiguracoesPoliticaPrivacidadeRouteImport } from './routes/configuracoes/politica-privacidade'
+import { Route as ConfiguracoesTelasRouteImport } from './routes/configuracoes/telas'
 import { Route as ConfiguracoesUsuariosRouteImport } from './routes/configuracoes/usuarios'
 import { Route as ContaIndexRouteImport } from './routes/conta/index'
 import { Route as ContaAgentesRouteImport } from './routes/conta/agentes'
@@ -281,6 +282,11 @@ const ConfiguracoesPoliticaPrivacidadeRoute =
     path: '/politica-privacidade',
     getParentRoute: () => ConfiguracoesRouteRoute,
   } as any)
+const ConfiguracoesTelasRoute = ConfiguracoesTelasRouteImport.update({
+  id: '/telas',
+  path: '/telas',
+  getParentRoute: () => ConfiguracoesRouteRoute,
+} as any)
 const ConfiguracoesUsuariosRoute = ConfiguracoesUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -827,6 +833,7 @@ export interface FileRoutesByFullPath {
   '/rh/ponto': typeof RhPontoRouteRouteWithChildren
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/configuracoes/politica-privacidade': typeof ConfiguracoesPoliticaPrivacidadeRoute
+  '/configuracoes/telas': typeof ConfiguracoesTelasRoute
   '/configuracoes/usuarios': typeof ConfiguracoesUsuariosRoute
   '/conta/agentes': typeof ContaAgentesRoute
   '/engenharia/clientes': typeof EngenhariaClientesRoute
@@ -939,6 +946,7 @@ export interface FileRoutesByTo {
   '/suporte': typeof SuporteRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/configuracoes/politica-privacidade': typeof ConfiguracoesPoliticaPrivacidadeRoute
+  '/configuracoes/telas': typeof ConfiguracoesTelasRoute
   '/configuracoes/usuarios': typeof ConfiguracoesUsuariosRoute
   '/conta/agentes': typeof ContaAgentesRoute
   '/engenharia/clientes': typeof EngenhariaClientesRoute
@@ -1063,6 +1071,7 @@ export interface FileRoutesById {
   '/rh/ponto': typeof RhPontoRouteRouteWithChildren
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/configuracoes/politica-privacidade': typeof ConfiguracoesPoliticaPrivacidadeRoute
+  '/configuracoes/telas': typeof ConfiguracoesTelasRoute
   '/configuracoes/usuarios': typeof ConfiguracoesUsuariosRoute
   '/conta/agentes': typeof ContaAgentesRoute
   '/engenharia/clientes': typeof EngenhariaClientesRoute
@@ -1191,6 +1200,7 @@ export interface FileRouteTypes {
     | '/rh/ponto'
     | '/.well-known/oauth-authorization-server'
     | '/configuracoes/politica-privacidade'
+    | '/configuracoes/telas'
     | '/configuracoes/usuarios'
     | '/conta/agentes'
     | '/engenharia/clientes'
@@ -1303,6 +1313,7 @@ export interface FileRouteTypes {
     | '/suporte'
     | '/.well-known/oauth-authorization-server'
     | '/configuracoes/politica-privacidade'
+    | '/configuracoes/telas'
     | '/configuracoes/usuarios'
     | '/conta/agentes'
     | '/engenharia/clientes'
@@ -1426,6 +1437,7 @@ export interface FileRouteTypes {
     | '/rh/ponto'
     | '/.well-known/oauth-authorization-server'
     | '/configuracoes/politica-privacidade'
+    | '/configuracoes/telas'
     | '/configuracoes/usuarios'
     | '/conta/agentes'
     | '/engenharia/clientes'
@@ -1766,6 +1778,13 @@ declare module '@tanstack/react-router' {
       path: '/politica-privacidade'
       fullPath: '/configuracoes/politica-privacidade'
       preLoaderRoute: typeof ConfiguracoesPoliticaPrivacidadeRouteImport
+      parentRoute: typeof ConfiguracoesRouteRoute
+    }
+    '/configuracoes/telas': {
+      id: '/configuracoes/telas'
+      path: '/telas'
+      fullPath: '/configuracoes/telas'
+      preLoaderRoute: typeof ConfiguracoesTelasRouteImport
       parentRoute: typeof ConfiguracoesRouteRoute
     }
     '/configuracoes/usuarios': {
@@ -2507,12 +2526,14 @@ const ComprasRouteRouteWithChildren = ComprasRouteRoute._addFileChildren(
 
 interface ConfiguracoesRouteRouteChildren {
   ConfiguracoesPoliticaPrivacidadeRoute: typeof ConfiguracoesPoliticaPrivacidadeRoute
+  ConfiguracoesTelasRoute: typeof ConfiguracoesTelasRoute
   ConfiguracoesUsuariosRoute: typeof ConfiguracoesUsuariosRoute
   ConfiguracoesIndexRoute: typeof ConfiguracoesIndexRoute
 }
 
 const ConfiguracoesRouteRouteChildren: ConfiguracoesRouteRouteChildren = {
   ConfiguracoesPoliticaPrivacidadeRoute: ConfiguracoesPoliticaPrivacidadeRoute,
+  ConfiguracoesTelasRoute: ConfiguracoesTelasRoute,
   ConfiguracoesUsuariosRoute: ConfiguracoesUsuariosRoute,
   ConfiguracoesIndexRoute: ConfiguracoesIndexRoute,
 }
