@@ -40,6 +40,7 @@
     "./takeoff/vrfBrands": "./src/takeoff/vrfBrands.ts",
     "./takeoff/labor": "./src/takeoff/labor.ts",
     "./auth/permissions": "./src/auth/permissions.ts",
+    "./auth/screens": "./src/auth/screens.ts",
     "./whatsapp/phone": "./src/whatsapp/phone.ts",
     "./whatsapp/labels": "./src/whatsapp/labels.ts"
   },

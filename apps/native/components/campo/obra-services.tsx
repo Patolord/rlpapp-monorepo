@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
-import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { ClipboardList } from "lucide-react-native";
 import { ScrollView, StyleSheet, Text } from "react-native";
 
@@ -14,17 +14,16 @@ import { EmptyState, ListRow, LoadingState, SectionTitle, screenStyles } from "@
 import { colors, space, type } from "@/lib/theme";
 import { useOnline } from "@/lib/use-online";
 
-function lastStageLine(lastStage: { description: string; location: string | null } | null): string {
+export function lastStageLine(lastStage: { description: string; location: string | null } | null): string {
   if (!lastStage) return "Nenhuma etapa registrada";
-  // O local vem antes: a linha corta no fim e a descrição pode ser longa.
+  // O local vem antes: a linha corta na segunda linha e a descrição pode ser longa.
   return lastStage.location
     ? `Última etapa: ${lastStage.location} · ${lastStage.description}`
     : `Última etapa: ${lastStage.description}`;
 }
 
 /** Serviços da obra: as disciplinas da equipe e, à parte, as de outras equipes. */
-export default function CampoObraServicosScreen() {
-  const { projectId: identifier } = useLocalSearchParams<{ projectId: string }>();
+export function ObraServices({ projectId: identifier }: { projectId: string }) {
   const router = useRouter();
   const online = useOnline();
   const obra = useFieldObra(identifier);
@@ -55,7 +54,7 @@ export default function CampoObraServicosScreen() {
   function openDiscipline(disciplineId: Id<"projectDisciplines">) {
     router.push({
       pathname: "/campo/obra/[projectId]/disciplina/[disciplineId]",
-      params: { projectId: identifier!, disciplineId },
+      params: { projectId: identifier, disciplineId },
     } as Href);
   }
 

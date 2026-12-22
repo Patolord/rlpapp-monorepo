@@ -19,7 +19,7 @@ import {
 // - quem não tem permissão na área vai para a própria página inicial
 //   (`resolveHomePath`: a área inicial, se abrir, ou o início pessoal em
 //   /conta, que todo usuário abre), nunca para outra área sem acesso. Exceção:
-//   as páginas que abrem com outras permissões (`PAGE_PERMISSIONS`, ex.:
+//   as páginas que o mapa de telas abre com outras permissões (ex.:
 //   Ordens de compra para quem vê contratos).
 export function RoleAreaGate({
   area,

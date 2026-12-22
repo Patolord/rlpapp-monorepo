@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatDate } from "@rlpapp/shared";
+import { can } from "@rlpapp/shared/auth/permissions";
 import { useMutation, useQuery } from "convex/react";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -41,8 +42,9 @@ export function MaterialDetailSheet({ materialId, onClose }: { materialId: Id<"m
   const addAlias = useMutation(api.materials.addAlias);
   const generateUploadUrl = useMutation(api.materials.generateUploadUrl);
   const me = useProfile();
-  // A engenharia consulta Materiais e preços (decisão 44): sem editar.
-  const readOnly = me?.profile === "engenharia";
+  // Quem só consulta Materiais e preços (a engenharia, decisão 44) não edita.
+  const readOnly = !can(me?.user, "materiais.write");
+  const canEditSuppliers = can(me?.user, "fornecedores.write");
   const [photoBusy, setPhotoBusy] = useState(false);
 
   async function changePhoto() {
@@ -176,7 +178,7 @@ export function MaterialDetailSheet({ materialId, onClose }: { materialId: Id<"m
               </View> : null}
             </View>
 
-            <MaterialSuppliers materialId={material._id} readOnly={readOnly} />
+            <MaterialSuppliers materialId={material._id} readOnly={!canEditSuppliers} />
             <MaterialPriceHistory materialId={material._id} />
           </>
         )}

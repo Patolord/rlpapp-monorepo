@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import type { ScreenKey } from "@rlpapp/shared/auth/screens";
 import { useQuery } from "convex/react";
 import { Slot, useLocalSearchParams, useRouter, useSegments, type Href } from "expo-router";
 import {
@@ -20,8 +21,9 @@ import { useEffect, useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { IconButton } from "@/components/ui";
-import { useProfile, type Profile } from "@/lib/profile";
+import { EmptyState, IconButton } from "@/components/ui";
+import { useProfile } from "@/lib/profile";
+import { opensScreen } from "@/lib/screen-access";
 import { colors, radius, space, type } from "@/lib/theme";
 
 type Segment = "index" | "predio" | "orcamento" | "contratos" | "medicoes" | "estoque" | "documentos" | "qr-codes" | "assistente";
@@ -38,12 +40,19 @@ const TABS: Record<Segment, { label: string; icon: LucideIcon }> = {
   assistente: { label: "Assistente", icon: Bot },
 };
 
-/** Abas da obra por perfil (A3 §2): só o que o servidor deixa cada um ler. */
-function tabsFor(profile: Profile | undefined): Segment[] {
-  if (profile === "compras") return ["orcamento", "estoque"];
-  if (profile === "estoque") return ["estoque"];
-  return ["index", "predio", "orcamento", "contratos", "medicoes", "estoque", "documentos", "qr-codes", "assistente"];
-}
+const SEGMENT_SCREENS: Record<Segment, ScreenKey> = {
+  index: "obra.hub",
+  predio: "obra.predio",
+  orcamento: "obra.orcamento",
+  contratos: "obra.contratos",
+  medicoes: "obra.medicoes",
+  estoque: "obra.estoque",
+  documentos: "obra.documentos",
+  "qr-codes": "obra.qr",
+  assistente: "obra.assistente",
+};
+
+const SEGMENTS = Object.keys(SEGMENT_SCREENS) as Segment[];
 
 function resolveActiveSegment(segments: string[]): Segment {
   const last = segments[segments.length - 1];
@@ -61,15 +70,16 @@ export default function ProjectTabsLayout() {
   const me = useProfile();
   const restored = useRef(false);
 
-  const profile = me?.profile;
-  const engineering = profile === "engenharia" || profile === "diretoria";
-  const tabs = tabsFor(profile);
+  // Só as abas que a pessoa abre (mapa de telas).
+  const tabs = SEGMENTS.filter((segment) => opensScreen(me?.user, SEGMENT_SCREENS[segment]));
+  const readsProject = opensScreen(me?.user, "obra.hub");
+  const readsStock = opensScreen(me?.user, "obra.estoque");
   const active = resolveActiveSegment(segments);
 
-  const overview = useQuery(api.projects.getOverview, engineering ? { projectId: projectId as Id<"projects"> } : "skip");
-  const options = useQuery(api.inventory.listProjects, me && !engineering ? {} : "skip");
-  const name = engineering ? overview?.name : options?.find((p) => p._id === projectId)?.name;
-  const subtitle = engineering ? overview?.customerName : null;
+  const overview = useQuery(api.projects.getOverview, readsProject ? { projectId: projectId as Id<"projects"> } : "skip");
+  const options = useQuery(api.inventory.listProjects, readsStock && !readsProject ? {} : "skip");
+  const name = readsProject ? overview?.name : options?.find((p) => p._id === projectId)?.name;
+  const subtitle = readsProject ? overview?.customerName : null;
 
   function navigate(segment: Segment, remember = true) {
     const target = segment === "index" ? `/obra/${projectId}` : `/obra/${projectId}/${segment}`;
@@ -77,10 +87,10 @@ export default function ProjectTabsLayout() {
     if (remember) void AsyncStorage.setItem(LAST_TAB_KEY + projectId, segment).catch(() => undefined);
   }
 
-  // Perfil que não lê a aba aberta vai para a primeira que ele lê; ao abrir a
+  // Quem não lê a aba aberta vai para a primeira que lê; ao abrir a
   // obra pela visão geral, volta para a última aba usada nesta obra.
   useEffect(() => {
-    if (!me) return;
+    if (!me || tabs.length === 0) return;
     if (!tabs.includes(active)) {
       navigate(tabs[0]!, false);
       return;
@@ -140,7 +150,12 @@ export default function ProjectTabsLayout() {
           </ScrollView>
         ) : null}
       </View>
-      <Slot />
+      {/* A aba sem acesso não monta: as consultas dela seriam negadas. */}
+      {tabs.includes(active) ? (
+        <Slot />
+      ) : me && tabs.length === 0 ? (
+        <EmptyState title="Sem acesso a esta obra" description="Peça a um administrador para liberar o que você precisa ver." />
+      ) : null}
     </View>
   );
 }

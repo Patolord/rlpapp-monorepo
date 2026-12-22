@@ -6,15 +6,20 @@ import Constants from "expo-constants";
 import { useRouter, type Href } from "expo-router";
 import {
   Bell,
+  ArrowLeftRight,
   Building2,
   ChevronRight,
+  ClipboardList,
+  CloudUpload,
   ExternalLink,
   HelpCircle,
   History,
   LogOut,
   Package,
   ShieldCheck,
+  ShoppingCart,
   Trash2,
+  Users,
   Warehouse,
   Wrench,
 } from "lucide-react-native";
@@ -22,13 +27,17 @@ import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, ConfirmDialog, ScreenHeader, Surface, screenStyles } from "@/components/ui";
+import { FIELD_AREA_LABEL, FIELD_AREA_PATH, type FieldArea } from "@/lib/field-area";
+import { plural } from "@/lib/format";
 import { LINKS, openUrl } from "@/lib/links";
 import { endLocationSharingOnSignOut } from "@/lib/location-sharing";
 import { hasBell } from "@/lib/notifications";
 import { unregisterStoredToken } from "@/lib/push";
 import { listPendingPunches } from "@/lib/punch-queue";
 import { PROFILE_LABEL, type CurrentUser, type Profile } from "@/lib/profile";
+import { areaPath, consultsPurchasing, otherAreas, type OfficeArea } from "@/lib/screen-access";
 import { colors, space, type } from "@/lib/theme";
+import { useFieldArea } from "@/lib/use-field-area";
 import { usePendingCount } from "@/lib/use-pending-records";
 
 type Row = { key: string; title: string; subtitle?: string; icon: React.ReactNode; onPress: () => void; external?: boolean; danger?: boolean };
@@ -58,6 +67,27 @@ function Group({ title, rows }: { title?: string; rows: Row[] }) {
   );
 }
 
+type AreaRow = { title: string; subtitle: string; icon: typeof Bell };
+
+const AREA_ROWS: Record<OfficeArea, AreaRow> = {
+  obras: { title: "Obras", subtitle: "Todas as obras, com o que você pode ver", icon: Building2 },
+  engenharia: { title: "Engenharia", subtitle: "Equipamentos, contratos e cadastros", icon: ClipboardList },
+  compras: { title: "Compras", subtitle: "Materiais, fornecedores, preços e revisão", icon: ShoppingCart },
+  estoque: { title: "Estoque", subtitle: "Movimentações e pedidos de material", icon: Warehouse },
+  rh: { title: "Recursos Humanos", subtitle: "Funcionários, folha e ponto da equipe", icon: Users },
+};
+
+const PURCHASING_CONSULT: AreaRow = {
+  title: "Materiais e preços",
+  subtitle: "Materiais, fornecedores e preços (consulta)",
+  icon: Package,
+};
+
+const FIELD_AREA_SUBTITLE: Record<FieldArea, string> = {
+  manutencao: "Próximo cliente, rotina do dia e agenda",
+  obra: "Sua obra, a equipe e os serviços",
+};
+
 function initials(name: string) {
   return name
     .split(" ")
@@ -73,25 +103,18 @@ export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Prof
   const { signOut } = useClerk();
   const unregisterPush = useMutation(api.notifications.unregisterPushToken);
   const stopLocationSharing = useMutation(api.timeClockLocation.stop);
+  const field = useFieldArea();
   const pendingRecords = usePendingCount(user.clerkId);
   const [confirm, setConfirm] = useState<null | { pending: number }>(null);
   const [leaving, setLeaving] = useState(false);
   const ic = (Icon: typeof Bell, color: string = colors.text) => <Icon size={20} color={color} strokeWidth={2} />;
 
-  const outras: Row[] = [];
-  // A engenharia consulta o estoque de cada obra (o central é do Estoque e da Compras).
-  if (profile === "compras") {
-    outras.push({ key: "estoque", title: "Estoque", subtitle: "Saldos, movimentações e pedidos (consulta)", icon: ic(Warehouse), onPress: () => router.push("/(tabs)/estoque") });
-  }
-  if (profile === "engenharia") {
-    outras.push({
-      key: "materiais",
-      title: "Materiais e preços",
-      subtitle: "Materiais, fornecedores e preços (consulta)",
-      icon: ic(Package),
-      onPress: () => router.push("/(tabs)/compras/materiais" as Href),
-    });
-  }
+  // Áreas liberadas para a pessoa que não têm aba no perfil dela.
+  const outras: Row[] = otherAreas(user, profile).map((area) => {
+    const consult = area === "compras" && consultsPurchasing(user);
+    const { title, subtitle, icon } = consult ? PURCHASING_CONSULT : AREA_ROWS[area];
+    return { key: area, title, subtitle, icon: ic(icon), onPress: () => router.push(areaPath(user, area) as Href) };
+  });
 
   // O técnico tem a aba OS; quem é do escritório e também atende entra por aqui.
   if (profile !== "tecnico" && can(user, "ordens.campo")) {
@@ -104,10 +127,35 @@ export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Prof
     });
   }
 
+  // Quem atende manutenção e obra troca de área por aqui.
+  const areas: Row[] =
+    profile === "tecnico" && field
+      ? field.areas
+          .filter((area) => area !== field.area)
+          .map((area) => ({
+            key: area,
+            title: `Ir para ${FIELD_AREA_LABEL[area]}`,
+            subtitle: FIELD_AREA_SUBTITLE[area],
+            icon: ic(ArrowLeftRight),
+            onPress: () => {
+              field.choose(area);
+              router.navigate(FIELD_AREA_PATH[area] as Href);
+            },
+          }))
+      : [];
+
+  const outrasObras: Row = { key: "outras", title: "Outras obras", subtitle: "Obras em que você não está escalado", icon: ic(Building2), onPress: () => router.push("/campo/outras-obras" as Href) };
   const campo: Row[] =
     profile === "tecnico"
       ? [
-          { key: "outras", title: "Outras obras", subtitle: "Obras em que você não está escalado", icon: ic(Building2), onPress: () => router.push("/campo/outras-obras" as Href) },
+          {
+            key: "pendentes",
+            title: "Pendentes de envio",
+            subtitle: pendingRecords > 0 ? `${plural(pendingRecords, "registro")} neste aparelho` : "Nada na fila deste aparelho",
+            icon: ic(CloudUpload),
+            onPress: () => router.push("/campo/pendentes" as Href),
+          },
+          ...(field?.area === "obra" ? [outrasObras] : []),
           { key: "registros", title: "Meus registros", subtitle: "Instalações e manutenções enviadas", icon: ic(History), onPress: () => router.push("/campo/meus-registros" as Href) },
         ]
       : [];
@@ -147,11 +195,13 @@ export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Prof
           </Text>
           <Text style={[type.bodySm, { color: colors.textSecondary }]} numberOfLines={1}>
             {PROFILE_LABEL[profile]}
+            {profile === "tecnico" && field ? ` · ${FIELD_AREA_LABEL[field.area]}` : ""}
           </Text>
           {user.username ? <Text style={[type.caption, { color: colors.textSecondary }]}>@{user.username}</Text> : null}
         </View>
       </Surface>
-      {outras.length ? <Group title="Outras áreas" rows={outras} /> : null}
+      {areas.length ? <Group title="Trocar de área" rows={areas} /> : null}
+      {outras.length ? <Group title="Outros acessos" rows={outras} /> : null}
       {campo.length ? <Group title="Campo" rows={campo} /> : null}
       {hasBell(profile) ? (
         <Group

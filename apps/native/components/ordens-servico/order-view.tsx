@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { OrderResult } from "@/components/ordens-servico/order-result";
 import { AppButton, Banner, EmptyState, KeyValueList, LoadingState, StatusBadge, Surface } from "@/components/ui";
-import { openUrl } from "@/lib/links";
+import { mapsSearchUrl, openUrl } from "@/lib/links";
 import { dateTimeLabel, dayLabel, isSameVisit, ORDER_STATUS_TONE } from "@/lib/service-order-agenda";
 import { colors, space, type } from "@/lib/theme";
 import { useCachedQuery } from "@/lib/use-cached-query";
@@ -112,7 +112,7 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
           variant="secondary"
           block
           icon={<Navigation size={18} color={colors.text} />}
-          onPress={() => openUrl(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`)}
+          onPress={() => openUrl(mapsSearchUrl(address))}
         />
       ) : null}
       <AppButton

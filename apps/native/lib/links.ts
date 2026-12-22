@@ -13,3 +13,8 @@ export const LINKS = {
 export function openUrl(url: string) {
   Linking.openURL(url).catch(() => undefined);
 }
+
+/** Endereço no mapa do celular (Google Maps, ou o navegador quando não há app). */
+export function mapsSearchUrl(address: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}

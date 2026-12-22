@@ -82,10 +82,22 @@ UI: the permission labels in Configurações → Usuários. Code: keys like
 One capability on one feature. Roles grant sets of them; grants and denials
 adjust one user. Apps check `can(user, "x.y")`, never role names.
 
+### Screen
+UI: "Tela" (Configurações → Telas e acessos). Code: `SCREENS`, `ScreenKey`
+(`packages/shared/src/auth/screens.ts`).
+One place in the web or mobile app, with its area and the permission that
+opens it. Menus and tabs are built from this list; the backend still enforces.
+
 ### Field technician
 UI: "Técnico de campo". Code: access role `qr_operator`; `projects.technicianIds`.
 A person on site who scans labels, registers equipment and logs work.
 Avoid: operator (in prose).
+
+### Field area
+UI: "Manutenção", "Obra" ("Trocar de área"). Code: `FieldArea`
+(`apps/native/lib/field-area.ts`).
+The version of the mobile field app a technician is in: its own home screen
+and tabs. Anyone with `ordens.campo` has both; everyone else has only Obra.
 
 ### Portal user
 UI: "Portal do cliente". Code: access role `client`; `projects.portalUserIds`.

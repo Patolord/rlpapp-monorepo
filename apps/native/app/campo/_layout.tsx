@@ -1,28 +1,26 @@
 import { useAuth } from "@clerk/expo";
-import { can } from "@rlpapp/shared/auth/permissions";
 import { Redirect, Tabs } from "expo-router";
-import { Building2, ClipboardList, Clock, MoreHorizontal, ScanLine, Wrench } from "lucide-react-native";
+import { Building2, CalendarDays, ClipboardList, Clock, MoreHorizontal, ScanLine, Sun } from "lucide-react-native";
 import React from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BellButton } from "@/components/notifications/bell-button";
-import { useProfile } from "@/lib/profile";
 import { colors, type } from "@/lib/theme";
-import { usePendingCount } from "@/lib/use-pending-records";
+import { useFieldArea } from "@/lib/use-field-area";
 
 /**
- * App do técnico (qr_operator): Obras · OS · Escanear · Pendentes · Ponto · Mais
- * (claude/rlpapp-native-navegacao.md §3.1). OS só para quem atende ordens de
- * serviço (`ordens.campo`, liberado por usuário). O número em Pendentes é a fila
- * deste aparelho.
+ * App do técnico (qr_operator), com uma barra por área (`lib/field-area.ts`):
+ * Manutenção: Hoje · Agenda · Escanear · Ponto · Mais.
+ * Obra: Obra · Serviços · Escanear · Ponto · Mais.
+ * Pendentes não tem aba: a tela inicial avisa (`PendingBanner`) e Mais leva até lá.
  */
 export default function CampoLayout() {
-  const { isLoaded, isSignedIn, userId } = useAuth();
+  const { isLoaded, isSignedIn } = useAuth();
   const insets = useSafeAreaInsets();
-  const pending = usePendingCount(userId);
-  const me = useProfile();
-  const servesOrders = me ? can(me.user, "ordens.campo") : false;
+  const area = useFieldArea()?.area;
+  // `null` tira a aba da barra; a rota continua aberta.
+  const tabOf = (owner: typeof area) => (area === owner ? undefined : null);
 
   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   if (!isSignedIn) return <Redirect href="/(auth)/sign-in" />;
@@ -46,39 +44,45 @@ export default function CampoLayout() {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 1,
-          height: 56 + insets.bottom,
+          height: 62 + insets.bottom,
           paddingTop: 6,
           paddingBottom: insets.bottom > 0 ? insets.bottom : 6,
         },
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
-      <Tabs.Screen name="(obras)" options={{ title: "Obras", tabBarIcon: ({ color }) => <Building2 size={24} color={color} /> }} />
+      <Tabs.Screen
+        name="hoje"
+        options={{ title: "Hoje", href: tabOf("manutencao"), tabBarIcon: ({ color }) => <Sun size={24} color={color} /> }}
+      />
+      <Tabs.Screen
+        name="(obras)"
+        options={{ title: "Obra", href: tabOf("obra"), tabBarIcon: ({ color }) => <Building2 size={24} color={color} /> }}
+      />
+      <Tabs.Screen
+        name="(servicos)"
+        options={{
+          title: "Serviços",
+          href: tabOf("obra"),
+          tabBarIcon: ({ color }) => <ClipboardList size={24} color={color} />,
+        }}
+      />
       <Tabs.Screen
         name="os"
         options={{
           ...header,
           title: "Ordens de serviço",
-          tabBarLabel: "OS",
-          href: servesOrders ? undefined : null,
+          tabBarLabel: "Agenda",
+          href: tabOf("manutencao"),
           headerRight: () => <BellButton tone="ghost" />,
-          tabBarIcon: ({ color }) => <Wrench size={24} color={color} />,
+          tabBarIcon: ({ color }) => <CalendarDays size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="escanear"
         options={{ title: "Escanear", tabBarIcon: ({ color }) => <ScanLine size={24} color={color} />, tabBarStyle: { display: "none" } }}
       />
-      <Tabs.Screen
-        name="pendentes"
-        options={{
-          ...header,
-          title: "Pendentes",
-          tabBarBadge: pending > 0 ? pending : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.danger, color: "#FFFFFF", fontSize: 11 },
-          tabBarIcon: ({ color }) => <ClipboardList size={24} color={color} />,
-        }}
-      />
+      <Tabs.Screen name="pendentes" options={{ ...header, title: "Pendentes", href: null }} />
       <Tabs.Screen name="ponto" options={{ ...header, title: "Ponto", tabBarIcon: ({ color }) => <Clock size={24} color={color} /> }} />
       <Tabs.Screen name="mais" options={{ title: "Mais", tabBarIcon: ({ color }) => <MoreHorizontal size={24} color={color} /> }} />
     </Tabs>

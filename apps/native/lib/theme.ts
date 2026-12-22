@@ -46,6 +46,9 @@ export const colors = {
   primaryPressed: "#1A469D",
   primarySoft: "#DFECFF",
   onPrimary: "#FAFAFA",
+  /** Faixa do topo da área de Manutenção (brand-900) e o texto de apoio nela. */
+  primaryDeep: "#102E6A",
+  onPrimaryDeep: "#C4DAFF",
   /** Só a logo. */
   navy: "#2B3990",
   logoSky: "#DCEEFA",

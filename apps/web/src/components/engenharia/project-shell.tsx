@@ -20,7 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useCan } from "@/hooks/use-can";
-import { can, type Permission } from "@rlpapp/shared/auth/permissions";
+import { canOpenScreen, getScreen } from "@rlpapp/shared/auth/screens";
 import { getUnitState, type GridFloor, type GridUnit } from "@/components/engenharia/building";
 import { AiChatPanel } from "@/components/engenharia/ai/ai-chat-panel";
 import { AssignTechniciansDialog } from "@/components/engenharia/assign-technicians-dialog";
@@ -363,8 +363,8 @@ function ProjectShellLayout({
 // Cada aba aparece para quem tem a permissão da funcionalidade (a página
 // usaria queries que o backend negaria).
 const OBRA_MODULES: {
-  key: string;
-  label: string;
+  /** Aba e tela `obra.<key>` do mapa de telas, que diz o nome e quem abre. */
+  key: "hub" | "predio" | "orcamento" | "contratos" | "medicoes" | "compras" | "estoque" | "documentos" | "servicos";
   to:
     | "/engenharia/obras/$obraSlug"
     | "/engenharia/obras/$obraSlug/predio"
@@ -376,70 +376,51 @@ const OBRA_MODULES: {
     | "/engenharia/obras/$obraSlug/documentos"
     | "/engenharia/obras/$obraSlug/servicos";
   match: "exact" | "prefix";
-  /** Qualquer uma basta (ver `can`). */
-  permission?: Permission | Permission[];
 }[] = [
   {
     key: "hub",
-    label: "Hub",
     to: "/engenharia/obras/$obraSlug" as const,
     match: "exact" as const,
   },
   {
     key: "predio",
-    label: "Prédio",
     to: "/engenharia/obras/$obraSlug/predio" as const,
     match: "prefix" as const,
   },
   {
     key: "orcamento",
-    label: "Orçamento",
     to: "/engenharia/obras/$obraSlug/orcamento" as const,
     match: "prefix" as const,
-    permission: "suprimentos.read",
   },
   {
     key: "contratos",
-    label: "Contratos",
     to: "/engenharia/obras/$obraSlug/contratos" as const,
     match: "prefix" as const,
-    permission: "contratos.read",
   },
   {
     key: "medicoes",
-    label: "Medições",
     to: "/engenharia/obras/$obraSlug/medicoes" as const,
     match: "prefix" as const,
-    permission: "medicoes.read",
   },
   {
     key: "compras",
-    label: "Compras",
     to: "/engenharia/obras/$obraSlug/compras" as const,
     match: "prefix" as const,
-    // OCs (compras ou contratos) e takeoffs (suprimentos).
-    permission: ["compras.read", "contratos.read", "suprimentos.read"],
   },
   {
     key: "estoque",
-    label: "Estoque",
     to: "/engenharia/obras/$obraSlug/estoque" as const,
     match: "prefix" as const,
-    permission: "estoque.read",
   },
   {
     key: "documentos",
-    label: "Documentos",
     to: "/engenharia/obras/$obraSlug/documentos" as const,
     match: "prefix" as const,
-    permission: "documentos.read",
   },
   {
     key: "servicos",
-    label: "Serviços",
     to: "/engenharia/obras/$obraSlug/servicos" as const,
     match: "prefix" as const,
-    permission: "servicos.read",
   },
 ];
 
@@ -447,8 +428,8 @@ function ObraModuleNav({ obraSlug }: { obraSlug: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const currentUser = useQuery(api.users.getCurrentUser);
   const base = `/engenharia/obras/${obraSlug}`;
-  const modules = OBRA_MODULES.filter(
-    (mod) => !mod.permission || can(currentUser, ...[mod.permission].flat())
+  const modules = OBRA_MODULES.filter((mod) =>
+    canOpenScreen(currentUser, `obra.${mod.key}`, "web")
   );
 
   function isActive(mod: (typeof modules)[number]) {
@@ -478,7 +459,7 @@ function ObraModuleNav({ obraSlug }: { obraSlug: string }) {
             )}
             aria-current={active ? "page" : undefined}
           >
-            {mod.label}
+            {getScreen(`obra.${mod.key}`).label}
           </Link>
         );
       })}

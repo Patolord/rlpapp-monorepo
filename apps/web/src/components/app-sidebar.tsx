@@ -2,19 +2,10 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import { UserButton } from "@clerk/tanstack-react-start";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { formatDisplayName } from "@rlpapp/shared";
-import {
-  ROLE_LABELS,
-  can,
-  type Permission,
-  type Role,
-} from "@rlpapp/shared/auth/permissions";
-import {
-  AREA_PERMISSIONS,
-  UNIVERSAL_HOME_PATH,
-  canOpenPage,
-  resolveHomePath,
-  type DepartmentArea,
-} from "@/lib/areas";
+import { ROLE_LABELS, type Role } from "@rlpapp/shared/auth/permissions";
+import type { ScreenKey } from "@rlpapp/shared/auth/screens";
+import { resolveHomePath } from "@/lib/areas";
+import { webMenu } from "@/lib/web-menu";
 import { useQuery } from "convex/react";
 import {
   Building2,
@@ -25,6 +16,7 @@ import {
   FolderKanban,
   HardHat,
   LayoutDashboard,
+  LayoutList,
   Map as MapIcon,
   Package,
   Receipt,
@@ -66,167 +58,43 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-  exact?: boolean;
-  /** Funcionalidade específica dentro da área (além da permissão do grupo). */
-  permission?: Permission;
-  /** Só para a equipe interna (não aparece para técnicos e clientes). */
-  staffOnly?: boolean;
-}
-
-interface NavGroup {
-  key: string;
-  label: string;
-  items: readonly NavItem[];
-}
-
-// Um grupo por departamento, mais os cadastros compartilhados (Backoffice),
-// o quadro de orçamentos, a configuração do app desktop (App Takeoff), a administração
-// (Configurações) e a área pessoal. Códigos QR são gerenciados dentro de cada
-// obra, por isso não aparecem aqui.
-function getNavGroups(): NavGroup[] {
-  return [
-    {
-      key: "engenharia",
-      label: "Engenharia",
-      items: [
-        { to: "/engenharia/obras", label: "Obras", icon: Building2 },
-        { to: "/mapa", label: "Mapa", icon: MapIcon, permission: "obras.read" },
-        {
-          to: "/engenharia/contratos",
-          label: "Contratos",
-          icon: FileText,
-          permission: "contratos.read",
-        },
-        {
-          to: "/engenharia/ordens-servico",
-          label: "Ordens de serviço",
-          icon: Wrench,
-          permission: "ordens.read",
-        },
-        {
-          to: "/engenharia/pmoc",
-          label: "PMOC",
-          icon: ClipboardCheck,
-          permission: "ordens.read",
-        },
-      ],
-    },
-    {
-      key: "atendimentos",
-      label: "WhatsApp",
-      items: [{ to: "/atendimentos", label: "Atendimentos", icon: MessageCircle }],
-    },
-    {
-      key: "orcamentos",
-      label: "Orçamentos",
-      items: [{ to: "/orcamentos", label: "Quadro de orçamentos", icon: FolderKanban }],
-    },
-    {
-      key: "compras",
-      label: "Compras",
-      items: [
-        { to: "/compras", label: "Painel", icon: ShoppingCart, exact: true },
-        { to: "/compras/ordens", label: "Ordens de compra", icon: ReceiptText },
-        { to: "/compras/materiais", label: "Materiais", icon: Package },
-        { to: "/compras/fornecedores", label: "Fornecedores", icon: Truck },
-        { to: "/compras/takeoffs", label: "Takeoffs", icon: ClipboardList },
-        { to: "/compras/cotacoes", label: "Cotações", icon: Scale },
-        { to: "/compras/eventos-preco", label: "Eventos de Preço", icon: Receipt },
-        { to: "/compras/fila-revisao", label: "Fila de Revisão", icon: ClipboardList },
-      ],
-    },
-    {
-      key: "estoque",
-      label: "Estoque",
-      items: [
-        { to: "/estoque", label: "Estoque central", icon: Warehouse, exact: true },
-        { to: "/estoque/movimentacao", label: "Nova movimentação", icon: ArrowLeftRight },
-        {
-          to: "/estoque/etiquetas",
-          label: "Etiquetas de prateleira",
-          icon: Tags,
-          permission: "estoque.central.read",
-        },
-      ],
-    },
-    {
-      key: "rh",
-      label: "Recursos Humanos",
-      items: [
-        {
-          to: "/rh/folha",
-          label: "Folha de pagamento",
-          icon: Banknote,
-          permission: "rh.folha.read",
-        },
-        { to: "/rh/funcionarios", label: "Funcionários", icon: Users },
-        {
-          to: "/rh/ponto",
-          label: "Ponto",
-          icon: Clock,
-          permission: "rh.ponto.read",
-        },
-      ],
-    },
-    {
-      key: "backoffice",
-      label: "Backoffice",
-      items: [
-        { to: "/backoffice/clientes", label: "Clientes", icon: Users },
-        { to: "/backoffice/empreiteiros", label: "Empreiteiros", icon: HardHat },
-      ],
-    },
-    {
-      // O que se edita aqui reflete no RLP Takeoff (desktop) de todos os
-      // usuários na próxima atualização do catálogo; fica separado de Compras
-      // e Engenharia justamente para deixar isso claro.
-      key: "takeoff",
-      label: "App Takeoff",
-      items: [
-        { to: "/takeoff/app", label: "Takeoff Web", icon: Compass, permission: "takeoff.use" },
-        { to: "/takeoff/dutos", label: "Dutos", icon: Wind, permission: "takeoff.config" },
-        { to: "/takeoff/vrf", label: "VRF", icon: Snowflake, permission: "takeoff.config" },
-        {
-          to: "/takeoff/gerais",
-          label: "Gerais e presets",
-          icon: SlidersHorizontal,
-          permission: "takeoff.config",
-        },
-        { to: "/takeoff/ia", label: "IA", icon: Sparkles, permission: "takeoff.config" },
-      ],
-    },
-    {
-      key: "configuracoes",
-      label: "Configurações",
-      items: [
-        {
-          to: "/configuracoes/usuarios",
-          label: "Usuários",
-          icon: UserPlus,
-          permission: "admin.manage",
-        },
-        {
-          to: "/configuracoes/politica-privacidade",
-          label: "Política de Privacidade",
-          icon: Shield,
-        },
-      ],
-    },
-    {
-      key: "conta",
-      label: "Minha conta",
-      items: [
-        // Início pessoal: abre para todo usuário, qualquer que seja o acesso.
-        { to: UNIVERSAL_HOME_PATH, label: "Início", icon: House, exact: true },
-        { to: "/conta/agentes", label: "Agentes (MCP)", icon: Bot, staffOnly: true },
-      ],
-    },
-  ];
-}
+// Ícone de cada tela do menu. Quais telas entram, com que nome e para quem vem
+// do mapa de telas (`@rlpapp/shared/auth/screens`).
+const SCREEN_ICONS: Partial<Record<ScreenKey, LucideIcon>> = {
+  "engenharia.obras": Building2,
+  "engenharia.mapa": MapIcon,
+  "engenharia.contratos": FileText,
+  "engenharia.ordens": Wrench,
+  "engenharia.pmoc": ClipboardCheck,
+  "atendimentos.conversas": MessageCircle,
+  "orcamentos.quadro": FolderKanban,
+  "compras.painel": ShoppingCart,
+  "compras.ordens": ReceiptText,
+  "compras.materiais": Package,
+  "compras.fornecedores": Truck,
+  "compras.takeoffs": ClipboardList,
+  "compras.cotacoes": Scale,
+  "compras.precos": Receipt,
+  "compras.revisao": ClipboardList,
+  "estoque.central": Warehouse,
+  "estoque.movimentacoes": ArrowLeftRight,
+  "estoque.etiquetas": Tags,
+  "rh.folha": Banknote,
+  "rh.funcionarios": Users,
+  "rh.ponto": Clock,
+  "backoffice.clientes": Users,
+  "backoffice.empreiteiros": HardHat,
+  "takeoff.app": Compass,
+  "takeoff.dutos": Wind,
+  "takeoff.vrf": Snowflake,
+  "takeoff.gerais": SlidersHorizontal,
+  "takeoff.ia": Sparkles,
+  "configuracoes.usuarios": UserPlus,
+  "configuracoes.telas": LayoutList,
+  "configuracoes.privacidade": Shield,
+  "conta.inicio": House,
+  "conta.agentes": Bot,
+};
 
 /** "Compras, Estoque" ou "Compras +2": acessos do usuário em uma linha. */
 function describeRoles(roles: readonly Role[] | undefined): string {
@@ -276,31 +144,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     return currentPath === to || currentPath.startsWith(to + "/");
   }
 
-  // Cada grupo abre com as mesmas permissões que o RoleAreaGate da área exige;
-  // quem não abre a área vê só as páginas dela que abrem com outras permissões
-  // (PAGE_PERMISSIONS). Itens de uma funcionalidade específica somem para quem
-  // não a tem.
-  const navGroups = getNavGroups()
-    .map((group) => {
-      // Área pessoal: todo usuário logado (tokens de agente só para a equipe).
-      const permissions = AREA_PERMISSIONS[group.key as DepartmentArea];
-      const areaOpen =
-        group.key === "conta"
-          ? currentUser != null
-          : permissions
-            ? can(currentUser, ...permissions)
-            : false;
-      return {
-        ...group,
-        items: group.items.filter(
-          (item) =>
-            (areaOpen || canOpenPage(currentUser, item.to)) &&
-            (!item.permission || can(currentUser, item.permission)) &&
-            (!item.staffOnly || (currentUser?.isStaff ?? false))
-        ),
-      };
-    })
-    .filter((group) => group.items.length > 0);
+  const navGroups = webMenu(currentUser);
 
   return (
     <Sidebar collapsible="icon" variant="floating" {...props}>
@@ -353,18 +197,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {group.items.map((item) => (
-                  <SidebarMenuItem key={`${group.key}-${item.label}`}>
-                    <SidebarMenuButton
-                      render={<Link to={item.to} />}
-                      tooltip={item.label}
-                      isActive={isActive(item.to, item.exact)}
-                    >
-                      <item.icon />
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
+                {group.items.map((item) => {
+                  const Icon = SCREEN_ICONS[item.key] ?? LayoutList;
+                  return (
+                    <SidebarMenuItem key={item.key}>
+                      <SidebarMenuButton
+                        render={<Link to={item.to} />}
+                        tooltip={item.label}
+                        isActive={isActive(item.to, item.exact)}
+                      >
+                        <Icon />
+                        <span>{item.label}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

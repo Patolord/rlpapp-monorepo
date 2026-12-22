@@ -5,12 +5,13 @@ import { useState } from "react";
 
 import { AreaTabs } from "@/components/navigation/area-tabs";
 import { useProfile } from "@/lib/profile";
+import { consultsPurchasing, opensScreen } from "@/lib/screen-access";
 
 // Compras: Painel · Materiais · Fornecedores · Preços · Revisão (B7).
 export default function ComprasLayout() {
   const me = useProfile();
-  // A engenharia lê Compras em consulta (decisão 44): sem Painel de revisão.
-  const consult = me?.profile === "engenharia";
+  // Quem só lê o catálogo (a engenharia) abre Compras em consulta (decisão 44).
+  const consult = consultsPurchasing(me?.user);
   const [now] = useState(() => Date.now());
   const stats = useQuery(api.priceEvents.dashboardStats, { now });
   const toReview = stats?.unreviewedPrices ?? 0;
@@ -21,7 +22,7 @@ export default function ComprasLayout() {
       <Tabs.Screen name="materiais" options={{ title: "Materiais" }} />
       <Tabs.Screen name="fornecedores" options={{ title: "Fornecedores" }} />
       <Tabs.Screen name="eventos-preco" options={{ title: "Preços" }} />
-      <Tabs.Screen name="fila-revisao" options={{ title: "Revisão", href: consult ? null : undefined, tabBarBadge: toReview > 0 ? toReview : undefined }} />
+      <Tabs.Screen name="fila-revisao" options={{ title: "Revisão", href: opensScreen(me?.user, "compras.revisao") ? undefined : null, tabBarBadge: toReview > 0 ? toReview : undefined }} />
     </AreaTabs>
   );
 }

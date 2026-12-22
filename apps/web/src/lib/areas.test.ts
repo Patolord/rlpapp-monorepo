@@ -6,6 +6,7 @@ import {
   type Permission,
   type Role,
 } from "@rlpapp/shared/auth/permissions";
+import type { ScreenUser } from "@rlpapp/shared/auth/screens";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -13,11 +14,10 @@ import {
   UNIVERSAL_HOME_PATH,
   canOpenPage,
   resolveHomePath,
-  type HomeUser,
 } from "./areas";
 
 /** Usuário como `users.getCurrentUser` devolve (só o que a navegação lê). */
-function user(roles: Role[], permissionGrants: Permission[] = []): HomeUser {
+function user(roles: Role[], permissionGrants: Permission[] = []): ScreenUser {
   const subject = { roles, permissionGrants };
   return {
     roles,
@@ -76,5 +76,11 @@ describe("canOpenPage", () => {
     expect(canOpenPage(user(["compras"]), "/compras/ordens")).toBe(true);
     expect(canOpenPage(user(["estoque"]), "/compras/ordens")).toBe(false);
     expect(canOpenPage(null, "/compras/ordens")).toBe(false);
+  });
+
+  test("a página da obra pede também a leitura de obras", () => {
+    const stock = "/engenharia/obras/torre-sul/estoque";
+    expect(canOpenPage(user(["engenharia"]), stock)).toBe(true);
+    expect(canOpenPage(user(["estoque"]), stock)).toBe(false);
   });
 });

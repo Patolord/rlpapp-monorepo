@@ -1,9 +1,10 @@
 import { useAuth } from "@clerk/expo";
-import { Redirect, Tabs } from "expo-router";
+import { Redirect, Tabs, useRouter, type Href } from "expo-router";
 import {
   Building2,
   ClipboardList,
   Clock,
+  HardHat,
   Home,
   LayoutGrid,
   MoreHorizontal,
@@ -15,13 +16,17 @@ import React from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LoadingScreen } from "@/components/auth/loading-screen";
-import { PROFILE_TABS, useProfile, type MainTab } from "@/lib/profile";
+import { useProfile } from "@/lib/profile";
+import type { MainTab } from "@/lib/profile-tabs";
+import { mainTabs, otherAreas } from "@/lib/screen-access";
 import { colors } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
 // Barra de abas por perfil (claude/rlpapp-native-navegacao.md §1 e §3).
 // Todas as abas possíveis estão aqui; cada perfil esconde as que não são dele
-// com href: null. O técnico vai para app/campo; o cliente não tem barra.
+// com href: null, e a permissão esconde as áreas que a pessoa não abre
+// (`lib/screen-access.ts`). O técnico vai para app/campo, a não ser que abra uma
+// área do escritório liberada para ele; o cliente não tem barra.
 // ---------------------------------------------------------------------------
 type TabDef = { title: string; icon: (color: string) => React.ReactNode };
 
@@ -37,17 +42,22 @@ const TAB_DEFS: Record<MainTab, TabDef> = {
   mais: { title: "Mais", icon: (c) => <MoreHorizontal size={24} color={c} /> },
 };
 
+/** No lugar do Início, para o técnico que abriu uma área do escritório. */
+const FIELD_TAB: TabDef = { title: "Campo", icon: (c) => <HardHat size={24} color={c} /> };
+
 const ORDER: MainTab[] = ["index", "obras", "engenharia", "compras", "estoque", "rh", "areas", "ponto", "mais"];
 
 export default function TabsLayout() {
   const { isLoaded, isSignedIn } = useAuth();
   const me = useProfile();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
 
   if (!isLoaded) return <LoadingScreen />;
   if (!isSignedIn) return <Redirect href="/(auth)/sign-in" />;
   if (me === undefined || me === null) return <LoadingScreen />;
-  if (me.profile === "tecnico") return <Redirect href="/campo" />;
+  const isTechnician = me.profile === "tecnico";
+  if (isTechnician && otherAreas(me.user, me.profile).length === 0) return <Redirect href="/campo" />;
 
   const isClient = me.profile === "cliente";
   const pontoHeader = {
@@ -57,7 +67,7 @@ export default function TabsLayout() {
     headerTitleStyle: { color: colors.text, fontSize: 18, fontWeight: "600" as const },
     headerTitleAlign: "left" as const,
   };
-  const visible = new Set<MainTab>(isClient ? [] : PROFILE_TABS[me.profile]);
+  const visible = new Set<MainTab>(mainTabs(me.user, me.profile));
 
   return (
     <Tabs
@@ -80,11 +90,22 @@ export default function TabsLayout() {
       }}
     >
       {ORDER.map((name) => {
-        const def = TAB_DEFS[name];
+        const backToField = isTechnician && name === "index";
+        const def = backToField ? FIELD_TAB : TAB_DEFS[name];
         return (
           <Tabs.Screen
             key={name}
             name={name}
+            listeners={
+              backToField
+                ? {
+                    tabPress: (event) => {
+                      event.preventDefault();
+                      router.dismissTo("/campo" as Href);
+                    },
+                  }
+                : undefined
+            }
             options={{
               title: def.title,
               href: visible.has(name) ? undefined : null,

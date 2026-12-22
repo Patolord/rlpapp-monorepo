@@ -1,19 +1,32 @@
 import { Stack } from "expo-router";
 
-import { BellButton } from "@/components/notifications/bell-button";
 import { useNativeHeaderOptions } from "@/lib/native-header";
 
+export const unstable_settings = {
+  obras: { initialRouteName: "index" },
+  servicos: { initialRouteName: "servicos" },
+};
+
+const OBRA_SCREENS = [
+  { name: "index", options: { headerShown: false } },
+  { name: "minhas-obras", options: { title: "Trocar de obra" } },
+  { name: "outras-obras", options: { title: "Outras obras" } },
+  { name: "meus-registros", options: { title: "Meus registros" } },
+];
+const SERVICOS_SCREENS = [{ name: "servicos", options: { title: "Serviços" } }];
+
 /**
- * Aba Obras do técnico: lista de obras → obra → escanear/digitar etiqueta →
- * equipamento. Tudo empilhado aqui, com a barra de abas visível (A3 §6).
+ * Abas Obra e Serviços do técnico, cada uma com a sua pilha. As telas de dentro
+ * da obra (`obra/[projectId]`) são as mesmas nas duas, para o voltar levar à aba
+ * de onde a pessoa saiu, com a barra de abas visível (A3 §6).
  */
-export default function CampoObrasLayout() {
+export default function CampoObrasLayout({ segment }: { segment: string }) {
   const header = useNativeHeaderOptions();
   return (
     <Stack screenOptions={header}>
-      <Stack.Screen name="index" options={{ title: "Minhas obras", headerRight: () => <BellButton tone="ghost" /> }} />
-      <Stack.Screen name="outras-obras" options={{ title: "Outras obras" }} />
-      <Stack.Screen name="meus-registros" options={{ title: "Meus registros" }} />
+      {(segment === "(servicos)" ? SERVICOS_SCREENS : OBRA_SCREENS).map((screen) => (
+        <Stack.Screen key={screen.name} {...screen} />
+      ))}
       <Stack.Screen name="obra/[projectId]/index" options={{ title: "Obra" }} />
       <Stack.Screen name="obra/[projectId]/scanner" options={{ headerShown: false, presentation: "fullScreenModal" }} />
       <Stack.Screen name="obra/[projectId]/etiquetas" options={{ title: "Equipamentos" }} />

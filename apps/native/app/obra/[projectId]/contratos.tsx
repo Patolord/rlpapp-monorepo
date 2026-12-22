@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency } from "@rlpapp/shared";
+import { can } from "@rlpapp/shared/auth/permissions";
 import { useQuery } from "convex/react";
 import { useLocalSearchParams } from "expo-router";
 import { FileText, Plus } from "lucide-react-native";
@@ -11,6 +12,7 @@ import { ContractDetailSheet } from "@/components/engenharia/contracts/contract-
 import { ContractFormSheet } from "@/components/engenharia/contracts/contract-form-sheet";
 import { DIRECTION_SHORT, DIRECTION_TONE, KIND_LABELS } from "@/components/engenharia/contracts/labels";
 import { AppButton, EmptyState, LoadingState, MetricStrip, Pill, Surface } from "@/components/ui";
+import { useProfile } from "@/lib/profile";
 import { colors, space, type } from "@/lib/theme";
 
 /** Contratos da obra (ficha O12): o medido de cada um, detalhe, novo e editar com a obra travada. */
@@ -18,7 +20,8 @@ export default function ObraContratosScreen() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
   const id = projectId as Id<"projects">;
   const contracts = useQuery(api.contracts.list, { projectId: id });
-  const measured = useQuery(api.medicoes.listContracts, { projectId: id });
+  const me = useProfile();
+  const measured = useQuery(api.medicoes.listContracts, can(me?.user, "medicoes.read") ? { projectId: id } : "skip");
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<Id<"contracts"> | null>(null);
 
@@ -40,7 +43,7 @@ export default function ObraContratosScreen() {
                 items={[
                   { label: "Contratos", value: contracts.length },
                   { label: "Valor", value: formatCurrency(total) },
-                  { label: "Medido", value: formatCurrency(medido) },
+                  ...(measured ? [{ label: "Medido", value: formatCurrency(medido) }] : []),
                 ]}
               />
             ) : null}

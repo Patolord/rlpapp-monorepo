@@ -10,6 +10,7 @@ import { useProfile } from "@/lib/profile";
 export default function InicioScreen() {
   const me = useProfile();
   if (me === undefined || me === null) return <LoadingScreen />;
+  if (me.profile === "tecnico") return <Redirect href="/campo" />;
   if (me.profile === "cliente") return <Redirect href="/(tabs)/portal" />;
   const Home = homeFor(me.profile);
   return (
