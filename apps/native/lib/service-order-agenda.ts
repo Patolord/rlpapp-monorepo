@@ -47,6 +47,51 @@ export function groupAgenda(orders: readonly OpenServiceOrder[], visits: readonl
   return groups;
 }
 
+export type DayPlan<Done> = {
+  /** Visitas em andamento neste aparelho: vêm antes de qualquer outra. */
+  active: ServiceVisit[];
+  /** Para onde ir agora, quando não há visita em andamento. */
+  next: OpenServiceOrder | null;
+  /** O que falta hoje, fora as visitas em andamento e a próxima. */
+  rest: OpenServiceOrder[];
+  /** De dias anteriores, ainda por fazer. */
+  late: OpenServiceOrder[];
+  /** Concluídas hoje: as já recebidas pelo servidor e as que esperam o envio. */
+  done: Done[];
+  waiting: ServiceVisit[];
+};
+
+/**
+ * O dia do técnico de manutenção. A próxima visita é a que ele já começou em
+ * outro aparelho, a de hoje mais cedo, a atrasada mais antiga ou, sem nada para
+ * hoje, a do próximo dia marcado.
+ */
+export function planDay<Done extends { _id: string; date: number }>(
+  agenda: { open: readonly OpenServiceOrder[]; recent: readonly Done[] },
+  visits: readonly ServiceVisit[],
+  now: number
+): DayPlan<Done> {
+  const { started, late, today, upcoming } = groupAgenda(agenda.open, visits, now);
+  const active = visits.filter((visit) => !visit.finishedAt);
+  const next = active.length > 0 ? null : (started[0] ?? today[0] ?? late[0] ?? upcoming[0] ?? null);
+  const others = (orders: OpenServiceOrder[]) => orders.filter((order) => order !== next);
+  const done = agenda.recent.filter((order) => dayStart(order.date) === dayStart(now));
+  return {
+    active,
+    next,
+    rest: others([...started, ...today]),
+    late: others(late),
+    done,
+    waiting: visits.filter(
+      (visit) =>
+        visit.finishedAt &&
+        dayStart(visit.checkIn.at) === dayStart(now) &&
+        // Já recebida, só falta o aparelho apagar a cópia.
+        !done.some((order) => order._id === visit.orderId)
+    ),
+  };
+}
+
 export function dayLabel(at: number): string {
   return new Date(at).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
 }

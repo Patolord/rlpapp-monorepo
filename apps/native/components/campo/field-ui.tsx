@@ -141,11 +141,11 @@ export function BigRow({
       ]}
     >
       <View style={styles.rowText}>
-        <Text style={[styles.rowTitle, { color: fg }]} numberOfLines={1}>
+        <Text style={[styles.rowTitle, { color: fg }]} numberOfLines={2}>
           {title}
         </Text>
         {subtitle ? (
-          <Text style={[styles.rowSubtitle, { color: sub, opacity: highlight ? 0.85 : 1 }]} numberOfLines={1}>
+          <Text style={[styles.rowSubtitle, { color: sub, opacity: highlight ? 0.85 : 1 }]} numberOfLines={2}>
             {subtitle}
           </Text>
         ) : null}

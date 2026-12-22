@@ -43,7 +43,7 @@ export default function ObraContratosScreen() {
                 items={[
                   { label: "Contratos", value: contracts.length },
                   { label: "Valor", value: formatCurrency(total) },
-                  { label: "Medido", value: formatCurrency(medido) },
+                  ...(measured ? [{ label: "Medido", value: formatCurrency(medido) }] : []),
                 ]}
               />
             ) : null}

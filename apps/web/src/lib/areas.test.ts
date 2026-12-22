@@ -77,4 +77,10 @@ describe("canOpenPage", () => {
     expect(canOpenPage(user(["estoque"]), "/compras/ordens")).toBe(false);
     expect(canOpenPage(null, "/compras/ordens")).toBe(false);
   });
+
+  test("a página da obra pede também a leitura de obras", () => {
+    const stock = "/engenharia/obras/torre-sul/estoque";
+    expect(canOpenPage(user(["engenharia"]), stock)).toBe(true);
+    expect(canOpenPage(user(["estoque"]), stock)).toBe(false);
+  });
 });

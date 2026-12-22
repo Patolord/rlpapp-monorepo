@@ -93,6 +93,12 @@ UI: "Técnico de campo". Code: access role `qr_operator`; `projects.technicianId
 A person on site who scans labels, registers equipment and logs work.
 Avoid: operator (in prose).
 
+### Field area
+UI: "Manutenção", "Obra" ("Trocar de área"). Code: `FieldArea`
+(`apps/native/lib/field-area.ts`).
+The version of the mobile field app a technician is in: its own home screen
+and tabs. Anyone with `ordens.campo` has both; everyone else has only Obra.
+
 ### Portal user
 UI: "Portal do cliente". Code: access role `client`; `projects.portalUserIds`.
 An authenticated person granted read access to one or more customer

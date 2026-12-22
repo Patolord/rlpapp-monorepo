@@ -9,8 +9,8 @@ import { IconButton } from "@/components/ui";
 import { badgeLabel } from "@/lib/notifications";
 import { colors } from "@/lib/theme";
 
-/** Sino do topo do Início (técnico: topo de Obras), com o número de não lidas. */
-export function BellButton({ tone = "surface" }: { tone?: "surface" | "ghost" }) {
+/** Sino do topo do Início (técnico: topo da tela inicial da área), com o número de não lidas. */
+export function BellButton({ tone = "surface", color = colors.text }: { tone?: "surface" | "ghost"; color?: string }) {
   const router = useRouter();
   const unread = useQuery(api.notifications.unreadCount) ?? 0;
   const label = unread > 0 ? `Notificações, ${unread} não ${unread === 1 ? "lida" : "lidas"}` : "Notificações";
@@ -19,7 +19,7 @@ export function BellButton({ tone = "surface" }: { tone?: "surface" | "ghost" })
       <IconButton
         tone={tone}
         label={label}
-        icon={<Bell size={20} color={colors.text} strokeWidth={2} />}
+        icon={<Bell size={20} color={color} strokeWidth={2} />}
         onPress={() => router.push("/notificacoes" as Href)}
       />
       {unread > 0 ? (

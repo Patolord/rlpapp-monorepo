@@ -19,8 +19,6 @@ const PUBLIC_ROUTES = [
   "/takeoff/conectar",
 ];
 
-/** Endereços antigos das obras, que só redirecionam (`RelatoriosRedirect`). */
-const LEGACY_PREFIX = "/engenharia/relatorios";
 
 function pageRoutes(): string[] {
   return readdirSync(ROUTES_DIR, { recursive: true, encoding: "utf8" })
@@ -29,8 +27,9 @@ function pageRoutes(): string[] {
     .filter((file) => !/(^|\/)(__root|route|_painel)\.tsx$/.test(file))
     .filter((file) => {
       const source = readFileSync(path.join(ROUTES_DIR, file), "utf8");
-      // Endereço antigo, que só redireciona: não monta componente.
-      return /\bcomponent:/.test(source);
+      // Endereço antigo, que só redireciona: não monta componente, ou monta só o
+      // redirecionamento das obras (`RelatoriosRedirect`).
+      return /\bcomponent:/.test(source) && !source.includes("RelatoriosRedirect");
     })
     .map((file) => {
       const route = file
@@ -42,7 +41,7 @@ function pageRoutes(): string[] {
         .join("/");
       return `/${route}`;
     })
-    .filter((route) => !PUBLIC_ROUTES.includes(route) && !route.startsWith(LEGACY_PREFIX));
+    .filter((route) => !PUBLIC_ROUTES.includes(route));
 }
 
 describe("mapa de telas x rotas do web", () => {

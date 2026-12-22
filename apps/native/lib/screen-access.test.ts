@@ -54,6 +54,13 @@ describe("outros acessos", () => {
     expect(opensScreen(engineer, "rh.ponto")).toBe(false);
   });
 
+  test("Equipamentos é só da equipe interna, mesmo com obras liberadas ao técnico", () => {
+    expect(opensScreen(user(["engenharia"]), "engenharia.equipamentos")).toBe(true);
+    const technician = user(["qr_operator"], ["medicoes.read"]);
+    expect(opensScreen(technician, "engenharia.medicoes")).toBe(true);
+    expect(opensScreen(technician, "engenharia.equipamentos")).toBe(false);
+  });
+
   test("quem só consulta entra pelos materiais; sem o central, pelas movimentações", () => {
     const engineer = user(["engenharia"]);
     expect(areaPath(engineer, "compras")).toBe("/(tabs)/compras/materiais");

@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
-import { useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 import { ArrowDownToLine, MapPin, Package, Truck } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
@@ -11,6 +11,8 @@ import { REPLENISHMENT, type MovementType, type ReplenishmentState } from "@/com
 import { AppButton, Banner, Chips, EmptyState, Field, KeyValueList, LoadingState, Pill, SearchField, Sheet, Surface, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { formatMaterialLabel, formatQty } from "@/lib/format";
+import { useProfile } from "@/lib/profile";
+import { opensScreen } from "@/lib/screen-access";
 import { colors, space, type } from "@/lib/theme";
 
 type Balance = FunctionReturnType<typeof api.inventory.listBalances>["page"][number];
@@ -28,6 +30,7 @@ function useDebounced<T>(value: T, ms: number): T {
 /** Estoque central (ficha E1): saúde do estoque, busca no estoque inteiro e saldos. */
 export default function EstoqueCentralScreen() {
   const params = useLocalSearchParams<{ filtro?: string }>();
+  const me = useProfile();
   const access = useQuery(api.inventory.getAccess, {});
   const canView = access?.canViewCentral === true;
   const health = useQuery(api.inventory.centralHealth, canView ? {} : "skip");
@@ -55,6 +58,8 @@ export default function EstoqueCentralScreen() {
 
   if (access === undefined) return <LoadingState />;
   if (!canView) {
+    // Quem lê só o estoque das obras entra na área pelas movimentações.
+    if (opensScreen(me?.user, "estoque.movimentacoes")) return <Redirect href="/(tabs)/estoque/movimentacoes" />;
     return (
       <View style={styles.pad}>
         <EmptyState

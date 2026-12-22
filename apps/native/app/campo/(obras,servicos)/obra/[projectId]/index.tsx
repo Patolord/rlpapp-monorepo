@@ -51,7 +51,8 @@ export default function ObraHubScreen() {
   );
 
   useEffect(() => {
-    if (obra) void setLastFieldObra(obra._id);
+    // Obra fora da lista é só de passagem: não vira a obra atual da pessoa.
+    if (obra?.assigned) void setLastFieldObra(obra._id);
   }, [obra]);
 
   function go(pathname: `/campo/obra/[projectId]/${string}`) {

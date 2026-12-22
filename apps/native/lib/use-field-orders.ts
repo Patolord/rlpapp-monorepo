@@ -43,8 +43,11 @@ export function useFieldCatalog() {
 
 export type NewOrder = Pick<ServiceVisit, "customerId" | "customerName" | "address"> & { type: ServiceOrderType };
 
-/** Check-in: marca hora e posição, guarda a visita no aparelho e abre o preenchimento. */
-export function useStartVisit() {
+/**
+ * Check-in: marca hora e posição, guarda a visita no aparelho e abre o preenchimento.
+ * `replace` tira da pilha a tela de onde veio (detalhe, OS nova); a tela inicial usa `push`.
+ */
+export function useStartVisit(open: "replace" | "push" = "replace") {
   const { userId } = useAuth();
   const router = useRouter();
   const toast = useToast();
@@ -62,7 +65,7 @@ export function useStartVisit() {
       if (!visit.checkInSent && visit.checkIn.lat === undefined) {
         toast.show("Check-in feito sem a localização.");
       }
-      router.replace(`/os/visita/${visit.clientId}` as Href);
+      router[open](`/os/visita/${visit.clientId}` as Href);
     } catch (error) {
       toast.error(getErrorMessage(error, "Não foi possível guardar o check-in no aparelho."));
     } finally {

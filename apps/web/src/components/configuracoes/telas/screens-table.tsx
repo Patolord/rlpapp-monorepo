@@ -4,6 +4,7 @@ import {
   SCREEN_PLATFORM_LABELS,
   screenAccess,
   type Screen,
+  type ScreenPlatform,
   type ScreenAccess,
   type ScreenKey,
 } from "@rlpapp/shared/auth/screens";
@@ -34,11 +35,17 @@ function describeAccess(access: ScreenAccess): string {
   return access.map((permission) => PERMISSION_LABELS[permission]).join(" ou ");
 }
 
+function describePlace(screen: Screen, platform: ScreenPlatform): string {
+  const access = describeAccess(screenAccess(screen, platform)!);
+  const also = screen[platform]?.also;
+  return also ? `${access} (e também ${describeAccess(also)})` : access;
+}
+
 /** O que a tela pede; em duas linhas quando o web e o celular pedem coisas diferentes. */
 function AccessCell({ screen }: { screen: Screen }) {
   const lines = platformsOf(screen).map((platform) => ({
     platform,
-    text: describeAccess(screenAccess(screen, platform)!),
+    text: describePlace(screen, platform),
   }));
   if (new Set(lines.map((line) => line.text)).size === 1) return <>{lines[0]!.text}</>;
   return (

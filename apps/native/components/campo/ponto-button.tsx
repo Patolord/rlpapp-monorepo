@@ -16,7 +16,13 @@ import { BigAction } from "./field-ui";
  * (pela leitura do dia, com a fila offline, igual à tela de marcação). Some
  * para quem não marca ponto pelo app.
  */
-export function PontoButton({ onPress }: { onPress: () => void }) {
+export function PontoButton({
+  onPress,
+  variant = "outline",
+}: {
+  onPress: () => void;
+  variant?: "primary" | "outline";
+}) {
   const online = useOnline();
   const { userId } = useAuth();
   const now = Date.now();
@@ -36,10 +42,11 @@ export function PontoButton({ onPress }: { onPress: () => void }) {
 
   return (
     <BigAction
-      variant="outline"
+      variant={variant}
+      size="md"
       label={label}
       hint={last ? `${PUNCH_ROLE_LABEL[last.role]} ${formatMinute(last.minute)}` : null}
-      icon={<Clock size={34} color={colors.primary} strokeWidth={2} />}
+      icon={<Clock size={26} color={variant === "primary" ? colors.onPrimary : colors.primary} strokeWidth={2} />}
       onPress={onPress}
       style={{ justifyContent: "flex-start" }}
     />

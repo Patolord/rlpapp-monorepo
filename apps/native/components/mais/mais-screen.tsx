@@ -6,9 +6,11 @@ import Constants from "expo-constants";
 import { useRouter, type Href } from "expo-router";
 import {
   Bell,
+  ArrowLeftRight,
   Building2,
   ChevronRight,
   ClipboardList,
+  CloudUpload,
   ExternalLink,
   HelpCircle,
   History,
@@ -25,6 +27,8 @@ import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, ConfirmDialog, ScreenHeader, Surface, screenStyles } from "@/components/ui";
+import { FIELD_AREA_LABEL, FIELD_AREA_PATH, type FieldArea } from "@/lib/field-area";
+import { plural } from "@/lib/format";
 import { LINKS, openUrl } from "@/lib/links";
 import { endLocationSharingOnSignOut } from "@/lib/location-sharing";
 import { hasBell } from "@/lib/notifications";
@@ -33,6 +37,7 @@ import { listPendingPunches } from "@/lib/punch-queue";
 import { PROFILE_LABEL, type CurrentUser, type Profile } from "@/lib/profile";
 import { areaPath, consultsPurchasing, otherAreas, type OfficeArea } from "@/lib/screen-access";
 import { colors, space, type } from "@/lib/theme";
+import { useFieldArea } from "@/lib/use-field-area";
 import { usePendingCount } from "@/lib/use-pending-records";
 
 type Row = { key: string; title: string; subtitle?: string; icon: React.ReactNode; onPress: () => void; external?: boolean; danger?: boolean };
@@ -78,6 +83,11 @@ const PURCHASING_CONSULT: AreaRow = {
   icon: Package,
 };
 
+const FIELD_AREA_SUBTITLE: Record<FieldArea, string> = {
+  manutencao: "Próximo cliente, rotina do dia e agenda",
+  obra: "Sua obra, a equipe e os serviços",
+};
+
 function initials(name: string) {
   return name
     .split(" ")
@@ -93,6 +103,7 @@ export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Prof
   const { signOut } = useClerk();
   const unregisterPush = useMutation(api.notifications.unregisterPushToken);
   const stopLocationSharing = useMutation(api.timeClockLocation.stop);
+  const field = useFieldArea();
   const pendingRecords = usePendingCount(user.clerkId);
   const [confirm, setConfirm] = useState<null | { pending: number }>(null);
   const [leaving, setLeaving] = useState(false);
@@ -116,10 +127,35 @@ export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Prof
     });
   }
 
+  // Quem atende manutenção e obra troca de área por aqui.
+  const areas: Row[] =
+    profile === "tecnico" && field
+      ? field.areas
+          .filter((area) => area !== field.area)
+          .map((area) => ({
+            key: area,
+            title: `Ir para ${FIELD_AREA_LABEL[area]}`,
+            subtitle: FIELD_AREA_SUBTITLE[area],
+            icon: ic(ArrowLeftRight),
+            onPress: () => {
+              field.choose(area);
+              router.navigate(FIELD_AREA_PATH[area] as Href);
+            },
+          }))
+      : [];
+
+  const outrasObras: Row = { key: "outras", title: "Outras obras", subtitle: "Obras em que você não está escalado", icon: ic(Building2), onPress: () => router.push("/campo/outras-obras" as Href) };
   const campo: Row[] =
     profile === "tecnico"
       ? [
-          { key: "outras", title: "Outras obras", subtitle: "Obras em que você não está escalado", icon: ic(Building2), onPress: () => router.push("/campo/outras-obras" as Href) },
+          {
+            key: "pendentes",
+            title: "Pendentes de envio",
+            subtitle: pendingRecords > 0 ? `${plural(pendingRecords, "registro")} neste aparelho` : "Nada na fila deste aparelho",
+            icon: ic(CloudUpload),
+            onPress: () => router.push("/campo/pendentes" as Href),
+          },
+          ...(field?.area === "obra" ? [outrasObras] : []),
           { key: "registros", title: "Meus registros", subtitle: "Instalações e manutenções enviadas", icon: ic(History), onPress: () => router.push("/campo/meus-registros" as Href) },
         ]
       : [];
@@ -159,10 +195,12 @@ export function MaisScreen({ user, profile }: { user: CurrentUser; profile: Prof
           </Text>
           <Text style={[type.bodySm, { color: colors.textSecondary }]} numberOfLines={1}>
             {PROFILE_LABEL[profile]}
+            {profile === "tecnico" && field ? ` · ${FIELD_AREA_LABEL[field.area]}` : ""}
           </Text>
           {user.username ? <Text style={[type.caption, { color: colors.textSecondary }]}>@{user.username}</Text> : null}
         </View>
       </Surface>
+      {areas.length ? <Group title="Trocar de área" rows={areas} /> : null}
       {outras.length ? <Group title="Outros acessos" rows={outras} /> : null}
       {campo.length ? <Group title="Campo" rows={campo} /> : null}
       {hasBell(profile) ? (

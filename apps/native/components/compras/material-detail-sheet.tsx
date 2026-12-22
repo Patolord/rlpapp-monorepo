@@ -44,6 +44,7 @@ export function MaterialDetailSheet({ materialId, onClose }: { materialId: Id<"m
   const me = useProfile();
   // Quem só consulta Materiais e preços (a engenharia, decisão 44) não edita.
   const readOnly = !can(me?.user, "materiais.write");
+  const canEditSuppliers = can(me?.user, "fornecedores.write");
   const [photoBusy, setPhotoBusy] = useState(false);
 
   async function changePhoto() {
@@ -177,7 +178,7 @@ export function MaterialDetailSheet({ materialId, onClose }: { materialId: Id<"m
               </View> : null}
             </View>
 
-            <MaterialSuppliers materialId={material._id} readOnly={readOnly} />
+            <MaterialSuppliers materialId={material._id} readOnly={!canEditSuppliers} />
             <MaterialPriceHistory materialId={material._id} />
           </>
         )}

@@ -77,6 +77,8 @@ type ScreenPlace = {
   details?: readonly string[];
   /** Só quando esta plataforma pede algo diferente de `access`. */
   access?: ScreenAccess;
+  /** Exigido além do acesso, quando a página só carrega com isto também. */
+  also?: ScreenAccess;
   /** Aparece no menu lateral (só web). */
   menu?: boolean;
   /** Ativo no menu só no endereço exato, e não nas páginas abaixo dele. */
@@ -94,7 +96,7 @@ export type Screen = {
 
 const OBRA = "/engenharia/obras/$obraSlug";
 const CAMPO = "/qr-operador/obras/$obraSlug";
-const CAMPO_APP = "/campo/(obras)/obra/[projectId]";
+const CAMPO_APP = "/campo/(obras,servicos)/obra/[projectId]";
 
 export const SCREENS = [
   // Diretoria
@@ -174,7 +176,12 @@ export const SCREENS = [
     area: "engenharia",
     access: ["obras.read"],
     web: { path: "/engenharia/qr/$token", details: ["/engenharia/equipamento/$id"] },
-    native: { path: "/(tabs)/engenharia/equipamentos", details: ["/equipamento-eng/[id]"] },
+    native: {
+      path: "/(tabs)/engenharia/equipamentos",
+      details: ["/equipamento-eng/[id]"],
+      // `equipment.list` só responde à equipe interna.
+      also: "equipe",
+    },
   },
   {
     key: "engenharia.etiquetas",
@@ -198,7 +205,7 @@ export const SCREENS = [
     native: { path: "/aprovacoes" },
   },
 
-  // Dentro da obra (abas)
+  // Dentro da obra (abas). No web, a página da obra só carrega com `obras.read`.
   {
     key: "obra.hub",
     label: "Hub",
@@ -220,7 +227,7 @@ export const SCREENS = [
     label: "Orçamento",
     area: "obra",
     access: ["suprimentos.read"],
-    web: { path: `${OBRA}/orcamento` },
+    web: { path: `${OBRA}/orcamento`, also: ["obras.read"] },
     native: { path: "/obra/[projectId]/orcamento", details: ["/takeoff/[takeoffId]"] },
   },
   {
@@ -245,14 +252,14 @@ export const SCREENS = [
     area: "obra",
     // OCs (compras ou contratos) e takeoffs (suprimentos).
     access: ["compras.read", "contratos.read", "suprimentos.read"],
-    web: { path: `${OBRA}/compras` },
+    web: { path: `${OBRA}/compras`, also: ["obras.read"] },
   },
   {
     key: "obra.estoque",
     label: "Estoque",
     area: "obra",
     access: ["estoque.read"],
-    web: { path: `${OBRA}/estoque` },
+    web: { path: `${OBRA}/estoque`, also: ["obras.read"] },
     native: { path: "/obra/[projectId]/estoque" },
   },
   {
@@ -528,6 +535,8 @@ export const SCREENS = [
     native: {
       path: "/campo/(obras)",
       details: [
+        "/campo/(obras)/minhas-obras",
+        "/campo/(servicos)/servicos",
         CAMPO_APP,
         `${CAMPO_APP}/disciplina/[disciplineId]`,
         `${CAMPO_APP}/documentos`,
@@ -558,6 +567,7 @@ export const SCREENS = [
     native: {
       path: "/os",
       details: [
+        "/campo/hoje",
         "/campo/os",
         "/os/nova",
         "/os/[orderId]",
@@ -715,6 +725,10 @@ function isInAudience(user: ScreenUser, audience: ScreenAudience): boolean {
   }
 }
 
+function meets(user: ScreenUser, access: ScreenAccess): boolean {
+  return typeof access === "string" ? isInAudience(user, access) : can(user, ...access);
+}
+
 /** A pessoa abre a tela nesta plataforma? Sem usuário (carregando), não. */
 export function canOpenScreen(
   user: ScreenUser | null | undefined,
@@ -722,9 +736,11 @@ export function canOpenScreen(
   platform: ScreenPlatform
 ): boolean {
   if (!user) return false;
-  const access = screenAccess(getScreen(key), platform);
-  if (access === null) return false;
-  return typeof access === "string" ? isInAudience(user, access) : can(user, ...access);
+  const screen = getScreen(key);
+  const access = screenAccess(screen, platform);
+  if (access === null || !meets(user, access)) return false;
+  const also = screen[platform]?.also;
+  return also === undefined || meets(user, also);
 }
 
 /** Telas que a pessoa abre na plataforma, na ordem do mapa. */
