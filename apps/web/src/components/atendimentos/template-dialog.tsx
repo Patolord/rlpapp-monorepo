@@ -65,7 +65,14 @@ export function TemplateDialog({
 
   function choose(template: Template) {
     setSelected(template);
-    setValues(contactName ? { cliente: contactName } : {});
+    setValues(
+      Object.fromEntries(
+        templateVariables(template.body).map((name) => [
+          name,
+          name === "cliente" ? (contactName ?? "") : "",
+        ])
+      )
+    );
   }
 
   async function submit(event: FormEvent) {
@@ -132,8 +139,8 @@ export function TemplateDialog({
           {list && list.unsupportedCount > 0 && !selected ? (
             <p className="text-xs text-slate-600">
               {list.unsupportedCount === 1
-                ? "1 modelo com imagem, arquivo ou link variável só pode ser enviado pelo Chatwoot."
-                : `${list.unsupportedCount} modelos com imagem, arquivo ou link variável só podem ser enviados pelo Chatwoot.`}
+                ? "1 modelo aprovado não é compatível com o envio por aqui e só pode ser enviado pelo Chatwoot."
+                : `${list.unsupportedCount} modelos aprovados não são compatíveis com o envio por aqui e só podem ser enviados pelo Chatwoot.`}
             </p>
           ) : null}
           {selected ? (

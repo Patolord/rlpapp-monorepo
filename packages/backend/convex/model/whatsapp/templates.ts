@@ -18,7 +18,8 @@ export const messageTemplateValidator = v.object({
 
 export const templateListValidator = v.object({
   templates: v.array(messageTemplateValidator),
-  // Aprovados que pedem imagem, arquivo ou link variável: só saem pelo Chatwoot.
+  // Aprovados que pedem mais do que o texto (imagem, arquivo, link ou título
+  // variável, código de acesso): só saem pelo Chatwoot.
   unsupportedCount: v.number(),
 });
 
@@ -65,12 +66,13 @@ export async function sendTemplate(input: {
     throw ruleViolation("Este modelo não está mais aprovado para esta linha. Escolha outro.");
   }
   const values = new Map(Object.entries(input.values));
-  const body: Record<string, string> = {};
+  const filled: [string, string][] = [];
   for (const variable of templateVariables(template.body)) {
     const value = normalizeTemplateValue(values.get(variable) ?? "");
     if (!value) throw ruleViolation("Preencha todos os campos do modelo antes de enviar.");
-    body[variable] = value;
+    filled.push([variable, value]);
   }
+  const body = Object.fromEntries(filled);
   return await sendTemplateMessage(input.conversationId, {
     content: renderTemplate(template.body, body),
     name: template.name,
