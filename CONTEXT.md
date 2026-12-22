@@ -348,6 +348,14 @@ When set, `users.whatsappInboxId` limits those permissions to one line, even
 for administrators and directors. It never grants access to another line.
 Avoid: "caixa de entrada" in the UI (Chatwoot's word for it).
 
+### Message template
+UI: "Modelo". Code: `messageTemplate`, `listMessageTemplates`, `sendTemplateMessage`.
+A message text approved by Meta for one WhatsApp line, with fields to fill in
+(`{{cliente}}`). It is the only message WhatsApp accepts when the customer has
+not written in the last 24 hours. Created in Meta's WhatsApp Manager and synced
+by Chatwoot; the rlpapp only fills in the text and sends it.
+Avoid: "template" in the UI, "resposta pronta" (Chatwoot's canned responses).
+
 ### Awaiting reply
 UI: "Aguardando retorno". Code: `awaitingReply`.
 An open conversation whose last word is the customer's (Chatwoot's

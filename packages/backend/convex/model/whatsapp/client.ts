@@ -490,25 +490,102 @@ export async function listMessages(
   };
 }
 
-export async function sendMessage(
+async function postMessage(
   conversationId: number,
-  content: string
+  message: { content: string; template_params?: unknown }
 ): Promise<ChatwootMessage> {
   requireSendEnabled();
   const parsed = await chatwootFetch(`/conversations/${conversationId}/messages`, {
     method: "POST",
     body: {
-      content,
+      ...message,
       message_type: "outgoing",
       private: false,
     },
   });
   const record = asRecord(parsed);
-  const message = parseMessage(record?.payload ?? parsed);
-  if (!message) {
+  const sent = parseMessage(record?.payload ?? parsed);
+  if (!sent) {
     throw chatwootError("CHATWOOT_ERROR", "O Chatwoot não devolveu a mensagem enviada.");
   }
-  return message;
+  return sent;
+}
+
+export async function sendMessage(
+  conversationId: number,
+  content: string
+): Promise<ChatwootMessage> {
+  return await postMessage(conversationId, { content });
+}
+
+export type ChatwootInboxTemplate = {
+  name: string;
+  language: string;
+  category: string;
+  status: string;
+  headerFormat: string | null;
+  header: string | null;
+  body: string | null;
+  footer: string | null;
+  /** Botão que pede um valor no envio (link com variável, código para copiar). */
+  dynamicButtons: boolean;
+};
+
+function parseTemplate(value: unknown): ChatwootInboxTemplate | null {
+  const row = asRecord(value);
+  const name = asString(row?.name);
+  const language = asString(row?.language);
+  if (!name || !language) return null;
+  const components = asArray(row?.components).map(asRecord);
+  const component = (type: string) =>
+    components.find((item) => asString(item?.type)?.toUpperCase() === type);
+  const header = component("HEADER");
+  return {
+    name,
+    language,
+    category: asString(row?.category)?.toUpperCase() ?? "",
+    status: asString(row?.status)?.toUpperCase() ?? "",
+    headerFormat: header ? (asString(header.format)?.toUpperCase() ?? "TEXT") : null,
+    header: asString(header?.text),
+    body: asString(component("BODY")?.text),
+    footer: asString(component("FOOTER")?.text),
+    dynamicButtons: asArray(component("BUTTONS")?.buttons).some((item) => {
+      const button = asRecord(item);
+      const type = asString(button?.type)?.toUpperCase();
+      if (type === "URL") return asString(button?.url)?.includes("{{") ?? false;
+      return type !== "QUICK_REPLY" && type !== "PHONE_NUMBER";
+    }),
+  };
+}
+
+/** Modelos da Meta que o Chatwoot sincronizou para a linha, em qualquer situação. */
+export async function listInboxTemplates(inboxId: number): Promise<ChatwootInboxTemplate[]> {
+  const parsed = asRecord(await chatwootFetch(`/inboxes/${inboxId}`));
+  const inbox = asRecord(parsed?.payload) ?? parsed;
+  return asArray(inbox?.message_templates)
+    .map(parseTemplate)
+    .filter((item): item is ChatwootInboxTemplate => item !== null);
+}
+
+export async function sendTemplateMessage(
+  conversationId: number,
+  template: {
+    content: string;
+    name: string;
+    category: string;
+    language: string;
+    body: Record<string, string>;
+  }
+): Promise<ChatwootMessage> {
+  return await postMessage(conversationId, {
+    content: template.content,
+    template_params: {
+      name: template.name,
+      category: template.category,
+      language: template.language,
+      processed_params: { body: template.body },
+    },
+  });
 }
 
 /** Zera o "não lidas" da conversa para o dono do token. Sem envio liberado, não faz nada. */

@@ -37,6 +37,11 @@ import {
   scopeAllowsInbox,
 } from "./model/whatsapp/scope";
 import {
+  sendableTemplates,
+  sendTemplate,
+  templateListValidator,
+} from "./model/whatsapp/templates";
+import {
   conversationContextValidator,
   conversationStatusFilterValidator,
   inboxListResultValidator,
@@ -193,6 +198,43 @@ export const sendAccountMessage = atendimentosWriteAction({
   },
 });
 
+async function templateInbox(ctx: ActionCtx, conversationId: number): Promise<number> {
+  const { inboxId } = await scopedConversation(await scopeOf(ctx), conversationId);
+  if (inboxId === null) throw ruleViolation("O Chatwoot não informou a linha desta conversa.");
+  return inboxId;
+}
+
+/** Modelos aprovados pela Meta para a linha da conversa (fora das 24 h só eles saem). */
+export const listMessageTemplates = atendimentosReadAction({
+  args: { conversationId: v.number() },
+  returns: templateListValidator,
+  handler: async (ctx, args) =>
+    await sendableTemplates(await templateInbox(ctx, args.conversationId)),
+});
+
+export const sendTemplateMessage = atendimentosWriteAction({
+  args: {
+    conversationId: v.number(),
+    name: v.string(),
+    language: v.string(),
+    values: v.record(v.string(), v.string()),
+  },
+  returns: chatwootMessageValidator,
+  handler: async (ctx, args) => {
+    const sent = await sendTemplate({
+      ...args,
+      inboxId: await templateInbox(ctx, args.conversationId),
+    });
+    await ctx.runMutation(internal.whatsapp.recordSent, {
+      conversationId: args.conversationId,
+      messageId: sent.id,
+      length: sent.content?.length ?? 0,
+      templateName: args.name,
+    });
+    return sent;
+  },
+});
+
 /** Abrir a conversa no rlpapp zera o "não lidas" dela no Chatwoot. */
 export const markAccountConversationRead = atendimentosMarkReadAction({
   args: { conversationId: v.number() },
@@ -208,7 +250,12 @@ export const markAccountConversationRead = atendimentosMarkReadAction({
  * do rlpapp enviou.
  */
 export const recordSent = internalMutation({
-  args: { conversationId: v.number(), messageId: v.number(), length: v.number() },
+  args: {
+    conversationId: v.number(),
+    messageId: v.number(),
+    length: v.number(),
+    templateName: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
@@ -217,7 +264,9 @@ export const recordSent = internalMutation({
       tableName: "whatsappMessages",
       recordId: `${args.conversationId}:${args.messageId}`,
       entityLabel: `Conversa ${args.conversationId}`,
-      details: `Resposta enviada pelo WhatsApp (${args.length} caracteres)`,
+      details: args.templateName
+        ? `Modelo "${args.templateName}" enviado pelo WhatsApp`
+        : `Resposta enviada pelo WhatsApp (${args.length} caracteres)`,
       source: "chatwoot",
     });
     return null;
