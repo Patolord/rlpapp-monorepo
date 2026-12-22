@@ -41,6 +41,7 @@ export async function withUser(
         rolesFromLegacy(overrides.role ?? "operator", overrides.department),
       permissionGrants: overrides.permissionGrants,
       permissionDenials: overrides.permissionDenials,
+      whatsappInboxId: overrides.whatsappInboxId,
       isActive: overrides.isActive ?? true,
       createdAt: Date.now(),
     });

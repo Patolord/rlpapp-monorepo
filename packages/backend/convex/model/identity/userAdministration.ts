@@ -114,7 +114,7 @@ export type UpdateUserInput = {
   permissionGrants?: Permission[];
   permissionDenials?: Permission[];
   whatsappInboxId?: number | null;
-  whatsappPrivateInboxId?: number | null;
+  whatsappInboxPrivate?: boolean;
   phone?: string | null;
   isActive?: boolean;
 };
@@ -126,27 +126,44 @@ function requireInboxId(inboxId: number | null) {
 }
 
 /**
- * A linha particular esconde as conversas até de quem administra o sistema.
- * Por isso só o dono a desfaz; a administração só mexe quando ele foi desativado.
+ * A linha de atendimento e se ela é particular. Uma linha particular tem uma
+ * pessoa só, e só ela a desfaz ou troca; a administração mexe quando o cadastro
+ * dela foi desativado.
  */
-async function assertCanChangePrivateInbox(
+async function lineFields(
   ctx: MutationCtx,
   currentUser: Doc<"users">,
   target: Doc<"users">,
-  next: number | null
-) {
-  const current = target.whatsappPrivateInboxId;
-  if (current !== undefined && current !== next && target.isActive && target._id !== currentUser._id) {
-    throw ruleViolation(`Só ${target.name} pode deixar de ter a linha particular.`);
+  input: { inboxId: number | null | undefined; isPrivate: boolean | undefined }
+): Promise<Pick<Doc<"users">, "whatsappInboxId" | "whatsappInboxPrivate">> {
+  const inboxId =
+    input.inboxId === undefined ? target.whatsappInboxId : (input.inboxId ?? undefined);
+  const isPrivate =
+    inboxId !== undefined && (input.isPrivate ?? target.whatsappInboxPrivate ?? false);
+  const undone = !isPrivate || inboxId !== target.whatsappInboxId;
+  if (
+    target.whatsappInboxPrivate &&
+    undone &&
+    target.isActive &&
+    target._id !== currentUser._id
+  ) {
+    throw ruleViolation(`A linha de ${target.name} é particular: só essa pessoa pode mudar.`);
   }
-  if (next === null || next === current) return;
-  const owner = await ctx.db
-    .query("users")
-    .withIndex("by_whatsappPrivateInboxId", (q) => q.eq("whatsappPrivateInboxId", next))
-    .first();
-  if (owner && owner._id !== target._id) {
-    throw ruleViolation(`Esta linha já é particular de ${owner.name}.`);
+  if (inboxId !== undefined) {
+    const sameLine = await ctx.db
+      .query("users")
+      .withIndex("by_whatsappInboxId", (q) => q.eq("whatsappInboxId", inboxId))
+      .take(100);
+    const others = sameLine.filter((user) => user._id !== target._id);
+    const owner = others.find((user) => user.whatsappInboxPrivate);
+    if (owner) throw ruleViolation(`Esta linha é particular de ${owner.name}.`);
+    if (isPrivate && others[0]) {
+      throw ruleViolation(
+        `${others[0].name} também tem esta linha no cadastro. Tire de lá antes de deixar a linha particular.`
+      );
+    }
   }
+  return { whatsappInboxId: inboxId, whatsappInboxPrivate: isPrivate || undefined };
 }
 
 /**
@@ -166,7 +183,7 @@ export async function updateUser(
     permissionGrants,
     permissionDenials,
     whatsappInboxId,
-    whatsappPrivateInboxId,
+    whatsappInboxPrivate,
     ...updates
   } = input;
   const existing = await ctx.db.get("users", id);
@@ -200,14 +217,15 @@ export async function updateUser(
   const patch: Partial<Doc<"users">> = filterDefined(updates);
   if (email !== undefined) patch.email = email ?? undefined;
   if (phone !== undefined) patch.phone = phone ?? undefined;
-  if (whatsappInboxId !== undefined) {
-    requireInboxId(whatsappInboxId);
-    patch.whatsappInboxId = whatsappInboxId ?? undefined;
-  }
-  if (whatsappPrivateInboxId !== undefined) {
-    requireInboxId(whatsappPrivateInboxId);
-    await assertCanChangePrivateInbox(ctx, currentUser, existing, whatsappPrivateInboxId);
-    patch.whatsappPrivateInboxId = whatsappPrivateInboxId ?? undefined;
+  if (whatsappInboxId !== undefined || whatsappInboxPrivate !== undefined) {
+    requireInboxId(whatsappInboxId ?? null);
+    Object.assign(
+      patch,
+      await lineFields(ctx, currentUser, existing, {
+        inboxId: whatsappInboxId,
+        isPrivate: whatsappInboxPrivate,
+      })
+    );
   }
   if (roles !== undefined) {
     Object.assign(patch, accessFields(roles));

@@ -13,7 +13,7 @@ const sender = {
 const engineer = {
   clerkId: "eng",
   roles: ["engenharia" as const],
-  permissionGrants: ["atendimentos.todas_linhas" as const],
+  whatsappInboxId: 16,
 };
 const buyer = { ...engineer, clerkId: "buyer", roles: ["compras" as const] };
 const profile = {

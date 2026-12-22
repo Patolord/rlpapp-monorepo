@@ -341,12 +341,11 @@ Avoid: ticket, chat session (the AI assistant's).
 ### WhatsApp line
 UI: "Linha". Code: `inboxId` (a Chatwoot inbox).
 One of RLP's WhatsApp numbers connected to Chatwoot (the company line and
-Lilian's); each conversation arrives on one line. Each user sees only the
-lines whose Chatwoot agent (matched by e-mail) is a member; a Chatwoot
-administrator or the `atendimentos.todas_linhas` permission sees all by default.
-`users.whatsappPrivateInboxId` ("Linha particular") hides a line from everyone
-else, directors included; only its owner undoes it. When set, `users.whatsappInboxId` limits those permissions to one line, even
-for administrators and directors. It never grants access to another line.
+Lilian's); each conversation arrives on one line. Each user attends one line at
+most, `users.whatsappInboxId`, administrators and directors included, and sees
+nothing without one; membership in Chatwoot does not matter. Two people may
+share a line unless `users.whatsappInboxPrivate` ("Linha particular") is set:
+then nobody else can be given it, and only its owner undoes it.
 Avoid: "caixa de entrada" in the UI (Chatwoot's word for it).
 
 ### Awaiting reply

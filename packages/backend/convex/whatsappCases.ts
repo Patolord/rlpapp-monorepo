@@ -45,8 +45,8 @@ import { scopeAllowsInbox, scopedConversation, scopeOf } from "./model/whatsapp/
 import { serviceOrderType } from "./schema/serviceOrders";
 import { whatsappCaseStatus } from "./schema/whatsapp";
 
-// Atendimentos com protocolo. As mudanças são actions porque só o Chatwoot sabe
-// quem atende cada linha: a action confirma e passa `lineAllowed` à mutation.
+// Atendimentos com protocolo. Abrir, encerrar e enviar por email passam por
+// actions porque falam com o Chatwoot; quem pode mexer é conferido na mutation.
 
 const caseId = v.id("whatsappCases");
 /** Aviso ao usuário: a mudança valeu, mas a mensagem ao cliente não saiu. */
@@ -131,20 +131,14 @@ export const target = internalQuery({
   },
 });
 
-/**
- * Confere a linha. Com o Chatwoot fora do ar vale `false`, e a mutation ainda
- * aceita o responsável e quem abriu, que não dependem dele.
- */
+/** O atendimento e se quem pede atende a linha dele. */
 async function lineOf(ctx: ActionCtx, id: Id<"whatsappCases">) {
-  const found = await ctx.runQuery(internal.whatsappCases.target, { caseId: id });
-  if (!found) return { lineAllowed: false, thread: null };
-  let lineAllowed = false;
-  try {
-    lineAllowed = scopeAllowsInbox(await scopeOf(ctx), found.chatwootInboxId ?? null);
-  } catch {
-    lineAllowed = false;
-  }
-  return { lineAllowed, thread: found };
+  const thread = await ctx.runQuery(internal.whatsappCases.target, { caseId: id });
+  if (!thread) return { lineAllowed: false, thread };
+  return {
+    lineAllowed: scopeAllowsInbox(await scopeOf(ctx), thread.chatwootInboxId ?? null),
+    thread,
+  };
 }
 
 type Thread = NonNullable<Awaited<ReturnType<typeof lineOf>>["thread"]>;
@@ -199,10 +193,10 @@ async function tellCustomer(
   }
 }
 
-async function writer(ctx: MutationCtx, args: { caseId: Id<"whatsappCases">; lineAllowed: boolean }) {
+async function writer(ctx: MutationCtx, id: Id<"whatsappCases">) {
   const user = await requireUser(ctx);
   requirePermission(user, "atendimentos.write");
-  return { user, row: await loadCase(ctx, user, args.caseId, args.lineAllowed) };
+  return { user, row: await loadCase(ctx, user, id) };
 }
 
 const openFields = {
@@ -261,16 +255,15 @@ export const transfer = atendimentosWriteAction({
   args: transferFields,
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const { lineAllowed } = await lineOf(ctx, args.caseId);
-    return await ctx.runMutation(internal.whatsappCases.saveTransfer, { ...args, lineAllowed });
+    return await ctx.runMutation(internal.whatsappCases.saveTransfer, args);
   },
 });
 
 export const saveTransfer = internalMutation({
-  args: { ...transferFields, lineAllowed: v.boolean() },
+  args: transferFields,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { user, row } = await writer(ctx, args);
+    const { user, row } = await writer(ctx, args.caseId);
     await transferCase(ctx, user, row, args);
     return null;
   },
@@ -287,16 +280,15 @@ export const update = atendimentosWriteAction({
   args: updateFields,
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const { lineAllowed } = await lineOf(ctx, args.caseId);
-    return await ctx.runMutation(internal.whatsappCases.saveUpdate, { ...args, lineAllowed });
+    return await ctx.runMutation(internal.whatsappCases.saveUpdate, args);
   },
 });
 
 export const saveUpdate = internalMutation({
-  args: { ...updateFields, lineAllowed: v.boolean() },
+  args: updateFields,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { user, row } = await writer(ctx, args);
+    const { user, row } = await writer(ctx, args.caseId);
     await updateCase(ctx, user, row, args);
     return null;
   },
@@ -319,7 +311,6 @@ export const close = atendimentosWriteAction({
     const protocol: string = await ctx.runMutation(internal.whatsappCases.saveClose, {
       caseId: args.caseId,
       resolution: args.resolution,
-      lineAllowed,
     });
     const failed = conversation
       ? await tellCustomer(ctx, {
@@ -333,10 +324,10 @@ export const close = atendimentosWriteAction({
 });
 
 export const saveClose = internalMutation({
-  args: { caseId, resolution: v.string(), lineAllowed: v.boolean() },
+  args: { caseId, resolution: v.string() },
   returns: v.string(),
   handler: async (ctx, args) => {
-    const { user, row } = await writer(ctx, args);
+    const { user, row } = await writer(ctx, args.caseId);
     await closeCase(ctx, user, row, args.resolution);
     return protocolOf(row);
   },
@@ -346,16 +337,15 @@ export const reopen = atendimentosWriteAction({
   args: { caseId, dueAt: v.number() },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const { lineAllowed } = await lineOf(ctx, args.caseId);
-    return await ctx.runMutation(internal.whatsappCases.saveReopen, { ...args, lineAllowed });
+    return await ctx.runMutation(internal.whatsappCases.saveReopen, args);
   },
 });
 
 export const saveReopen = internalMutation({
-  args: { caseId, dueAt: v.number(), lineAllowed: v.boolean() },
+  args: { caseId, dueAt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { user, row } = await writer(ctx, args);
+    const { user, row } = await writer(ctx, args.caseId);
     await reopenCase(ctx, user, row, args.dueAt);
     return null;
   },
@@ -377,16 +367,15 @@ export const createServiceOrder = atendimentosWriteAction({
   args: orderFields,
   returns: v.id("serviceOrders"),
   handler: async (ctx, args): Promise<Id<"serviceOrders">> => {
-    const { lineAllowed } = await lineOf(ctx, args.caseId);
-    return await ctx.runMutation(internal.whatsappCases.saveServiceOrder, { ...args, lineAllowed });
+    return await ctx.runMutation(internal.whatsappCases.saveServiceOrder, args);
   },
 });
 
 export const saveServiceOrder = internalMutation({
-  args: { ...orderFields, lineAllowed: v.boolean() },
+  args: orderFields,
   returns: v.id("serviceOrders"),
-  handler: async (ctx, { caseId: id, lineAllowed, ...order }) => {
-    const { user, row } = await writer(ctx, { caseId: id, lineAllowed });
+  handler: async (ctx, { caseId: id, ...order }) => {
+    const { user, row } = await writer(ctx, id);
     requirePermission(user, "ordens.write");
     return await createCaseOrder(ctx, user, row, order);
   },
@@ -441,7 +430,7 @@ export const recordDelivery = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { user, row } = await writer(ctx, { caseId: args.caseId, lineAllowed: true });
+    const { user, row } = await writer(ctx, args.caseId);
     await recordCaseEvent(ctx, user, row, { kind: args.kind, note: args.note });
     return null;
   },

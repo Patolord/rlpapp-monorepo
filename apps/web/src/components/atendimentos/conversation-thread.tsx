@@ -54,7 +54,6 @@ function mergeMessages(current: Map<number, Message>, incoming: Message[]) {
 /** Montado com `key` igual ao ID da conversa: trocar de conversa recomeça o estado. */
 export function ConversationThread({
   conversation,
-  inboxName,
   canWrite,
   sendEnabled,
   onRead,
@@ -67,7 +66,6 @@ export function ConversationThread({
   onOpenCase,
 }: {
   conversation: Conversation;
-  inboxName: string | null;
   canWrite: boolean;
   sendEnabled: boolean | null;
   onRead: (conversationId: number) => void;
@@ -192,12 +190,7 @@ export function ConversationThread({
         : null
       : (CHATWOOT_CONVERSATION_STATUS_LABELS[conversation.status as ChatwootConversationStatus] ??
         conversation.status);
-  const subtitle = [
-    conversation.sender.name ? conversation.sender.phoneNumber : null,
-    inboxName ? `recebida em ${inboxName}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const subtitle = conversation.sender.name ? conversation.sender.phoneNumber : null;
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">

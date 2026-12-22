@@ -14,13 +14,6 @@ import { MetricsStrip } from "@/components/atendimentos/metrics-bar";
 import { useCan } from "@/hooks/use-can";
 import { useConversationCases } from "@/hooks/use-conversation-cases";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
@@ -61,18 +54,14 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
   const [configured, setConfigured] = useState<boolean | null>(null);
   // null até a resposta chegar: o campo fica liberado e o backend recusa se for o caso.
   const [sendEnabled, setSendEnabled] = useState<boolean | null>(null);
-  const [allInboxes, setAllInboxes] = useState(false);
   const [configMessage, setConfigMessage] = useState<string | null>(null);
-  const [inboxes, setInboxes] = useState<
-    FunctionReturnType<typeof api.whatsapp.listAccountInboxes>["inboxes"]
-  >([]);
+  const [lineName, setLineName] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [metrics, setMetrics] = useState<FunctionReturnType<
     typeof api.whatsapp.getMetrics
   > | null>(null);
   const [loadingList, setLoadingList] = useState(true);
 
-  const [inboxFilter, setInboxFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialSearch ? "all" : "open");
   const [search, setSearch] = useState(initialSearch);
   const [searchDraft, setSearchDraft] = useState(initialSearch);
@@ -103,10 +92,6 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
   }, []);
   const { cases, error: casesError, reload: reloadCases } = useConversationCases(selectedId);
   const [openingCase, setOpeningCase] = useState(false);
-  const inboxNames = useMemo(
-    () => new Map(inboxes.map((inbox) => [inbox.id, inbox.name])),
-    [inboxes]
-  );
   const selected = useMemo(
     () => conversations.find((row) => row.id === selectedId) ?? selectedSnapshot,
     [conversations, selectedId, selectedSnapshot]
@@ -117,9 +102,8 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
     listInboxes({})
       .then((result) => {
         if (cancelled) return;
-        setInboxes(result.inboxes);
+        setLineName(result.inboxes[0]?.name ?? null);
         setSendEnabled(result.sendEnabled);
-        setAllInboxes(result.allInboxes);
       })
       .catch(() => {});
     return () => {
@@ -153,13 +137,11 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
     // pedido mais recente vale.
     let generation = 0;
     setLoadingList(true);
-    const inboxId = inboxFilter === "all" ? undefined : Number(inboxFilter);
     const load = async (force: boolean) => {
       if (!force && document.visibilityState === "hidden") return;
       const request = ++generation;
       try {
         const result = await listConversations({
-          inboxId,
           status: statusFilter,
           search: search.trim() || undefined,
           pages,
@@ -186,7 +168,7 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [inboxFilter, listConversations, pages, search, statusFilter]);
+  }, [listConversations, pages, search, statusFilter]);
 
   useEffect(() => {
     // Nada abre sozinho: abrir marca como lida no Chatwoot, e isso é ato de quem atende.
@@ -223,34 +205,13 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
       >
         <div className="flex h-[60px] shrink-0 items-center justify-between gap-3 px-4">
           <h1 className="text-[22px] font-bold tracking-tight text-slate-900">Conversas</h1>
-          {inboxes.length === 1 ? (
+          {lineName ? (
             <span
-              title={inboxes[0].name}
+              title={lineName}
               className="truncate rounded-full bg-[#f0f3f8] px-3 py-1.5 text-[13px] font-medium text-slate-700"
             >
-              {inboxes[0].name}
+              {lineName}
             </span>
-          ) : inboxes.length > 1 ? (
-            <Select
-              value={inboxFilter}
-              onValueChange={(value) => changeFilter(() => setInboxFilter(value))}
-            >
-              <SelectTrigger
-                aria-label="Linha"
-                className="h-8 w-auto max-w-[200px] gap-1 rounded-full border-0 bg-[#f0f3f8] px-3 text-[13px] font-medium text-slate-700 shadow-none"
-              >
-                <SelectValue placeholder="Linha" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{allInboxes ? "Todas as linhas" : "Minhas linhas"}</SelectItem>
-                {inboxes.map((inbox) => (
-                  <SelectItem key={inbox.id} value={String(inbox.id)}>
-                    {inbox.name}
-                    {inbox.phoneNumber ? ` · ${inbox.phoneNumber}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           ) : null}
         </div>
         <div className="shrink-0 space-y-2.5 px-3 pb-2.5">
@@ -320,8 +281,6 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
             selectedId={selectedId}
             loading={loadingList}
             onSelect={setSelectedSnapshot}
-            inboxNames={inboxNames}
-            showInbox={inboxFilter === "all" && inboxes.length > 1}
             hasMore={hasMore}
             onLoadMore={() => setPages((current) => current + 1)}
           />
@@ -334,9 +293,6 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
             <ConversationThread
               key={`conversa-${selected.id}`}
               conversation={selected}
-              inboxName={
-                selected.inboxId != null ? (inboxNames.get(selected.inboxId) ?? null) : null
-              }
               canWrite={canWrite}
               sendEnabled={sendEnabled}
               onRead={markListRead}

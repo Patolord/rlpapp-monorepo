@@ -74,7 +74,7 @@ export async function upsertTestLogin(
     permissionGrants: undefined,
     permissionDenials: undefined,
     whatsappInboxId: undefined,
-    whatsappPrivateInboxId: undefined,
+    whatsappInboxPrivate: undefined,
     isActive: true,
   };
   const existing = await ctx.db

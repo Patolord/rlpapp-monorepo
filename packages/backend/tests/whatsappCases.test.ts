@@ -36,15 +36,6 @@ beforeEach(() => {
         : Response.json({ id: 99, message_type: 1 });
     }
     if (path === "/inboxes") return Response.json({ payload: lines });
-    if (path === "/agents") {
-      return Response.json([
-        { id: 1, email: "rodrigo@example.com", role: "administrator" },
-        { id: 2, email: "renata@example.com", role: "agent" },
-        { id: 3, email: "bia@example.com", role: "agent" },
-      ]);
-    }
-    if (path === "/inbox_members/16") return Response.json({ payload: [{ id: 1 }] });
-    if (path === "/inbox_members/17") return Response.json({ payload: [{ id: 2 }, { id: 3 }] });
     const row = (inbox: number) => ({
       id: inbox + 100,
       inbox_id: inbox,
@@ -80,16 +71,18 @@ afterEach(() => {
 
 async function team() {
   const t = setup();
-  const person = async (key: string, roles: ("director" | "engenharia")[]) => {
-    const client = await withUser(t, { clerkId: key, name: key, roles, email: `${key}@example.com` });
+  const person = async (key: string, roles: ("director" | "engenharia")[], whatsappInboxId?: number) => {
+    const client = await withUser(t, {
+      clerkId: key, name: key, roles, email: `${key}@example.com`, whatsappInboxId,
+    });
     const id = (await client.query(api.users.getCurrentUser, {}))!._id;
     return { client, id };
   };
   return {
     t,
-    rodrigo: await person("rodrigo", ["director"]),
-    renata: await person("renata", ["engenharia"]),
-    bia: await person("bia", ["engenharia"]),
+    rodrigo: await person("rodrigo", ["director"], 16),
+    renata: await person("renata", ["engenharia"], 17),
+    bia: await person("bia", ["engenharia"], 17),
     socio: await person("socio", ["director"]),
   };
 }
@@ -303,49 +296,56 @@ describe("Atendimentos com protocolo", () => {
 });
 
 describe("Linha particular e contato direto", () => {
-  test("a linha particular some até para a diretoria, e só o dono desfaz", async () => {
+  test("quem está na mesma linha acompanha o atendimento; a diretoria de fora não vê", async () => {
     const { rodrigo, socio } = await team();
     const { caseId } = await openOn(rodrigo, 116);
-    expect(await socio.client.query(api.whatsappCases.get, { caseId })).not.toBeNull();
-    await rodrigo.client.mutation(api.users.update, { id: rodrigo.id, whatsappPrivateInboxId: 16 });
-
-    const inboxes = await socio.client.action(api.whatsapp.listAccountInboxes, {});
-    expect(inboxes.inboxes.map((row) => row.id)).toEqual([17]);
-    const list = await socio.client.action(api.whatsapp.listAccountConversations, { status: "open" });
-    expect(list.conversations.map((row) => row.inboxId)).toEqual([17]);
-    const blocked = await socio.client.action(api.whatsapp.listAccountMessages, { conversationId: 116 });
-    expect(blocked.messages).toEqual([]);
-    await expect(
-      socio.client.action(api.whatsapp.sendAccountMessage, { conversationId: 116, content: "Oi" })
-    ).rejects.toThrow(/não atende/);
-    expect(await socio.client.query(api.whatsappCases.get, { caseId })).toBeNull();
-    expect((await socio.client.query(api.whatsappCases.list, { status: "open" })).cases).toEqual([]);
+    const seen = async () => ({
+      detail: await socio.client.query(api.whatsappCases.get, { caseId }),
+      list: (await socio.client.query(api.whatsappCases.list, { status: "open" })).cases,
+    });
+    expect(await seen()).toEqual({ detail: null, list: [] });
     await expect(
       socio.client.action(api.whatsappCases.close, { caseId, resolution: "x", notifyCustomer: false })
     ).rejects.toThrow(/não encontrado/);
+    await rodrigo.client.mutation(api.users.update, { id: socio.id, whatsappInboxId: 16 });
+    expect(await seen()).toMatchObject({ detail: { _id: caseId }, list: [{ _id: caseId }] });
+  });
 
-    await expect(
-      socio.client.mutation(api.users.update, { id: rodrigo.id, whatsappPrivateInboxId: null })
-    ).rejects.toThrow(/Só rodrigo/);
-    await expect(
-      socio.client.mutation(api.users.update, { id: socio.id, whatsappPrivateInboxId: 16 })
-    ).rejects.toThrow(/particular de rodrigo/);
-    expect((await rodrigo.client.action(api.whatsapp.listAccountInboxes, {})).inboxes).toHaveLength(2);
-    await rodrigo.client.mutation(api.users.update, { id: rodrigo.id, whatsappPrivateInboxId: null });
-    expect((await socio.client.action(api.whatsapp.listAccountInboxes, {})).inboxes).toHaveLength(2);
+  test("linha particular tem uma pessoa só, e só ela desfaz", async () => {
+    const { t, rodrigo, renata, socio } = await team();
+    const byOwner = (fields: object) =>
+      rodrigo.client.mutation(api.users.update, { id: rodrigo.id, ...fields });
+    const byPartner = (id: typeof socio.id, fields: object) =>
+      socio.client.mutation(api.users.update, { id, ...fields });
+    await expect(byPartner(renata.id, { whatsappInboxPrivate: true })).rejects.toThrow(/bia também/);
+    await byOwner({ whatsappInboxPrivate: true });
+    await expect(byPartner(socio.id, { whatsappInboxId: 16 })).rejects.toThrow(/particular de rodrigo/);
+    for (const fields of [{ whatsappInboxPrivate: false }, { whatsappInboxId: 17 }, { whatsappInboxId: null }]) {
+      await expect(byPartner(rodrigo.id, fields)).rejects.toThrow(/só essa pessoa/);
+    }
+    await byPartner(rodrigo.id, { phone: "11900000000" });
+    // Sem linha não sobra marca de particular.
+    await byOwner({ whatsappInboxId: null });
+    expect(await t.run((ctx) => ctx.db.get("users", rodrigo.id))).not.toHaveProperty("whatsappInboxPrivate");
+    await byPartner(socio.id, { whatsappInboxId: 16 });
+    // Cadastro desativado: a administração recupera a linha.
+    await byPartner(socio.id, { whatsappInboxPrivate: true });
+    await rodrigo.client.mutation(api.users.update, { id: socio.id, isActive: false });
+    await rodrigo.client.mutation(api.users.update, { id: socio.id, whatsappInboxId: null });
+    await byOwner({ whatsappInboxId: 16 });
   });
 
   test("contato direto sai de aguardando retorno", async () => {
     const { rodrigo } = await team();
     const mark = (direct: boolean) =>
       rodrigo.client.action(api.whatsapp.setDirect, { chatwootConversationId: 116, direct });
-    expect((await rodrigo.client.action(api.whatsapp.getMetrics, {})).waitingCount).toBe(2);
-    await mark(true);
-    await mark(true);
     expect((await rodrigo.client.action(api.whatsapp.getMetrics, {})).waitingCount).toBe(1);
-    const list = await rodrigo.client.action(api.whatsapp.listAccountConversations, { inboxId: 16, status: "open" });
+    await mark(true);
+    await mark(true);
+    expect((await rodrigo.client.action(api.whatsapp.getMetrics, {})).waitingCount).toBe(0);
+    const list = await rodrigo.client.action(api.whatsapp.listAccountConversations, { status: "open" });
     expect(list.conversations[0]).toMatchObject({ direct: true, awaitingReply: false });
     await mark(false);
-    expect((await rodrigo.client.action(api.whatsapp.getMetrics, {})).waitingCount).toBe(2);
+    expect((await rodrigo.client.action(api.whatsapp.getMetrics, {})).waitingCount).toBe(1);
   });
 });

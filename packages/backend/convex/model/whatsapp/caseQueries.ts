@@ -6,7 +6,7 @@ import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { hasPermission } from "../../lib/rbac";
 import { serviceOrderStatus } from "../../schema/serviceOrders";
 import { whatsappCaseEventKind, whatsappCaseStatus } from "../../schema/whatsapp";
-import { hiddenInboxIdsFor } from "./scope";
+import { inboxScope, scopeAllowsInbox } from "./scope";
 
 // Leitura dos atendimentos com protocolo e quem enxerga cada um.
 
@@ -58,32 +58,19 @@ export const caseDetailValidator = v.object({
 });
 export type CaseDetail = Infer<typeof caseDetailValidator>;
 
-/**
- * Sem consultar o Chatwoot: o responsável, quem abriu e quem vê todas as
- * linhas. Os colegas da mesma linha chegam pela conversa, onde a action
- * confirma a linha.
- */
-function canSeeCase(
-  user: Doc<"users">,
-  row: Doc<"whatsappCases">,
-  hiddenInboxIds: number[]
-): boolean {
+/** O responsável, quem abriu e quem atende a linha. */
+function canSeeCase(user: Doc<"users">, row: Doc<"whatsappCases">): boolean {
   if (row.assigneeId === user._id || row.openedByUserId === user._id) return true;
-  if (!hasPermission(user, "atendimentos.todas_linhas")) return false;
-  if (row.chatwootInboxId === undefined) return user.whatsappInboxId === undefined;
-  if (hiddenInboxIds.includes(row.chatwootInboxId)) return false;
-  return user.whatsappInboxId === undefined || user.whatsappInboxId === row.chatwootInboxId;
+  return scopeAllowsInbox(inboxScope(user), row.chatwootInboxId ?? null);
 }
 
-/** `lineAllowed`: a action já confirmou no Chatwoot que a pessoa atende a linha. */
 export async function loadCase(
   ctx: QueryCtx,
   user: Doc<"users">,
-  caseId: Id<"whatsappCases">,
-  lineAllowed = false
+  caseId: Id<"whatsappCases">
 ): Promise<Doc<"whatsappCases">> {
   const row = await ctx.db.get("whatsappCases", caseId);
-  if (!row || !(lineAllowed || canSeeCase(user, row, await hiddenInboxIdsFor(ctx, user)))) {
+  if (!row || !canSeeCase(user, row)) {
     throw notFound("Atendimento não encontrado");
   }
   return row;
@@ -129,7 +116,6 @@ export async function listCases(
   user: Doc<"users">,
   status: "open" | "closed"
 ): Promise<{ cases: CaseRow[]; truncated: boolean }> {
-  const hidden = await hiddenInboxIdsFor(ctx, user);
   const source =
     status === "open"
       ? ctx.db.query("whatsappCases").withIndex("by_status_and_dueAt", (q) => q.eq("status", "open"))
@@ -140,7 +126,7 @@ export async function listCases(
   const names: Names = new Map();
   const cases: CaseRow[] = [];
   for await (const row of source) {
-    if (!canSeeCase(user, row, hidden)) continue;
+    if (!canSeeCase(user, row)) continue;
     if (cases.length === LIST_LIMIT) return { cases, truncated: true };
     cases.push(await toRow(ctx, row, names));
   }
@@ -187,7 +173,7 @@ export async function getCaseDetail(
   caseId: Id<"whatsappCases">
 ): Promise<CaseDetail | null> {
   const row = await ctx.db.get("whatsappCases", caseId);
-  if (!row || !canSeeCase(user, row, await hiddenInboxIdsFor(ctx, user))) return null;
+  if (!row || !canSeeCase(user, row)) return null;
   return await toCaseDetail(ctx, row);
 }
 

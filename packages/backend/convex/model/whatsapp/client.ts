@@ -338,36 +338,6 @@ export async function listInboxes(): Promise<ChatwootInbox[]> {
     .filter((item): item is ChatwootInbox => item !== null);
 }
 
-export type ChatwootAgent = {
-  id: number;
-  name: string | null;
-  email: string | null;
-  administrator: boolean;
-};
-
-/** Atendentes da conta. Exige token de administrador do Chatwoot. */
-export async function listAgents(): Promise<ChatwootAgent[]> {
-  return payloadOf(await chatwootFetch("/agents"))
-    .map((value) => {
-      const row = asRecord(value);
-      const id = asNumber(row?.id);
-      if (id === null) return null;
-      return {
-        id,
-        name: asString(row?.name),
-        email: asString(row?.email)?.trim().toLowerCase() ?? null,
-        administrator: asString(row?.role) === "administrator",
-      };
-    })
-    .filter((item): item is ChatwootAgent => item !== null);
-}
-
-export async function listInboxMemberIds(inboxId: number): Promise<number[]> {
-  return payloadOf(await chatwootFetch(`/inbox_members/${inboxId}`))
-    .map((row) => asNumber(asRecord(row)?.id))
-    .filter((id): id is number => id !== null);
-}
-
 export async function getConversation(conversationId: number): Promise<ChatwootConversation> {
   const conversation = parseConversation(await chatwootFetch(`/conversations/${conversationId}`));
   if (!conversation || conversation.id !== conversationId) {

@@ -71,10 +71,10 @@ export const identityTables = {
     // desconhecidos são ignorados pela política).
     permissionGrants: v.optional(v.array(v.string())),
     permissionDenials: v.optional(v.array(v.string())),
-    // Limita as linhas já permitidas no Chatwoot, inclusive para a diretoria.
+    // A linha do WhatsApp que a pessoa atende. Sem ela, não vê conversa nenhuma.
     whatsappInboxId: v.optional(v.number()),
-    // Linha particular: só este usuário vê as conversas dela, nem a diretoria.
-    whatsappPrivateInboxId: v.optional(v.number()),
+    // Linha particular: ninguém mais pode receber esta linha no cadastro.
+    whatsappInboxPrivate: v.optional(v.boolean()),
     // Descontinuados: cargo e departamento. Nada grava nem lê estes campos
     // fora da migração, que também os apaga. Remover do schema no passo final.
     role: v.optional(userRoles),
@@ -94,7 +94,7 @@ export const identityTables = {
     .index("by_email", ["email"])
     .index("by_clerkId", ["clerkId"])
     .index("by_active", ["isActive"])
-    .index("by_whatsappPrivateInboxId", ["whatsappPrivateInboxId"]),
+    .index("by_whatsappInboxId", ["whatsappInboxId"]),
 
   // --- Tokens de agente (MCP / acesso programático) ---
   // Credencial de longa duração que age em nome do usuário dono (mesma role e

@@ -33,8 +33,10 @@ import {
 import { conversationMetrics } from "./model/whatsapp/metrics";
 import { scopedConversationPages } from "./model/whatsapp/conversations";
 import {
-  inboxViewer,
+  type InboxScope,
+  inboxScope,
   requireConversationInScope,
+  requireInbox,
   scopeOf,
   scopedContact,
   scopedConversation,
@@ -66,17 +68,15 @@ function chatwootFailureMessage(error: unknown, fallback: string) {
 
 export const viewer = internalQuery({
   args: {},
-  returns: v.object({
-    email: v.union(v.string(), v.null()),
-    allInboxes: v.boolean(),
-    inboxId: v.optional(v.number()),
-    hiddenInboxIds: v.array(v.number()),
-  }),
-  handler: async (ctx) => await inboxViewer(ctx, await requireUser(ctx)),
+  returns: v.union(
+    v.object({ kind: v.literal("inbox"), inboxId: v.number() }),
+    v.object({ kind: v.literal("none"), message: v.string() })
+  ),
+  handler: async (ctx) => inboxScope(await requireUser(ctx)),
 });
 
-// Configurações → Usuários precisa listar as opções mesmo quando o administrador
-// restringiu o próprio atendimento. Nenhuma conversa é retornada aqui.
+// Configurações → Usuários lista todas as linhas para escolher a de cada pessoa.
+// Nenhuma conversa é retornada aqui.
 export const listInboxOptions = adminReadAction({
   args: {},
   returns: v.array(chatwootInboxValidator),
@@ -88,18 +88,21 @@ export const listAccountInboxes = atendimentosReadAction({
   returns: inboxListResultValidator,
   handler: async (ctx) => {
     const config = chatwootConfig();
-    const base = { sendEnabled: config.sendEnabled, allInboxes: false };
+    const base = { sendEnabled: config.sendEnabled };
     if (!config.configured) {
       return { ...base, configured: false, message: notConfiguredMessage(), inboxes: [] };
     }
     try {
-      const [scope, inboxes] = await Promise.all([scopeOf(ctx), listInboxes()]);
+      const scope = await scopeOf(ctx);
+      if (scope.kind === "none") {
+        return { ...base, configured: true, message: scope.message, inboxes: [] };
+      }
+      const inboxes = (await listInboxes()).filter((inbox) => scopeAllowsInbox(scope, inbox.id));
       return {
         ...base,
         configured: true,
-        message: scope.kind === "none" ? scope.message : null,
-        allInboxes: scope.kind === "all",
-        inboxes: inboxes.filter((inbox) => scopeAllowsInbox(scope, inbox.id)),
+        message: inboxes.length === 0 ? "A linha do seu cadastro não existe mais no Chatwoot." : null,
+        inboxes,
       };
     } catch (error) {
       return {
@@ -114,7 +117,6 @@ export const listAccountInboxes = atendimentosReadAction({
 
 export const listAccountConversations = atendimentosReadAction({
   args: {
-    inboxId: v.optional(v.number()),
     status: v.optional(conversationStatusFilterValidator),
     search: v.optional(v.string()),
     pages: v.optional(v.number()),
@@ -259,7 +261,7 @@ export const getMetrics = atendimentosReadAction({
       }
       const { openCount, waitingCount, pendingCount, byInbox, partial } =
         await conversationMetrics(
-          scope.kind === "all" ? null : scope.inboxIds,
+          scope.inboxId,
           await ctx.runQuery(internal.whatsapp.directContactIds, {})
         );
       return {
@@ -298,21 +300,22 @@ export const getContext = atendimentosReadAction({
   args: { chatwootConversationId: v.number() },
   returns: panelValidator,
   handler: async (ctx, args): Promise<Infer<typeof panelValidator>> => {
-    const scope = await scopeOf(ctx);
+    const scope: InboxScope = await scopeOf(ctx);
+    requireInbox(scope);
     const { sender, inboxId } = await scopedConversation(scope, args.chatwootConversationId);
     const context = await ctx.runQuery(internal.whatsapp.readContext, {
       ...args,
       chatwootInboxId: inboxId ?? undefined,
       chatwootContactId: sender.id ?? undefined,
       phone: sender.phoneNumber ?? undefined,
-      allowedInboxIds: scope.kind === "inboxes" ? scope.inboxIds : null,
+      viewerInboxId: scope.inboxId,
     });
     return { ...context, sender };
   },
 });
 
 export const readContext = internalQuery({
-  args: { ...contactFields, allowedInboxIds: v.union(v.array(v.number()), v.null()) },
+  args: { ...contactFields, viewerInboxId: v.number() },
   returns: conversationContextValidator,
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
