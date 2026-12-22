@@ -460,25 +460,128 @@ export async function listMessages(
   };
 }
 
-export async function sendMessage(
+async function postMessage(
   conversationId: number,
-  content: string
+  message: { content: string; template_params?: unknown }
 ): Promise<ChatwootMessage> {
   requireSendEnabled();
   const parsed = await chatwootFetch(`/conversations/${conversationId}/messages`, {
     method: "POST",
     body: {
-      content,
+      ...message,
       message_type: "outgoing",
       private: false,
     },
   });
   const record = asRecord(parsed);
-  const message = parseMessage(record?.payload ?? parsed);
-  if (!message) {
+  const sent = parseMessage(record?.payload ?? parsed);
+  if (!sent) {
     throw chatwootError("CHATWOOT_ERROR", "O Chatwoot não devolveu a mensagem enviada.");
   }
-  return message;
+  return sent;
+}
+
+export async function sendMessage(
+  conversationId: number,
+  content: string
+): Promise<ChatwootMessage> {
+  return await postMessage(conversationId, { content });
+}
+
+/** Botão fixo do modelo; `target` é o link ou o telefone que ele abre. */
+export type ChatwootTemplateButton = { label: string; target: string | null };
+
+export type ChatwootInboxTemplate = {
+  name: string;
+  language: string;
+  category: string;
+  status: string;
+  headerFormat: string | null;
+  header: string | null;
+  body: string | null;
+  footer: string | null;
+  buttons: ChatwootTemplateButton[];
+  /** Tem parte que o rlpapp não preenche nem mostra: botão variável, código, carrossel. */
+  hasUnsupportedPart: boolean;
+};
+
+const TEMPLATE_PARTS = new Set(["HEADER", "BODY", "FOOTER", "BUTTONS"]);
+
+/** null quando o botão pede um valor no envio ou é de um tipo que a prévia não representa. */
+function parseTemplateButton(value: unknown): ChatwootTemplateButton | null {
+  const row = asRecord(value);
+  const label = asString(row?.text);
+  if (!label) return null;
+  switch (asString(row?.type)?.toUpperCase() ?? "") {
+    case "QUICK_REPLY":
+      return { label, target: null };
+    case "PHONE_NUMBER": {
+      const target = asString(row?.phone_number);
+      return target ? { label, target } : null;
+    }
+    case "URL": {
+      const target = asString(row?.url);
+      return target && !target.includes("{{") ? { label, target } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+function parseTemplate(value: unknown): ChatwootInboxTemplate | null {
+  const row = asRecord(value);
+  const name = asString(row?.name);
+  const language = asString(row?.language);
+  if (!name || !language) return null;
+  const components = asArray(row?.components).map(asRecord);
+  const component = (type: string) =>
+    components.find((item) => asString(item?.type)?.toUpperCase() === type);
+  const header = component("HEADER");
+  const buttons = asArray(component("BUTTONS")?.buttons).map(parseTemplateButton);
+  return {
+    name,
+    language,
+    category: asString(row?.category)?.toUpperCase() ?? "",
+    status: asString(row?.status)?.toUpperCase() ?? "",
+    headerFormat: header ? (asString(header.format)?.toUpperCase() ?? "TEXT") : null,
+    header: asString(header?.text),
+    body: asString(component("BODY")?.text),
+    footer: asString(component("FOOTER")?.text),
+    buttons: buttons.filter((item): item is ChatwootTemplateButton => item !== null),
+    hasUnsupportedPart:
+      buttons.includes(null) ||
+      components.some((item) => !TEMPLATE_PARTS.has(asString(item?.type)?.toUpperCase() ?? "")),
+  };
+}
+
+/** Modelos da Meta que o Chatwoot sincronizou para a linha, em qualquer situação. */
+export async function listInboxTemplates(inboxId: number): Promise<ChatwootInboxTemplate[]> {
+  const parsed = asRecord(await chatwootFetch(`/inboxes/${inboxId}`));
+  const inbox = asRecord(parsed?.payload) ?? parsed;
+  return asArray(inbox?.message_templates)
+    .map(parseTemplate)
+    .filter((item): item is ChatwootInboxTemplate => item !== null);
+}
+
+export async function sendTemplateMessage(
+  conversationId: number,
+  template: {
+    content: string;
+    name: string;
+    category: string;
+    language: string;
+    body: Record<string, string>;
+  }
+): Promise<ChatwootMessage> {
+  return await postMessage(conversationId, {
+    content: template.content,
+    template_params: {
+      name: template.name,
+      category: template.category,
+      language: template.language,
+      processed_params: { body: template.body },
+    },
+  });
 }
 
 /** Zera o "não lidas" da conversa para o dono do token. Sem envio liberado, não faz nada. */

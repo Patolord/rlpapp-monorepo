@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { ContactAvatar } from "./contact-avatar";
 import { isOutgoing, type Message, MessageBubble } from "./message-bubble";
+import { TemplateDialog } from "./template-dialog";
 
 type Conversation = FunctionReturnType<
   typeof api.whatsapp.listAccountConversations
@@ -89,6 +90,7 @@ export function ConversationThread({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   // Só acompanha mensagens novas quem já está no fim; quem subiu para ler fica onde está.
   const followNewest = useRef(true);
@@ -317,10 +319,12 @@ export function ConversationThread({
         </p>
       ) : null}
       {canWrite && sendEnabled !== false && !conversation.canReply ? (
-        <p className="shrink-0 bg-[#f0f3f8] px-4 pt-2.5 text-center text-xs text-amber-900">
-          Fora da janela de 24 horas do WhatsApp: o cliente não escreveu nas últimas 24 h. Responda
-          pelo Chatwoot com um modelo aprovado.
-        </p>
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 bg-[#f0f3f8] px-4 pt-2.5 text-xs text-amber-900">
+          <p>O cliente não escreveu nas últimas 24 h. O WhatsApp só aceita um modelo aprovado.</p>
+          <Button type="button" size="sm" onClick={() => setTemplateOpen(true)}>
+            Enviar modelo
+          </Button>
+        </div>
       ) : null}
       <form
         className="flex shrink-0 items-end gap-2 bg-[#f0f3f8] px-3 py-2.5 md:px-4"
@@ -363,6 +367,18 @@ export function ConversationThread({
           <SendHorizontal className="size-5" />
         </Button>
       </form>
+      {templateOpen ? (
+        <TemplateDialog
+          conversationId={conversation.id}
+          contactName={conversation.sender.name}
+          onClose={() => setTemplateOpen(false)}
+          onSent={(sent) => {
+            followNewest.current = true;
+            setById((current) => mergeMessages(current, [sent]));
+            setTemplateOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

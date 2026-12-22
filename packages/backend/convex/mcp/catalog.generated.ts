@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 69 módulos, 558 funções públicas.
+// 69 módulos, 560 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -694,10 +694,12 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "whatsapp:listAccountInboxes": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:listAccountMessages": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:listInboxOptions": { kind: "permission", permission: "admin.manage" },
+  "whatsapp:listMessageTemplates": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:markAccountConversationRead": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:registerCustomerContact": { kind: "permission", permission: "atendimentos.write" },
   "whatsapp:searchObras": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:sendAccountMessage": { kind: "permission", permission: "atendimentos.write" },
+  "whatsapp:sendTemplateMessage": { kind: "permission", permission: "atendimentos.write" },
   "whatsapp:setDirect": { kind: "permission", permission: "atendimentos.write" },
   "whatsapp:unlink": { kind: "permission", permission: "atendimentos.write" },
   "whatsappCases:assignees": { kind: "permission", permission: "atendimentos.read" },
