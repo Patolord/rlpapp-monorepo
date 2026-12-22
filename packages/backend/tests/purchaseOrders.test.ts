@@ -713,6 +713,64 @@ describe("purchaseOrders: PDF enviado e não anexado", () => {
   });
 });
 
+describe("purchaseOrders: obras para emitir OC", () => {
+  test("projectOptions traz as obras abertas, da de número mais alto, sem as arquivadas", async () => {
+    const { t, buyer, ids } = await seed();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("projects", {
+        name: "Obra arquivada pelo status",
+        legacyNumber: 1650,
+        status: "archived",
+        client: "Cliente avulso",
+        floors: [],
+        createdAt: brt(2025, 1, 1),
+      });
+      await ctx.db.insert("projects", {
+        name: "Obra sem número",
+        client: "  Cliente avulso  ",
+        floors: [],
+        createdAt: brt(2025, 1, 1),
+      });
+    });
+    const options = await buyer.query(api.purchaseOrders.projectOptions, {});
+    expect(options).toEqual([
+      {
+        _id: ids.p1779,
+        name: "Obra 1779",
+        legacyNumber: 1779,
+        slug: "obra-1779",
+        customerName: "Construtora Alfa",
+      },
+      {
+        _id: ids.p1766,
+        name: "Obra 1766",
+        legacyNumber: 1766,
+        slug: "obra-1766",
+        customerName: "Construtora Alfa",
+      },
+      expect.objectContaining({
+        name: "Obra sem número",
+        legacyNumber: null,
+        slug: null,
+        customerName: "Cliente avulso",
+      }),
+    ]);
+  });
+
+  test("abre com compras.read sem obras.read, e com contratos.read; recusa quem não lê OCs", async () => {
+    const { t, buyer, engineer } = await seed();
+    // Compras não lê obras: a lista de obras é recusada, o seletor da OC não.
+    await expect(buyer.query(api.projects.list, {})).rejects.toThrow();
+    expect(await buyer.query(api.purchaseOrders.projectOptions, {})).toHaveLength(2);
+    expect(await engineer.query(api.purchaseOrders.projectOptions, {})).toHaveLength(2);
+
+    const stock = await withUser(t, { clerkId: "stock_1", roles: ["estoque"] });
+    await expect(stock.query(api.purchaseOrders.projectOptions, {})).rejects.toThrow(
+      /ordens de compra|compras/i
+    );
+  });
+});
+
 describe("purchaseOrders: terceira revisão", () => {
   async function pdfInStorage(t: Awaited<ReturnType<typeof seed>>["t"]) {
     return await t.run(async (ctx) => {

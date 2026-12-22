@@ -284,6 +284,8 @@ leitura e pode haver outras OCs: busque pelo número), `purchaseOrders:get`,
 `purchaseOrders:projectSummary` (contrato de material, comprado e saldo) e
 `purchaseOrders:reconciliation` (conferência semanal: paradas, atrasadas, sem NF, sem PDF,
 números em mais de uma obra).
+`purchaseOrders:projectOptions` lista as obras abertas (id, número, nome, cliente) para escolher
+a obra de uma OC nova com a permissão das OCs, sem `obras.read`.
 
 O PDF da OC sobe em três passos, como o documento de obra (abaixo):
 `purchaseOrders:generatePdfUploadUrl`, o `POST` do arquivo com `Content-Type: application/pdf`
