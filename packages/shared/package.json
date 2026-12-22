@@ -15,6 +15,8 @@
     "./estoque/captureMatch": "./src/estoque/captureMatch.ts",
     "./engenharia/equipment": "./src/engenharia/equipment.ts",
     "./engenharia/orcamentoName": "./src/engenharia/orcamentoName.ts",
+    "./manutencao/pmoc": "./src/manutencao/pmoc.ts",
+    "./manutencao/serviceOrders": "./src/manutencao/serviceOrders.ts",
     "./errors": "./src/errors.ts",
     "./estoque/movements": "./src/estoque/movements.ts",
     "./rh/staffGroups": "./src/rh/staffGroups.ts",

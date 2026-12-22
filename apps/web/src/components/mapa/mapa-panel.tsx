@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import type { CrewMember, LocatedCrewMember } from "@/lib/mapa/crew";
 import type { ObraPin, ObraStatusFilter, PlacedObra } from "@/lib/mapa/obra-pins";
+import { VISIT_COLOR, type VisitPin } from "@/lib/mapa/visits";
 import { cn } from "@/lib/utils";
 
 import { CrewSection } from "./crew-section";
@@ -21,8 +22,9 @@ import {
   UnplacedObrasSection,
 } from "./obra-sections";
 import { obraStatusLabel } from "./obra-status";
+import { VisitSection } from "./visit-section";
 
-export type MapLayers = { obras: boolean; crew: boolean };
+export type MapLayers = { obras: boolean; crew: boolean; visits: boolean };
 
 const LIST_ID = "mapa-lista";
 
@@ -63,7 +65,7 @@ function LayerToggle({
 
 /**
  * Cartão que flutua sobre o mapa: a busca e o filtro de status das obras, as
- * camadas (obras e equipe) e, recolhível, a lista: obras no mapa, obras sem
+ * camadas (obras, equipe e OS) e, recolhível, a lista: obras no mapa, obras sem
  * posição e, para quem vê o ponto, a equipe em serviço.
  */
 export function MapaPanel({
@@ -85,6 +87,7 @@ export function MapaPanel({
   onUnplacedOpenChange,
   revealUnplaced,
   crew,
+  visits,
   now,
   showsLive,
   crewCountByObra,
@@ -92,6 +95,7 @@ export function MapaPanel({
   placingId,
   onFocusObra,
   onFocusPerson,
+  onFocusVisit,
   onEditAddress,
   onStartPlacing,
 }: {
@@ -120,6 +124,8 @@ export function MapaPanel({
   revealUnplaced: number;
   /** Em serviço agora; `null` para quem não vê o ponto, `undefined` carregando. */
   crew: CrewMember[] | null | undefined;
+  /** Check-ins de OS de hoje; `null` para quem não vê ordens de serviço, `undefined` carregando. */
+  visits: VisitPin[] | null | undefined;
   /** O "agora" que envelhece as posições em tempo real. */
   now: number;
   /** Quem olha vê a localização em serviço da equipe. */
@@ -129,6 +135,7 @@ export function MapaPanel({
   placingId: string | null;
   onFocusObra: (obra: PlacedObra) => void;
   onFocusPerson: (person: LocatedCrewMember) => void;
+  onFocusVisit: (visit: VisitPin) => void;
   onEditAddress: (obra: ObraPin) => void;
   onStartPlacing: (obra: ObraPin) => void;
 }) {
@@ -192,7 +199,7 @@ export function MapaPanel({
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <LayerToggle
             label="Obras"
             count={loading ? null : totalPlaced}
@@ -207,6 +214,17 @@ export function MapaPanel({
               pressed={layers.crew}
               swatch={<span className="size-2.5 rounded-full bg-[#16a34a]" />}
               onToggle={() => onToggleLayer("crew")}
+            />
+          ) : null}
+          {visits !== null ? (
+            <LayerToggle
+              label="OS"
+              count={visits?.length ?? null}
+              pressed={layers.visits}
+              swatch={
+                <span className="size-2.5 rounded-full" style={{ backgroundColor: VISIT_COLOR }} />
+              }
+              onToggle={() => onToggleLayer("visits")}
             />
           ) : null}
           <Button
@@ -276,6 +294,7 @@ export function MapaPanel({
             ) : null}
           </>
         )}
+        {visits !== null ? <VisitSection visits={visits} onFocus={onFocusVisit} /> : null}
         {crew !== null ? <CrewSection crew={crew} now={now} showsLive={showsLive} onFocus={onFocusPerson} /> : null}
       </div>
     </div>

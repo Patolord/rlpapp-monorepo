@@ -12,7 +12,8 @@ export const notificationCategory = v.union(
   v.literal("compras_estoque"),
   v.literal("ponto"),
   v.literal("medicoes"),
-  v.literal("andamento")
+  v.literal("andamento"),
+  v.literal("ordens_servico")
 );
 
 export const pushStatus = v.union(

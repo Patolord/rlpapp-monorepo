@@ -7,7 +7,10 @@ import {
   type AccessSubject,
 } from "@rlpapp/shared/auth/permissions";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex/react";
+import { useAuth } from "@clerk/expo";
+
+import { useCachedQuery } from "@/lib/use-cached-query";
+import { useOnline } from "@/lib/use-online";
 
 // ---------------------------------------------------------------------------
 // Perfil do app: decide uma vez, logo depois do login, qual barra de abas e
@@ -64,12 +67,20 @@ export const PROFILE_TABS: Record<Exclude<Profile, "tecnico">, MainTab[]> = {
   cliente: [],
 };
 
-/** Usuário atual e perfil. `undefined` enquanto carrega; `null` sem usuário. */
+/**
+ * Usuário atual e perfil. `undefined` enquanto carrega; `null` sem usuário. Sem
+ * sinal, vale a última cópia do aparelho: o app aberto no subsolo não fica
+ * parado na tela de carregamento.
+ */
 export function useProfile():
   | { user: CurrentUser; profile: Profile }
   | null
   | undefined {
-  const user = useQuery(api.users.getCurrentUser);
+  const { userId } = useAuth();
+  const online = useOnline();
+  const { data, fromCache } = useCachedQuery(userId ? `me:${userId}` : null, api.users.getCurrentUser);
+  // Com sinal, espera o servidor: a cópia só serve para abrir o app sem internet.
+  const user = fromCache && online ? undefined : data;
   if (user === undefined) return undefined;
   if (user === null) return null;
   return { user, profile: resolveProfile(user) };

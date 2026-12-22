@@ -56,7 +56,7 @@ export function DepartmentLayout({
             <div
               className={cn(
                 "flex-1 overflow-auto bg-[#f7f8fc] p-4",
-                printable && "print:overflow-visible print:p-0"
+                printable && "print:overflow-visible print:bg-white print:p-0"
               )}
             >
               <Outlet />

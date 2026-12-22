@@ -1,3 +1,4 @@
+import { can } from "@rlpapp/shared/auth/permissions";
 import type { Href } from "expo-router";
 import {
   Bell,
@@ -7,12 +8,13 @@ import {
   Cpu,
   Package,
   Ruler,
+  Wrench,
   ShoppingCart,
   type LucideIcon,
 } from "lucide-react-native";
 
 import { WEB_URL, openUrl } from "@/lib/links";
-import type { Profile } from "@/lib/profile";
+import type { CurrentUser, Profile } from "@/lib/profile";
 
 // ---------------------------------------------------------------------------
 // Avisos do app no lado do celular (A2: claude/rlpapp-native-notificacoes.md):
@@ -28,6 +30,7 @@ export type NotificationCategory =
   | "compras_estoque"
   | "ponto"
   | "medicoes"
+  | "ordens_servico"
   | "andamento";
 
 export const CATEGORY_META: Record<NotificationCategory, { label: string; description: string; icon: LucideIcon }> = {
@@ -38,6 +41,7 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
   compras_estoque: { label: "Compras e estoque", description: "Fila de revisão, orçamento do Takeoff, estoque baixo e conferência das OCs", icon: ShoppingCart },
   ponto: { label: "Ponto", description: "Lembrete de marcar a entrada e a saída", icon: Clock },
   medicoes: { label: "Medições", description: "Medição aprovada ou paga (só na central)", icon: Ruler },
+  ordens_servico: { label: "Ordens de serviço", description: "OS designada, mensagem na conversa e pendência deixada na visita", icon: Wrench },
   andamento: { label: "Andamento da obra", description: "Resumo semanal", icon: Bell },
 };
 
@@ -54,13 +58,15 @@ export const PROFILE_CATEGORIES: Record<Profile, NotificationCategory[]> = {
 };
 
 /**
- * Categorias com push da pessoa: as do perfil e, para quem bate ponto
- * (`ponto.registrar`, liberado por usuário), os lembretes do ponto.
+ * Categorias com push da pessoa: as do perfil e as que dependem do acesso dela,
+ * os lembretes do ponto para quem bate ponto (`ponto.registrar`) e as ordens de
+ * serviço para quem as atende ou acompanha (`ordens.campo`, `ordens.read`).
  */
-export function pushCategoriesFor(profile: Profile, clocksIn: boolean): NotificationCategory[] {
-  const categories = PROFILE_CATEGORIES[profile];
-  if (!clocksIn || categories.includes("ponto")) return categories;
-  return [...categories, "ponto"];
+export function pushCategoriesFor(profile: Profile, user: CurrentUser): NotificationCategory[] {
+  const categories = new Set(PROFILE_CATEGORIES[profile]);
+  if (can(user, "ordens.campo") || can(user, "ordens.read")) categories.add("ordens_servico");
+  if (can(user, "ponto.registrar")) categories.add("ponto");
+  return [...categories];
 }
 
 /** Quem tem sino (decisão 36: o cliente não tem nesta versão). */
@@ -81,6 +87,7 @@ export type NotificationTarget =
   | "takeoff"
   | "estoque_repor"
   | "medicao"
+  | "ordem_servico"
   | "ponto"
   | "ordens_compra";
 
@@ -168,6 +175,8 @@ export function hrefForNotification(
       return "/(tabs)/estoque?filtro=repor" as Href;
     case "medicao":
       return projectId ? (`/obra/${projectId}/medicoes` as Href) : null;
+    case "ordem_servico":
+      return p.orderId ? (`/os/${p.orderId}` as Href) : null;
     case "ponto":
       // Lembrete de marcar o ponto: abre a marcação na aba Ponto.
       if (profile === "cliente") return null;

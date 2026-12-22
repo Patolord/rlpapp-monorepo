@@ -17,15 +17,16 @@ import {
 } from "@/components/leaflet/osm-map";
 import type { CrewMember, LocatedCrewMember } from "@/lib/mapa/crew";
 import { obraStatusColor, type PlacedObra } from "@/lib/mapa/obra-pins";
+import { VISIT_COLOR, type VisitPin } from "@/lib/mapa/visits";
 import { describePosition } from "@/lib/rh/live-location";
 import { LIVE_STATUS_COLOR } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
-import { ObraPopup, PersonPopup } from "./map-popups";
+import { ObraPopup, PersonPopup, VisitPopup } from "./map-popups";
 import { obraPinIcon } from "./obra-pin-icon";
 
 /** O que o mapa deve mostrar de perto; `nonce` novo repete o voo para o mesmo alvo. */
-export type MapFocus = { kind: "obra" | "person"; id: string; nonce: number };
+export type MapFocus = { kind: "obra" | "person" | "visit"; id: string; nonce: number };
 
 /** O que os botões de zoom da tela (desenhados fora do mapa) pedem a ele. */
 export type MapaMapControls = { zoomIn: () => void; zoomOut: () => void };
@@ -35,6 +36,8 @@ export type MapaMapProps = {
   obras: PlacedObra[];
   /** Pessoas em serviço a desenhar. */
   crew: LocatedCrewMember[];
+  /** Check-ins de OS de hoje a desenhar. */
+  visits: VisitPin[];
   /** O "agora" que envelhece as posições em tempo real. */
   now: number;
   /** Quem está em serviço em cada obra; `null` para quem não vê o ponto. */
@@ -213,13 +216,15 @@ function ObraMarker({
 
 /**
  * Mapa da tela "Mapa": pins das obras e, para quem vê o ponto, um ponto por
- * pessoa em serviço (com anel quando a posição é em tempo real). Os botões de
+ * pessoa em serviço (com anel quando a posição é em tempo real) e, para quem vê
+ * ordens de serviço, um por check-in de hoje. Os botões de
  * zoom são os da tela (`controlsRef`), não os do Leaflet. Só renderiza no
  * cliente (Leaflet depende de `window`).
  */
 export default function MapaMap({
   obras,
   crew,
+  visits,
   now,
   crewByObra,
   ready,
@@ -235,7 +240,7 @@ export default function MapaMap({
   onResetToAddress,
 }: MapaMapProps) {
   const markers = useRef(new Map<string, FocusableMarker>());
-  const points = useMemo<MapPosition[]>(() => [...obras, ...crew], [obras, crew]);
+  const points = useMemo<MapPosition[]>(() => [...obras, ...crew, ...visits], [obras, crew, visits]);
 
   return (
     // No modo de marcar, o cursor vira mira e os marcadores deixam de receber
@@ -269,6 +274,28 @@ export default function MapaMap({
             >
               <Popup>
                 <PersonPopup person={person} now={now} />
+              </Popup>
+            </DotMarker>
+          );
+        })}
+
+        {visits.map((visit) => {
+          const key = markerKey("visit", visit.orderId);
+          return (
+            <DotMarker
+              // A visita que termina muda de tamanho: o ponto é redesenhado.
+              key={`${visit.orderId}:${visit.checkOutAt === null ? "open" : "done"}`}
+              ref={(instance) => {
+                if (instance) markers.current.set(key, instance);
+                else markers.current.delete(key);
+              }}
+              latitude={visit.latitude}
+              longitude={visit.longitude}
+              color={VISIT_COLOR}
+              dimmed={visit.checkOutAt !== null}
+            >
+              <Popup>
+                <VisitPopup visit={visit} />
               </Popup>
             </DotMarker>
           );

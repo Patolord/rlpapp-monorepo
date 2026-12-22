@@ -9,7 +9,11 @@ especificação tela a tela ficam no projeto "RLP" do claude.ai
 - `app/(tabs)`: barra de abas do escritório, montada por perfil (`lib/profile.ts`:
   `resolveProfile` e `PROFILE_TABS`). Áreas com abas internas (Estoque, Compras, RH) usam
   `components/navigation/area-tabs.tsx`; Engenharia é uma pilha com menu.
-- `app/campo`: app do técnico (`qr_operator`): Obras · Escanear · Pendentes · Ponto · Mais.
+- `app/campo`: app do técnico (`qr_operator`): Obras · OS · Escanear · Pendentes · Ponto · Mais.
+  A aba OS só aparece para quem tem `ordens.campo`.
+- `app/os`: ordens de serviço em tela cheia (detalhe, conversa, visita, equipamento do PMOC),
+  usadas pelo técnico e por quem é do escritório e também atende (Mais › Ordens de serviço).
+  Componentes em `components/ordens-servico`.
 - `app/obra/[projectId]`: obra no escritório, com a faixa de abas por perfil no `_layout`.
 - Telas empilhadas na raiz (`app/_layout.tsx`): notificações, aprovações, takeoff, lote,
   funcionário, ponto da equipe, equipamento, minhas marcações, portal do cliente.
@@ -31,6 +35,8 @@ especificação tela a tela ficam no projeto "RLP" do claude.ai
 - Lembretes do ponto (`target: "ponto"`, categoria `ponto`) abrem a aba Ponto; a chave da
   categoria aparece em Mais › Notificações para quem tem `ponto.registrar`
   (`pushCategoriesFor`). Os horários ficam em Configurar ponto.
+- Ordens de serviço (`target: "ordem_servico"`) abrem `/os/<id>` em qualquer perfil; a categoria
+  `ordens_servico` aparece para quem tem `ordens.campo` ou `ordens.read`.
 - O app registra o token Expo depois do login (`components/push-registration.tsx`) e o
   desliga no Sair. Push precisa de build nativo novo (EAS); atualização OTA não entrega
   `expo-notifications` / `expo-device`. APNs está no EAS (chave `YL63MH497Z`). Android
@@ -74,6 +80,11 @@ final e apaga a posição no almoço, na saída e no prazo.
   fila do cadastro em campo (Estoque › Cadastro): `lib/capture-queue.ts`, com a cópia do
   catálogo em `lib/capture-catalog.ts` para conferir duplicatas sem sinal;
   envio: `components/offline-sync.tsx`.
+- Visita de OS: `lib/service-visits.ts` guarda a visita do check-in ao envio (uma chave por visita,
+  salva a cada resposta) e `lib/service-visit-sync.ts` envia o check-in e, depois do check-out, a
+  visita com as fotos. Falta de GPS nunca impede o check-in (`lib/visit-point.ts`). Regras do que
+  falta preencher: `lib/service-visit-form.ts`.
+- `useProfile` usa a última cópia do usuário quando não há sinal, para o app abrir no subsolo.
 - Leitura com cópia no aparelho: `lib/use-cached-query.ts` (devolve também a hora da cópia).
 - Hora do servidor: `lib/server-clock.ts` (diferença servidor ↔ aparelho, relógio monotônico e
   a referência que a marcação da fila leva para o servidor conferir o relógio do aparelho) e

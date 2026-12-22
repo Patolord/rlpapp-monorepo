@@ -19,7 +19,7 @@ export default function PreferenciasScreen() {
   });
 
   if (me === undefined || prefs === undefined) return <LoadingState />;
-  const categories = me ? pushCategoriesFor(me.profile, can(me.user, "ponto.registrar")) : [];
+  const categories = me ? pushCategoriesFor(me.profile, me.user) : [];
 
   async function save(next: { pushOff: NotificationCategory[]; quietHours: boolean }) {
     try {

@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { ChevronRight, CloudUpload, WifiOff } from "lucide-react-native";
 import { Pressable, StyleSheet, Text } from "react-native";
 
@@ -7,7 +8,8 @@ import { usePendingCount } from "@/lib/use-pending-records";
 
 /** Aviso de registros feitos sem internet ainda não enviados: uma linha só. */
 export function PendingBanner({ onPress }: { onPress: () => void }) {
-  const count = usePendingCount();
+  const { userId } = useAuth();
+  const count = usePendingCount(userId);
   const online = useOnline();
   if (count === 0) return null;
 

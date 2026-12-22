@@ -116,6 +116,8 @@ export const PERMISSIONS = [
   "documentos.write",
   "servicos.read",
   "servicos.write",
+  "ordens.read",
+  "ordens.write",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",
@@ -162,6 +164,7 @@ export const PERMISSIONS = [
   // App de campo
   "campo.todas_obras",
   "campo.equipe",
+  "ordens.campo",
   // Administração
   "admin.manage",
   // WhatsApp / Atendimentos (Chatwoot)
@@ -186,6 +189,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "documentos.write": "Gerenciar documentos das obras",
   "servicos.read": "Ver serviços de campo",
   "servicos.write": "Gerenciar serviços de campo",
+  "ordens.read": "Ver ordens de serviço e PMOC",
+  "ordens.write": "Gerenciar ordens de serviço e PMOC",
+  "ordens.campo": "Atender ordens de serviço no app",
   "orcamentos.write": "Editar orçamentos (takeoffs)",
   "orcamentos.quadro.read": "Ver quadro de orçamentos",
   "orcamentos.quadro.write": "Editar quadro de orçamentos",
@@ -248,6 +254,11 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "servicos.read":
     "Disciplinas das obras e as etapas que a equipe de campo registra pelo app.",
   "servicos.write": "Definir as disciplinas de cada obra e conferir as etapas registradas.",
+  "ordens.read": "Ordens de serviço de manutenção, check-ins e planos de PMOC.",
+  "ordens.write":
+    "Abrir, agendar e cancelar ordens de serviço; editar formulários e planos de PMOC.",
+  "ordens.campo":
+    "No app, abre e atende ordens de serviço: check-in, formulário, fotos, assinaturas e a lista de clientes (nome e endereço).",
   "orcamentos.write":
     "Criar e editar takeoffs e publicar orçamentos pelo app desktop.",
   "orcamentos.quadro.read":
@@ -337,6 +348,8 @@ export const PERMISSION_GROUPS: readonly {
       "documentos.write",
       "servicos.read",
       "servicos.write",
+      "ordens.read",
+      "ordens.write",
       "orcamentos.write",
       "orcamentos.quadro.read",
       "orcamentos.quadro.write",
@@ -351,7 +364,7 @@ export const PERMISSION_GROUPS: readonly {
   {
     key: "campo",
     label: "App de campo",
-    permissions: ["campo.todas_obras", "campo.equipe"],
+    permissions: ["campo.todas_obras", "campo.equipe", "ordens.campo"],
   },
   {
     key: "backoffice",
@@ -440,6 +453,8 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "documentos.write": ["documentos.read"],
   "servicos.read": ["obras.read"],
   "servicos.write": ["servicos.read"],
+  "ordens.read": ["obras.read"],
+  "ordens.write": ["ordens.read"],
   "orcamentos.write": ["obras.read", "suprimentos.read"],
   "orcamentos.quadro.write": ["orcamentos.quadro.read"],
   "assistente.use": ["obras.write"],
@@ -487,6 +502,8 @@ const ENGINEERING: readonly Permission[] = [
   "documentos.write",
   "servicos.read",
   "servicos.write",
+  "ordens.read",
+  "ordens.write",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",
@@ -595,6 +612,9 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "documentos.write": "Seu usuário não pode gerenciar documentos das obras",
   "servicos.read": "Seu usuário não tem acesso aos serviços de campo",
   "servicos.write": "Seu usuário não pode gerenciar os serviços de campo",
+  "ordens.read": "Seu usuário não tem acesso às ordens de serviço",
+  "ordens.write": "Seu usuário não pode gerenciar as ordens de serviço",
+  "ordens.campo": "Seu usuário não atende ordens de serviço. Peça a um administrador para liberar.",
   "orcamentos.write": "Seu usuário não pode editar orçamentos",
   "orcamentos.quadro.read": "Seu usuário não tem acesso ao quadro de orçamentos",
   "orcamentos.quadro.write": "Seu usuário não pode editar o quadro de orçamentos",

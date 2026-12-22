@@ -13,7 +13,7 @@
       "bundleIdentifier": "com.upcraft.rlpapp",
       "infoPlist": {
         "NSCameraUsageDescription": "O app usa a câmera para ler QR codes de equipamentos, registrar fotos de instalações e manutenções e a foto da marcação de ponto.",
-        "NSLocationWhenInUseUsageDescription": "O app usa sua localização para registrar em qual obra a marcação de ponto foi feita e, para quem a empresa habilitou, para compartilhar a sua última posição enquanto você está em serviço (entre a entrada e a saída do ponto, fora o almoço).",
+        "NSLocationWhenInUseUsageDescription": "O app usa sua localização para registrar em qual obra a marcação de ponto foi feita, onde começa e termina o atendimento de uma ordem de serviço e, para quem a empresa habilitou, para compartilhar a sua última posição enquanto você está em serviço (entre a entrada e a saída do ponto, fora o almoço).",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -62,7 +62,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "O app usa sua localização para registrar em qual obra a marcação de ponto foi feita e, para quem a empresa habilitou, para compartilhar a sua última posição enquanto você está em serviço (entre a entrada e a saída do ponto, fora o almoço).",
+          "locationWhenInUsePermission": "O app usa sua localização para registrar em qual obra a marcação de ponto foi feita, onde começa e termina o atendimento de uma ordem de serviço e, para quem a empresa habilitou, para compartilhar a sua última posição enquanto você está em serviço (entre a entrada e a saída do ponto, fora o almoço).",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": true

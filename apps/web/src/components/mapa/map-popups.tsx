@@ -1,3 +1,4 @@
+import { formatServiceOrderNumber } from "@rlpapp/shared/manutencao/serviceOrders";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, MapPin } from "lucide-react";
 
@@ -10,12 +11,14 @@ import {
   POSITION_SOURCE_LABEL,
   type PlacedObra,
 } from "@/lib/mapa/obra-pins";
+import type { VisitPin } from "@/lib/mapa/visits";
 import { describePosition } from "@/lib/rh/live-location";
 import { formatTime, LIVE_STATUS_COLOR, LIVE_STATUS_LABEL } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
 import { obraStatusLabel } from "./obra-status";
 import { QuietAction } from "./quiet-action";
+import { visitTimes } from "./visit-section";
 
 // O CSS do Leaflet define fonte e cor de link para tudo dentro do mapa; os
 // popups voltam à fonte do app (`font-sans`) e os links forçam a cor (`!`).
@@ -164,6 +167,24 @@ export function PersonPopup({ person, now }: { person: CrewMember; now: number }
           <div className="text-muted-foreground">A posição é a do momento da marcação.</div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Conteúdo do popup de um check-in de OS. */
+export function VisitPopup({ visit }: { visit: VisitPin }) {
+  return (
+    <div className="w-52 space-y-1.5 font-sans text-[13px] leading-snug text-foreground">
+      <div className="text-[15px] font-semibold leading-tight">{visit.customerName}</div>
+      <div>{visit.technicianName ?? "Sem técnico"}</div>
+      <div className="text-muted-foreground">{visitTimes(visit)}</div>
+      <Link
+        to="/engenharia/ordens-servico/$orderId"
+        params={{ orderId: visit.orderId }}
+        className="font-medium text-primary!"
+      >
+        Abrir {formatServiceOrderNumber(visit.number)}
+      </Link>
     </div>
   );
 }
