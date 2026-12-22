@@ -217,6 +217,7 @@ export const sendTemplateMessage = atendimentosWriteAction({
     conversationId: v.number(),
     name: v.string(),
     language: v.string(),
+    version: v.string(),
     values: v.record(v.string(), v.string()),
   },
   returns: chatwootMessageValidator,

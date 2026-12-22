@@ -4,6 +4,10 @@ import { clearInboxScopeCache } from "../convex/model/whatsapp/scope";
 import { setup, withUser } from "./helpers";
 
 const body = { type: "BODY", text: "Olá, {{cliente}}. Visita em {{data}}. Podemos confirmar?" };
+const buttons = [
+  { type: "QUICK_REPLY", text: "Confirmar" },
+  { type: "URL", text: "Pagar", url: "https://exemplo.com/pagar" },
+];
 const template = (name: string, extra: Record<string, unknown> = {}) => ({
   name,
   language: "pt_BR",
@@ -13,21 +17,24 @@ const template = (name: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-const templates = [
+const original = [
   template("aviso_de_visita", {
-    components: [body, { type: "FOOTER", text: "RLP Engenharia" }],
+    components: [body, { type: "FOOTER", text: "RLP Engenharia" }, { type: "BUTTONS", buttons }],
   }),
   template("em_analise", { status: "PENDING" }),
   template("com_foto", { components: [{ type: "HEADER", format: "IMAGE" }, body] }),
+  template("carrossel", { components: [body, { type: "CAROUSEL", cards: [] }] }),
   template("com_link", {
-    components: [body, { type: "BUTTONS", buttons: [{ type: "URL", url: "https://x.com/{{1}}" }] }],
+    components: [body, { type: "BUTTONS", buttons: [{ type: "URL", text: "Ver", url: "https://x.com/{{1}}" }] }],
   }),
 ];
 
+let templates = original;
 const posts: { path: string; body: unknown }[] = [];
 
 beforeEach(() => {
   posts.length = 0;
+  templates = original;
   clearInboxScopeCache();
   vi.stubEnv("CHATWOOT_API_TOKEN", "test-token");
   vi.stubEnv("CHATWOOT_SEND_ENABLED", "true");
@@ -64,6 +71,16 @@ const send = {
   values: { cliente: "Ana", data: "12/01,\nàs 9h" },
 };
 
+type Client = Awaited<ReturnType<typeof withUser>>;
+
+/** Abre a prévia, como a tela, e devolve o envio com a versão que ela mostrou. */
+async function preview(user: Client) {
+  const { templates: listed } = await user.action(api.whatsapp.listMessageTemplates, {
+    conversationId: 116,
+  });
+  return { ...send, version: listed[0]!.version };
+}
+
 describe("Modelos do WhatsApp", () => {
   test("lista só os aprovados que o rlpapp consegue preencher", async () => {
     const director = await withUser(setup(), { clerkId: "d", roles: ["director"] });
@@ -78,15 +95,20 @@ describe("Modelos do WhatsApp", () => {
         header: null,
         body: body.text,
         footer: "RLP Engenharia",
+        buttons: [
+          { label: "Confirmar", target: null },
+          { label: "Pagar", target: "https://exemplo.com/pagar" },
+        ],
+        version: expect.any(String),
       },
     ]);
-    expect(result.unsupportedCount).toBe(2);
+    expect(result.unsupportedCount).toBe(3);
   });
 
   test("envia o texto preenchido e registra quem enviou", async () => {
     const t = setup();
     const director = await withUser(t, { clerkId: "d", roles: ["director"] });
-    await director.action(api.whatsapp.sendTemplateMessage, send);
+    await director.action(api.whatsapp.sendTemplateMessage, await preview(director));
     expect(posts).toEqual([
       {
         path: "/conversations/116/messages",
@@ -111,16 +133,31 @@ describe("Modelos do WhatsApp", () => {
     const t = setup();
     const director = await withUser(t, { clerkId: "d", roles: ["director"] });
     const action = api.whatsapp.sendTemplateMessage;
-    await expect(director.action(action, { ...send, values: { cliente: "Ana", data: " " } }))
+    const ready = await preview(director);
+    await expect(director.action(action, { ...ready, values: { cliente: "Ana", data: " " } }))
       .rejects.toThrow(/todos os campos/);
-    await expect(director.action(action, { ...send, name: "em_analise" }))
+    await expect(director.action(action, { ...ready, name: "em_analise" }))
       .rejects.toThrow(/não está mais aprovado/);
     const renata = await withUser(t, {
       clerkId: "r", roles: ["engenharia"], email: "renata@example.com",
     });
-    await expect(renata.action(action, send)).rejects.toThrow();
+    await expect(renata.action(action, ready)).rejects.toThrow();
     vi.stubEnv("CHATWOOT_SEND_ENABLED", "false");
-    await expect(director.action(action, send)).rejects.toThrow(/Envio desligado/);
+    await expect(director.action(action, ready)).rejects.toThrow(/Envio desligado/);
     expect(posts).toEqual([]);
+  });
+
+  test.each([
+    ["texto", [{ ...body, text: "Olá, {{cliente}}. A visita de {{data}} foi cancelada, ok?" }]],
+    ["botão", [body, { type: "BUTTONS", buttons: [buttons[0]] }]],
+  ])("recusa o envio se o %s mudou depois da prévia", async (_part, components) => {
+    const director = await withUser(setup(), { clerkId: "d", roles: ["director"] });
+    const ready = await preview(director);
+    templates = [template("aviso_de_visita", { components })];
+    await expect(director.action(api.whatsapp.sendTemplateMessage, ready))
+      .rejects.toThrow(/mudou depois/);
+    expect(posts).toEqual([]);
+    await director.action(api.whatsapp.sendTemplateMessage, await preview(director));
+    expect(posts).toHaveLength(1);
   });
 });

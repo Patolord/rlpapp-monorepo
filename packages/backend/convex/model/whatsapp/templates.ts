@@ -14,6 +14,9 @@ export const messageTemplateValidator = v.object({
   header: v.union(v.string(), v.null()),
   body: v.string(),
   footer: v.union(v.string(), v.null()),
+  buttons: v.array(v.object({ label: v.string(), target: v.union(v.string(), v.null()) })),
+  // Muda quando muda qualquer coisa que o cliente recebe; volta no envio.
+  version: v.string(),
 });
 
 export const templateListValidator = v.object({
@@ -30,8 +33,15 @@ function isSupported(template: ChatwootInboxTemplate) {
     template.category !== "AUTHENTICATION" &&
     (template.headerFormat === null || template.headerFormat === "TEXT") &&
     templateVariables(template.header ?? "").length === 0 &&
-    !template.dynamicButtons
+    !template.hasUnsupportedPart
   );
+}
+
+/** Impressão digital do que a prévia mostra. */
+async function contentVersion(content: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(content));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function approvedTemplates(inboxId: number) {
@@ -40,23 +50,36 @@ async function approvedTemplates(inboxId: number) {
 
 export async function sendableTemplates(inboxId: number) {
   const approved = await approvedTemplates(inboxId);
-  const templates = approved.filter(isSupported).map((row) => ({
-    name: row.name,
-    language: row.language,
-    category: row.category,
-    header: row.header,
-    body: row.body ?? "",
-    footer: row.footer,
-  }));
+  const templates = await Promise.all(
+    approved.filter(isSupported).map(async (row) => {
+      const content = {
+        category: row.category,
+        header: row.header,
+        body: row.body ?? "",
+        footer: row.footer,
+        buttons: row.buttons,
+      };
+      return {
+        name: row.name,
+        language: row.language,
+        ...content,
+        version: await contentVersion(content),
+      };
+    })
+  );
   return { templates, unsupportedCount: approved.length - templates.length };
 }
 
-/** Relê o modelo no Chatwoot: o texto e a aprovação nunca vêm do navegador. */
+/**
+ * Relê o modelo no Chatwoot: o texto e a aprovação nunca vêm do navegador. Se ele
+ * mudou depois da prévia (`version`), recusa e pede nova conferência.
+ */
 export async function sendTemplate(input: {
   conversationId: number;
   inboxId: number;
   name: string;
   language: string;
+  version: string;
   values: Record<string, string>;
 }) {
   const template = (await sendableTemplates(input.inboxId)).templates.find(
@@ -64,6 +87,9 @@ export async function sendTemplate(input: {
   );
   if (!template) {
     throw ruleViolation("Este modelo não está mais aprovado para esta linha. Escolha outro.");
+  }
+  if (template.version !== input.version) {
+    throw ruleViolation("O modelo mudou depois que você abriu a prévia. Confira o texto de novo.");
   }
   const values = new Map(Object.entries(input.values));
   const filled: [string, string][] = [];

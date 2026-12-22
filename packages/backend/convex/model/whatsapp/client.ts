@@ -518,6 +518,9 @@ export async function sendMessage(
   return await postMessage(conversationId, { content });
 }
 
+/** Botão fixo do modelo; `target` é o link ou o telefone que ele abre. */
+export type ChatwootTemplateButton = { label: string; target: string | null };
+
 export type ChatwootInboxTemplate = {
   name: string;
   language: string;
@@ -527,9 +530,33 @@ export type ChatwootInboxTemplate = {
   header: string | null;
   body: string | null;
   footer: string | null;
-  /** Botão que pede um valor no envio (link com variável, código para copiar). */
-  dynamicButtons: boolean;
+  buttons: ChatwootTemplateButton[];
+  /** Tem parte que o rlpapp não preenche nem mostra: botão variável, código, carrossel. */
+  hasUnsupportedPart: boolean;
 };
+
+const TEMPLATE_PARTS = new Set(["HEADER", "BODY", "FOOTER", "BUTTONS"]);
+
+/** null quando o botão pede um valor no envio ou é de um tipo que a prévia não representa. */
+function parseTemplateButton(value: unknown): ChatwootTemplateButton | null {
+  const row = asRecord(value);
+  const label = asString(row?.text);
+  if (!label) return null;
+  switch (asString(row?.type)?.toUpperCase() ?? "") {
+    case "QUICK_REPLY":
+      return { label, target: null };
+    case "PHONE_NUMBER": {
+      const target = asString(row?.phone_number);
+      return target ? { label, target } : null;
+    }
+    case "URL": {
+      const target = asString(row?.url);
+      return target && !target.includes("{{") ? { label, target } : null;
+    }
+    default:
+      return null;
+  }
+}
 
 function parseTemplate(value: unknown): ChatwootInboxTemplate | null {
   const row = asRecord(value);
@@ -540,6 +567,7 @@ function parseTemplate(value: unknown): ChatwootInboxTemplate | null {
   const component = (type: string) =>
     components.find((item) => asString(item?.type)?.toUpperCase() === type);
   const header = component("HEADER");
+  const buttons = asArray(component("BUTTONS")?.buttons).map(parseTemplateButton);
   return {
     name,
     language,
@@ -549,12 +577,10 @@ function parseTemplate(value: unknown): ChatwootInboxTemplate | null {
     header: asString(header?.text),
     body: asString(component("BODY")?.text),
     footer: asString(component("FOOTER")?.text),
-    dynamicButtons: asArray(component("BUTTONS")?.buttons).some((item) => {
-      const button = asRecord(item);
-      const type = asString(button?.type)?.toUpperCase();
-      if (type === "URL") return asString(button?.url)?.includes("{{") ?? false;
-      return type !== "QUICK_REPLY" && type !== "PHONE_NUMBER";
-    }),
+    buttons: buttons.filter((item): item is ChatwootTemplateButton => item !== null),
+    hasUnsupportedPart:
+      buttons.includes(null) ||
+      components.some((item) => !TEMPLATE_PARTS.has(asString(item?.type)?.toUpperCase() ?? "")),
   };
 }
 

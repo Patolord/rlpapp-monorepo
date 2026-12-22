@@ -63,16 +63,36 @@ export function TemplateDialog({
   const variables = selected ? templateVariables(selected.body) : [];
   const complete = variables.every((variable) => values[variable]?.trim());
 
+  function initialValues(template: Template) {
+    return Object.fromEntries(
+      templateVariables(template.body).map((name) => [
+        name,
+        name === "cliente" ? (contactName ?? "") : "",
+      ])
+    );
+  }
+
   function choose(template: Template) {
     setSelected(template);
-    setValues(
-      Object.fromEntries(
-        templateVariables(template.body).map((name) => [
-          name,
-          name === "cliente" ? (contactName ?? "") : "",
-        ])
-      )
-    );
+    setValues(initialValues(template));
+  }
+
+  /** O envio pode ter sido recusado porque o modelo mudou: a prévia passa a mostrar o atual. */
+  async function refreshSelected(previous: Template) {
+    try {
+      const result = await listTemplates({ conversationId });
+      setList(result);
+      const current = result.templates.find(
+        (row) => row.name === previous.name && row.language === previous.language
+      );
+      if (!current) setSelected(null);
+      else if (current.version !== previous.version) {
+        setSelected(current);
+        setValues((filled) => ({ ...initialValues(current), ...filled }));
+      }
+    } catch {
+      // A recusa original já apareceu; a próxima tentativa é conferida de novo pelo backend.
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -84,11 +104,13 @@ export function TemplateDialog({
         conversationId,
         name: selected.name,
         language: selected.language,
+        version: selected.version,
         values: Object.fromEntries(variables.map((name) => [name, values[name] ?? ""])),
       });
       onSent(sent);
     } catch (caught) {
       toast.error(getErrorMessage(caught, "Não foi possível enviar o modelo."));
+      await refreshSelected(selected);
       setSending(false);
     }
   }
@@ -166,6 +188,17 @@ export function TemplateDialog({
                   <p className="mt-1 text-xs text-slate-500">{selected.footer}</p>
                 ) : null}
               </div>
+              {selected.buttons.map((button, index) => (
+                <div
+                  key={index}
+                  className="mt-1 rounded-lg bg-white px-3 py-2 text-center break-words"
+                >
+                  <p className="font-medium text-[#1f5fbf]">{button.label}</p>
+                  {button.target ? (
+                    <p className="text-xs break-all text-slate-600">{button.target}</p>
+                  ) : null}
+                </div>
+              ))}
             </div>
           ) : null}
           <div className="grid gap-3 empty:hidden sm:grid-cols-2">
