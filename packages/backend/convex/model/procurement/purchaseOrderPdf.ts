@@ -121,16 +121,8 @@ export async function discardPurchaseOrderPdfUpload(
     .withIndex("by_pdfFileId", (q) => q.eq("pdfFileId", storageId))
     .first();
   if (referenced) throw ruleViolation(`Este arquivo é o PDF da OC ${referenced.number}`);
-  const document = await ctx.db
-    .query("projectDocuments")
-    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
-    .first();
-  if (document) throw ruleViolation(`Este arquivo é o documento "${document.name}" da obra`);
-  const plan = await ctx.db
-    .query("takeoffWorkspaceFiles")
-    .withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
-    .first();
-  if (plan) throw ruleViolation(`Este arquivo é a planta "${plan.fileName}" de um levantamento`);
+  const owner = await otherStorageOwner(ctx, storageId);
+  if (owner) throw ruleViolation(`Este arquivo é ${owner}`);
   const metadata = await ctx.db.system.get("_storage", storageId);
   if (!metadata) return;
   if (Date.now() - metadata._creationTime > DISCARDABLE_UPLOAD_MAX_AGE_MS) {

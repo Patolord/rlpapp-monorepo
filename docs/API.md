@@ -266,7 +266,9 @@ em Configurações → Usuários; o acesso Compras emite, mas não autoriza). Se
 vindo de `draft` ou `awaiting_authorization`, e `create`, `update` ou `upsert` cujo resultado
 está autorizado (status `authorized` ou adiante, informado ou inferido, ou `authorizedAt` /
 `authorizedBy` preenchidos) numa OC que ainda não estava, ou que trocam a data ou o autor da
-autorização. Voltar de `delivered` para `authorized` só desfaz a entrega e não pede a permissão.
+autorização, ou que mudam o valor, o fornecedor ou a obra de uma OC já autorizada (sem a
+permissão, volte a OC para `awaiting_authorization`, edite e peça a autorização de novo), ou que
+levam a emissão de uma OC autorizada para 01/01/2027 em diante. Voltar de `delivered` para `authorized` só desfaz a entrega e não pede a permissão.
 
 Exceção da carga histórica: `upsert` e `bulkUpsert` de OCs emitidas antes de 01/01/2027 (antes e
 depois da escrita) não pedem `compras.autorizar`. Essas OCs foram autorizadas fora do app, na
