@@ -1,5 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { ConvexError } from "convex/values";
+import { describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import { setup, withUser } from "./helpers";
 
 /** Meio-dia em Brasília (UTC-3) como instante UTC. */
@@ -36,7 +38,49 @@ async function seed() {
   const buyer = await withUser(t, { clerkId: "buyer_1", name: "Ana Compras", roles: ["compras"] });
   const engineer = await withUser(t, { clerkId: "eng_1", roles: ["engenharia"] });
   const admin = await withUser(t, { clerkId: "admin_1", name: "Admin", roles: ["admin"] });
-  return { t, ids, buyer, engineer, admin };
+  const director = await withUser(t, { clerkId: "dir_1", name: "Diretor", roles: ["director"] });
+  // Compras com o ajuste individual para autorizar OCs.
+  const approver = await withUser(t, {
+    clerkId: "approver_1",
+    name: "Bruno Gerente",
+    roles: ["compras"],
+    permissionGrants: ["compras.autorizar"],
+  });
+  return { t, ids, buyer, engineer, admin, director, approver };
+}
+
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("esperava uma recusa");
+}
+
+function expectAuthorizeForbidden(error: unknown, number: string) {
+  expect(error).toBeInstanceOf(ConvexError);
+  expect((error as ConvexError<{ code: string; message: string; permission?: string }>).data).toEqual({
+    code: "FORBIDDEN",
+    message: `Seu usuário não pode autorizar ordens de compra (OC ${number}). Peça a quem tem a permissão "Autorizar ordens de compra".`,
+    permission: "compras.autorizar",
+  });
+}
+
+// convex-test não grava contentType ao armazenar; simula o metadado que o
+// backend real registra a partir do header Content-Type do upload.
+async function storePdf(t: Awaited<ReturnType<typeof seed>>["t"]): Promise<Id<"_storage">> {
+  return await t.run(async (ctx) => {
+    const storageId = await ctx.storage.store(
+      new Blob(["%PDF-1.4 teste"], { type: "application/pdf" })
+    );
+    await ctx.db.patch(
+      "_storage" as never,
+      storageId as never,
+      { contentType: "application/pdf" } as never
+    );
+    return storageId;
+  });
 }
 
 const baseOrder = {
@@ -135,9 +179,9 @@ describe("purchaseOrders: upsert e validações", () => {
   });
 
   test("recarregar com NF avança a OC; sem dados novos ela não volta", async () => {
-    const { buyer } = await seed();
+    const { buyer, approver } = await seed();
     const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
-    await buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
+    await approver.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
     // A planilha ainda sem autorização não faz a OC voltar.
     await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
     expect((await buyer.query(api.purchaseOrders.get, { purchaseOrderId }))?.status).toBe("authorized");
@@ -207,13 +251,13 @@ describe("purchaseOrders: lote, número e status", () => {
   });
 
   test("setStatus segue o fluxo e registra quem e quando", async () => {
-    const { buyer } = await seed();
+    const { buyer, approver } = await seed();
     const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
     await expect(
       buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "delivered" })
     ).rejects.toThrow(/não pode ir para .{1,2}Entregue/);
 
-    await buyer.mutation(api.purchaseOrders.setStatus, {
+    await approver.mutation(api.purchaseOrders.setStatus, {
       purchaseOrderId,
       status: "authorized",
       at: brt(2026, 3, 12),
@@ -236,13 +280,14 @@ describe("purchaseOrders: lote, número e status", () => {
     expect(order).toMatchObject({
       status: "invoiced",
       authorizedAt: brt(2026, 3, 12),
-      authorizedBy: "Ana Compras",
+      authorizedBy: "Bruno Gerente",
       deliveredAt: brt(2026, 3, 25),
       receivedBy: "João (almoxarifado)",
       invoiceNumber: "NF 2031",
     });
 
-    // Voltar de entregue para autorizada desfaz a entrega.
+    // Voltar de entregue para autorizada desfaz a entrega (não é autorizar de
+    // novo: quem não autoriza também pode).
     await buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "delivered" });
     await buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
     const back = await buyer.query(api.purchaseOrders.get, { purchaseOrderId });
@@ -395,13 +440,7 @@ describe("purchaseOrders: correções da revisão", () => {
 
   test("o PDF usado por duas OCs fica no storage até a última deixar de usá-lo", async () => {
     const { t, buyer } = await seed();
-    // convex-test não grava contentType ao armazenar; simula o metadado que o
-    // backend real registra a partir do header Content-Type do upload.
-    const storageId = await t.run(async (ctx) => {
-      const id = await ctx.storage.store(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
-      await ctx.db.patch("_storage" as never, id as never, { contentType: "application/pdf" } as never);
-      return id;
-    });
+    const storageId = await storePdf(t);
     const a = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
     const b = await buyer.mutation(api.purchaseOrders.create, {
       ...baseOrder,
@@ -444,6 +483,233 @@ describe("purchaseOrders: correções da revisão", () => {
     await expect(
       buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId })
     ).rejects.toThrow(/documento .{1,2}Planta baixa.{1,2} da obra/);
+  });
+});
+
+describe("purchaseOrders: autorizar exige compras.autorizar", () => {
+  test("setStatus: compras emite e envia, mas não autoriza; quem tem a permissão autoriza", async () => {
+    const { buyer, approver, admin, director } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+    expectAuthorizeForbidden(
+      await rejection(
+        buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" })
+      ),
+      "26.37838CO"
+    );
+    expect((await buyer.query(api.purchaseOrders.get, { purchaseOrderId }))?.status).toBe(
+      "awaiting_authorization"
+    );
+    // Voltar para rascunho e desfazer a autorização continuam com compras.write.
+    await buyer.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "draft" });
+    await buyer.mutation(api.purchaseOrders.setStatus, {
+      purchaseOrderId,
+      status: "awaiting_authorization",
+    });
+    await approver.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
+    await buyer.mutation(api.purchaseOrders.setStatus, {
+      purchaseOrderId,
+      status: "awaiting_authorization",
+    });
+    // Administração não autoriza sem ajuste individual; a diretoria autoriza.
+    expectAuthorizeForbidden(
+      await rejection(
+        admin.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" })
+      ),
+      "26.37838CO"
+    );
+    await director.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
+    expect(await buyer.query(api.purchaseOrders.get, { purchaseOrderId })).toMatchObject({
+      status: "authorized",
+      authorizedBy: "Diretor",
+    });
+  });
+
+  test("create e update: lançar ou trocar a autorização pede a permissão", async () => {
+    const { buyer, approver } = await seed();
+    expectAuthorizeForbidden(
+      await rejection(
+        buyer.mutation(api.purchaseOrders.create, { ...baseOrder, authorizedAt: brt(2026, 3, 11) })
+      ),
+      "26.37838CO"
+    );
+    expectAuthorizeForbidden(
+      await rejection(
+        buyer.mutation(api.purchaseOrders.create, { ...baseOrder, status: "authorized" })
+      ),
+      "26.37838CO"
+    );
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.create, baseOrder);
+    expectAuthorizeForbidden(
+      await rejection(
+        buyer.mutation(api.purchaseOrders.update, {
+          purchaseOrderId,
+          authorizedAt: brt(2026, 3, 11),
+          authorizedBy: "Rodrigo",
+        })
+      ),
+      "26.37838CO"
+    );
+    await approver.mutation(api.purchaseOrders.update, {
+      purchaseOrderId,
+      authorizedAt: brt(2026, 3, 11),
+      authorizedBy: "Rodrigo",
+    });
+    // Já autorizada: editar outros campos não pede a permissão; trocar quem
+    // autorizou pede.
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, notes: "Entrega parcial" });
+    expectAuthorizeForbidden(
+      await rejection(
+        buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, authorizedBy: "Ana Compras" })
+      ),
+      "26.37838CO"
+    );
+    expect(await buyer.query(api.purchaseOrders.get, { purchaseOrderId })).toMatchObject({
+      status: "authorized",
+      authorizedBy: "Rodrigo",
+      notes: "Entrega parcial",
+    });
+  });
+
+  test("OC autorizada: mudar valor, fornecedor ou obra pede a permissão", async () => {
+    const { t, buyer, approver } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.create, baseOrder);
+    // Antes de autorizar, compras corrige à vontade.
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, amountCents: 111_00 });
+    await approver.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
+    const otherProjectId = await t.run(async (ctx) => {
+      const order = (await ctx.db.get("purchaseOrders", purchaseOrderId))!;
+      const { _id, _creationTime, ...project } = (await ctx.db.get("projects", order.projectId))!;
+      return await ctx.db.insert("projects", {
+        ...project,
+        name: "Outra obra",
+        slug: "outra-obra",
+        legacyNumber: 9999,
+      });
+    });
+    for (const change of [
+      { amountCents: 999_00 },
+      { supplierNameRaw: "Outro Fornecedor" },
+      { projectId: otherProjectId },
+    ]) {
+      await expect(
+        buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, ...change })
+      ).rejects.toThrow(/já está autorizada: mudar o valor, o fornecedor ou a obra/);
+    }
+    // Reenviar o mesmo valor (o formulário manda todos os campos) não conta como mudança.
+    await buyer.mutation(api.purchaseOrders.update, {
+      purchaseOrderId,
+      amountCents: 111_00,
+      notes: "Entrega parcial",
+    });
+    await approver.mutation(api.purchaseOrders.update, { purchaseOrderId, amountCents: 222_00 });
+    // Sem a permissão: devolve, edita e pede de novo.
+    await buyer.mutation(api.purchaseOrders.setStatus, {
+      purchaseOrderId,
+      status: "awaiting_authorization",
+    });
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, amountCents: 333_00 });
+    expect(await buyer.query(api.purchaseOrders.get, { purchaseOrderId })).toMatchObject({
+      status: "awaiting_authorization",
+      amountCents: 333_00,
+    });
+  });
+
+  test("OC carregada como histórica não passa para depois do corte ainda autorizada", async () => {
+    const { buyer, approver } = await seed();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(brt(2027, 1, 10));
+    try {
+      const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, {
+        ...baseOrder,
+        status: "authorized",
+      });
+      const move = { purchaseOrderId, number: "27.00002CO", issuedAt: brt(2027, 1, 5) };
+      expectAuthorizeForbidden(
+        await rejection(buyer.mutation(api.purchaseOrders.update, move)),
+        "27.00002CO"
+      );
+      await approver.mutation(api.purchaseOrders.update, move);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("carga da planilha: OC de antes da data de corte entra já autorizada; depois, não", async () => {
+    const { buyer, approver } = await seed();
+    const historical = await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      authorizedAt: brt(2026, 3, 11),
+      authorizedBy: "Rodrigo",
+    });
+    expect(
+      (await buyer.query(api.purchaseOrders.get, { purchaseOrderId: historical.purchaseOrderId }))
+        ?.status
+    ).toBe("authorized");
+    const results = await buyer.mutation(api.purchaseOrders.bulkUpsert, {
+      items: [
+        { ...baseOrder, number: "25.35571CO", issuedAt: brt(2025, 8, 1), authorizedAt: brt(2025, 8, 2) },
+        { ...baseOrder, number: "25.35573CO", issuedAt: brt(2025, 8, 3), status: "authorized" },
+      ],
+    });
+    expect(results.map((r) => r.outcome)).toEqual(["created", "created"]);
+
+    // Emitida depois da data de corte: a OC nasce no app e passa por quem autoriza.
+    const after = {
+      ...baseOrder,
+      number: "27.00001CO",
+      issuedAt: brt(2027, 1, 5),
+      authorizedAt: brt(2027, 1, 6),
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(brt(2027, 1, 10));
+    try {
+      expectAuthorizeForbidden(
+        await rejection(buyer.mutation(api.purchaseOrders.upsert, after)),
+        "27.00001CO"
+      );
+      const created = await approver.mutation(api.purchaseOrders.upsert, after);
+      expect(created.created).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("purchaseOrders: PDF enviado e não anexado", () => {
+  test("discardPdfUpload apaga o upload órfão e nunca o PDF de uma OC", async () => {
+    const { t, buyer, engineer } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
+
+    const attached = await storePdf(t);
+    await buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId: attached });
+    await expect(
+      buyer.mutation(api.purchaseOrders.discardPdfUpload, { storageId: attached })
+    ).rejects.toThrow(/PDF da OC 26.37838CO/);
+    expect(await t.run((ctx) => ctx.db.system.get("_storage", attached))).not.toBeNull();
+
+    const orphan = await storePdf(t);
+    await expect(
+      engineer.mutation(api.purchaseOrders.discardPdfUpload, { storageId: orphan })
+    ).rejects.toThrow(/ordens de compra/);
+    await buyer.mutation(api.purchaseOrders.discardPdfUpload, { storageId: orphan });
+    expect(await t.run((ctx) => ctx.db.system.get("_storage", orphan))).toBeNull();
+    // Já apagado: nada a fazer.
+    await buyer.mutation(api.purchaseOrders.discardPdfUpload, { storageId: orphan });
+  });
+
+  test("discardPdfUpload recusa um arquivo antigo", async () => {
+    const { t, buyer } = await seed();
+    const old = await storePdf(t);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    try {
+      await expect(
+        buyer.mutation(api.purchaseOrders.discardPdfUpload, { storageId: old })
+      ).rejects.toThrow(/enviado agora/);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await t.run((ctx) => ctx.db.system.get("_storage", old))).not.toBeNull();
   });
 });
 
@@ -490,6 +756,10 @@ describe("purchaseOrders: terceira revisão", () => {
     const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
     await expect(
       buyer.mutation(api.purchaseOrders.setPdf, { purchaseOrderId, storageId: plan })
+    ).rejects.toThrow(/planta .{1,2}terreo\.pdf.{1,2} de um levantamento/);
+    // Descartar "upload órfão" também não apaga a planta.
+    await expect(
+      buyer.mutation(api.purchaseOrders.discardPdfUpload, { storageId: plan })
     ).rejects.toThrow(/planta .{1,2}terreo\.pdf.{1,2} de um levantamento/);
 
     const ocPdf = await pdfInStorage(t);

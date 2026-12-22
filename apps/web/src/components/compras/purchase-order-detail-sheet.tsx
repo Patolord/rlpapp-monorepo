@@ -91,11 +91,12 @@ function DetailBody({
   disciplineSuggestions?: string[];
 }) {
   const canWrite = useCan("compras.write");
+  const canAuthorize = useCan("compras.autorizar");
   const removeDraft = useMutation(api.purchaseOrders.remove);
   const [editing, setEditing] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
   const [action, setAction] = useState<PurchaseOrderAction | null>(null);
-  const actions = purchaseOrderActions(order.status);
+  const actions = purchaseOrderActions(order.status, { canAuthorize });
 
   async function handleDelete() {
     if (!window.confirm(`Excluir o rascunho da OC ${order.number}? Não dá para desfazer.`)) return;
@@ -139,6 +140,11 @@ function DetailBody({
               </Button>
             ))}
           </div>
+        ) : null}
+        {canWrite && !canAuthorize && order.status === "awaiting_authorization" ? (
+          <p className="text-sm text-muted-foreground">
+            A autorização fica com quem tem a permissão &ldquo;Autorizar ordens de compra&rdquo;.
+          </p>
         ) : null}
 
         {order.supersededById ? (

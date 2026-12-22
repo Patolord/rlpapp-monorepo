@@ -14,6 +14,7 @@ import {
   inferPurchaseOrderStatus,
   requireOpenProject,
 } from "./purchaseOrderRules";
+import { assertCanAuthorizePurchaseOrder } from "./purchaseOrderAuthorization";
 
 /**
  * O status de uma OC: o que os dados de uma carga podem fazer com ele (avançar,
@@ -114,6 +115,7 @@ export async function setPurchaseOrderStatus(
   switch (input.status) {
     case "authorized":
       if (order.status === "awaiting_authorization" || order.status === "draft") {
+        assertCanAuthorizePurchaseOrder(user, order.number);
         patch.authorizedAt = at;
         patch.authorizedBy = by;
         patch.authorizedByUserId = input.by ? undefined : user._id;

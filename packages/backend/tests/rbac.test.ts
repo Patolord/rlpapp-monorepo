@@ -227,6 +227,9 @@ describe("users.getCurrentUser", () => {
     const director = await asDirector.query(api.users.getCurrentUser, {});
     expect(director?.homeArea).toBeNull();
     expect(director?.permissions).toContain("admin.manage");
+    // Autorizar OC: só diretoria; compras (acima) emite mas não autoriza.
+    expect(director?.permissions).toContain("compras.autorizar");
+    expect(me?.permissions).not.toContain("compras.autorizar");
 
     const asQr = await withUser(t, { clerkId: "qr1", role: "qr_operator" });
     const qr = await asQr.query(api.users.getCurrentUser, {});

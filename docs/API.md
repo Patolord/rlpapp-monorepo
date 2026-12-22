@@ -257,7 +257,26 @@ entregue apaga a NF da OC: corrija também a planilha, senão a próxima carga t
 (para a OC ela é um dado novo) e a OC volta a faturada.
 
 Depois, o status anda com `purchaseOrders:setStatus` (`at` = data do evento, `by` = quem
-autorizou ou recebeu, `invoiceNumber` ao faturar). Para consultar: `purchaseOrders:list`
+autorizou ou recebeu, `invoiceNumber` ao faturar).
+
+**Autorizar** pede, além de `compras.write`, a permissão `compras.autorizar` ("Autorizar ordens
+de compra": por padrão só a diretoria; os demais, administração inclusive, por ajuste individual
+em Configurações → Usuários; o acesso Compras emite, mas não autoriza). Sem ela, o dono do token recebe `FORBIDDEN` (403) com
+`permission: "compras.autorizar"` quando a escrita autoriza a OC: `setStatus` para `authorized`
+vindo de `draft` ou `awaiting_authorization`, e `create`, `update` ou `upsert` cujo resultado
+está autorizado (status `authorized` ou adiante, informado ou inferido, ou `authorizedAt` /
+`authorizedBy` preenchidos) numa OC que ainda não estava, ou que trocam a data ou o autor da
+autorização, ou que mudam o valor, o fornecedor ou a obra de uma OC já autorizada (sem a
+permissão, volte a OC para `awaiting_authorization`, edite e peça a autorização de novo), ou que
+levam a emissão de uma OC autorizada para 01/01/2027 em diante. Voltar de `delivered` para `authorized` só desfaz a entrega e não pede a permissão.
+
+Exceção da carga histórica: `upsert` e `bulkUpsert` de OCs emitidas antes de 01/01/2027 (antes e
+depois da escrita) não pedem `compras.autorizar`. Essas OCs foram autorizadas fora do app, na
+planilha, e a carga só registra o que já aconteceu; por isso o agente que importa a planilha
+funciona com o token de alguém de compras. Em `bulkUpsert`, a recusa de um item sai como
+`outcome: "error"` só nele. `create`, `update` e `setStatus` sempre pedem a permissão.
+
+Para consultar: `purchaseOrders:list`
 (`projectId`, `status`, `number`, `view`: `awaiting_authorization`, `deliveries_week`,
 `without_invoice`, `overdue_delivery`; `deliveries_week` e `overdue_delivery` pedem `now`;
 devolve `{ orders, complete }`, e `complete: false` quer dizer que a busca parou no limite de
@@ -265,6 +284,12 @@ leitura e pode haver outras OCs: busque pelo número), `purchaseOrders:get`,
 `purchaseOrders:projectSummary` (contrato de material, comprado e saldo) e
 `purchaseOrders:reconciliation` (conferência semanal: paradas, atrasadas, sem NF, sem PDF,
 números em mais de uma obra).
+
+O PDF da OC sobe em três passos, como o documento de obra (abaixo):
+`purchaseOrders:generatePdfUploadUrl`, o `POST` do arquivo com `Content-Type: application/pdf`
+e `purchaseOrders:setPdf` (`{ "purchaseOrderId", "storageId" }`; ou `sharePointUrl` com o link).
+Se o `setPdf` falhar, apague o arquivo enviado com `purchaseOrders:discardPdfUpload`
+(`{ "storageId" }`): ele recusa o arquivo que já é o PDF de uma OC e o enviado há mais de um dia.
 
 ### Preços pagos de uma OC
 
