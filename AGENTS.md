@@ -150,6 +150,10 @@ com secrets. Vercel, Convex Dashboard e EAS têm cópias próprias.
   permissão no catálogo (com grupo, rótulo, descrição e pré-requisitos) e um wrapper nomeado. Nos
   apps, use `can(currentUser, "funcionalidade.verbo")` (ou o hook `useCan` no web) a partir do que
   `users.getCurrentUser` devolve; não compare os campos legados `role`/`department` à mão.
+- Áreas do web: a Diretoria (`/app`), a Engenharia (`/engenharia`) e o Escritório têm página
+  inicial e menu próprios, em `apps/web/src/lib/web-areas.ts`; quem usa mais de uma troca no topo do
+  menu. Tela nova com `menu: true` precisa estar no menu de alguma área (o `web-areas.test.ts`
+  falha sem isso). As áreas do celular (Manutenção e Obra) ficam em `apps/native/lib/field-area.ts`.
 - Telas: `packages/shared/src/auth/screens.ts` é a lista única das telas do web e do celular, com
   a área e a permissão que abre cada uma. O menu do web, as abas da obra, as abas e os menus do
   app mobile e a página Configurações → Telas e acessos saem dela. Rota nova entra na lista (os

@@ -50,13 +50,14 @@ export default defineConfig({
       navigateFallback: undefined,
       maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       runtimeCaching: [{
-        // Ponto e mapa (dados de localização/fotos de pessoas) e qualquer
-        // pedido autenticado: só rede, nunca em cache. Precisa vir antes das
-        // regras genéricas de páginas e imagens.
+        // Ponto, mapa e as telas iniciais que mostram a equipe (dados de
+        // localização/fotos de pessoas) e qualquer pedido autenticado: só rede,
+        // nunca em cache. Precisa vir antes das regras genéricas de páginas e
+        // imagens.
         urlPattern: ({
           url,
           request
-        }) => /^\/(?:rh\/ponto|mapa)(?:\/|$)/.test(url.pathname) || url.pathname.startsWith("/time-clock/photo/") || request.headers.has("authorization"),
+        }) => /^\/(?:rh\/ponto|mapa|app|engenharia\/equipes)(?:\/|$)|^\/engenharia\/?$/.test(url.pathname) || url.pathname.startsWith("/time-clock/photo/") || request.headers.has("authorization"),
         handler: "NetworkOnly"
       }, {
         // Páginas: rede primeiro, cache como fallback offline.

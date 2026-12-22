@@ -1,7 +1,7 @@
 import { can, type Permission } from "@rlpapp/shared/auth/permissions";
 import { canOpenScreen, type ScreenUser } from "@rlpapp/shared/auth/screens";
 
-import { screenAtPath } from "@/lib/web-menu";
+import { screenAtPath } from "@/lib/screen-at-path";
 
 // "backoffice", "configuracoes" e "takeoff" não são departamentos de usuário:
 // backoffice é a área de cadastros compartilhados (clientes, empreiteiros),
@@ -24,7 +24,7 @@ export type DepartmentArea =
 /**
  * Permissões (qualquer uma) que abrem cada área do dashboard. Espelha o que
  * as funções do backend de cada módulo exigem; quem nega continua sendo o
- * backend. A sidebar sai do mapa de telas (`lib/web-menu.ts`). Dentro de cada
+ * backend. A sidebar sai do mapa de telas (`lib/web-areas.ts`). Dentro de cada
  * área, as páginas de uma funcionalidade específica usam `PermissionGate`.
  */
 export const AREA_PERMISSIONS: Record<DepartmentArea, Permission[]> = {

@@ -106,6 +106,7 @@ import type * as model_engineering_projectLayout from "../model/engineering/proj
 import type * as model_engineering_projectLocation from "../model/engineering/projectLocation.js";
 import type * as model_engineering_projectMutations from "../model/engineering/projectMutations.js";
 import type * as model_engineering_projectOverview from "../model/engineering/projectOverview.js";
+import type * as model_engineering_projectTeams from "../model/engineering/projectTeams.js";
 import type * as model_engineering_projectUnitEquipment from "../model/engineering/projectUnitEquipment.js";
 import type * as model_engineering_projectValidators from "../model/engineering/projectValidators.js";
 import type * as model_engineering_projects from "../model/engineering/projects.js";
@@ -130,6 +131,7 @@ import type * as model_hr_employeeLoans from "../model/hr/employeeLoans.js";
 import type * as model_hr_employeeLogin from "../model/hr/employeeLogin.js";
 import type * as model_hr_employeePonto from "../model/hr/employeePonto.js";
 import type * as model_hr_employees from "../model/hr/employees.js";
+import type * as model_hr_inService from "../model/hr/inService.js";
 import type * as model_hr_payroll from "../model/hr/payroll.js";
 import type * as model_hr_payrollLines from "../model/hr/payrollLines.js";
 import type * as model_hr_payrollRuns from "../model/hr/payrollRuns.js";
@@ -428,6 +430,7 @@ declare const fullApi: ApiFromModules<{
   "model/engineering/projectLocation": typeof model_engineering_projectLocation;
   "model/engineering/projectMutations": typeof model_engineering_projectMutations;
   "model/engineering/projectOverview": typeof model_engineering_projectOverview;
+  "model/engineering/projectTeams": typeof model_engineering_projectTeams;
   "model/engineering/projectUnitEquipment": typeof model_engineering_projectUnitEquipment;
   "model/engineering/projectValidators": typeof model_engineering_projectValidators;
   "model/engineering/projects": typeof model_engineering_projects;
@@ -452,6 +455,7 @@ declare const fullApi: ApiFromModules<{
   "model/hr/employeeLogin": typeof model_hr_employeeLogin;
   "model/hr/employeePonto": typeof model_hr_employeePonto;
   "model/hr/employees": typeof model_hr_employees;
+  "model/hr/inService": typeof model_hr_inService;
   "model/hr/payroll": typeof model_hr_payroll;
   "model/hr/payrollLines": typeof model_hr_payrollLines;
   "model/hr/payrollRuns": typeof model_hr_payrollRuns;

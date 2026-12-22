@@ -46,6 +46,7 @@ import { Route as EngenhariaIndexRouteImport } from './routes/engenharia/index'
 import { Route as EngenhariaClientesRouteImport } from './routes/engenharia/clientes'
 import { Route as EngenhariaContratosRouteImport } from './routes/engenharia/contratos'
 import { Route as EngenhariaEmpreiteirosRouteImport } from './routes/engenharia/empreiteiros'
+import { Route as EngenhariaEquipesRouteImport } from './routes/engenharia/equipes'
 import { Route as EngenhariaMedicoesRouteImport } from './routes/engenharia/medicoes'
 import { Route as EngenhariaObrasRouteRouteImport } from './routes/engenharia/obras/route'
 import { Route as EngenhariaOrcamentosRouteImport } from './routes/engenharia/orcamentos'
@@ -320,6 +321,11 @@ const EngenhariaContratosRoute = EngenhariaContratosRouteImport.update({
 const EngenhariaEmpreiteirosRoute = EngenhariaEmpreiteirosRouteImport.update({
   id: '/empreiteiros',
   path: '/empreiteiros',
+  getParentRoute: () => EngenhariaRouteRoute,
+} as any)
+const EngenhariaEquipesRoute = EngenhariaEquipesRouteImport.update({
+  id: '/equipes',
+  path: '/equipes',
   getParentRoute: () => EngenhariaRouteRoute,
 } as any)
 const EngenhariaMedicoesRoute = EngenhariaMedicoesRouteImport.update({
@@ -839,6 +845,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/clientes': typeof EngenhariaClientesRoute
   '/engenharia/contratos': typeof EngenhariaContratosRoute
   '/engenharia/empreiteiros': typeof EngenhariaEmpreiteirosRoute
+  '/engenharia/equipes': typeof EngenhariaEquipesRoute
   '/engenharia/medicoes': typeof EngenhariaMedicoesRoute
   '/engenharia/orcamentos': typeof EngenhariaOrcamentosRoute
   '/engenharia/politica-privacidade': typeof EngenhariaPoliticaPrivacidadeRoute
@@ -952,6 +959,7 @@ export interface FileRoutesByTo {
   '/engenharia/clientes': typeof EngenhariaClientesRoute
   '/engenharia/contratos': typeof EngenhariaContratosRoute
   '/engenharia/empreiteiros': typeof EngenhariaEmpreiteirosRoute
+  '/engenharia/equipes': typeof EngenhariaEquipesRoute
   '/engenharia/medicoes': typeof EngenhariaMedicoesRoute
   '/engenharia/orcamentos': typeof EngenhariaOrcamentosRoute
   '/engenharia/politica-privacidade': typeof EngenhariaPoliticaPrivacidadeRoute
@@ -1077,6 +1085,7 @@ export interface FileRoutesById {
   '/engenharia/clientes': typeof EngenhariaClientesRoute
   '/engenharia/contratos': typeof EngenhariaContratosRoute
   '/engenharia/empreiteiros': typeof EngenhariaEmpreiteirosRoute
+  '/engenharia/equipes': typeof EngenhariaEquipesRoute
   '/engenharia/medicoes': typeof EngenhariaMedicoesRoute
   '/engenharia/orcamentos': typeof EngenhariaOrcamentosRoute
   '/engenharia/politica-privacidade': typeof EngenhariaPoliticaPrivacidadeRoute
@@ -1206,6 +1215,7 @@ export interface FileRouteTypes {
     | '/engenharia/clientes'
     | '/engenharia/contratos'
     | '/engenharia/empreiteiros'
+    | '/engenharia/equipes'
     | '/engenharia/medicoes'
     | '/engenharia/orcamentos'
     | '/engenharia/politica-privacidade'
@@ -1319,6 +1329,7 @@ export interface FileRouteTypes {
     | '/engenharia/clientes'
     | '/engenharia/contratos'
     | '/engenharia/empreiteiros'
+    | '/engenharia/equipes'
     | '/engenharia/medicoes'
     | '/engenharia/orcamentos'
     | '/engenharia/politica-privacidade'
@@ -1443,6 +1454,7 @@ export interface FileRouteTypes {
     | '/engenharia/clientes'
     | '/engenharia/contratos'
     | '/engenharia/empreiteiros'
+    | '/engenharia/equipes'
     | '/engenharia/medicoes'
     | '/engenharia/orcamentos'
     | '/engenharia/politica-privacidade'
@@ -1834,6 +1846,13 @@ declare module '@tanstack/react-router' {
       path: '/empreiteiros'
       fullPath: '/engenharia/empreiteiros'
       preLoaderRoute: typeof EngenhariaEmpreiteirosRouteImport
+      parentRoute: typeof EngenhariaRouteRoute
+    }
+    '/engenharia/equipes': {
+      id: '/engenharia/equipes'
+      path: '/equipes'
+      fullPath: '/engenharia/equipes'
+      preLoaderRoute: typeof EngenhariaEquipesRouteImport
       parentRoute: typeof EngenhariaRouteRoute
     }
     '/engenharia/medicoes': {
@@ -2666,6 +2685,7 @@ interface EngenhariaRouteRouteChildren {
   EngenhariaClientesRoute: typeof EngenhariaClientesRoute
   EngenhariaContratosRoute: typeof EngenhariaContratosRoute
   EngenhariaEmpreiteirosRoute: typeof EngenhariaEmpreiteirosRoute
+  EngenhariaEquipesRoute: typeof EngenhariaEquipesRoute
   EngenhariaMedicoesRoute: typeof EngenhariaMedicoesRoute
   EngenhariaOrcamentosRoute: typeof EngenhariaOrcamentosRoute
   EngenhariaPoliticaPrivacidadeRoute: typeof EngenhariaPoliticaPrivacidadeRoute
@@ -2687,6 +2707,7 @@ const EngenhariaRouteRouteChildren: EngenhariaRouteRouteChildren = {
   EngenhariaClientesRoute: EngenhariaClientesRoute,
   EngenhariaContratosRoute: EngenhariaContratosRoute,
   EngenhariaEmpreiteirosRoute: EngenhariaEmpreiteirosRoute,
+  EngenhariaEquipesRoute: EngenhariaEquipesRoute,
   EngenhariaMedicoesRoute: EngenhariaMedicoesRoute,
   EngenhariaOrcamentosRoute: EngenhariaOrcamentosRoute,
   EngenhariaPoliticaPrivacidadeRoute: EngenhariaPoliticaPrivacidadeRoute,

@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 68 módulos, 541 funções públicas.
+// 68 módulos, 544 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -264,6 +264,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "fieldServices:listMine": { kind: "authenticated" },
   "fieldServices:listOfficeDisciplinesByProject": { kind: "permission", permission: "servicos.read" },
   "fieldServices:listOfficeStagesByProject": { kind: "permission", permission: "servicos.read" },
+  "fieldServices:listRecentStages": { kind: "permission", permission: "servicos.read" },
   "fieldServices:listTeam": { kind: "authenticated" },
   "fieldServices:registerServiceStage": { kind: "authenticated" },
   "fieldServices:removeStage": { kind: "authenticated" },
@@ -430,6 +431,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projects:getOverview": { kind: "permission", permission: "obras.read" },
   "projects:list": { kind: "permission", permission: "obras.read" },
   "projects:listMapPins": { kind: "permission", permission: "obras.read" },
+  "projects:listTeams": { kind: "permission", permission: "obras.read" },
   "projects:locateByAddress": { kind: "permission", permission: "obras.read" },
   "projects:remove": { kind: "permission", permission: "obras.gestao" },
   "projects:resolve": { kind: "permission", permission: "obras.read" },
@@ -618,6 +620,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:getTimeClockSettings": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:includeMissed": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:listClockPeople": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClock:listInService": { kind: "permission", permission: "obras.em_servico" },
   "timeClock:listPendingMissed": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:listWorksites": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:reviewMissed": { kind: "permission", permission: "rh.ponto.write" },
