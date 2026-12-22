@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency, formatDate } from "@rlpapp/shared";
+import { isPurchaseOrderDeliveryOverdue } from "@rlpapp/shared/compras/purchaseOrders";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { FileText, Link2 } from "lucide-react";
@@ -147,7 +148,7 @@ function DeliveryCell({ order, now }: { order: PurchaseOrderRow; now: number }) 
     );
   }
   if (!order.expectedDeliveryAt) return <span className="text-muted-foreground">—</span>;
-  const overdue = order.status === "authorized" && order.expectedDeliveryAt < now;
+  const overdue = isPurchaseOrderDeliveryOverdue(order, now);
   return (
     <span className={overdue ? "font-medium text-destructive" : undefined}>
       {formatDate(order.expectedDeliveryAt)}
