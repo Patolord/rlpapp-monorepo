@@ -509,6 +509,9 @@ export const purchaseOrderReconciliationValidator = v.object({
   truncated: v.boolean(),
 });
 
+/** Teto de itens de cada lista da conferência semanal. */
+export const RECONCILIATION_LIST_CAP = 100;
+
 /**
  * Conferência semanal: o que está parado ou incompleto nas OCs emitidas nos
  * últimos `lookbackDays` dias (padrão 400), para quem cuida da planilha e
@@ -527,9 +530,8 @@ export async function purchaseOrderReconciliation(
     deliveredWithoutInvoice: [] as PurchaseOrderItem[],
     missingPdf: [] as PurchaseOrderItem[],
   };
-  const LIST_CAP = 100;
   const push = async (list: PurchaseOrderItem[], order: Doc<"purchaseOrders">) => {
-    if (list.length < LIST_CAP) list.push(await toItem(ctx, order, lookups));
+    if (list.length < RECONCILIATION_LIST_CAP) list.push(await toItem(ctx, order, lookups));
   };
   const numbers = new Map<string, Set<Id<"projects">>>();
   let scanned = 0;
@@ -570,7 +572,7 @@ export async function purchaseOrderReconciliation(
       legacyNumbers.push(project?.legacyNumber ?? null);
     }
     sharedNumbers.push({ number, projectLegacyNumbers: legacyNumbers });
-    if (sharedNumbers.length >= LIST_CAP) break;
+    if (sharedNumbers.length >= RECONCILIATION_LIST_CAP) break;
   }
   return {
     periodStart,

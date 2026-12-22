@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import { useRouter, type Href } from "expo-router";
 import { useEffect, useRef } from "react";
 
-import { UNAVAILABLE_HREF, hrefForNotification } from "@/lib/notifications";
+import { UNAVAILABLE_HREF, openNotificationTarget } from "@/lib/notifications";
 import { useProfile } from "@/lib/profile";
 import { isPunchReminder } from "@/lib/punch-reminders";
 import { parseNotificationData, registerAfterLogin } from "@/lib/push";
@@ -49,8 +49,11 @@ export function PushRegistration() {
       if (payload) {
         void markRead({ notificationId: payload.notificationId }).catch(() => undefined);
       }
-      const href = payload ? hrefForNotification(payload.target, payload.params, profile) : null;
-      router.push(href ?? UNAVAILABLE_HREF);
+      if (!payload) {
+        router.push(UNAVAILABLE_HREF);
+        return;
+      }
+      openNotificationTarget(router, payload.target, payload.params, profile);
     }
 
     if (pending.current) open(pending.current);

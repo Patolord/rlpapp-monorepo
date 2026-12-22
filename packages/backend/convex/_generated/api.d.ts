@@ -202,6 +202,7 @@ import type * as model_procurement_purchaseOrderProjectOptions from "../model/pr
 import type * as model_procurement_purchaseOrderQueries from "../model/procurement/purchaseOrderQueries.js";
 import type * as model_procurement_purchaseOrderRules from "../model/procurement/purchaseOrderRules.js";
 import type * as model_procurement_purchaseOrderStatus from "../model/procurement/purchaseOrderStatus.js";
+import type * as model_procurement_purchaseOrderWeeklyCheck from "../model/procurement/purchaseOrderWeeklyCheck.js";
 import type * as model_procurement_purchaseOrders from "../model/procurement/purchaseOrders.js";
 import type * as model_procurement_quoteProposalRules from "../model/procurement/quoteProposalRules.js";
 import type * as model_procurement_quoteProposals from "../model/procurement/quoteProposals.js";
@@ -510,6 +511,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/purchaseOrderQueries": typeof model_procurement_purchaseOrderQueries;
   "model/procurement/purchaseOrderRules": typeof model_procurement_purchaseOrderRules;
   "model/procurement/purchaseOrderStatus": typeof model_procurement_purchaseOrderStatus;
+  "model/procurement/purchaseOrderWeeklyCheck": typeof model_procurement_purchaseOrderWeeklyCheck;
   "model/procurement/purchaseOrders": typeof model_procurement_purchaseOrders;
   "model/procurement/quoteProposalRules": typeof model_procurement_quoteProposalRules;
   "model/procurement/quoteProposals": typeof model_procurement_quoteProposals;

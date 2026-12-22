@@ -402,6 +402,7 @@ read-only and only orders issued before that date can be bulk loaded.
 Authorizing an order ("Autorizar") needs `compras.autorizar` on top of `compras.write`
 (by default only the director role; anyone else by an individual grant);
 orders issued before that date load already authorized without it.
+Every Monday at 08:00 the weekly check ("Conferência das OCs", `purchaseOrders:reconciliation`) goes as a notification to whoever has `compras.write`, only when something needs action.
 Avoid: pedido (alone: a material request is "Pedido de material"), quote
 proposal (orders were stored as proposals before this table existed).
 

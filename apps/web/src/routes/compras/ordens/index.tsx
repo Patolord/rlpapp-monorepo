@@ -31,7 +31,13 @@ import { useNow } from "@/hooks/use-now";
 import { useStableQuery } from "@/hooks/use-stable-query";
 import { cn } from "@/lib/utils";
 
+type OrdensCompraSearch = { fila?: QueueKey };
+
 export const Route = createFileRoute("/compras/ordens/")({
+  // `?fila=` abre a tela numa fila (o aviso da conferência semanal das OCs usa).
+  validateSearch: (search: Record<string, unknown>): OrdensCompraSearch => ({
+    fila: parseQueue(search.fila),
+  }),
   component: OrdensCompraPage,
 });
 
@@ -81,6 +87,10 @@ function isQueueIncomplete(overview: Overview | undefined, queue: QueueKey): boo
   return queue !== "all" && (overview?.incomplete.includes(queue) ?? false);
 }
 
+function parseQueue(value: unknown): QueueKey | undefined {
+  return QUEUES.find((q) => q.key === value)?.key;
+}
+
 const ALL_STATUSES = "__all__";
 const LIST_LIMIT = 200;
 
@@ -93,10 +103,12 @@ function OrdensCompraPage() {
 }
 
 function OrdensCompraContent() {
-  // Fixo enquanto a página está aberta: a assinatura não troca a cada render.
   // Renovado a cada minuto: as filas de entrega acompanham o relógio com a tela aberta.
   const now = useNow();
-  const [queue, setQueue] = useState<QueueKey>("awaiting_authorization");
+  const { fila } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const queue: QueueKey = fila ?? "awaiting_authorization";
+  const setQueue = (key: QueueKey) => void navigate({ search: { fila: key }, replace: true });
   const [status, setStatus] = useState<PurchaseOrderStatus | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<Id<"purchaseOrders"> | null>(null);

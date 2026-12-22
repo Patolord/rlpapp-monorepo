@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internalMutation } from "./_generated/server";
 import { ordensCompraMutation, ordensCompraQuery } from "./lib/rbac";
 import {
   purchaseOrderBilling,
@@ -35,6 +36,10 @@ import {
   listPurchaseOrderProjectOptions,
   purchaseOrderProjectOptionValidator,
 } from "./model/procurement/purchaseOrderProjectOptions";
+import {
+  notifyPurchaseOrderWeeklyCheck,
+  purchaseOrderWeeklyCheckResultValidator,
+} from "./model/procurement/purchaseOrderWeeklyCheck";
 
 /**
  * Ordens de compra (OCs) das obras. O número ("26.37838CO") se repete entre
@@ -330,5 +335,17 @@ export const reconciliation = ordensCompraQuery({
   returns: purchaseOrderReconciliationValidator,
   handler: async (ctx, args) => {
     return await purchaseOrderReconciliation(ctx, args);
+  },
+});
+
+/**
+ * Cron de segunda de manhã: a conferência semanal vira aviso (N23) para quem
+ * tem `compras.write`, só quando há algo a resolver.
+ */
+export const weeklyCheck = internalMutation({
+  args: {},
+  returns: purchaseOrderWeeklyCheckResultValidator,
+  handler: async (ctx) => {
+    return await notifyPurchaseOrderWeeklyCheck(ctx, Date.now());
   },
 });
