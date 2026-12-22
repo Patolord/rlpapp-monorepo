@@ -28,15 +28,10 @@ export async function findLinkByConversation(
 // Uma sugestão também revela o vínculo da outra conversa.
 async function firstVisibleLink(
   links: AsyncIterable<Doc<"whatsappConversationLinks">>,
-  allowedInboxIds: number[] | null
+  inboxId: number
 ) {
   for await (const link of links) {
-    if (
-      !allowedInboxIds ||
-      (link.chatwootInboxId != null && allowedInboxIds.includes(link.chatwootInboxId))
-    ) {
-      return link;
-    }
+    if (link.chatwootInboxId === inboxId) return link;
   }
   return null;
 }
@@ -44,19 +39,19 @@ async function firstVisibleLink(
 export async function findLinkByContact(
   ctx: QueryCtx,
   contactId: number,
-  allowedInboxIds: number[] | null
+  inboxId: number
 ) {
   const links = ctx.db
     .query("whatsappConversationLinks")
     .withIndex("by_contact", (q) => q.eq("chatwootContactId", contactId))
     .order("desc");
-  return await firstVisibleLink(links, allowedInboxIds);
+  return await firstVisibleLink(links, inboxId);
 }
 
 export async function findLinkByPhone(
   ctx: QueryCtx,
   phone: string,
-  allowedInboxIds: number[] | null
+  inboxId: number
 ) {
   const canonical = canonicalBrazilianPhone(phone);
   if (!canonical) return null;
@@ -64,7 +59,7 @@ export async function findLinkByPhone(
     .query("whatsappConversationLinks")
     .withIndex("by_phone", (q) => q.eq("phoneNormalized", canonical))
     .order("desc");
-  return await firstVisibleLink(links, allowedInboxIds);
+  return await firstVisibleLink(links, inboxId);
 }
 
 export async function findCustomerByPhone(

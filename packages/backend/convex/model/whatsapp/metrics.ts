@@ -5,7 +5,7 @@ import { CHATWOOT_CONVERSATIONS_PAGE_SIZE, listConversations, listInboxes } from
 // contar quem aguarda retorno.
 const MAX_PAGES = 10;
 
-async function allOpenConversations(inboxId?: number) {
+async function allOpenConversations(inboxId: number) {
   const conversations: ChatwootConversation[] = [];
   let allCount: number | null = null;
   let complete = false;
@@ -22,79 +22,32 @@ async function allOpenConversations(inboxId?: number) {
   return { conversations, allCount, partial };
 }
 
-async function scan(inboxIds: number[] | null) {
-  if (inboxIds === null) {
-    const [open, pending] = await Promise.all([
-      allOpenConversations(),
-      listConversations({ status: "pending", page: 1 }),
-    ]);
-    return {
-      open,
-      pendingCount: Math.max(pending.meta.allCount ?? 0, pending.conversations.length),
-    };
-  }
-  const perInbox = await Promise.all(
-    inboxIds.map(async (inboxId) => {
-      const [open, pending] = await Promise.all([
-        allOpenConversations(inboxId),
-        listConversations({ status: "pending", inboxId, page: 1 }),
-      ]);
-      return { open, pending };
-    })
-  );
-  return {
-    open: {
-      conversations: perInbox.flatMap((row) => row.open.conversations),
-      allCount: perInbox.reduce((sum, row) => sum + (row.open.allCount ?? 0), 0),
-      partial: perInbox.some((row) => row.open.partial),
-    },
-    pendingCount: perInbox.reduce(
-      (sum, row) =>
-        sum + Math.max(row.pending.meta.allCount ?? 0, row.pending.conversations.length),
-      0
-    ),
-  };
-}
-
-/** `inboxIds` null: todas as linhas. */
-export async function conversationMetrics(inboxIds: number[] | null) {
-  const [allInboxes, { open, pendingCount }] = await Promise.all([
+/** Indicadores de uma linha. */
+export async function conversationMetrics(inboxId: number, directContactIds: number[]) {
+  const [inboxes, open, pending] = await Promise.all([
     listInboxes(),
-    scan(inboxIds),
+    allOpenConversations(inboxId),
+    listConversations({ status: "pending", inboxId, page: 1 }),
   ]);
-  const inboxes =
-    inboxIds === null ? allInboxes : allInboxes.filter((inbox) => inboxIds.includes(inbox.id));
-  const inboxName = new Map<number, string>(inboxes.map((inbox) => [inbox.id, inbox.name]));
-  const byInbox = new Map<number, { openCount: number; waitingCount: number }>();
-  const ensure = (inboxId: number) => {
-    const current = byInbox.get(inboxId) ?? { openCount: 0, waitingCount: 0 };
-    byInbox.set(inboxId, current);
-    return current;
-  };
-  for (const inbox of inboxes) ensure(inbox.id);
-  let waitingCount = 0;
-  for (const conversation of open.conversations) {
-    if (conversation.status !== "open") continue;
-    const bucket = ensure(conversation.inboxId ?? 0);
-    bucket.openCount += 1;
-    if (conversation.awaitingReply) {
-      waitingCount += 1;
-      bucket.waitingCount += 1;
-    }
-  }
-  const scannedOpen = open.conversations.filter((row) => row.status === "open").length;
+  const rows = open.conversations.filter(
+    (row) => row.status === "open" && row.inboxId === inboxId
+  );
+  const waitingCount = rows.filter(
+    (row) =>
+      row.awaitingReply && !(row.sender.id !== null && directContactIds.includes(row.sender.id))
+  ).length;
   return {
-    openCount: Math.max(open.allCount ?? 0, scannedOpen),
+    openCount: Math.max(open.allCount ?? 0, rows.length),
     waitingCount,
-    pendingCount,
-    byInbox: [...byInbox.entries()]
-      .filter(([inboxId]) => inboxId !== 0 || inboxes.length === 0)
-      .map(([inboxId, counts]) => ({
+    pendingCount: Math.max(pending.meta.allCount ?? 0, pending.conversations.length),
+    byInbox: [
+      {
         inboxId,
-        inboxName: inboxName.get(inboxId) ?? `Caixa ${inboxId}`,
-        openCount: counts.openCount,
-        waitingCount: counts.waitingCount,
-      })),
+        inboxName: inboxes.find((inbox) => inbox.id === inboxId)?.name ?? `Linha ${inboxId}`,
+        openCount: rows.length,
+        waitingCount,
+      },
+    ],
     partial: open.partial,
   };
 }

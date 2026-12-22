@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 68 módulos, 544 funções públicas.
+// 69 módulos, 558 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -71,6 +71,7 @@ import * as m64 from "../timeClockSheet";
 import * as m65 from "../towers";
 import * as m66 from "../users";
 import * as m67 from "../whatsapp";
+import * as m68 from "../whatsappCases";
 
 export type AccessHint =
   | { kind: "public" }
@@ -149,6 +150,7 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   towers: m65,
   users: m66,
   whatsapp: m67,
+  whatsappCases: m68,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -680,6 +682,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "users:list": { kind: "permission", permission: "admin.manage" },
   "users:listForPicker": { kind: "anyPermission", permissions: ["obras.gestao","rh.funcionarios.write"] },
   "users:reactivate": { kind: "permission", permission: "admin.manage" },
+  "users:releasePrivateLine": { kind: "authenticated" },
   "users:remove": { kind: "permission", permission: "admin.manage" },
   "users:update": { kind: "permission", permission: "admin.manage" },
   "users:updateLastLogin": { kind: "permission", permission: "admin.manage" },
@@ -695,7 +698,20 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "whatsapp:registerCustomerContact": { kind: "permission", permission: "atendimentos.write" },
   "whatsapp:searchObras": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:sendAccountMessage": { kind: "permission", permission: "atendimentos.write" },
+  "whatsapp:setDirect": { kind: "permission", permission: "atendimentos.write" },
   "whatsapp:unlink": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappCases:assignees": { kind: "permission", permission: "atendimentos.read" },
+  "whatsappCases:close": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappCases:createServiceOrder": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappCases:emailConversation": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappCases:get": { kind: "permission", permission: "atendimentos.read" },
+  "whatsappCases:list": { kind: "permission", permission: "atendimentos.read" },
+  "whatsappCases:listMine": { kind: "permission", permission: "atendimentos.read" },
+  "whatsappCases:ofConversation": { kind: "permission", permission: "atendimentos.read" },
+  "whatsappCases:open": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappCases:reopen": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappCases:transfer": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappCases:update": { kind: "permission", permission: "atendimentos.write" },
 };
 
 /** Actions públicas de módulos `"use node"` (validadores não legíveis aqui). */

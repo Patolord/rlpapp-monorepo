@@ -100,4 +100,12 @@ crons.cron(
   {},
 );
 
+// Atendimentos com protocolo: avisa o responsável quando o prazo vence.
+crons.interval(
+  "atendimentos: prazos vencidos",
+  { minutes: 15 },
+  internal.whatsappCases.notifyOverdue,
+  {},
+);
+
 export default crons;

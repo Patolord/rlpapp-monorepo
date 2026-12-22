@@ -43,8 +43,6 @@ export function ConversationList({
   selectedId,
   loading,
   onSelect,
-  inboxNames,
-  showInbox,
   hasMore,
   onLoadMore,
 }: {
@@ -52,9 +50,6 @@ export function ConversationList({
   selectedId: number | null;
   loading: boolean;
   onSelect: (conversation: Conversation) => void;
-  inboxNames: Map<number, string>;
-  /** Com uma linha só no filtro, repetir o nome dela em cada conversa não ajuda. */
-  showInbox: boolean;
   hasMore: boolean;
   onLoadMore: () => void;
 }) {
@@ -69,10 +64,6 @@ export function ConversationList({
   return (
     <ul>
       {conversations.map((conversation) => {
-        const inboxName =
-          showInbox && conversation.inboxId != null
-            ? inboxNames.get(conversation.inboxId)
-            : undefined;
         const ts = conversation.lastActivityAt ?? conversation.createdAt;
         const unread = conversation.unreadCount;
         const selected = selectedId === conversation.id;
@@ -123,12 +114,17 @@ export function ConversationList({
                     </span>
                   ) : null}
                 </span>
-                {inboxName || conversation.awaitingReply || conversation.status !== "open" ? (
+                {conversation.direct || conversation.awaitingReply || conversation.status !== "open" ? (
                   <span className="flex min-w-0 items-center gap-2 text-[11.5px]">
                     {conversation.status === "open" && conversation.awaitingReply ? (
                       <span className="flex shrink-0 items-center gap-1 font-medium text-amber-700">
                         <Clock3 className="size-3" />
                         Aguardando retorno
+                      </span>
+                    ) : null}
+                    {conversation.direct ? (
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 font-medium text-slate-600">
+                        Direto
                       </span>
                     ) : null}
                     {conversation.status !== "open" ? (
@@ -138,7 +134,6 @@ export function ConversationList({
                         ] ?? conversation.status}
                       </span>
                     ) : null}
-                    {inboxName ? <span className="truncate text-slate-400">{inboxName}</span> : null}
                   </span>
                 ) : null}
               </span>

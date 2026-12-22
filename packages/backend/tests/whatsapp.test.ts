@@ -22,16 +22,15 @@ function stubChatwoot(handler: (url: string, call: Call) => Response | undefined
     if (typeof init?.body === "string") body = init.body;
     const call: Call = { url, method: init?.method ?? "GET", body };
     calls.push(call);
-    return handler(url, call) ?? json({ error: "not found" }, 404);
+    return handler(url, call) ?? conversationOnLine16(url) ?? json({ error: "not found" }, 404);
   });
   return calls;
 }
 
-// Quem tem `atendimentos.todas_linhas` vê todas as linhas sem consultar os atendentes.
-const ENG_ALL_LINES = {
+const ENG_LINE_16 = {
   clerkId: "eng1",
   roles: ["engenharia" as const],
-  permissionGrants: ["atendimentos.todas_linhas" as const],
+  whatsappInboxId: 16,
 };
 
 const conversationPayload = {
@@ -61,16 +60,19 @@ const conversationPayload = {
   ],
 };
 
+/** A linha da conversa é conferida antes de cada ação. */
+function conversationOnLine16(url: string): Response | undefined {
+  const match = url.match(/\/conversations\/(\d+)$/);
+  return match ? json({ ...conversationPayload, id: Number(match[1]) }) : undefined;
+}
+
 beforeEach(() => {
   process.env.CHATWOOT_API_TOKEN = "cw-test-token";
   process.env.CHATWOOT_BASE_URL = "https://chatwoot.upcraftcrew.com";
   process.env.CHATWOOT_ACCOUNT_ID = "4";
   process.env.CHATWOOT_SEND_ENABLED = "true";
   clearInboxScopeCache();
-  stubChatwoot((url) => {
-    const match = url.match(/\/conversations\/(\d+)$/);
-    return match ? json({ ...conversationPayload, id: Number(match[1]) }) : undefined;
-  });
+  stubChatwoot(() => undefined);
 });
 
 afterEach(() => {
@@ -85,7 +87,7 @@ describe("WhatsApp / Chatwoot", () => {
   test("sem token avisa e não quebra a listagem", async () => {
     delete process.env.CHATWOOT_API_TOKEN;
     const t = setup();
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const inboxes = await asEng.action(api.whatsapp.listAccountInboxes, {});
     expect(inboxes.configured).toBe(false);
     expect(inboxes.message).toMatch(/CHATWOOT_API_TOKEN/);
@@ -142,7 +144,7 @@ describe("WhatsApp / Chatwoot", () => {
           ],
         });
       }
-      if (url.startsWith(`${CHATWOOT}/conversations`)) {
+      if (url.startsWith(`${CHATWOOT}/conversations?`)) {
         const answered = {
           ...conversationPayload,
           id: 102,
@@ -163,14 +165,13 @@ describe("WhatsApp / Chatwoot", () => {
       }
       return undefined;
     });
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const inboxes = await asEng.action(api.whatsapp.listAccountInboxes, {});
     expect(inboxes.inboxes[0]?.name).toBe("Rlp Engenharia WhatsApp");
     const list = await asEng.action(api.whatsapp.listAccountConversations, { status: "open" });
     expect(list.conversations[0]).toMatchObject({
       id: 101,
       canReply: true,
-      inboxId: 16,
       sender: { name: "Maria Silva", phoneNumber: "+5511985782307" },
       lastMessage: { messageType: "incoming" },
       awaitingReply: true,
@@ -207,12 +208,12 @@ describe("WhatsApp / Chatwoot", () => {
           headers: { "Content-Type": "text/html" },
         });
       }
-      if (url.startsWith(`${CHATWOOT}/conversations`)) {
+      if (url.startsWith(`${CHATWOOT}/conversations?`)) {
         return json({ error: "Invalid Access Token" }, 401);
       }
       return undefined;
     });
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const thread = await asEng.action(api.whatsapp.listAccountMessages, { conversationId: 101 });
     expect(thread.message).toMatch(/negou o acesso/);
     expect(thread.message).not.toContain("<");
@@ -236,7 +237,7 @@ describe("WhatsApp / Chatwoot", () => {
       if (url.startsWith(`${CHATWOOT}/inboxes`)) return json({ payload: [] });
       return undefined;
     });
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
 
     expect((await asEng.action(api.whatsapp.listAccountInboxes, {})).sendEnabled).toBe(true);
     expect(
@@ -257,7 +258,7 @@ describe("WhatsApp / Chatwoot", () => {
     expect(calls.slice(before).map((call) => call.method)).toEqual(["GET"]);
   });
 
-  test("cada atendente vê só as linhas de que é membro no Chatwoot", async () => {
+  test("cada pessoa vê só a linha do cadastro, mesmo na administração", async () => {
     const t = setup();
     const conversation = (id: number, inboxId: number) => ({
       ...conversationPayload,
@@ -266,12 +267,6 @@ describe("WhatsApp / Chatwoot", () => {
     });
     const calls = stubChatwoot((url) => {
       const path = url.slice(CHATWOOT.length);
-      if (path === "/agents") {
-        return json([
-          { id: 7, name: "Lilian", email: "Lilian@RLPeng.com.br", role: "agent" },
-          { id: 8, name: "Rodrigo", email: "rodrigo@rlpeng.com.br", role: "administrator" },
-        ]);
-      }
       if (path === "/inboxes") {
         return json({
           payload: [
@@ -280,8 +275,6 @@ describe("WhatsApp / Chatwoot", () => {
           ],
         });
       }
-      if (path === "/inbox_members/16") return json({ payload: [{ id: 8 }] });
-      if (path === "/inbox_members/17") return json({ payload: [{ id: 7 }, { id: 8 }] });
       if (path === "/conversations/102") return json(conversation(102, 16));
       if (path.startsWith("/conversations/101/messages")) return json({ payload: [] });
       if (path === "/conversations/101") return json(conversation(101, 17));
@@ -295,18 +288,16 @@ describe("WhatsApp / Chatwoot", () => {
 
     const asLilian = await withUser(t, {
       clerkId: "lilian",
-      roles: ["engenharia"],
-      email: "lilian@rlpeng.com.br",
+      roles: ["director"],
+      whatsappInboxId: 17,
     });
     const inboxes = await asLilian.action(api.whatsapp.listAccountInboxes, {});
-    expect(inboxes).toMatchObject({ allInboxes: false, message: null });
+    expect(inboxes).toMatchObject({ message: null });
     expect(inboxes.inboxes.map((inbox) => inbox.id)).toEqual([17]);
 
     const list = await asLilian.action(api.whatsapp.listAccountConversations, {});
     expect(list.conversations.map((row) => row.id)).toEqual([101]);
     expect(calls.some((call) => call.url.includes("inbox_id=16"))).toBe(false);
-    const other = await asLilian.action(api.whatsapp.listAccountConversations, { inboxId: 16 });
-    expect(other.conversations).toEqual([]);
 
     const metrics = await asLilian.action(api.whatsapp.getMetrics, {});
     expect(metrics.byInbox.map((row) => row.inboxId)).toEqual([17]);
@@ -330,7 +321,7 @@ describe("WhatsApp / Chatwoot", () => {
     const asRodrigo = await withUser(t, {
       clerkId: "rodrigo",
       roles: ["engenharia"],
-      email: "rodrigo@rlpeng.com.br",
+      whatsappInboxId: 16,
     });
     const projectId = await t.run((ctx) => ctx.db.insert("projects", {
       name: "Obra da outra linha", floors: [], createdAt: Date.now(),
@@ -350,28 +341,21 @@ describe("WhatsApp / Chatwoot", () => {
     // As duas conversas têm o mesmo remetente. A sugestão respeita as linhas visíveis.
     const sameContact = { chatwootConversationId: 101 };
     expect((await asLilian.action(api.whatsapp.getContext, sameContact)).history).toBeNull();
-    expect((await asRodrigo.action(api.whatsapp.getContext, sameContact)).history?.project._id)
-      .toBe(projectId);
+    await expect(asRodrigo.action(api.whatsapp.getContext, sameContact)).rejects.toThrow(/não atende/);
     await asLilian.action(api.whatsapp.link, { ...sameContact, projectId });
     expect((await asLilian.action(api.whatsapp.getContext, sameContact)).link).toMatchObject({
       chatwootContactId: 55, phoneNormalized: "5511985782307", projectId,
     });
     await asLilian.action(api.whatsapp.unlink, sameContact);
 
-    const adminInboxes = await asRodrigo.action(api.whatsapp.listAccountInboxes, {});
-    expect(adminInboxes.allInboxes).toBe(true);
-    expect(adminInboxes.inboxes).toHaveLength(2);
-
     const asStranger = await withUser(t, {
       clerkId: "x",
-      roles: ["engenharia"],
-      email: "outra@rlpeng.com.br",
+      roles: ["admin"],
     });
-    await expect(asStranger.action(api.whatsapp.getContext, sameContact)).rejects.toThrow(/Nenhum atendente/);
+    await expect(asStranger.action(api.whatsapp.getContext, sameContact)).rejects.toThrow(/ainda não tem uma linha/);
     const strangerList = await asStranger.action(api.whatsapp.listAccountConversations, {});
     expect(strangerList.conversations).toEqual([]);
-    expect(strangerList.message).toMatch(/Nenhum atendente do Chatwoot usa o e-mail/);
-    expect(calls.filter((call) => call.url.endsWith("/agents"))).toHaveLength(1);
+    expect(strangerList.message).toMatch(/ainda não tem uma linha/);
   });
 
   test("carrega mais páginas de conversas e diz quando há mais", async () => {
@@ -388,7 +372,7 @@ describe("WhatsApp / Chatwoot", () => {
       if (pageNumber === 2) return json({ data: { payload: page(2000, 25), meta: {} } });
       return json({ data: { payload: page(3000, 3), meta: {} } });
     });
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const first = await asEng.action(api.whatsapp.listAccountConversations, {});
     expect(first.conversations).toHaveLength(25);
     expect(first.hasMore).toBe(true);
@@ -415,10 +399,9 @@ describe("WhatsApp / Chatwoot", () => {
       }
       return undefined;
     });
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const result = await asEng.action(api.whatsapp.listAccountConversations, {
       search: "(11) 98578-2307",
-      inboxId: 16,
       status: "open",
     });
     expect(result.conversations.map((row) => row.id)).toEqual([101]);
@@ -444,7 +427,7 @@ describe("WhatsApp / Chatwoot", () => {
       }
       return undefined;
     });
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const sent = await asEng.action(api.whatsapp.sendAccountMessage, {
       conversationId: 101,
       content: "Fechamos para amanhã",
@@ -469,7 +452,7 @@ describe("WhatsApp / Chatwoot", () => {
 
   test("localiza cliente pelo telefone e vincula a obra", async () => {
     const t = setup();
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const { customerId, projectId } = await t.run(async (ctx) => {
       const customerId = await ctx.db.insert("customers", {
         name: "Maria Silva",
@@ -535,7 +518,7 @@ describe("WhatsApp / Chatwoot", () => {
 
   test("vincular a obra de outro cliente troca o cliente do vínculo", async () => {
     const t = setup();
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const { phoneCustomerId, otherCustomerId, otherProjectId } = await t.run(async (ctx) => {
       const phoneCustomerId = await ctx.db.insert("customers", {
         name: "Maria Silva",
@@ -593,7 +576,7 @@ describe("WhatsApp / Chatwoot", () => {
 
   test("só sugere a obra quando é a única ativa do cliente", async () => {
     const t = setup();
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     await t.run(async (ctx) => {
       const customerId = await ctx.db.insert("customers", {
         name: "Maria Silva",
@@ -629,7 +612,7 @@ describe("WhatsApp / Chatwoot", () => {
     expect(context.history).toBeNull();
   });
 
-  test("conta conversas abertas e aguardando retorno por linha", async () => {
+  test("conta conversas abertas e aguardando retorno só da própria linha", async () => {
     const t = setup();
     stubChatwoot((url) => {
       if (url.startsWith(`${CHATWOOT}/inboxes`)) {
@@ -655,23 +638,17 @@ describe("WhatsApp / Chatwoot", () => {
       }
       return undefined;
     });
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const metrics = await asEng.action(api.whatsapp.getMetrics, {});
     expect(metrics).toMatchObject({
-      openCount: 2,
+      openCount: 1,
       waitingCount: 1,
       pendingCount: 1,
       partial: false,
     });
-    expect(metrics.byInbox.find((row) => row.inboxId === 16)).toMatchObject({
-      openCount: 1,
-      waitingCount: 1,
-    });
-    expect(metrics.byInbox.find((row) => row.inboxId === 17)).toMatchObject({
-      inboxName: "Lilian Rlp Engenharia WhatsApp",
-      openCount: 1,
-      waitingCount: 0,
-    });
+    expect(metrics.byInbox).toEqual([
+      { inboxId: 16, inboxName: "Rlp Engenharia WhatsApp", openCount: 1, waitingCount: 1 },
+    ]);
   });
 
   test("marca as métricas como parciais quando há mais abertas que o varrido", async () => {
@@ -693,14 +670,14 @@ describe("WhatsApp / Chatwoot", () => {
       if (url.includes("status=pending")) return json({ data: { payload: [] } });
       return undefined;
     });
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const metrics = await asEng.action(api.whatsapp.getMetrics, {});
     expect(metrics).toMatchObject({ openCount: 300, waitingCount: 250, partial: true });
   });
 
   test("busca obras pelo nome, inclusive antigas", async () => {
     const t = setup();
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     await t.run(async (ctx) => {
       await ctx.db.insert("projects", {
         name: "Residencial Bosque",
@@ -726,7 +703,7 @@ describe("WhatsApp / Chatwoot", () => {
 
   test("compras não vê cadastro do cliente nem obras", async () => {
     const t = setup();
-    const asBuyer = await withUser(t, { ...ENG_ALL_LINES, clerkId: "buy1", roles: ["compras"] });
+    const asBuyer = await withUser(t, { ...ENG_LINE_16, clerkId: "buy1", roles: ["compras"] });
     const projectId = await t.run(async (ctx) => {
       const customerId = await ctx.db.insert("customers", {
         name: "Maria Silva",
@@ -758,7 +735,7 @@ describe("WhatsApp / Chatwoot", () => {
     await expect(
       asBuyer.action(api.whatsapp.link, { chatwootConversationId: 500, projectId })
     ).rejects.toThrow(/ver obras/);
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const args = { chatwootConversationId: 500 };
     await asEng.action(api.whatsapp.link, { ...args, projectId });
     await expect(asBuyer.action(api.whatsapp.unlink, args)).rejects.toThrow(/ver obras/);
@@ -768,9 +745,9 @@ describe("WhatsApp / Chatwoot", () => {
 
   test("dossiê soma todos os contratos e respeita as permissões", async () => {
     const t = setup();
-    const asEng = await withUser(t, ENG_ALL_LINES);
+    const asEng = await withUser(t, ENG_LINE_16);
     const asLimited = await withUser(t, {
-      ...ENG_ALL_LINES,
+      ...ENG_LINE_16,
       clerkId: "eng2",
       roles: ["engenharia"],
       permissionDenials: ["contratos.read", "medicoes.read"],

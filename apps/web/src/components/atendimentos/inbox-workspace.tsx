@@ -4,20 +4,16 @@ import { useAction, useQuery } from "convex/react";
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { OpenCaseDialog } from "@/components/atendimentos/case-dialogs";
+import { ConversationCase } from "@/components/atendimentos/conversation-case";
 import { ConversationList } from "@/components/atendimentos/conversation-list";
 import { ConversationThread } from "@/components/atendimentos/conversation-thread";
 import { ContextPanel } from "@/components/atendimentos/context-panel";
 import { InboxWelcome } from "@/components/atendimentos/inbox-welcome";
 import { MetricsStrip } from "@/components/atendimentos/metrics-bar";
 import { useCan } from "@/hooks/use-can";
+import { useConversationCases } from "@/hooks/use-conversation-cases";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
@@ -42,15 +38,15 @@ const STATUS_CHIPS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "Todas" },
 ];
 
-export function InboxWorkspace() {
+export function InboxWorkspace({ initialSearch }: { initialSearch?: string }) {
   const user = useQuery(api.users.getCurrentUser);
   if (!user) return null;
   // Uma mudança de linha precisa descartar a conversa, o painel e os dados já carregados.
   const key = [user._id, user.email, user.whatsappInboxId, user.permissions.join(",")].join("|");
-  return <ScopedInbox key={key} />;
+  return <ScopedInbox key={key} initialSearch={initialSearch} />;
 }
 
-function ScopedInbox() {
+function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
   const canWrite = useCan("atendimentos.write");
   const listInboxes = useAction(api.whatsapp.listAccountInboxes);
   const listConversations = useAction(api.whatsapp.listAccountConversations);
@@ -58,21 +54,17 @@ function ScopedInbox() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   // null até a resposta chegar: o campo fica liberado e o backend recusa se for o caso.
   const [sendEnabled, setSendEnabled] = useState<boolean | null>(null);
-  const [allInboxes, setAllInboxes] = useState(false);
   const [configMessage, setConfigMessage] = useState<string | null>(null);
-  const [inboxes, setInboxes] = useState<
-    FunctionReturnType<typeof api.whatsapp.listAccountInboxes>["inboxes"]
-  >([]);
+  const [lineName, setLineName] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [metrics, setMetrics] = useState<FunctionReturnType<
     typeof api.whatsapp.getMetrics
   > | null>(null);
   const [loadingList, setLoadingList] = useState(true);
 
-  const [inboxFilter, setInboxFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
-  const [search, setSearch] = useState("");
-  const [searchDraft, setSearchDraft] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialSearch ? "all" : "open");
+  const [search, setSearch] = useState(initialSearch);
+  const [searchDraft, setSearchDraft] = useState(initialSearch);
   const [pages, setPages] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   // A conversa aberta continua na tela mesmo que saia da lista (outro filtro,
@@ -98,10 +90,8 @@ function ScopedInbox() {
       current.map((row) => (row.id === conversationId ? { ...row, unreadCount: 0 } : row))
     );
   }, []);
-  const inboxNames = useMemo(
-    () => new Map(inboxes.map((inbox) => [inbox.id, inbox.name])),
-    [inboxes]
-  );
+  const { cases, error: casesError, reload: reloadCases } = useConversationCases(selectedId);
+  const [openingCase, setOpeningCase] = useState(false);
   const selected = useMemo(
     () => conversations.find((row) => row.id === selectedId) ?? selectedSnapshot,
     [conversations, selectedId, selectedSnapshot]
@@ -112,9 +102,8 @@ function ScopedInbox() {
     listInboxes({})
       .then((result) => {
         if (cancelled) return;
-        setInboxes(result.inboxes);
+        setLineName(result.inboxes[0]?.name ?? null);
         setSendEnabled(result.sendEnabled);
-        setAllInboxes(result.allInboxes);
       })
       .catch(() => {});
     return () => {
@@ -148,13 +137,11 @@ function ScopedInbox() {
     // pedido mais recente vale.
     let generation = 0;
     setLoadingList(true);
-    const inboxId = inboxFilter === "all" ? undefined : Number(inboxFilter);
     const load = async (force: boolean) => {
       if (!force && document.visibilityState === "hidden") return;
       const request = ++generation;
       try {
         const result = await listConversations({
-          inboxId,
           status: statusFilter,
           search: search.trim() || undefined,
           pages,
@@ -181,7 +168,7 @@ function ScopedInbox() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [inboxFilter, listConversations, pages, search, statusFilter]);
+  }, [listConversations, pages, search, statusFilter]);
 
   useEffect(() => {
     // Nada abre sozinho: abrir marca como lida no Chatwoot, e isso é ato de quem atende.
@@ -189,6 +176,13 @@ function ScopedInbox() {
       current ? (conversations.find((row) => row.id === current.id) ?? current) : null
     );
   }, [conversations]);
+
+  const notifyBlocked =
+    sendEnabled === false
+      ? "O envio está desligado neste ambiente."
+      : selected && !selected.canReply
+        ? "Passaram 24 horas da última mensagem do cliente: o WhatsApp só aceita modelo aprovado."
+        : null;
 
   function changeFilter(apply: () => void) {
     apply();
@@ -202,7 +196,7 @@ function ScopedInbox() {
       : configMessage;
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden border-t border-[#dfe5ee] bg-white">
+    <div className="flex h-full min-h-0 overflow-hidden bg-white">
       <aside
         className={cn(
           "flex min-h-0 w-full flex-col border-r border-[#dfe5ee] bg-white md:w-[320px] md:shrink-0 min-[90rem]:w-[360px] 2xl:w-[400px]",
@@ -210,35 +204,14 @@ function ScopedInbox() {
         )}
       >
         <div className="flex h-[60px] shrink-0 items-center justify-between gap-3 px-4">
-          <h1 className="text-[22px] font-bold tracking-tight text-slate-900">Atendimentos</h1>
-          {inboxes.length === 1 ? (
+          <h1 className="text-[22px] font-bold tracking-tight text-slate-900">Conversas</h1>
+          {lineName ? (
             <span
-              title={inboxes[0].name}
+              title={lineName}
               className="truncate rounded-full bg-[#f0f3f8] px-3 py-1.5 text-[13px] font-medium text-slate-700"
             >
-              {inboxes[0].name}
+              {lineName}
             </span>
-          ) : inboxes.length > 1 ? (
-            <Select
-              value={inboxFilter}
-              onValueChange={(value) => changeFilter(() => setInboxFilter(value))}
-            >
-              <SelectTrigger
-                aria-label="Linha"
-                className="h-8 w-auto max-w-[200px] gap-1 rounded-full border-0 bg-[#f0f3f8] px-3 text-[13px] font-medium text-slate-700 shadow-none"
-              >
-                <SelectValue placeholder="Linha" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{allInboxes ? "Todas as linhas" : "Minhas linhas"}</SelectItem>
-                {inboxes.map((inbox) => (
-                  <SelectItem key={inbox.id} value={String(inbox.id)}>
-                    {inbox.name}
-                    {inbox.phoneNumber ? ` · ${inbox.phoneNumber}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           ) : null}
         </div>
         <div className="shrink-0 space-y-2.5 px-3 pb-2.5">
@@ -308,8 +281,6 @@ function ScopedInbox() {
             selectedId={selectedId}
             loading={loadingList}
             onSelect={setSelectedSnapshot}
-            inboxNames={inboxNames}
-            showInbox={inboxFilter === "all" && inboxes.length > 1}
             hasMore={hasMore}
             onLoadMore={() => setPages((current) => current + 1)}
           />
@@ -322,9 +293,6 @@ function ScopedInbox() {
             <ConversationThread
               key={`conversa-${selected.id}`}
               conversation={selected}
-              inboxName={
-                selected.inboxId != null ? (inboxNames.get(selected.inboxId) ?? null) : null
-              }
               canWrite={canWrite}
               sendEnabled={sendEnabled}
               onRead={markListRead}
@@ -335,6 +303,10 @@ function ScopedInbox() {
               contactOpen={contactOpen}
               onToggleContact={() => setContactChoice(!contactOpen)}
               onBack={() => setSelectedSnapshot(null)}
+              protocol={cases?.current?.protocol ?? null}
+              onOpenCase={
+                canWrite && cases && !cases.current ? () => setOpeningCase(true) : undefined
+              }
             />
           ) : (
             <InboxWelcome metrics={metrics} />
@@ -348,8 +320,32 @@ function ScopedInbox() {
               canWrite={canWrite}
               sendEnabled={sendEnabled === true}
               onClose={() => setContactChoice(false)}
+              caseSection={
+                <ConversationCase
+                  key={`atendimento-${selected.id}`}
+                  cases={cases}
+                  error={casesError}
+                  canWrite={canWrite}
+                  notifyBlocked={notifyBlocked}
+                  onOpenCase={() => setOpeningCase(true)}
+                  onChanged={reloadCases}
+                />
+              }
             />
           </div>
+        ) : null}
+        {selected && openingCase ? (
+          <OpenCaseDialog
+            key={`abrir-${selected.id}`}
+            conversationId={selected.id}
+            contactName={selected.sender.name ?? selected.sender.phoneNumber ?? "Sem nome"}
+            notifyBlocked={notifyBlocked}
+            onOpened={() => {
+              reloadCases();
+              setContactChoice(true);
+            }}
+            onClose={() => setOpeningCase(false)}
+          />
         ) : null}
       </main>
     </div>

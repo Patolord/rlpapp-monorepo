@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   Clock,
   Cpu,
+  MessagesSquare,
   Package,
   Ruler,
   Wrench,
@@ -31,6 +32,7 @@ export type NotificationCategory =
   | "ponto"
   | "medicoes"
   | "ordens_servico"
+  | "atendimentos"
   | "andamento";
 
 export const CATEGORY_META: Record<NotificationCategory, { label: string; description: string; icon: LucideIcon }> = {
@@ -42,6 +44,7 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
   ponto: { label: "Ponto", description: "Lembrete de marcar a entrada e a saída", icon: Clock },
   medicoes: { label: "Medições", description: "Medição aprovada ou paga (só na central)", icon: Ruler },
   ordens_servico: { label: "Ordens de serviço", description: "OS designada, mensagem na conversa e pendência deixada na visita", icon: Wrench },
+  atendimentos: { label: "Atendimentos", description: "Atendimento com protocolo recebido, com prazo vencido ou encerrado", icon: MessagesSquare },
   andamento: { label: "Andamento da obra", description: "Resumo semanal", icon: Bell },
 };
 
@@ -60,11 +63,13 @@ export const PROFILE_CATEGORIES: Record<Profile, NotificationCategory[]> = {
 /**
  * Categorias com push da pessoa: as do perfil e as que dependem do acesso dela,
  * os lembretes do ponto para quem bate ponto (`ponto.registrar`) e as ordens de
- * serviço para quem as atende ou acompanha (`ordens.campo`, `ordens.read`).
+ * serviço para quem as atende ou acompanha (`ordens.campo`, `ordens.read`) e os
+ * atendimentos para quem pode ser responsável por um (`atendimentos.write`).
  */
 export function pushCategoriesFor(profile: Profile, user: CurrentUser): NotificationCategory[] {
   const categories = new Set(PROFILE_CATEGORIES[profile]);
   if (can(user, "ordens.campo") || can(user, "ordens.read")) categories.add("ordens_servico");
+  if (can(user, "atendimentos.write")) categories.add("atendimentos");
   if (can(user, "ponto.registrar")) categories.add("ponto");
   return [...categories];
 }
@@ -89,7 +94,8 @@ export type NotificationTarget =
   | "medicao"
   | "ordem_servico"
   | "ponto"
-  | "ordens_compra";
+  | "ordens_compra"
+  | "atendimento";
 
 export const UNAVAILABLE_HREF = "/notificacoes/indisponivel" as Href;
 
@@ -104,6 +110,8 @@ export function webUrlForNotification(target: string, params: Record<string, str
       const fila = params?.fila;
       return `${WEB_URL}/compras/ordens${fila ? `?fila=${encodeURIComponent(fila)}` : ""}`;
     }
+    case "atendimento":
+      return `${WEB_URL}/atendimentos${params?.caseId ? `?atendimento=${encodeURIComponent(params.caseId)}` : ""}`;
     default:
       return null;
   }
