@@ -79,7 +79,7 @@ type ScreenPlace = {
   access?: ScreenAccess;
   /** Exigido além do acesso, quando a página só carrega com isto também. */
   also?: ScreenAccess;
-  /** Aparece no menu lateral (só web). */
+  /** Tem de estar no menu lateral de alguma área do web (`lib/web-areas.ts`). */
   menu?: boolean;
   /** Ativo no menu só no endereço exato, e não nas páginas abaixo dele. */
   exact?: boolean;
@@ -105,10 +105,24 @@ export const SCREENS = [
     label: "Painel da diretoria",
     area: "diretoria",
     access: "diretoria",
-    web: { path: "/app" },
+    web: { path: "/app", menu: true },
   },
 
   // Engenharia
+  {
+    key: "engenharia.inicio",
+    label: "Início da engenharia",
+    area: "engenharia",
+    access: ["obras.read"],
+    web: { path: "/engenharia", menu: true, exact: true },
+  },
+  {
+    key: "engenharia.equipes",
+    label: "Equipes",
+    area: "engenharia",
+    access: ["obras.read"],
+    web: { path: "/engenharia/equipes", menu: true },
+  },
   {
     key: "engenharia.obras",
     label: "Obras",
@@ -138,7 +152,7 @@ export const SCREENS = [
     label: "Medições",
     area: "engenharia",
     access: ["medicoes.read"],
-    web: { path: "/engenharia/medicoes" },
+    web: { path: "/engenharia/medicoes", menu: true },
     native: { path: "/(tabs)/engenharia/medicoes" },
   },
   {

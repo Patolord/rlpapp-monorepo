@@ -5,7 +5,9 @@ import { formatDisplayName } from "@rlpapp/shared";
 import { ROLE_LABELS, type Role } from "@rlpapp/shared/auth/permissions";
 import type { ScreenKey } from "@rlpapp/shared/auth/screens";
 import { resolveHomePath } from "@/lib/areas";
-import { webMenu } from "@/lib/web-menu";
+import { useWebArea } from "@/hooks/use-web-area";
+import { WEB_AREA_HOMES, webMenu } from "@/lib/web-areas";
+import { WebAreaSwitcher } from "@/components/web-area-switcher";
 import { useQuery } from "convex/react";
 import {
   Building2,
@@ -20,12 +22,14 @@ import {
   Map as MapIcon,
   Package,
   Receipt,
+  Ruler,
   ReceiptText,
   Scale,
   ShoppingCart,
   Truck,
   UserPlus,
   Users,
+  UsersRound,
   Warehouse,
   ArrowLeftRight,
   Shield,
@@ -58,10 +62,14 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 
-// Ícone de cada tela do menu. Quais telas entram, com que nome e para quem vem
-// do mapa de telas (`@rlpapp/shared/auth/screens`).
+// Ícone de cada tela do menu. Quais telas entram em cada área, e com que nome,
+// está em `lib/web-areas.ts`; quem as abre, no mapa de telas.
 const SCREEN_ICONS: Partial<Record<ScreenKey, LucideIcon>> = {
+  "diretoria.painel": LayoutDashboard,
+  "engenharia.inicio": House,
   "engenharia.obras": Building2,
+  "engenharia.equipes": UsersRound,
+  "engenharia.medicoes": Ruler,
   "engenharia.mapa": MapIcon,
   "engenharia.contratos": FileText,
   "engenharia.ordens": Wrench,
@@ -136,15 +144,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
   const currentUser = useQuery(api.users.getCurrentUser);
-  // Diretor fica na página inicial do app; os demais têm uma área inicial.
-  const staysOnHome = currentUser != null && currentUser.homeArea === null;
+  const webArea = useWebArea(currentUser);
 
   function isActive(to: string, exact?: boolean) {
     if (exact) return currentPath === to;
     return currentPath === to || currentPath.startsWith(to + "/");
   }
 
-  const navGroups = webMenu(currentUser);
+  // O logo leva ao começo da área; quem só tem uma vai para a página inicial dela
+  // (RH, Compras...).
+  const homePath = !currentUser || !webArea
+    ? currentPath
+    : webArea.areas.length > 1
+      ? WEB_AREA_HOMES[webArea.area]
+      : resolveHomePath(currentUser);
+  const navGroups = webArea ? webMenu(webArea.area, currentUser) : [];
 
   return (
     <Sidebar collapsible="icon" variant="floating" {...props}>
@@ -152,7 +166,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={
-                <Link to={currentUser ? resolveHomePath(currentUser) : currentPath} />
+                <Link to={homePath} />
               }>
               <img
                 src="/logo.jpg"
@@ -170,31 +184,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        {webArea ? <WebAreaSwitcher {...webArea} /> : null}
       </SidebarHeader>
       <SidebarContent>
-        {staysOnHome && (
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    render={<Link to="/app" />}
-                    tooltip="Dashboard"
-                    isActive={currentPath === "/app"}
-                  >
-                    <LayoutDashboard />
-                    <span>Dashboard</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
         {navGroups.map((group) => (
           <SidebarGroup key={group.key}>
-            <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {group.label}
-            </SidebarGroupLabel>
+            {group.label ? (
+              <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                {group.label}
+              </SidebarGroupLabel>
+            ) : null}
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) => {

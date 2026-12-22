@@ -99,6 +99,13 @@ UI: "Manutenção", "Obra" ("Trocar de área"). Code: `FieldArea`
 The version of the mobile field app a technician is in: its own home screen
 and tabs. Anyone with `ordens.campo` has both; everyone else has only Obra.
 
+### Web area
+UI: "Diretoria", "Engenharia", "Escritório" ("Trocar de área"). Code: `WebArea`
+(`apps/web/src/lib/web-areas.ts`).
+The version of the dashboard a person is in: its own home page and side menu.
+It changes what is at hand, never the access: menus still show only the
+screens the person's permissions open. Avoid: department.
+
 ### Portal user
 UI: "Portal do cliente". Code: access role `client`; `projects.portalUserIds`.
 An authenticated person granted read access to one or more customer

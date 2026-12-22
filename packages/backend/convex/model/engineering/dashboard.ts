@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { isProjectArchived } from "./projects";
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
@@ -57,7 +58,7 @@ export async function buildDirectorOverview(ctx: QueryCtx, now: number) {
       totalItems === 0 ? 0 : Math.round((installedItems / totalItems) * 100);
     openWorkItems += totalItems - installedItems;
 
-    const isActive = project.status !== "completed";
+    const isActive = project.status !== "completed" && !isProjectArchived(project);
     if (isActive) activeProjects++;
     if (project.createdAt >= monthStart) newProjectsThisMonth++;
 

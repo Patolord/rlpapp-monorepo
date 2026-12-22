@@ -106,6 +106,7 @@ import type * as model_engineering_projectLayout from "../model/engineering/proj
 import type * as model_engineering_projectLocation from "../model/engineering/projectLocation.js";
 import type * as model_engineering_projectMutations from "../model/engineering/projectMutations.js";
 import type * as model_engineering_projectOverview from "../model/engineering/projectOverview.js";
+import type * as model_engineering_projectTeams from "../model/engineering/projectTeams.js";
 import type * as model_engineering_projectUnitEquipment from "../model/engineering/projectUnitEquipment.js";
 import type * as model_engineering_projectValidators from "../model/engineering/projectValidators.js";
 import type * as model_engineering_projects from "../model/engineering/projects.js";
@@ -428,6 +429,7 @@ declare const fullApi: ApiFromModules<{
   "model/engineering/projectLocation": typeof model_engineering_projectLocation;
   "model/engineering/projectMutations": typeof model_engineering_projectMutations;
   "model/engineering/projectOverview": typeof model_engineering_projectOverview;
+  "model/engineering/projectTeams": typeof model_engineering_projectTeams;
   "model/engineering/projectUnitEquipment": typeof model_engineering_projectUnitEquipment;
   "model/engineering/projectValidators": typeof model_engineering_projectValidators;
   "model/engineering/projects": typeof model_engineering_projects;

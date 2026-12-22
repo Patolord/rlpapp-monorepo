@@ -13,7 +13,11 @@ import {
   listFieldTeam,
   listMyStages,
 } from "./model/fieldServices/fieldView";
-import { listOfficeDisciplines, listOfficeStages } from "./model/fieldServices/officeView";
+import {
+  listCompanyStages,
+  listOfficeDisciplines,
+  listOfficeStages,
+} from "./model/fieldServices/officeView";
 import {
   registerStage,
   removeOwnStage,
@@ -192,6 +196,25 @@ export const listOfficeStagesByProject = servicosQuery({
   returns: v.array(v.object({ ...stageRowValidator.fields, createdByName: v.string() })),
   handler: async (ctx, args) =>
     await listOfficeStages(ctx, { projectId: args.projectId, limit: args.limit ?? 100 }),
+});
+
+// Etapas registradas em todas as obras desde `since`, da mais nova para a mais
+// antiga: o que a engenharia tem para conferir.
+export const listRecentStages = servicosQuery({
+  args: { since: v.number() },
+  returns: v.object({
+    stages: v.array(
+      v.object({
+        ...stageRowValidator.fields,
+        projectId: v.id("projects"),
+        projectName: v.string(),
+        projectSlug: v.string(),
+      })
+    ),
+    // Havia mais etapas no período do que o limite lido.
+    truncated: v.boolean(),
+  }),
+  handler: async (ctx, args) => await listCompanyStages(ctx, args.since),
 });
 
 export const createProjectDiscipline = servicosMutation({

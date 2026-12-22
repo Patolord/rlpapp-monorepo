@@ -1,11 +1,15 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
-import { OBRAS_LIST_PATH } from "@/lib/engenharia/obra-paths";
+import { AuthShell } from "@/components/auth-shell";
+import { EngineeringHome } from "@/components/engenharia/inicio/engineering-home";
+import { PermissionGate } from "@/components/role-area-gate";
 
-// A engenharia começa pelas obras; códigos QR são gerenciados dentro de cada
-// obra (/engenharia/obras/$obraSlug/qr-codes).
 export const Route = createFileRoute("/engenharia/")({
-  beforeLoad: () => {
-    throw redirect({ to: OBRAS_LIST_PATH });
-  },
+  component: () => (
+    <PermissionGate permissions={["obras.read"]}>
+      <AuthShell>
+        <EngineeringHome />
+      </AuthShell>
+    </PermissionGate>
+  ),
 });

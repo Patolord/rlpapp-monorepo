@@ -33,6 +33,7 @@ import {
   requestMissingAddressLookups,
   setProjectLocation,
 } from "./model/engineering/projectLocation";
+import { listProjectTeams, projectTeamsValidator } from "./model/engineering/projectTeams";
 import { resolveProjectSlug } from "./model/engineering/projects";
 import {
   assignedTechnicianValidator,
@@ -313,6 +314,13 @@ export const getAssignedTechnicians = obrasQuery({
   handler: async (ctx, args) => {
     return await listAssignedTechnicians(ctx, args.projectId);
   },
+});
+
+/** As equipes das obras em andamento e os técnicos sem obra. */
+export const listTeams = obrasQuery({
+  args: {},
+  returns: projectTeamsValidator,
+  handler: async (ctx) => await listProjectTeams(ctx),
 });
 
 /** Compatibilidade: arquiva em vez de excluir permanentemente. */
