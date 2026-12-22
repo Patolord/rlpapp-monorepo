@@ -48,6 +48,7 @@ const ENGINEERING: Permission[] = [
   "obras.read",
   "obras.write",
   "obras.gestao",
+  "obras.em_servico",
   "contratos.read",
   "contratos.write",
   "medicoes.read",

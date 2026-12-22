@@ -9,7 +9,11 @@ import { AssignTechniciansDialog } from "@/components/engenharia/assign-technici
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCan } from "@/hooks/use-can";
-import { useCrewInService, type CrewInService } from "@/hooks/use-crew-in-service";
+import {
+  useCrewInService,
+  type CrewInService,
+  type PersonInService,
+} from "@/hooks/use-crew-in-service";
 import { useDayNow } from "@/hooks/use-day-now";
 import { useNowEvery } from "@/hooks/use-now-every";
 import {
@@ -23,10 +27,10 @@ import {
 } from "@/lib/engenharia/engineering-home";
 import { obraLinkSlug } from "@/lib/engenharia/obra-paths";
 import { dayRange } from "@/lib/mapa/visits";
-import { formatTime, initials, LIVE_STATUS_LABEL, todayDateKey } from "@/lib/rh/time-clock";
+import { initials, todayDateKey } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
-/** O que se sabe da pessoa hoje: o ponto (para quem o vê) e as visitas de manutenção. */
+/** O que se sabe da pessoa hoje: se está em serviço (para quem vê isso) e as visitas de manutenção. */
 function memberDetail(
   member: TeamMember,
   obraId: string | null,
@@ -36,12 +40,9 @@ function memberDetail(
   const punch = crew?.get(member._id);
   const parts: string[] = [];
   if (punch) {
-    const elsewhere = punch.projectId !== obraId && punch.projectName;
-    parts.push(
-      `${punch.projectId ? LIVE_STATUS_LABEL[punch.status] : "Em serviço"} desde ${formatTime(punch.since)}${
-        elsewhere ? `, em ${punch.projectName}` : ""
-      }`
-    );
+    if (punch.projectId === null) parts.push("Em serviço");
+    else if (punch.projectId === obraId) parts.push("Em serviço nesta obra");
+    else parts.push(`Em serviço em ${punch.projectName ?? "outra obra"}`);
   } else if (crew) parts.push("Fora de serviço agora");
   if (visitCount > 0) parts.push(`${visitCount} ${visitCount === 1 ? "visita" : "visitas"} hoje`);
   return {
@@ -96,6 +97,14 @@ function Members({
   );
 }
 
+/** Quem está em serviço na obra sem ter sido designado para ela. */
+function undesignatedInService(row: ObraRow, crew: CrewInService): PersonInService[] {
+  const designated = new Set<string>(row.team.map((member) => member._id));
+  return [...(crew?.values() ?? [])].filter(
+    (person) => person.projectId === row.obra._id && !designated.has(person.userId)
+  );
+}
+
 function ObraTeamCard({
   row,
   crew,
@@ -109,6 +118,7 @@ function ObraTeamCard({
   lastStage: RecentStage | undefined;
   canManage: boolean;
 }) {
+  const visitors = undesignatedInService(row, crew);
   return (
     <li className={`${cardCls} flex flex-col gap-4 p-5`}>
       <div className="flex items-start justify-between gap-3">
@@ -141,6 +151,12 @@ function ObraTeamCard({
       ) : (
         <Members members={row.team} obraId={row.obra._id} crew={crew} visitCounts={visitCounts} />
       )}
+      {visitors.length > 0 ? (
+        <p className="text-xs text-slate-500">
+          Também em serviço aqui:{" "}
+          <span className="text-slate-700">{visitors.map((person) => person.name).join(", ")}</span>
+        </p>
+      ) : null}
       {lastStage ? (
         <p className="mt-auto border-t border-slate-100 pt-3 text-xs text-slate-500">
           Último registro: <span className="text-slate-700">{lastStage.description}</span>
@@ -150,7 +166,7 @@ function ObraTeamCard({
   );
 }
 
-/** Quem está em cada obra, quem está sem obra e, para quem vê o ponto, quem está em serviço. */
+/** Quem está em cada obra, quem está sem obra e, para quem pode ver, quem está em serviço. */
 export function EquipesPage() {
   const now = useNowEvery(60_000);
   const today = todayDateKey(new Date(now));

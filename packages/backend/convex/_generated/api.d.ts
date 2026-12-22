@@ -131,6 +131,7 @@ import type * as model_hr_employeeLoans from "../model/hr/employeeLoans.js";
 import type * as model_hr_employeeLogin from "../model/hr/employeeLogin.js";
 import type * as model_hr_employeePonto from "../model/hr/employeePonto.js";
 import type * as model_hr_employees from "../model/hr/employees.js";
+import type * as model_hr_inService from "../model/hr/inService.js";
 import type * as model_hr_payroll from "../model/hr/payroll.js";
 import type * as model_hr_payrollLines from "../model/hr/payrollLines.js";
 import type * as model_hr_payrollRuns from "../model/hr/payrollRuns.js";
@@ -454,6 +455,7 @@ declare const fullApi: ApiFromModules<{
   "model/hr/employeeLogin": typeof model_hr_employeeLogin;
   "model/hr/employeePonto": typeof model_hr_employeePonto;
   "model/hr/employees": typeof model_hr_employees;
+  "model/hr/inService": typeof model_hr_inService;
   "model/hr/payroll": typeof model_hr_payroll;
   "model/hr/payrollLines": typeof model_hr_payrollLines;
   "model/hr/payrollRuns": typeof model_hr_payrollRuns;

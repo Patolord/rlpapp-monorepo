@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 68 módulos, 543 funções públicas.
+// 68 módulos, 544 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -620,6 +620,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:getTimeClockSettings": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:includeMissed": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:listClockPeople": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClock:listInService": { kind: "permission", permission: "obras.em_servico" },
   "timeClock:listPendingMissed": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:listWorksites": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:reviewMissed": { kind: "permission", permission: "rh.ponto.write" },

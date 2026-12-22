@@ -25,7 +25,8 @@ import { timeClockDeclarableRole, timeClockWorkSchedule } from "@upcraft/ponto/v
 import { v } from "convex/values";
 import { components } from "./_generated/api";
 import { internalQuery } from "./_generated/server";
-import { pontoMutation, pontoQuery } from "./lib/rbac";
+import { obrasEmServicoQuery, pontoMutation, pontoQuery } from "./lib/rbac";
+import { inServiceValidator, listPeopleInService } from "./model/hr/inService";
 import {
   actorOf,
   authorizePunchPhoto as authorizePhoto,
@@ -58,6 +59,16 @@ export const getDay = pontoQuery({
       ...args,
       worksites: await geofencedWorksites(ctx),
     }),
+});
+
+/**
+ * Quem está em serviço agora e em qual obra, para a engenharia: só isso, sem
+ * horários, posição ou marcações (que seguem em `rh.ponto.read`).
+ */
+export const listInService = obrasEmServicoQuery({
+  args: { date: v.string() },
+  returns: inServiceValidator,
+  handler: async (ctx, { date }) => await listPeopleInService(ctx, date),
 });
 
 /**

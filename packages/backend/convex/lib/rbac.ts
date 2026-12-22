@@ -303,6 +303,8 @@ export const adminMutation = permissionMutation("admin.manage");
 
 // Engenharia: obras (prédio, sistemas, equipamentos, QR codes, relatórios)
 export const obrasQuery = permissionQuery("obras.read");
+/** Quem está em serviço agora e em qual obra; o resto do ponto é `rh.ponto.read`. */
+export const obrasEmServicoQuery = permissionQuery("obras.em_servico");
 export const obrasMutation = permissionMutation("obras.write");
 /** Mutação que quem só lê obras pode chamar (não altera o cadastro; ex.: pedir a busca de endereços do mapa). */
 export const obrasLeituraMutation = permissionMutation("obras.read");

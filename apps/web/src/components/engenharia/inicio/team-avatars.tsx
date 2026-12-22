@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const MAX_SHOWN = 4;
 
-/** A equipe da obra em iniciais; com o ponto à vista, quem está nela agora ganha o contorno verde. */
+/** A equipe da obra em iniciais; para quem vê quem está em serviço, quem está nela agora ganha o contorno verde. */
 export function TeamAvatars({
   team,
   obraId,

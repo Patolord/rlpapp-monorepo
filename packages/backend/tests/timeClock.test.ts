@@ -125,6 +125,32 @@ describe("timeClock: presença", () => {
     expect(board?.people.map((person) => person.name)).toEqual(["Ana"]);
   });
 
+  test("a engenharia vê só quem está em serviço e em qual obra, sem o resto do ponto", async () => {
+    const { t, ana, bruno, projectA } = await seed();
+    const engineer = await withUser(t, { clerkId: "eng", name: "Eng", roles: ["engenheiro"] });
+    const punch = (who: typeof ana, clientPunchId: string) =>
+      who.mutation(api.timeClockPunch.register, {
+        clientPunchId,
+        capturedAt: Date.now(),
+        latitude: OBRA_A.latitude,
+        longitude: OBRA_A.longitude,
+      });
+    const { date } = await punch(ana, "ana-1");
+    // Bruno cumpre o dia inteiro e já saiu; Carla não bateu ponto.
+    for (const label of ["07:00", "12:00", "13:00", "17:00"]) {
+      setClock(label);
+      await punch(bruno, `bruno-${label}`);
+    }
+
+    expect(await engineer.query(api.timeClock.listInService, { date })).toEqual([
+      { userId: await userIdOf(t, "ana"), name: "Ana", projectId: projectA, projectName: "Obra A" },
+    ]);
+    await expect(engineer.query(api.timeClock.getLiveStatus, { date })).rejects.toThrow();
+
+    const buyer = await withUser(t, { clerkId: "buyer", name: "Compras", roles: ["compras"] });
+    await expect(buyer.query(api.timeClock.listInService, { date })).rejects.toThrow();
+  });
+
   test("quem perdeu a permissão continua aparecendo nos dias em que marcou", async () => {
     const { t, hr, ana } = await seed();
     const entry = await ana.mutation(api.timeClockPunch.register, {
