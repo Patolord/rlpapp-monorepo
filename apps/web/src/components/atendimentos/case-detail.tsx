@@ -64,6 +64,10 @@ export function CaseDetail({
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const isOpen = detail.status === "open";
   const order = detail.serviceOrder;
+  // A resolução atual já aparece no topo; as de antes de uma reabertura só existem no histórico.
+  const shownResolution = detail.resolution
+    ? detail.events.find((event) => event.kind === "closed")?._id
+    : undefined;
   const props = { detail, onDone: onChanged, onClose: () => setDialog(null) };
   const orderLabel = order
     ? `${formatServiceOrderNumber(order.number)} · ${SERVICE_ORDER_STATUS_LABELS[order.status]}`
@@ -171,7 +175,7 @@ export function CaseDetail({
                 {event.toUserName ? ` para ${event.toUserName}` : ""} ·{" "}
                 {shortDateTime(event.createdAt)}
               </p>
-              {event.note && event.kind !== "closed" ? (
+              {event.note && event._id !== shownResolution ? (
                 <p className="mt-1 whitespace-pre-wrap text-slate-700">
                   {event.kind === "emailed" ? `Para ${event.note}` : event.note}
                 </p>

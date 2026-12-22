@@ -5,6 +5,7 @@ import {
   adminMutation,
   adminQuery,
   anyPermissionQuery,
+  authedMutation,
   requirePermission,
   requireUser,
 } from "./lib/rbac";
@@ -17,6 +18,7 @@ import {
   listUsers,
   listUsersForPicker,
   reactivateUser,
+  releaseOwnPrivateLine,
   updateUser,
   updateUserLastLogin,
 } from "./model/identity/userAdministration";
@@ -197,6 +199,16 @@ export const update = adminMutation({
 });
 
 // Atualizar último login
+/** O dono desfaz a própria linha particular mesmo sem administrar usuários. */
+export const releasePrivateLine = authedMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    await releaseOwnPrivateLine(ctx, ctx.user);
+    return null;
+  },
+});
+
 export const updateLastLogin = adminMutation({
   args: { id: v.id("users") },
   returns: v.id("users"),

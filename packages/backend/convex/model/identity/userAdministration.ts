@@ -10,6 +10,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { hasRole } from "../../lib/rbac";
 import type { accessRoles } from "../../schema/identity";
 import { accessFields, toUserView } from "./users";
+import { logAudit } from "../../lib/audit";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 
 /** Cadastro de usuários em Configurações → Usuários (e o bootstrap interno). */
@@ -164,6 +165,18 @@ async function lineFields(
     }
   }
   return { whatsappInboxId: inboxId, whatsappInboxPrivate: isPrivate || undefined };
+}
+
+export async function releaseOwnPrivateLine(ctx: MutationCtx, user: Doc<"users">) {
+  if (!user.whatsappInboxPrivate) return;
+  await ctx.db.patch("users", user._id, { whatsappInboxPrivate: undefined });
+  await logAudit(ctx, user, {
+    action: "update",
+    tableName: "users",
+    recordId: user._id,
+    entityLabel: user.name,
+    details: "Linha do WhatsApp deixou de ser particular",
+  });
 }
 
 /**

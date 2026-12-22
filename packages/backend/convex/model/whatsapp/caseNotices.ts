@@ -2,12 +2,13 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { hasPermission } from "../../lib/rbac";
 import { notify, type NotificationInput } from "../notifications/notify";
-import { protocolOf } from "./caseQueries";
+import { canSeeCase, protocolOf } from "./caseQueries";
 
 // Avisos do atendimento. O texto leva o assunto, então só recebe quem ainda
-// tem acesso aos atendimentos.
+// enxerga o atendimento.
 
 const OVERDUE_BATCH = 100;
+const MAX_LINE_USERS = 50;
 
 async function notifyCase(
   ctx: MutationCtx,
@@ -17,7 +18,7 @@ async function notifyCase(
   actorId?: Id<"users">
 ): Promise<number> {
   const user = await ctx.db.get("users", userId);
-  if (!user?.isActive || !hasPermission(user, "atendimentos.read")) return 0;
+  if (!user?.isActive || !hasPermission(user, "atendimentos.read") || !canSeeCase(user, row)) return 0;
   const input: NotificationInput = {
     ...notice,
     body: `${protocolOf(row)} · ${row.subject}`,
@@ -45,7 +46,18 @@ export async function notifyClosed(
   await notifyCase(ctx, row, row.openedByUserId, { kind: "N26", title: "Atendimento encerrado" }, actorId);
 }
 
-/** Uma vez por prazo: ao responsável ou, se ele perdeu o acesso, a quem abriu. */
+/** Quem atende a linha do atendimento agora. */
+async function lineUserIds(ctx: MutationCtx, row: Doc<"whatsappCases">): Promise<Id<"users">[]> {
+  const inboxId = row.chatwootInboxId;
+  if (inboxId === undefined) return [];
+  const users = await ctx.db
+    .query("users")
+    .withIndex("by_whatsappInboxId", (q) => q.eq("whatsappInboxId", inboxId))
+    .take(MAX_LINE_USERS);
+  return users.map((user) => user._id);
+}
+
+/** Uma vez por prazo: ao responsável ou, se ele não o vê mais, a quem atende a linha. */
 export async function notifyOverdueCases(ctx: MutationCtx): Promise<number> {
   const now = Date.now();
   const rows = await ctx.db
@@ -57,7 +69,9 @@ export async function notifyOverdueCases(ctx: MutationCtx): Promise<number> {
   for (const row of rows) {
     const notice = { kind: "N25" as const, title: "Atendimento com prazo vencido" };
     const sent = await notifyCase(ctx, row, row.assigneeId, notice);
-    if (sent === 0) await notifyCase(ctx, row, row.openedByUserId, notice);
+    if (sent === 0) {
+      for (const userId of await lineUserIds(ctx, row)) await notifyCase(ctx, row, userId, notice);
+    }
     await ctx.db.patch("whatsappCases", row._id, { overdueNotifiedAt: now });
   }
   return rows.length;

@@ -22,15 +22,12 @@ export function AtendimentosPage({
   search: AtendimentosSearch;
   onSearchChange: (search: AtendimentosSearch) => void;
 }) {
-  const me = useQuery(api.users.getCurrentUser);
-  const open = useQuery(api.whatsappCases.list, { status: "open" });
+  const mine = useQuery(api.whatsappCases.listMine);
   // Telefone que "Ver conversa" manda procurar na outra aba.
   const [phone, setPhone] = useState<string>();
   const queue = search.aba === "protocolos" || search.atendimento !== undefined;
   const now = Date.now();
-  const overdue = (open?.cases ?? []).filter(
-    (row) => row.assigneeId === me?._id && isCaseOverdue(row, now)
-  ).length;
+  const overdue = (mine?.cases ?? []).filter((row) => isCaseOverdue(row, now)).length;
 
   const tabs = [
     { label: "Conversas", active: !queue, select: () => onSearchChange({}) },

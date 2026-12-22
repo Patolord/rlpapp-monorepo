@@ -40,6 +40,7 @@ beforeEach(() => {
       id: inbox + 100,
       inbox_id: inbox,
       status: "open",
+      created_at: NOW / 1000 - 3600,
       can_reply: canReply,
       waiting_since: 1_700_000_000,
       meta: { sender: { id: 42 + inbox, name: "Maria", phone_number: "+5511985782307" } },
@@ -47,7 +48,9 @@ beforeEach(() => {
     const contact = path.match(/^\/contacts\/(\d+)\/conversations$/);
     if (contact) {
       const first = row(Number(contact[1]) - 42);
-      const later = { ...first, id: first.id + 100, last_activity_at: NOW / 1000 + 60 };
+      const later = {
+        ...first, id: first.id + 100, created_at: NOW / 1000 + 60, last_activity_at: NOW / 1000 + 90,
+      };
       return Response.json({ payload: cameBack ? [first, later] : [first] });
     }
     if (path === "/conversations/216") return Response.json({ ...row(16), id: 216 });
@@ -222,6 +225,72 @@ describe("Atendimentos com protocolo", () => {
     ]);
   });
 
+  test("email não leva a conversa de outro protocolo, nem depois de reabrir", async () => {
+    const { rodrigo } = await team();
+    const close = (caseId: Awaited<ReturnType<typeof openOn>>["caseId"]) =>
+      rodrigo.client.action(api.whatsappCases.close, {
+        caseId, resolution: "Feito", notifyCustomer: false,
+      });
+    const emailed = async (caseId: Awaited<ReturnType<typeof openOn>>["caseId"]) => {
+      posts = [];
+      await rodrigo.client.action(api.whatsappCases.emailConversation, {
+        caseId, recipientId: rodrigo.id,
+      });
+      return posts.map((post) => post.path.split("/")[2]);
+    };
+    const first = await openOn(rodrigo, 116);
+    await close(first.caseId);
+    // O cliente volta em outra conversa, que vira outro pedido.
+    cameBack = true;
+    vi.setSystemTime(NOW + 10 * 60_000);
+    const second = await openOn(rodrigo, 216);
+    expect(await emailed(first.caseId)).toEqual(["116"]);
+    expect(await emailed(second.caseId)).toEqual(["216"]);
+    await close(second.caseId);
+    await rodrigo.client.action(api.whatsappCases.reopen, {
+      caseId: first.caseId, dueAt: NOW + HOUR,
+    });
+    expect(await emailed(first.caseId)).toEqual(["116"]);
+  });
+
+  test("a conversa que levou a reabrir entra no email do atendimento", async () => {
+    const { rodrigo } = await team();
+    const { caseId } = await openOn(rodrigo, 116);
+    await rodrigo.client.action(api.whatsappCases.close, {
+      caseId, resolution: "Feito", notifyCustomer: false,
+    });
+    cameBack = true;
+    vi.setSystemTime(NOW + 10 * 60_000);
+    const send = () =>
+      rodrigo.client.action(api.whatsappCases.emailConversation, { caseId, recipientId: rodrigo.id });
+    await send();
+    expect(posts.map((post) => post.path)).toEqual(["/conversations/116/transcript"]);
+    await rodrigo.client.action(api.whatsappCases.reopen, { caseId, dueAt: NOW + HOUR });
+    posts = [];
+    await send();
+    expect(posts.map((post) => post.path)).toEqual([
+      "/conversations/116/transcript", "/conversations/216/transcript",
+    ]);
+  });
+
+  test("Comigo não depende dos 300 primeiros da fila", async () => {
+    const { t, rodrigo, renata } = await team();
+    const { caseId } = await openOn(rodrigo, 116, { dueAt: NOW + 10 * HOUR });
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get("whatsappCases", caseId))!;
+      for (let number = 2; number <= 302; number += 1) {
+        await ctx.db.insert("whatsappCases", {
+          ...row, number, dueAt: NOW + HOUR, assigneeId: renata.id,
+        });
+      }
+    });
+    const all = await rodrigo.client.query(api.whatsappCases.list, { status: "open" });
+    expect(all.truncated).toBe(true);
+    expect(all.cases.some((row) => row._id === caseId)).toBe(false);
+    const mine = await rodrigo.client.query(api.whatsappCases.listMine, {});
+    expect(mine).toMatchObject({ truncated: false, cases: [{ _id: caseId }] });
+  });
+
   test("prazo vencido avisa uma vez, e de novo só depois de mudar o prazo", async () => {
     const { t, rodrigo } = await team();
     const { caseId } = await openOn(rodrigo, 116);
@@ -309,6 +378,52 @@ describe("Linha particular e contato direto", () => {
     ).rejects.toThrow(/não encontrado/);
     await rodrigo.client.mutation(api.users.update, { id: socio.id, whatsappInboxId: 16 });
     expect(await seen()).toMatchObject({ detail: { _id: caseId }, list: [{ _id: caseId }] });
+  });
+
+  test("quem saiu da linha perde o que abriu e pegou para si, mas não o que recebeu", async () => {
+    const { t, rodrigo, renata, bia } = await team();
+    const own = await openOn(bia, 117);
+    await rodrigo.client.mutation(api.users.update, { id: bia.id, whatsappInboxId: null });
+    await rodrigo.client.mutation(api.users.update, { id: renata.id, whatsappInboxPrivate: true });
+    expect(await bia.client.query(api.whatsappCases.get, { caseId: own.caseId })).toBeNull();
+    expect((await bia.client.query(api.whatsappCases.list, { status: "open" })).cases).toEqual([]);
+    expect((await bia.client.query(api.whatsappCases.listMine, {})).cases).toEqual([]);
+    await expect(
+      bia.client.action(api.whatsappCases.close, {
+        caseId: own.caseId, resolution: "x", notifyCustomer: false,
+      })
+    ).rejects.toThrow(/não encontrado/);
+    // O aviso leva o assunto: vai para quem atende a linha hoje.
+    vi.setSystemTime(NOW + 2 * HOUR);
+    await t.mutation(internal.whatsappCases.notifyOverdue, {});
+    expect(await notices(t)).toMatchObject([{ userId: renata.id, kind: "N25" }]);
+    // Reabrir não devolve o atendimento a quem não o vê mais.
+    await renata.client.action(api.whatsappCases.close, {
+      caseId: own.caseId, resolution: "Feito", notifyCustomer: false,
+    });
+    expect((await notices(t)).filter((row) => row.userId === bia.id)).toEqual([]);
+    await renata.client.action(api.whatsappCases.reopen, {
+      caseId: own.caseId, dueAt: NOW + 5 * HOUR,
+    });
+    expect((await renata.client.query(api.whatsappCases.listMine, {})).cases).toHaveLength(1);
+    // Passar adiante é a escolha de quem atende a linha, também na particular.
+    await renata.client.action(api.whatsappCases.transfer, {
+      caseId: own.caseId, assigneeId: bia.id, note: "Fica com você",
+    });
+    expect((await bia.client.query(api.whatsappCases.listMine, {})).cases).toHaveLength(1);
+  });
+
+  test("dono sem administração desfaz a própria linha particular", async () => {
+    const { rodrigo, renata, bia } = await team();
+    await rodrigo.client.mutation(api.users.update, { id: bia.id, whatsappInboxId: null });
+    await rodrigo.client.mutation(api.users.update, { id: renata.id, whatsappInboxPrivate: true });
+    await bia.client.mutation(api.users.releasePrivateLine, {});
+    const change = () =>
+      rodrigo.client.mutation(api.users.update, { id: bia.id, whatsappInboxId: 17 });
+    await expect(change()).rejects.toThrow(/particular de renata/);
+    await renata.client.mutation(api.users.releasePrivateLine, {});
+    expect(await renata.client.query(api.users.getCurrentUser, {})).toMatchObject({ whatsappInboxId: 17 });
+    await change();
   });
 
   test("linha particular tem uma pessoa só, e só ela desfaz", async () => {

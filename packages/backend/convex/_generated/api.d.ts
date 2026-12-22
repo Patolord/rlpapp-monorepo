@@ -250,6 +250,7 @@ import type * as model_sharepoint_files from "../model/sharepoint/files.js";
 import type * as model_sharepoint_graph from "../model/sharepoint/graph.js";
 import type * as model_sharepoint_libraries from "../model/sharepoint/libraries.js";
 import type * as model_sharepoint_trello from "../model/sharepoint/trello.js";
+import type * as model_whatsapp_caseConversations from "../model/whatsapp/caseConversations.js";
 import type * as model_whatsapp_caseNotices from "../model/whatsapp/caseNotices.js";
 import type * as model_whatsapp_caseQueries from "../model/whatsapp/caseQueries.js";
 import type * as model_whatsapp_cases from "../model/whatsapp/cases.js";
@@ -579,6 +580,7 @@ declare const fullApi: ApiFromModules<{
   "model/sharepoint/graph": typeof model_sharepoint_graph;
   "model/sharepoint/libraries": typeof model_sharepoint_libraries;
   "model/sharepoint/trello": typeof model_sharepoint_trello;
+  "model/whatsapp/caseConversations": typeof model_whatsapp_caseConversations;
   "model/whatsapp/caseNotices": typeof model_whatsapp_caseNotices;
   "model/whatsapp/caseQueries": typeof model_whatsapp_caseQueries;
   "model/whatsapp/cases": typeof model_whatsapp_cases;

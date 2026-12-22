@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 69 módulos, 556 funções públicas.
+// 69 módulos, 558 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -682,6 +682,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "users:list": { kind: "permission", permission: "admin.manage" },
   "users:listForPicker": { kind: "anyPermission", permissions: ["obras.gestao","rh.funcionarios.write"] },
   "users:reactivate": { kind: "permission", permission: "admin.manage" },
+  "users:releasePrivateLine": { kind: "authenticated" },
   "users:remove": { kind: "permission", permission: "admin.manage" },
   "users:update": { kind: "permission", permission: "admin.manage" },
   "users:updateLastLogin": { kind: "permission", permission: "admin.manage" },
@@ -705,6 +706,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "whatsappCases:emailConversation": { kind: "permission", permission: "atendimentos.write" },
   "whatsappCases:get": { kind: "permission", permission: "atendimentos.read" },
   "whatsappCases:list": { kind: "permission", permission: "atendimentos.read" },
+  "whatsappCases:listMine": { kind: "permission", permission: "atendimentos.read" },
   "whatsappCases:ofConversation": { kind: "permission", permission: "atendimentos.read" },
   "whatsappCases:open": { kind: "permission", permission: "atendimentos.write" },
   "whatsappCases:reopen": { kind: "permission", permission: "atendimentos.write" },

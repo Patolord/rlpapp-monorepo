@@ -20,10 +20,12 @@ import {
   getCaseDetail,
   listAssignees,
   listCases,
+  listMyCases,
   loadCase,
   protocolOf,
   requireRecordRecipient,
 } from "./model/whatsapp/caseQueries";
+import { belongsToCase, caseConversationScope } from "./model/whatsapp/caseConversations";
 import {
   closeCase,
   createCaseOrder,
@@ -60,6 +62,13 @@ export const list = atendimentosQuery({
   args: { status: whatsappCaseStatus },
   returns: v.object({ cases: v.array(caseRowValidator), truncated: v.boolean() }),
   handler: async (ctx, args) => await listCases(ctx, ctx.user, args.status),
+});
+
+/** Os que estão com quem pede: a aba "Comigo" e o contador de vencidos. */
+export const listMine = atendimentosQuery({
+  args: {},
+  returns: v.object({ cases: v.array(caseRowValidator), truncated: v.boolean() }),
+  handler: async (ctx) => await listMyCases(ctx, ctx.user),
 });
 
 export const get = atendimentosQuery({
@@ -117,17 +126,32 @@ export const readOfConversation = internalQuery({
 // Mudanças
 // ---------------------------------------------------------------------------
 
+const period = v.object({ from: v.number(), to: v.union(v.number(), v.null()) });
+
 export const target = internalQuery({
   args: { caseId },
   returns: v.union(
-    v.object({ ...threadFields, createdAt: v.number() }),
+    v.object({
+      ...threadFields,
+      conversations: v.object({
+        origin: v.number(),
+        period,
+        otherOrigins: v.array(v.number()),
+        otherPeriods: v.array(period),
+      }),
+    }),
     v.null()
   ),
   handler: async (ctx, args) => {
     const row = await ctx.db.get("whatsappCases", args.caseId);
     if (!row) return null;
-    const { chatwootConversationId, chatwootInboxId, chatwootContactId, createdAt } = row;
-    return { chatwootConversationId, chatwootInboxId, chatwootContactId, createdAt };
+    const { chatwootConversationId, chatwootInboxId, chatwootContactId } = row;
+    return {
+      chatwootConversationId,
+      chatwootInboxId,
+      chatwootContactId,
+      conversations: await caseConversationScope(ctx, row),
+    };
   },
 });
 
@@ -143,18 +167,13 @@ async function lineOf(ctx: ActionCtx, id: Id<"whatsappCases">) {
 
 type Thread = NonNullable<Awaited<ReturnType<typeof lineOf>>["thread"]>;
 
-/**
- * As conversas do atendimento, da mais recente para a mais antiga: a de origem
- * e as que o cliente abriu depois na mesma linha.
- */
-async function conversationsOf(thread: Thread): Promise<ChatwootConversation[]> {
+/** As conversas do contato na linha, da mais recente para a mais antiga. */
+async function lineConversations(thread: Thread): Promise<ChatwootConversation[]> {
   const origin = thread.chatwootConversationId;
   if (thread.chatwootContactId === undefined) return [await getConversation(origin)];
   const all = await listContactConversations(thread.chatwootContactId);
   const rows = all.filter(
-    (row) =>
-      row.inboxId === (thread.chatwootInboxId ?? null) &&
-      (row.id === origin || (row.lastActivityAt ?? 0) >= thread.createdAt)
+    (row) => row.inboxId === (thread.chatwootInboxId ?? null)
   );
   return rows.length > 0 ? rows : [await getConversation(origin)];
 }
@@ -305,7 +324,7 @@ export const close = atendimentosWriteAction({
         throw ruleViolation("Só quem atende a linha pode avisar o cliente. Desmarque o aviso.");
       }
       // O cliente pode ter voltado em outra conversa: a resposta vai na mais recente.
-      conversation = (await conversationsOf(thread))[0];
+      conversation = (await lineConversations(thread))[0];
       if (conversation) requireCanMessage(conversation);
     }
     const protocol: string = await ctx.runMutation(internal.whatsappCases.saveClose, {
@@ -383,7 +402,8 @@ export const saveServiceOrder = internalMutation({
 
 /**
  * Registro interno por email: só para alguém da equipe, nunca um endereço
- * digitado. O Chatwoot manda a conversa inteira, sem as notas internas.
+ * digitado. O Chatwoot manda cada conversa inteira, sem as notas
+ * internas; as de outros protocolos do mesmo contato ficam de fora.
  */
 const MAX_TRANSCRIPTS = 5;
 
@@ -402,7 +422,10 @@ export const emailConversation = atendimentosWriteAction({
       userId: args.recipientId,
     });
     // Um email por conversa, na ordem em que aconteceram.
-    const conversations = (await conversationsOf(thread)).slice(0, MAX_TRANSCRIPTS).reverse();
+    const conversations = (await lineConversations(thread))
+      .filter((row) => belongsToCase(thread.conversations, row))
+      .slice(0, MAX_TRANSCRIPTS)
+      .reverse();
     for (const conversation of conversations) await emailTranscript(conversation.id, email);
     return await ctx.runMutation(internal.whatsappCases.recordDelivery, {
       caseId: args.caseId,

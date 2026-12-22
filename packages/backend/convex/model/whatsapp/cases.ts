@@ -8,7 +8,7 @@ import { hasPermission } from "../../lib/rbac";
 import { isValidTimestamp } from "../kernel/timestamp";
 import { createOrder } from "../serviceOrders/office";
 import { notifyAssignee, notifyClosed } from "./caseNotices";
-import { type CaseThread, openCaseOf, protocolOf } from "./caseQueries";
+import { canSeeCase, type CaseThread, openCaseOf, protocolOf } from "./caseQueries";
 import { findCustomerByPhone, findLinkByConversation } from "./match";
 
 // Atendimento com protocolo: abrir, passar adiante, encerrar e reabrir. Quem
@@ -137,6 +137,7 @@ export async function openCase(
     customerId,
     projectId: link?.projectId,
     assigneeId,
+    assignedByUserId: user._id,
     dueAt,
     openedByUserId: user._id,
     createdAt: now,
@@ -171,6 +172,7 @@ export async function transferCase(
   );
   const next = await patchCase(ctx, row, {
     assigneeId: input.assigneeId,
+    assignedByUserId: user._id,
     overdueNotifiedAt: undefined,
   });
   await recordCaseEvent(ctx, user, next, {
@@ -232,13 +234,16 @@ export async function reopenCase(
   if (current) {
     throw ruleViolation(`Encerre antes o atendimento ${protocolOf(current)} deste contato`);
   }
-  // Se o responsável saiu ou perdeu o acesso, fica com quem reabriu.
+  // Se o responsável saiu, trocou de linha ou perdeu o acesso, fica com quem reabriu.
   const assignee = await ctx.db.get("users", row.assigneeId);
-  const available = assignee?.isActive && hasPermission(assignee, "atendimentos.write");
+  const available =
+    assignee?.isActive &&
+    hasPermission(assignee, "atendimentos.write") &&
+    canSeeCase(assignee, row);
   const next = await patchCase(ctx, row, {
     status: "open",
     dueAt: requireFutureDueAt(dueAt),
-    assigneeId: available ? row.assigneeId : user._id,
+    ...(available ? {} : { assigneeId: user._id, assignedByUserId: user._id }),
     overdueNotifiedAt: undefined,
     closedAt: undefined,
     closedByUserId: undefined,

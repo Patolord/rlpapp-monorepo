@@ -345,7 +345,8 @@ Lilian's); each conversation arrives on one line. Each user attends one line at
 most, `users.whatsappInboxId`, administrators and directors included, and sees
 nothing without one; membership in Chatwoot does not matter. Two people may
 share a line unless `users.whatsappInboxPrivate` ("Linha particular") is set:
-then nobody else can be given it, and only its owner undoes it.
+then nobody else can be given it, and only its owner undoes it (also in Minha
+conta).
 Avoid: "caixa de entrada" in the UI (Chatwoot's word for it).
 
 ### Awaiting reply
@@ -359,8 +360,9 @@ UI: "Atendimento", with its "Protocolo" (`RLP-2026-00123`). Code:
 `whatsappCases` (`status`: `open` / `closed`), history in `whatsappCaseEvents`.
 A customer request someone chose to track from an inbox conversation: subject,
 assignee, deadline and, at the end, a resolution. Conversations never open one
-by themselves. The assignee may not attend the line, so they read the summary,
-not the conversation. It can generate one service order.
+by themselves. Seen by whoever attends the line and by an assignee who received
+it from someone else (`assignedByUserId`), who may not attend the line, so they
+read the summary, not the conversation. It can generate one service order.
 Avoid: ticket; "chamado" (a service order type).
 
 ### Direct contact

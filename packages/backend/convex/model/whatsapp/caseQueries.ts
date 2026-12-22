@@ -58,9 +58,13 @@ export const caseDetailValidator = v.object({
 });
 export type CaseDetail = Infer<typeof caseDetailValidator>;
 
-/** O responsável, quem abriu e quem atende a linha. */
-function canSeeCase(user: Doc<"users">, row: Doc<"whatsappCases">): boolean {
-  if (row.assigneeId === user._id || row.openedByUserId === user._id) return true;
+/**
+ * Quem atende a linha e o responsável que recebeu o atendimento de outra
+ * pessoa. Ter aberto ou pegado para si não basta: quem sai da linha, inclusive
+ * porque ela virou particular, deixa de ver.
+ */
+export function canSeeCase(user: Doc<"users">, row: Doc<"whatsappCases">): boolean {
+  if (row.assigneeId === user._id && row.assignedByUserId !== user._id) return true;
   return scopeAllowsInbox(inboxScope(user), row.chatwootInboxId ?? null);
 }
 
@@ -123,6 +127,27 @@ export async function listCases(
           .query("whatsappCases")
           .withIndex("by_status_and_closedAt", (q) => q.eq("status", "closed"))
           .order("desc");
+  return await visibleRows(ctx, user, source);
+}
+
+/** Em aberto com a pessoa, sem o corte da fila geral, com o prazo mais próximo primeiro. */
+export async function listMyCases(
+  ctx: QueryCtx,
+  user: Doc<"users">
+): Promise<{ cases: CaseRow[]; truncated: boolean }> {
+  const mine = ctx.db
+    .query("whatsappCases")
+    .withIndex("by_assignee_and_status_and_dueAt", (q) =>
+      q.eq("assigneeId", user._id).eq("status", "open")
+    );
+  return await visibleRows(ctx, user, mine);
+}
+
+async function visibleRows(
+  ctx: QueryCtx,
+  user: Doc<"users">,
+  source: AsyncIterable<Doc<"whatsappCases">>
+): Promise<{ cases: CaseRow[]; truncated: boolean }> {
   const names: Names = new Map();
   const cases: CaseRow[] = [];
   for await (const row of source) {
@@ -208,6 +233,11 @@ async function casesOf(ctx: QueryCtx, thread: CaseThread, status: "open" | "clos
     .take(CONTACT_SCAN);
   // O mesmo contato pode ter um pedido em outra linha, que esta não deve mostrar.
   return rows.filter((row) => row.chatwootInboxId === thread.chatwootInboxId);
+}
+
+/** Todos os atendimentos do mesmo contato na linha. */
+export async function threadCases(ctx: QueryCtx, thread: CaseThread) {
+  return [...(await casesOf(ctx, thread, "open")), ...(await casesOf(ctx, thread, "closed"))];
 }
 
 export async function openCaseOf(ctx: QueryCtx, thread: CaseThread) {

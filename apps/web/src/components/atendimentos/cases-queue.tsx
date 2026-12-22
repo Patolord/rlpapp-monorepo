@@ -35,11 +35,10 @@ export function CasesQueue({
   onSelect: (caseId: Id<"whatsappCases"> | null) => void;
   onOpenConversation: (row: CaseRow) => void;
 }) {
-  const me = useQuery(api.users.getCurrentUser);
   const [view, setView] = useState<View>("mine");
-  const result = useQuery(api.whatsappCases.list, {
-    status: view === "closed" ? "closed" : "open",
-  });
+  const mine = useQuery(api.whatsappCases.listMine, view === "mine" ? {} : "skip");
+  const all = useQuery(api.whatsappCases.list, view === "mine" ? "skip" : { status: view });
+  const result = view === "mine" ? mine : all;
   const detail = useQuery(api.whatsappCases.get, selectedId ? { caseId: selectedId } : "skip");
   const listInboxes = useAction(api.whatsapp.listAccountInboxes);
   const [lines, setLines] = useState<{ ids: number[]; sendEnabled: boolean } | null>(null);
@@ -57,10 +56,7 @@ export function CasesQueue({
     };
   }, [listInboxes]);
 
-  const rows =
-    result && me
-      ? result.cases.filter((row) => view !== "mine" || row.assigneeId === me._id)
-      : undefined;
+  const rows = result?.cases;
   const attendsLine =
     detail?.chatwootInboxId != null && lines !== null && lines.ids.includes(detail.chatwootInboxId);
   const notifyBlocked = !attendsLine

@@ -63,6 +63,9 @@ export const whatsappTables = {
     customerId: v.optional(v.id("customers")),
     projectId: v.optional(v.id("projects")),
     assigneeId: v.id("users"),
+    // Quem deixou com o responsável. Só quem recebeu de outra pessoa enxerga o
+    // atendimento de uma linha que não atende.
+    assignedByUserId: v.id("users"),
     dueAt: v.number(),
     // Quando o responsável foi avisado do prazo vencido; mudar prazo ou responsável zera.
     overdueNotifiedAt: v.optional(v.number()),
@@ -76,6 +79,7 @@ export const whatsappTables = {
   })
     .index("by_year_and_number", ["year", "number"])
     .index("by_status_and_dueAt", ["status", "dueAt"])
+    .index("by_assignee_and_status_and_dueAt", ["assigneeId", "status", "dueAt"])
     .index("by_status_and_closedAt", ["status", "closedAt"])
     .index("by_status_and_overdueNotifiedAt_and_dueAt", ["status", "overdueNotifiedAt", "dueAt"])
     .index("by_contact_and_status", ["chatwootContactId", "status"])

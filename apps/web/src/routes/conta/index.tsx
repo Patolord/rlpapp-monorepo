@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { PrivateLineCard } from "@/components/conta/private-line-card";
 import { AuthShell } from "@/components/auth-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AREA_PATHS, AREA_PERMISSIONS, type DepartmentArea } from "@/lib/areas";
@@ -206,6 +207,8 @@ function InicioPage() {
           </Link>
         </div>
       )}
+
+      {currentUser.whatsappInboxPrivate && <PrivateLineCard />}
 
       <section className={`${cardCls} p-6`}>
         <h2 className={eyebrowCls}>Suas áreas no sistema</h2>
