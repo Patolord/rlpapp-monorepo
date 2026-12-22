@@ -10,6 +10,7 @@
     "./usernames": "./src/usernames.ts",
     "./clerkErrors": "./src/clerkErrors.ts",
     "./compras/priceReference": "./src/compras/priceReference.ts",
+    "./compras/purchaseOrders": "./src/compras/purchaseOrders.ts",
     "./engenharia/ducts": "./src/engenharia/ducts.ts",
     "./estoque/captureMatch": "./src/estoque/captureMatch.ts",
     "./engenharia/equipment": "./src/engenharia/equipment.ts",

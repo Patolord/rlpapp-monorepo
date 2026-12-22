@@ -376,7 +376,8 @@ const OBRA_MODULES: {
     | "/engenharia/obras/$obraSlug/documentos"
     | "/engenharia/obras/$obraSlug/servicos";
   match: "exact" | "prefix";
-  permission?: Permission;
+  /** Qualquer uma basta (ver `can`). */
+  permission?: Permission | Permission[];
 }[] = [
   {
     key: "hub",
@@ -416,7 +417,8 @@ const OBRA_MODULES: {
     label: "Compras",
     to: "/engenharia/obras/$obraSlug/compras" as const,
     match: "prefix" as const,
-    permission: "suprimentos.read",
+    // OCs (compras ou contratos) e takeoffs (suprimentos).
+    permission: ["compras.read", "contratos.read", "suprimentos.read"],
   },
   {
     key: "estoque",
@@ -446,7 +448,7 @@ function ObraModuleNav({ obraSlug }: { obraSlug: string }) {
   const currentUser = useQuery(api.users.getCurrentUser);
   const base = `/engenharia/obras/${obraSlug}`;
   const modules = OBRA_MODULES.filter(
-    (mod) => !mod.permission || can(currentUser, mod.permission)
+    (mod) => !mod.permission || can(currentUser, ...[mod.permission].flat())
   );
 
   function isActive(mod: (typeof modules)[number]) {

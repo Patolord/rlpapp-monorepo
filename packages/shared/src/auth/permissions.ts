@@ -126,6 +126,7 @@ export const PERMISSIONS = [
   // Compras e suprimentos
   "suprimentos.read",
   "compras.read",
+  "compras.write",
   "materiais.write",
   "fornecedores.write",
   "precos.write",
@@ -192,6 +193,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "cadastros.write": "Editar clientes e empreiteiros",
   "suprimentos.read": "Ver catálogo de suprimentos",
   "compras.read": "Área de Compras",
+  "compras.write": "Emitir ordens de compra",
   "materiais.write": "Editar materiais",
   "fornecedores.write": "Editar fornecedores",
   "precos.write": "Registrar e revisar preços",
@@ -254,7 +256,10 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "cadastros.read": "Clientes e empreiteiros (Backoffice).",
   "cadastros.write": "Criar e editar clientes, empreiteiros e contatos.",
   "suprimentos.read": "Materiais, fornecedores, preços e takeoffs (leitura).",
-  "compras.read": "Painel de Compras e fila de revisão de preços.",
+  "compras.read":
+    "Painel de Compras, fila de revisão de preços e as ordens de compra (OCs) de todas as obras.",
+  "compras.write":
+    "Emitir, editar, autorizar e dar baixa em ordens de compra (OCs) e anexar o PDF da OC.",
   "materiais.write":
     "Cadastrar, editar e mesclar materiais; políticas de reposição.",
   "fornecedores.write": "Cadastrar e editar fornecedores e o que oferecem.",
@@ -355,6 +360,7 @@ export const PERMISSION_GROUPS: readonly {
     permissions: [
       "suprimentos.read",
       "compras.read",
+      "compras.write",
       "materiais.write",
       "fornecedores.write",
       "precos.write",
@@ -434,6 +440,7 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "assistente.use": ["obras.write"],
   "cadastros.write": ["cadastros.read"],
   "compras.read": ["suprimentos.read"],
+  "compras.write": ["compras.read"],
   "materiais.write": ["suprimentos.read"],
   "fornecedores.write": ["suprimentos.read"],
   "precos.write": ["compras.read"],
@@ -515,6 +522,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   compras: [
     "suprimentos.read",
     "compras.read",
+    "compras.write",
     "materiais.write",
     "fornecedores.write",
     "precos.write",
@@ -576,6 +584,7 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "cadastros.write": "Seu usuário não pode editar clientes e empreiteiros",
   "suprimentos.read": "Acesso restrito à engenharia ou compras",
   "compras.read": "Acesso restrito à área de compras",
+  "compras.write": "Seu usuário não pode emitir ou editar ordens de compra",
   "materiais.write": "Seu usuário não pode editar materiais",
   "fornecedores.write": "Seu usuário não pode editar fornecedores",
   "precos.write": "Seu usuário não pode registrar ou revisar preços",
