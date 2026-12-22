@@ -147,6 +147,10 @@ export const contractsTables = {
     // Número do contrato no documento assinado (ex.: "397/26").
     contractNumber: v.optional(v.string()),
     valueCents: v.number(),
+    // Quanto do valor é material e quanto é mão de obra (proposta PRC). O de
+    // material é o teto das compras da obra (`purchaseOrders:projectSummary`).
+    materialsValueCents: v.optional(v.number()),
+    laborValueCents: v.optional(v.number()),
     // Retenção contratual, em % de cada medição (ex.: 5 para 5%).
     retentionPercent: v.optional(v.number()),
     notes: v.optional(v.string()),

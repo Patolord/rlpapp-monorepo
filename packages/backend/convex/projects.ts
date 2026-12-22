@@ -19,6 +19,7 @@ import {
   setProjectPortalUsers,
   setProjectTechnicians,
   updateProject,
+  upsertProjectByLegacyNumber,
 } from "./model/engineering/projectMutations";
 import { createProjectWithOptionalContract } from "./model/contracts/projectContracts";
 import {
@@ -141,10 +142,56 @@ export const create = obrasGestaoMutation({
     endDate: v.optional(v.number()),
     /** Observações livres da obra. */
     notes: v.optional(v.string()),
+    /** Proposta comercial (PRC) que originou a obra, ex.: "26.37475APRC". */
+    prcNumber: v.optional(v.string()),
+    /** Abertura da obra no sistema legado (ms). */
+    openedAt: v.optional(v.number()),
+    /** Pasta da obra no SharePoint: link (https://….sharepoint.com/…) e id do item. */
+    sharePointFolderUrl: v.optional(v.string()),
+    sharePointFolderItemId: v.optional(v.string()),
   },
   returns: v.id("projects"),
   handler: async (ctx, args) => {
     return await createProject(ctx, ctx.user, args);
+  },
+});
+
+/**
+ * Cria a obra deste número (ex.: 1825) ou, se já existe, aplica os campos
+ * informados (os omitidos ficam como estão). Para cargas do sistema legado:
+ * repetir a chamada não duplica, e o cliente é opcional (a obra pode entrar
+ * antes de o cliente estar cadastrado). Criar exige `name`.
+ */
+export const upsertByLegacyNumber = obrasGestaoMutation({
+  args: {
+    legacyNumber: v.number(),
+    name: v.optional(v.string()),
+    customerId: v.optional(v.id("customers")),
+    client: v.optional(v.string()),
+    address: v.optional(v.string()),
+    status: v.optional(
+      v.union(
+        v.literal("planning"),
+        v.literal("in_progress"),
+        v.literal("completed"),
+        v.literal("paused")
+      )
+    ),
+    responsibleId: v.optional(v.id("users")),
+    startDate: v.optional(v.number()),
+    endDate: v.optional(v.number()),
+    notes: v.optional(v.string()),
+    /** Proposta comercial (PRC) que originou a obra, ex.: "26.37475APRC". */
+    prcNumber: v.optional(v.string()),
+    /** Abertura da obra no sistema legado (ms). */
+    openedAt: v.optional(v.number()),
+    /** Pasta da obra no SharePoint: link (https://….sharepoint.com/…) e id do item. */
+    sharePointFolderUrl: v.optional(v.string()),
+    sharePointFolderItemId: v.optional(v.string()),
+  },
+  returns: v.object({ projectId: v.id("projects"), created: v.boolean() }),
+  handler: async (ctx, args) => {
+    return await upsertProjectByLegacyNumber(ctx, ctx.user, args);
   },
 });
 
@@ -178,6 +225,13 @@ export const update = obrasMutation({
     startDate: v.optional(v.union(v.number(), v.null())),
     endDate: v.optional(v.union(v.number(), v.null())),
     notes: v.optional(v.union(v.string(), v.null())),
+    /** Proposta comercial (PRC) que originou a obra, ex.: "26.37475APRC". */
+    prcNumber: v.optional(v.union(v.string(), v.null())),
+    /** Abertura da obra no sistema legado (ms). */
+    openedAt: v.optional(v.union(v.number(), v.null())),
+    /** Pasta da obra no SharePoint: link (https://….sharepoint.com/…) e id do item. */
+    sharePointFolderUrl: v.optional(v.union(v.string(), v.null())),
+    sharePointFolderItemId: v.optional(v.union(v.string(), v.null())),
   },
   returns: v.id("projects"),
   handler: async (ctx, args) => {

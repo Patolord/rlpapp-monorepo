@@ -121,7 +121,9 @@ automation can repeat a load without duplicating: it creates the record or, if
 the pair exists, updates it. `projectDocuments:upsert` is the exception: it
 creates or returns the existing document unchanged (the new PDF is discarded);
 its metadata changes go through `projectDocuments:update`. Records entered by
-hand have none.
+hand have none. Purchase orders also carry the pair ("CO" + the number), but
+there it is informative and not unique: an order number repeats across
+projects, so a purchase order is keyed by number + project instead.
 Avoid: external key, import id.
 
 ## Notifications
@@ -149,7 +151,12 @@ UI: "Obra". Code: `projects` (`projectId`; URL segment `obraSlug`).
 A construction project delivered for a customer. Statuses: `planning`
 ("Planejamento"), `in_progress` ("Em andamento"), `completed` ("Concluída"),
 `paused` ("Pausada"), `archived` ("Arquivada"). `notes` ("Observações") is
-free text about the project.
+free text about the project. `legacyNumber` ("Número da obra", e.g. 1779) is
+the number in the legacy system, unique; `prcNumber` the commercial proposal
+(PRC) it came from, `openedAt` when it was opened there, and
+`sharePointFolderUrl`/`sharePointFolderItemId` its folder in SharePoint.
+`projects:upsertByLegacyNumber` loads projects by that number, customer
+optional.
 Avoid: job, site, building (for the record).
 
 ### Geofence
@@ -345,7 +352,10 @@ cliente") or `contractor_hire` ("Contratação de empreiteiro"); `kind`: `base`
 An agreement either to sell services to a customer or to hire a contractor.
 Its value is the sum of its service items. `contractNumber` ("Número do
 contrato") is the number on the signed document; `retentionPercent`
-("Retenção") the share of each medição the customer withholds.
+("Retenção") the share of each medição the customer withholds;
+`materialsValueCents` ("Material") and `laborValueCents` ("Mão de obra") split
+the value as the proposal does, and the material part of a project's sales
+contracts is the ceiling for its purchase orders.
 
 ### Service item
 UI: "Itens de serviço". Code: `contractServiceItems`.
@@ -410,6 +420,29 @@ The prices one supplier sent at once, with payment terms, freight and
 validity. Proposals of the same week form the round that the quote map
 compares supplier by material.
 Avoid: quote (alone), budget.
+
+### Purchase order
+UI: "Ordem de compra", "OC"; the project tab "Compras" and Compras → "Ordens de
+compra". Code: `purchaseOrders` (`number` like "26.37838CO", `status`:
+`draft` ("Rascunho"), `awaiting_authorization` ("Aguardando autorização"),
+`authorized` ("Autorizada"), `delivered` ("Entregue"), `invoiced`
+("Faturada"), `cancelled` ("Cancelada"); `billing`: `direct` ("Faturamento
+direto", the supplier bills the customer) or `rlp`; `deliveryLocation`:
+`obra`, `rlp`, `oficina`; `supersedesId` for a reissued order). Labels in
+`@rlpapp/shared/compras/purchaseOrders`.
+An order RLP placed with a supplier for one project: amount, dates of issue,
+authorization, expected and actual delivery, the supplier's invoice ("NF") and
+the order PDF. The number ("AA.NNNNNCO", two digits of the year of issue and a
+sequence that runs across years) can repeat across projects, so an order is
+identified by number + project (`purchaseOrders:upsert`, `bulkUpsert`). From
+01/01/2027 every order is born in the app; the purchasing spreadsheet becomes
+read-only and only orders issued before that date can be bulk loaded.
+Authorizing an order ("Autorizar") needs `compras.autorizar` on top of `compras.write`
+(by default only the director role; anyone else by an individual grant);
+orders issued before that date load already authorized without it.
+Every Monday at 08:00 the weekly check ("Conferência das OCs", `purchaseOrders:reconciliation`) goes as a notification to whoever has `compras.write`, only when something needs action.
+Avoid: pedido (alone: a material request is "Pedido de material"), quote
+proposal (orders were stored as proposals before this table existed).
 
 ### Material import row
 UI: not shown. Code: `materialImportRows`.

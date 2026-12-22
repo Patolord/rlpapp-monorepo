@@ -47,6 +47,29 @@ export const AREA_PERMISSIONS: Record<DepartmentArea, Permission[]> = {
   atendimentos: ["atendimentos.read"],
 };
 
+/**
+ * Páginas de uma área que abrem também com outras permissões (qualquer uma),
+ * para quem não abre a área inteira; a página e as subpáginas dela. Espelha o
+ * backend: as OCs se leem com compras.read ou contratos.read
+ * (`ordensCompraQuery`), então Compras → Ordens de compra abre para quem vê
+ * contratos sem ter a área de Compras. A sidebar mostra a esse usuário só
+ * estas páginas do grupo.
+ */
+export const PAGE_PERMISSIONS: Readonly<Record<string, readonly Permission[]>> = {
+  "/compras/ordens": ["compras.read", "contratos.read"],
+};
+
+/** A página abre para o usuário por `PAGE_PERMISSIONS`, fora da permissão da área? */
+export function canOpenPage(
+  user: { permissions: readonly Permission[] } | null | undefined,
+  path: string
+): boolean {
+  return Object.entries(PAGE_PERMISSIONS).some(
+    ([page, permissions]) =>
+      (path === page || path.startsWith(`${page}/`)) && can(user, ...permissions)
+  );
+}
+
 /** Caminho de entrada de cada área (a primeira página dela). */
 export const AREA_PATHS: Record<DepartmentArea, string> = {
   engenharia: "/engenharia",

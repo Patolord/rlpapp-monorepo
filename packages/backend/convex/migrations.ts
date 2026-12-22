@@ -11,6 +11,10 @@ import type { Id } from "./_generated/dataModel";
 import { planSeedLaborPrices } from "./model/procurement/seedLaborPrices";
 import { rolesFromLegacy } from "@rlpapp/shared/auth/permissions";
 import { normalizeText } from "./model/kernel/text";
+import {
+  migrateQuoteProposalsToPurchaseOrders as migrateQuoteProposalsToOrders,
+  migrationItemValidator,
+} from "./model/procurement/purchaseOrderMigration";
 import { components } from "./_generated/api";
 import { mutatePonto } from "./model/hr/ponto";
 
@@ -1083,5 +1087,44 @@ export const backfillPunchAfdHashes = internalMutation({
       });
     }
     return result;
+  },
+});
+
+/**
+ * Uso único: as OCs que foram gravadas como propostas de fornecedor
+ * (`quoteProposals` com um preço "vb") viram ordens de compra
+ * (`purchaseOrders`). Simula por padrão; rode primeiro com `dryRun` e confira
+ * o relatório (número, valor, NF, datas lidas das observações). Com
+ * `dryRun: false` lança as OCs (upsert por número + obra: pode repetir) e, com
+ * `deleteSource: true`, apaga a proposta e o preço "vb" de cada OC lançada.
+ * Só propostas cujas linhas são todas "vb" (sem material) viram OC: uma
+ * proposta com preços de material fica no histórico de preços.
+ *
+ * Lê 100 propostas por chamada: enquanto `isDone` vier false, chame de novo
+ * com `cursor` = `continueCursor` (com os mesmos `dryRun` e `deleteSource`).
+ *
+ *   npx convex run --prod migrations:migrateQuoteProposalsToPurchaseOrders \
+ *     '{"legacyNumber":1779}' --identity '{"subject":"<clerkId de um admin>"}'
+ */
+export const migrateQuoteProposalsToPurchaseOrders = adminMutation({
+  args: {
+    legacyNumber: v.number(),
+    dryRun: v.optional(v.boolean()),
+    deleteSource: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.object({
+    projectId: v.id("projects"),
+    items: v.array(migrationItemValidator),
+    continueCursor: v.string(),
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    return await migrateQuoteProposalsToOrders(ctx, ctx.user, {
+      legacyNumber: args.legacyNumber,
+      dryRun: args.dryRun ?? true,
+      deleteSource: args.deleteSource ?? false,
+      cursor: args.cursor ?? null,
+    });
   },
 });

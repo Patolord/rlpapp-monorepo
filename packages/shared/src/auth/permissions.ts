@@ -128,6 +128,8 @@ export const PERMISSIONS = [
   // Compras e suprimentos
   "suprimentos.read",
   "compras.read",
+  "compras.write",
+  "compras.autorizar",
   "materiais.write",
   "fornecedores.write",
   "precos.write",
@@ -198,6 +200,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "cadastros.write": "Editar clientes e empreiteiros",
   "suprimentos.read": "Ver catálogo de suprimentos",
   "compras.read": "Área de Compras",
+  "compras.write": "Emitir ordens de compra",
+  "compras.autorizar": "Autorizar ordens de compra",
   "materiais.write": "Editar materiais",
   "fornecedores.write": "Editar fornecedores",
   "precos.write": "Registrar e revisar preços",
@@ -265,7 +269,12 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "cadastros.read": "Clientes e empreiteiros (Backoffice).",
   "cadastros.write": "Criar e editar clientes, empreiteiros e contatos.",
   "suprimentos.read": "Materiais, fornecedores, preços e takeoffs (leitura).",
-  "compras.read": "Painel de Compras e fila de revisão de preços.",
+  "compras.read":
+    "Painel de Compras, fila de revisão de preços e as ordens de compra (OCs) de todas as obras.",
+  "compras.write":
+    "Emitir, editar e dar baixa em ordens de compra (OCs) e anexar o PDF da OC.",
+  "compras.autorizar":
+    "Autorizar ordens de compra (OCs): passar a OC para Autorizada e registrar quem autorizou.",
   "materiais.write":
     "Cadastrar, editar e mesclar materiais; políticas de reposição.",
   "fornecedores.write": "Cadastrar e editar fornecedores e o que oferecem.",
@@ -368,6 +377,8 @@ export const PERMISSION_GROUPS: readonly {
     permissions: [
       "suprimentos.read",
       "compras.read",
+      "compras.write",
+      "compras.autorizar",
       "materiais.write",
       "fornecedores.write",
       "precos.write",
@@ -449,6 +460,8 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "assistente.use": ["obras.write"],
   "cadastros.write": ["cadastros.read"],
   "compras.read": ["suprimentos.read"],
+  "compras.write": ["compras.read"],
+  "compras.autorizar": ["compras.write"],
   "materiais.write": ["suprimentos.read"],
   "fornecedores.write": ["suprimentos.read"],
   "precos.write": ["compras.read"],
@@ -519,19 +532,33 @@ export const PERSONAL_PERMISSIONS: readonly Permission[] = [
   "ponto.localizacao",
 ];
 
-/** Tudo o que diretoria e administração recebem: o catálogo menos os deveres pessoais. */
+/** Tudo o que a diretoria recebe: o catálogo menos os deveres pessoais. */
 const ALL_ACCESS: readonly Permission[] = PERMISSIONS.filter(
   (permission) => !PERSONAL_PERMISSIONS.includes(permission)
 );
 
+/**
+ * Decisões que são da diretoria: a administração cuida do sistema, mas não
+ * aprova compra. Outro usuário só as recebe por ajuste individual.
+ */
+export const DIRECTOR_ONLY_PERMISSIONS: readonly Permission[] = ["compras.autorizar"];
+
+/** O que a administração recebe: o da diretoria menos as decisões da diretoria. */
+const ADMIN_ACCESS: readonly Permission[] = ALL_ACCESS.filter(
+  (permission) => !DIRECTOR_ONLY_PERMISSIONS.includes(permission)
+);
+
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   director: ALL_ACCESS,
-  admin: ALL_ACCESS,
+  admin: ADMIN_ACCESS,
   engenheiro: ENGINEERING,
   engenharia: ENGINEERING,
+  // Compras emite a OC, mas não a autoriza: "compras.autorizar" vem da
+  // diretoria ou de ajuste individual (quem emite não aprova a própria compra).
   compras: [
     "suprimentos.read",
     "compras.read",
+    "compras.write",
     "materiais.write",
     "fornecedores.write",
     "precos.write",
@@ -596,6 +623,8 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "cadastros.write": "Seu usuário não pode editar clientes e empreiteiros",
   "suprimentos.read": "Acesso restrito à engenharia ou compras",
   "compras.read": "Acesso restrito à área de compras",
+  "compras.write": "Seu usuário não pode emitir ou editar ordens de compra",
+  "compras.autorizar": "Seu usuário não pode autorizar ordens de compra",
   "materiais.write": "Seu usuário não pode editar materiais",
   "fornecedores.write": "Seu usuário não pode editar fornecedores",
   "precos.write": "Seu usuário não pode registrar ou revisar preços",

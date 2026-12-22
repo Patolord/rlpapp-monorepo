@@ -33,6 +33,10 @@ export type CreateContractInput = ExternalRefInput & {
   contractorId?: Id<"contractors"> | null;
   contractNumber?: string;
   retentionPercent?: number;
+  /** Parte do valor que é material (teto das compras da obra), em centavos. */
+  materialsValueCents?: number;
+  /** Parte do valor que é mão de obra, em centavos. */
+  laborValueCents?: number;
   notes?: string;
   signedAt?: number;
   serviceItems: ContractServiceItemInput[];
@@ -49,6 +53,8 @@ export type UpdateContractInput = ExternalRefInput & {
   contractorId?: Id<"contractors"> | null;
   contractNumber?: string | null;
   retentionPercent?: number | null;
+  materialsValueCents?: number | null;
+  laborValueCents?: number | null;
   notes?: string;
   signedAt?: number | null;
   serviceItems?: ContractServiceItemInput[];
@@ -57,6 +63,13 @@ export type UpdateContractInput = ExternalRefInput & {
 function normalizeRetentionPercent(value: number): number {
   if (!Number.isFinite(value) || value < 0 || value > 100) {
     throw ruleViolation("A retenção deve ser um percentual entre 0 e 100");
+  }
+  return value;
+}
+
+function normalizeSplitCents(value: number, label: string): number {
+  if (!Number.isInteger(value) || value < 0) {
+    throw ruleViolation(`${label} deve ser um número inteiro de centavos, zero ou mais`);
   }
   return value;
 }
@@ -160,6 +173,14 @@ export async function createContract(
       args.retentionPercent === undefined
         ? undefined
         : normalizeRetentionPercent(args.retentionPercent),
+    materialsValueCents:
+      args.materialsValueCents === undefined
+        ? undefined
+        : normalizeSplitCents(args.materialsValueCents, "O valor de material"),
+    laborValueCents:
+      args.laborValueCents === undefined
+        ? undefined
+        : normalizeSplitCents(args.laborValueCents, "O valor de mão de obra"),
     notes: args.notes?.trim() || undefined,
     signedAt: args.signedAt,
     ...externalRef,
@@ -273,6 +294,18 @@ export async function updateContract(
       args.retentionPercent === null
         ? undefined
         : normalizeRetentionPercent(args.retentionPercent);
+  }
+  if (args.materialsValueCents !== undefined) {
+    patch.materialsValueCents =
+      args.materialsValueCents === null
+        ? undefined
+        : normalizeSplitCents(args.materialsValueCents, "O valor de material");
+  }
+  if (args.laborValueCents !== undefined) {
+    patch.laborValueCents =
+      args.laborValueCents === null
+        ? undefined
+        : normalizeSplitCents(args.laborValueCents, "O valor de mão de obra");
   }
   if (args.notes !== undefined) patch.notes = args.notes.trim() || undefined;
   if (args.signedAt !== undefined) patch.signedAt = args.signedAt ?? undefined;

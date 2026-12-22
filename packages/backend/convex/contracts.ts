@@ -93,6 +93,10 @@ const contractFieldArgs = {
   contractNumber: v.optional(v.string()),
   /** Retenção contratual em % de cada medição (0 a 100). */
   retentionPercent: v.optional(v.number()),
+  /** Parte do valor que é material (teto das compras da obra), em centavos. */
+  materialsValueCents: v.optional(v.number()),
+  /** Parte do valor que é mão de obra, em centavos. */
+  laborValueCents: v.optional(v.number()),
   notes: v.optional(v.string()),
   signedAt: v.optional(v.number()),
   serviceItems: v.array(contractServiceItemInputValidator),
@@ -109,7 +113,9 @@ export const create = contratosMutation({
 /**
  * Cria ou atualiza o contrato desta referência externa (`externalSource` +
  * `externalId`, ex.: "PRC" + "26.37475APRC"). Para automações: repetir a
- * chamada não duplica o contrato.
+ * chamada não duplica o contrato. Informe `materialsValueCents` e
+ * `laborValueCents` da proposta: o de material é o teto das compras da obra
+ * (`purchaseOrders:projectSummary`).
  */
 export const upsert = contratosMutation({
   args: { ...contractFieldArgs, ...requiredExternalRefArgs },
@@ -131,6 +137,8 @@ export const update = contratosMutation({
     contractorId: v.optional(v.union(v.id("contractors"), v.null())),
     contractNumber: v.optional(v.union(v.string(), v.null())),
     retentionPercent: v.optional(v.union(v.number(), v.null())),
+    materialsValueCents: v.optional(v.union(v.number(), v.null())),
+    laborValueCents: v.optional(v.union(v.number(), v.null())),
     notes: v.optional(v.string()),
     signedAt: v.optional(v.union(v.number(), v.null())),
     serviceItems: v.optional(v.array(contractServiceItemInputValidator)),

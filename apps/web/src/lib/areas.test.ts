@@ -1,4 +1,5 @@
 import {
+  can,
   getPermissions,
   isStaff,
   resolveHomeArea,
@@ -7,7 +8,13 @@ import {
 } from "@rlpapp/shared/auth/permissions";
 import { describe, expect, test } from "vitest";
 
-import { UNIVERSAL_HOME_PATH, resolveHomePath, type HomeUser } from "./areas";
+import {
+  AREA_PERMISSIONS,
+  UNIVERSAL_HOME_PATH,
+  canOpenPage,
+  resolveHomePath,
+  type HomeUser,
+} from "./areas";
 
 /** Usuário como `users.getCurrentUser` devolve (só o que a navegação lê). */
 function user(roles: Role[], permissionGrants: Permission[] = []): HomeUser {
@@ -51,5 +58,23 @@ describe("resolveHomePath", () => {
 
   test("cliente vai para o portal", () => {
     expect(resolveHomePath(user(["client"]))).toBe("/portal");
+  });
+});
+
+describe("canOpenPage", () => {
+  test("Ordens de compra abre para quem vê contratos, sem abrir o resto de Compras", () => {
+    const engineer = user(["engenharia"]);
+    expect(can(engineer, ...AREA_PERMISSIONS.compras)).toBe(false);
+    expect(canOpenPage(engineer, "/compras/ordens")).toBe(true);
+    expect(canOpenPage(engineer, "/compras/ordens/")).toBe(true);
+    expect(canOpenPage(engineer, "/compras")).toBe(false);
+    expect(canOpenPage(engineer, "/compras/materiais")).toBe(false);
+    expect(canOpenPage(engineer, "/compras/ordens-antigas")).toBe(false);
+  });
+
+  test("compras abre; quem não lê OCs, não", () => {
+    expect(canOpenPage(user(["compras"]), "/compras/ordens")).toBe(true);
+    expect(canOpenPage(user(["estoque"]), "/compras/ordens")).toBe(false);
+    expect(canOpenPage(null, "/compras/ordens")).toBe(false);
   });
 });

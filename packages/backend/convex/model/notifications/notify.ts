@@ -2,7 +2,7 @@ import type { Infer } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { hasRole, isAdmin, type Role } from "../../lib/rbac";
+import { hasPermission, hasRole, isAdmin, type Permission, type Role } from "../../lib/rbac";
 import type { notificationCategory } from "../../schema/notifications";
 
 // ---------------------------------------------------------------------------
@@ -39,7 +39,9 @@ export type NotificationKind =
   // Ordem de serviço: designada ou cancelada (N20), mensagem (N21), pendência (N22).
   | "N20"
   | "N21"
-  | "N22";
+  | "N22"
+  // Compras: conferência semanal das ordens de compra (segunda de manhã).
+  | "N23";
 
 /** Destinos que o app sabe abrir (A3 §5). */
 export type NotificationTarget =
@@ -56,7 +58,9 @@ export type NotificationTarget =
   | "estoque_repor"
   | "medicao"
   | "ponto"
-  | "ordem_servico";
+  | "ordem_servico"
+  // Só no web: Compras → Ordens de compra (`params.fila` = a fila da tela).
+  | "ordens_compra";
 
 export type NotificationInput = {
   kind: NotificationKind;
@@ -162,6 +166,18 @@ export async function activeUsersWithRole(
 ): Promise<Id<"users">[]> {
   const users = await activeUsers(ctx);
   return users.filter((u) => roles.some((role) => hasRole(u, role))).map((u) => u._id);
+}
+
+/**
+ * Usuários ativos com a permissão efetiva: a dos acessos, com os ajustes
+ * individuais (concedidas e retiradas) já aplicados.
+ */
+export async function activeUsersWithPermission(
+  ctx: QueryCtx,
+  permission: Permission
+): Promise<Id<"users">[]> {
+  const users = await activeUsers(ctx);
+  return users.filter((u) => hasPermission(u, permission)).map((u) => u._id);
 }
 
 /** Diretoria e administradores ativos. */

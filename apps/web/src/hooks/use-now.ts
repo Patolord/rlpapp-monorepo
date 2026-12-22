@@ -3,15 +3,27 @@ import { useEffect, useState } from "react";
 import { minuteCutoff } from "@/lib/quote-weeks";
 
 /**
- * O `now` das consultas de histórico de preços, atualizado a cada minuto: um
- * preço lançado agora, por qualquer pessoa, entra sem recarregar a página, e
- * um com horário futuro só entra quando a hora dele chega.
+ * O `now` das consultas de histórico de preços e das telas de OC, atualizado a
+ * cada minuto e quando a aba volta ao primeiro plano (o navegador segura os
+ * timers da aba em segundo plano): um preço lançado agora, por qualquer pessoa,
+ * entra sem recarregar a página, um com horário futuro só entra quando a hora
+ * dele chega, e a OC que passou do prazo aparece atrasada.
  */
 export function useNow(): number {
   const [now, setNow] = useState(() => minuteCutoff(Date.now()));
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(minuteCutoff(Date.now())), 60 * 1000);
-    return () => window.clearInterval(timer);
+    const refresh = () => setNow(minuteCutoff(Date.now()));
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const timer = window.setInterval(refresh, 60 * 1000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
   return now;
 }

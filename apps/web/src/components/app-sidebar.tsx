@@ -11,6 +11,7 @@ import {
 import {
   AREA_PERMISSIONS,
   UNIVERSAL_HOME_PATH,
+  canOpenPage,
   resolveHomePath,
   type DepartmentArea,
 } from "@/lib/areas";
@@ -27,6 +28,7 @@ import {
   Map as MapIcon,
   Package,
   Receipt,
+  ReceiptText,
   Scale,
   ShoppingCart,
   Truck,
@@ -128,6 +130,7 @@ function getNavGroups(): NavGroup[] {
       label: "Compras",
       items: [
         { to: "/compras", label: "Painel", icon: ShoppingCart, exact: true },
+        { to: "/compras/ordens", label: "Ordens de compra", icon: ReceiptText },
         { to: "/compras/materiais", label: "Materiais", icon: Package },
         { to: "/compras/fornecedores", label: "Fornecedores", icon: Truck },
         { to: "/compras/takeoffs", label: "Takeoffs", icon: ClipboardList },
@@ -273,23 +276,30 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     return currentPath === to || currentPath.startsWith(to + "/");
   }
 
-  // Cada grupo abre com as mesmas permissões que o RoleAreaGate da área exige.
-  // Itens de uma funcionalidade específica somem para quem não a tem.
+  // Cada grupo abre com as mesmas permissões que o RoleAreaGate da área exige;
+  // quem não abre a área vê só as páginas dela que abrem com outras permissões
+  // (PAGE_PERMISSIONS). Itens de uma funcionalidade específica somem para quem
+  // não a tem.
   const navGroups = getNavGroups()
-    .filter((group) => {
+    .map((group) => {
       // Área pessoal: todo usuário logado (tokens de agente só para a equipe).
-      if (group.key === "conta") return currentUser != null;
       const permissions = AREA_PERMISSIONS[group.key as DepartmentArea];
-      return permissions ? can(currentUser, ...permissions) : false;
+      const areaOpen =
+        group.key === "conta"
+          ? currentUser != null
+          : permissions
+            ? can(currentUser, ...permissions)
+            : false;
+      return {
+        ...group,
+        items: group.items.filter(
+          (item) =>
+            (areaOpen || canOpenPage(currentUser, item.to)) &&
+            (!item.permission || can(currentUser, item.permission)) &&
+            (!item.staffOnly || (currentUser?.isStaff ?? false))
+        ),
+      };
     })
-    .map((group) => ({
-      ...group,
-      items: group.items.filter(
-        (item) =>
-          (!item.permission || can(currentUser, item.permission)) &&
-          (!item.staffOnly || (currentUser?.isStaff ?? false))
-      ),
-    }))
     .filter((group) => group.items.length > 0);
 
   return (
