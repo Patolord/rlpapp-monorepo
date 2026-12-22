@@ -50,6 +50,7 @@ type EditFormData = {
   phone: string;
   roles: Role[];
   whatsappInboxId: number | null;
+  whatsappInboxPrivate: boolean;
   overrides: PermissionOverrides;
 };
 
@@ -100,6 +101,7 @@ function EditUserForm({
     phone: user.phone ?? "",
     roles: user.roles,
     whatsappInboxId: user.whatsappInboxId ?? null,
+    whatsappInboxPrivate: user.whatsappInboxPrivate ?? false,
     overrides: {
       permissionGrants: user.permissionGrants,
       permissionDenials: user.permissionDenials,
@@ -112,8 +114,10 @@ function EditUserForm({
     setForm((f) => ({ ...f, ...patch }));
 
   const inboxChanged = form.whatsappInboxId !== (user.whatsappInboxId ?? null);
+  const inboxPrivateChanged = form.whatsappInboxPrivate !== (user.whatsappInboxPrivate ?? false);
   const isDirty =
     inboxChanged ||
+    inboxPrivateChanged ||
     form.name.trim() !== user.name ||
     form.email.trim() !== (user.email ?? "") ||
     form.phone.trim() !== (user.phone ?? "") ||
@@ -143,6 +147,7 @@ function EditUserForm({
           email: pending ? undefined : form.email.trim() || null,
           phone: form.phone.trim() || null,
           whatsappInboxId: inboxChanged ? form.whatsappInboxId : undefined,
+          whatsappInboxPrivate: inboxPrivateChanged ? form.whatsappInboxPrivate : undefined,
           roles: form.roles,
           permissionGrants: form.overrides.permissionGrants,
           permissionDenials: form.overrides.permissionDenials,
@@ -282,7 +287,14 @@ function EditUserForm({
         {permissions.includes("atendimentos.read") && (
           <WhatsAppInboxField
             value={form.whatsappInboxId}
-            onChange={(whatsappInboxId) => update({ whatsappInboxId })}
+            onChange={(whatsappInboxId) =>
+              update({
+                whatsappInboxId,
+                whatsappInboxPrivate: whatsappInboxId !== null && form.whatsappInboxPrivate,
+              })
+            }
+            isPrivate={form.whatsappInboxPrivate}
+            onPrivateChange={(whatsappInboxPrivate) => update({ whatsappInboxPrivate })}
           />
         )}
       </DialogBody>

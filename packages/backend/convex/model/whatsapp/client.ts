@@ -338,36 +338,6 @@ export async function listInboxes(): Promise<ChatwootInbox[]> {
     .filter((item): item is ChatwootInbox => item !== null);
 }
 
-export type ChatwootAgent = {
-  id: number;
-  name: string | null;
-  email: string | null;
-  administrator: boolean;
-};
-
-/** Atendentes da conta. Exige token de administrador do Chatwoot. */
-export async function listAgents(): Promise<ChatwootAgent[]> {
-  return payloadOf(await chatwootFetch("/agents"))
-    .map((value) => {
-      const row = asRecord(value);
-      const id = asNumber(row?.id);
-      if (id === null) return null;
-      return {
-        id,
-        name: asString(row?.name),
-        email: asString(row?.email)?.trim().toLowerCase() ?? null,
-        administrator: asString(row?.role) === "administrator",
-      };
-    })
-    .filter((item): item is ChatwootAgent => item !== null);
-}
-
-export async function listInboxMemberIds(inboxId: number): Promise<number[]> {
-  return payloadOf(await chatwootFetch(`/inbox_members/${inboxId}`))
-    .map((row) => asNumber(asRecord(row)?.id))
-    .filter((id): id is number => id !== null);
-}
-
 export async function getConversation(conversationId: number): Promise<ChatwootConversation> {
   const conversation = parseConversation(await chatwootFetch(`/conversations/${conversationId}`));
   if (!conversation || conversation.id !== conversationId) {
@@ -644,4 +614,24 @@ export async function updateChatwootContact(
       },
     },
   });
+}
+
+/**
+ * Pede ao Chatwoot que mande a conversa por email (as mensagens trocadas com o
+ * cliente, sem as notas internas). Sai pelo servidor de email do Chatwoot.
+ */
+export async function emailTranscript(conversationId: number, email: string): Promise<void> {
+  requireSendEnabled();
+  await chatwootFetch(`/conversations/${conversationId}/transcript`, {
+    method: "POST",
+    body: { email },
+  });
+}
+
+/** Todas as conversas de um contato, da mais recente para a mais antiga. */
+export async function listContactConversations(contactId: number): Promise<ChatwootConversation[]> {
+  return payloadOf(await chatwootFetch(`/contacts/${contactId}/conversations`))
+    .map(parseConversation)
+    .filter((item): item is ChatwootConversation => item !== null)
+    .sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0));
 }

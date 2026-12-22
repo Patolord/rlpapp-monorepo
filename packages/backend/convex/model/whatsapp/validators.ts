@@ -53,6 +53,8 @@ export const chatwootConversationValidator = v.object({
   awaitingReply: v.boolean(),
   // false fora da janela de 24 h do WhatsApp: só modelo aprovado sai.
   canReply: v.boolean(),
+  // Contato marcado como "Direto": fica fora de "aguardando retorno".
+  direct: v.boolean(),
   sender: chatwootSenderValidator,
   lastMessage: v.union(chatwootMessageValidator, v.null()),
 });
@@ -80,10 +82,8 @@ export const messagesResultValidator = v.object({
 export const inboxListResultValidator = v.object({
   configured: v.boolean(),
   sendEnabled: v.boolean(),
-  // Vê todas as linhas (admin do Chatwoot ou `atendimentos.todas_linhas`).
-  allInboxes: v.boolean(),
-  // Atendente do Chatwoot achado pelo e-mail do usuário.
   message: v.union(v.string(), v.null()),
+  // A linha do cadastro de quem pede: no máximo uma.
   inboxes: v.array(chatwootInboxValidator),
 });
 

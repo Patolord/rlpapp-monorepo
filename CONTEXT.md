@@ -53,7 +53,7 @@ domain's model functions.
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
 | `serviceOrders` | Ordens de serviço (OS) de manutenção, formulários, check-ins e PMOC | notifications |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
-| `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot e o vínculo com cliente e obra | engineering, contracts, procurement, inventory |
+| `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot, o vínculo com cliente e obra e os atendimentos com protocolo | engineering, contracts, procurement, inventory, serviceOrders, notifications |
 
 Every domain may use `kernel`; `kernel` uses none. Cross-cutting
 infrastructure (auth, permissions, audit, errors, crypto) lives in `convex/lib/`
@@ -341,11 +341,12 @@ Avoid: ticket, chat session (the AI assistant's).
 ### WhatsApp line
 UI: "Linha". Code: `inboxId` (a Chatwoot inbox).
 One of RLP's WhatsApp numbers connected to Chatwoot (the company line and
-Lilian's); each conversation arrives on one line. Each user sees only the
-lines whose Chatwoot agent (matched by e-mail) is a member; a Chatwoot
-administrator or the `atendimentos.todas_linhas` permission sees all by default.
-When set, `users.whatsappInboxId` limits those permissions to one line, even
-for administrators and directors. It never grants access to another line.
+Lilian's); each conversation arrives on one line. Each user attends one line at
+most, `users.whatsappInboxId`, administrators and directors included, and sees
+nothing without one; membership in Chatwoot does not matter. Two people may
+share a line unless `users.whatsappInboxPrivate` ("Linha particular") is set:
+then nobody else can be given it, and only its owner undoes it (also in Minha
+conta).
 Avoid: "caixa de entrada" in the UI (Chatwoot's word for it).
 
 ### Message template
@@ -360,6 +361,22 @@ Avoid: "template" in the UI, "resposta pronta" (Chatwoot's canned responses).
 UI: "Aguardando retorno". Code: `awaitingReply`.
 An open conversation whose last word is the customer's (Chatwoot's
 `waiting_since`, or the last message is incoming): the office owes an answer.
+A direct contact never counts.
+
+### Case
+UI: "Atendimento", with its "Protocolo" (`RLP-2026-00123`). Code:
+`whatsappCases` (`status`: `open` / `closed`), history in `whatsappCaseEvents`.
+A customer request someone chose to track from an inbox conversation: subject,
+assignee, deadline and, at the end, a resolution. Conversations never open one
+by themselves. Seen by whoever attends the line and by an assignee who received
+it from someone else (`assignedByUserId`), who may not attend the line, so they
+read the summary, not the conversation. It can generate one service order.
+Avoid: ticket; "chamado" (a service order type).
+
+### Direct contact
+UI: "Direto". Code: `whatsappDirectContacts`.
+A Chatwoot contact (family, staff, someone who talks straight to a person) kept
+out of "Aguardando retorno" on every line.
 
 ## Contracts
 

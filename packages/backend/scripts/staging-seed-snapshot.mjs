@@ -96,6 +96,9 @@ export const SKIPPED_TABLES = {
   pushTokens: "aparelho de uma pessoa",
   pushTickets: "aparelho de uma pessoa",
   notifications: "avisos pessoais",
+  whatsappCases: "pedido de cliente com o telefone de quem escreveu",
+  whatsappCaseEvents: "histórico dos atendimentos, que não são copiados",
+  whatsappDirectContacts: "contatos pessoais",
   notificationPreferences: "avisos pessoais",
   // auditoria: guarda o antes e o depois de qualquer registro, inclusive os de RH
   auditLogs: "cópias de dados de qualquer tabela",

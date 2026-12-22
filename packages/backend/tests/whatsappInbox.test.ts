@@ -24,12 +24,6 @@ beforeEach(() => {
     const path = pathname.replace(/^\/api\/v1\/accounts\/\d+/, "");
     if (init?.method === "POST") return Response.json({ id: 99, message_type: 1 });
     if (path === "/inboxes") return Response.json({ payload: lines });
-    if (path === "/agents") return Response.json([
-      { id: 1, email: "rodrigo@example.com", role: "administrator" },
-      { id: 2, email: "renata@example.com", role: "agent" },
-    ]);
-    if (path === "/inbox_members/16") return Response.json({ payload: [{ id: 1 }] });
-    if (path === "/inbox_members/17") return Response.json({ payload: [{ id: 2 }] });
     if (path === "/contacts/search") return Response.json({ payload: [{ id: 42 }] });
     if (path === "/contacts/42/conversations") return Response.json({ payload: conversations });
     if (path === "/conversations") {
@@ -61,14 +55,12 @@ describe("Linha de atendimento por usuário", () => {
     await director.mutation(api.users.update, { id, name: "Rodrigo" });
     expect((await director.query(api.users.getCurrentUser, {}))?.whatsappInboxId).toBe(16);
     expect(await director.action(api.whatsapp.listAccountInboxes, {})).toMatchObject({
-      allInboxes: false, inboxes: [lines[0]],
+      inboxes: [lines[0]],
     });
     for (const args of [{ status: "open" as const }, { search: "Cliente" }]) {
       const list = await director.action(api.whatsapp.listAccountConversations, args);
       expect(list.conversations.map((row) => row.inboxId)).toEqual([16]);
     }
-    const other = await director.action(api.whatsapp.listAccountConversations, { inboxId: 17 });
-    expect(other.conversations).toEqual([]);
     const metrics = await director.action(api.whatsapp.getMetrics, {});
     expect(metrics).toMatchObject({ openCount: 1, waitingCount: 1, byInbox: [{ inboxId: 16 }] });
     const blocked = await director.action(api.whatsapp.listAccountMessages, { conversationId: 117 });
@@ -93,29 +85,32 @@ describe("Linha de atendimento por usuário", () => {
     // As opções de administração continuam disponíveis para editar outros usuários.
     expect(await director.action(api.whatsapp.listInboxOptions, {})).toHaveLength(2);
     await director.mutation(api.users.update, { id, whatsappInboxId: null });
-    expect((await director.action(api.whatsapp.listAccountInboxes, {})).inboxes).toHaveLength(2);
+    expect(await director.action(api.whatsapp.listAccountInboxes, {})).toMatchObject({
+      inboxes: [], message: expect.stringMatching(/ainda não tem uma linha/),
+    });
   });
 
-  test("a restrição vale para admin do Chatwoot e não concede linhas a outro atendente", async () => {
+  test("só a administração define a linha, e duas pessoas podem dividir uma", async () => {
     const t = setup();
     const admin = await withUser(t, { clerkId: "admin", roles: ["admin"] });
-    const rodrigo = await withUser(t, {
-      clerkId: "rod", roles: ["engenharia"], email: "rodrigo@example.com",
-    });
-    const renata = await withUser(t, {
-      clerkId: "ren", roles: ["engenharia"], email: "renata@example.com",
-    });
-    const id = (await rodrigo.query(api.users.getCurrentUser, {}))!._id;
-    await admin.mutation(api.users.update, { id, whatsappInboxId: 16 });
-    expect((await rodrigo.action(api.whatsapp.listAccountInboxes, {})).inboxes).toMatchObject([lines[0]]);
-    expect((await renata.action(api.whatsapp.listAccountInboxes, {})).inboxes).toMatchObject([lines[1]]);
-    const otherId = (await renata.query(api.users.getCurrentUser, {}))!._id;
+    const renata = await withUser(t, { clerkId: "ren", roles: ["engenharia"] });
+    const bia = await withUser(t, { clerkId: "bia", roles: ["engenharia"], whatsappInboxId: 17 });
+    const id = (await renata.query(api.users.getCurrentUser, {}))!._id;
     await expect(renata.action(api.whatsapp.listInboxOptions, {})).rejects.toThrow();
-    await expect(renata.mutation(api.users.update, { id: otherId, whatsappInboxId: 16 })).rejects.toThrow();
+    await expect(renata.mutation(api.users.update, { id, whatsappInboxId: 17 })).rejects.toThrow();
     await expect(admin.mutation(api.users.update, { id, whatsappInboxId: -1 })).rejects.toThrow(/válida/);
-    await admin.mutation(api.users.update, { id: otherId, whatsappInboxId: 16 });
-    const restricted = await renata.action(api.whatsapp.listAccountInboxes, {});
-    expect(restricted.inboxes).toEqual([]);
-    expect(restricted.message).toMatch(/não tem acesso/);
+    await admin.mutation(api.users.update, { id, whatsappInboxId: 17 });
+    for (const person of [renata, bia]) {
+      expect((await person.action(api.whatsapp.listAccountInboxes, {})).inboxes).toMatchObject([lines[1]]);
+    }
+    expect((await admin.action(api.whatsapp.listAccountConversations, {})).conversations).toEqual([]);
+  });
+
+  test("uma linha que saiu do Chatwoot avisa em vez de mostrar outra", async () => {
+    const t = setup();
+    const user = await withUser(t, { clerkId: "u", roles: ["engenharia"], whatsappInboxId: 99 });
+    expect(await user.action(api.whatsapp.listAccountInboxes, {})).toMatchObject({
+      inboxes: [], message: expect.stringMatching(/não existe mais/),
+    });
   });
 });

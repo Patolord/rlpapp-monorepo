@@ -250,9 +250,14 @@ import type * as model_sharepoint_files from "../model/sharepoint/files.js";
 import type * as model_sharepoint_graph from "../model/sharepoint/graph.js";
 import type * as model_sharepoint_libraries from "../model/sharepoint/libraries.js";
 import type * as model_sharepoint_trello from "../model/sharepoint/trello.js";
+import type * as model_whatsapp_caseConversations from "../model/whatsapp/caseConversations.js";
+import type * as model_whatsapp_caseNotices from "../model/whatsapp/caseNotices.js";
+import type * as model_whatsapp_caseQueries from "../model/whatsapp/caseQueries.js";
+import type * as model_whatsapp_cases from "../model/whatsapp/cases.js";
 import type * as model_whatsapp_client from "../model/whatsapp/client.js";
 import type * as model_whatsapp_context from "../model/whatsapp/context.js";
 import type * as model_whatsapp_conversations from "../model/whatsapp/conversations.js";
+import type * as model_whatsapp_directContacts from "../model/whatsapp/directContacts.js";
 import type * as model_whatsapp_links from "../model/whatsapp/links.js";
 import type * as model_whatsapp_match from "../model/whatsapp/match.js";
 import type * as model_whatsapp_metrics from "../model/whatsapp/metrics.js";
@@ -325,6 +330,7 @@ import type * as towers from "../towers.js";
 import type * as userAdmin from "../userAdmin.js";
 import type * as users from "../users.js";
 import type * as whatsapp from "../whatsapp.js";
+import type * as whatsappCases from "../whatsappCases.js";
 
 import type {
   ApiFromModules,
@@ -575,9 +581,14 @@ declare const fullApi: ApiFromModules<{
   "model/sharepoint/graph": typeof model_sharepoint_graph;
   "model/sharepoint/libraries": typeof model_sharepoint_libraries;
   "model/sharepoint/trello": typeof model_sharepoint_trello;
+  "model/whatsapp/caseConversations": typeof model_whatsapp_caseConversations;
+  "model/whatsapp/caseNotices": typeof model_whatsapp_caseNotices;
+  "model/whatsapp/caseQueries": typeof model_whatsapp_caseQueries;
+  "model/whatsapp/cases": typeof model_whatsapp_cases;
   "model/whatsapp/client": typeof model_whatsapp_client;
   "model/whatsapp/context": typeof model_whatsapp_context;
   "model/whatsapp/conversations": typeof model_whatsapp_conversations;
+  "model/whatsapp/directContacts": typeof model_whatsapp_directContacts;
   "model/whatsapp/links": typeof model_whatsapp_links;
   "model/whatsapp/match": typeof model_whatsapp_match;
   "model/whatsapp/metrics": typeof model_whatsapp_metrics;
@@ -650,6 +661,7 @@ declare const fullApi: ApiFromModules<{
   userAdmin: typeof userAdmin;
   users: typeof users;
   whatsapp: typeof whatsapp;
+  whatsappCases: typeof whatsappCases;
 }>;
 
 /**

@@ -22,6 +22,7 @@ export const userValidator = v.object({
   /** Ajustes individuais: permissões do acesso retiradas. */
   permissionDenials: v.array(permissionValidator),
   whatsappInboxId: v.optional(v.number()),
+  whatsappInboxPrivate: v.optional(v.boolean()),
   phone: v.optional(v.string()),
   isActive: v.boolean(),
   createdAt: v.number(),

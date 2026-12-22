@@ -10,6 +10,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { hasRole } from "../../lib/rbac";
 import type { accessRoles } from "../../schema/identity";
 import { accessFields, toUserView } from "./users";
+import { logAudit } from "../../lib/audit";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 
 /** Cadastro de usuários em Configurações → Usuários (e o bootstrap interno). */
@@ -114,9 +115,69 @@ export type UpdateUserInput = {
   permissionGrants?: Permission[];
   permissionDenials?: Permission[];
   whatsappInboxId?: number | null;
+  whatsappInboxPrivate?: boolean;
   phone?: string | null;
   isActive?: boolean;
 };
+
+function requireInboxId(inboxId: number | null) {
+  if (inboxId !== null && (!Number.isSafeInteger(inboxId) || inboxId <= 0)) {
+    throw ruleViolation("Escolha uma linha válida do WhatsApp.");
+  }
+}
+
+/**
+ * A linha de atendimento e se ela é particular. Uma linha particular tem uma
+ * pessoa só, e só ela a desfaz ou troca; a administração mexe quando o cadastro
+ * dela foi desativado.
+ */
+async function lineFields(
+  ctx: MutationCtx,
+  currentUser: Doc<"users">,
+  target: Doc<"users">,
+  input: { inboxId: number | null | undefined; isPrivate: boolean | undefined }
+): Promise<Pick<Doc<"users">, "whatsappInboxId" | "whatsappInboxPrivate">> {
+  const inboxId =
+    input.inboxId === undefined ? target.whatsappInboxId : (input.inboxId ?? undefined);
+  const isPrivate =
+    inboxId !== undefined && (input.isPrivate ?? target.whatsappInboxPrivate ?? false);
+  const undone = !isPrivate || inboxId !== target.whatsappInboxId;
+  if (
+    target.whatsappInboxPrivate &&
+    undone &&
+    target.isActive &&
+    target._id !== currentUser._id
+  ) {
+    throw ruleViolation(`A linha de ${target.name} é particular: só essa pessoa pode mudar.`);
+  }
+  if (inboxId !== undefined) {
+    const sameLine = await ctx.db
+      .query("users")
+      .withIndex("by_whatsappInboxId", (q) => q.eq("whatsappInboxId", inboxId))
+      .take(100);
+    const others = sameLine.filter((user) => user._id !== target._id);
+    const owner = others.find((user) => user.whatsappInboxPrivate);
+    if (owner) throw ruleViolation(`Esta linha é particular de ${owner.name}.`);
+    if (isPrivate && others[0]) {
+      throw ruleViolation(
+        `${others[0].name} também tem esta linha no cadastro. Tire de lá antes de deixar a linha particular.`
+      );
+    }
+  }
+  return { whatsappInboxId: inboxId, whatsappInboxPrivate: isPrivate || undefined };
+}
+
+export async function releaseOwnPrivateLine(ctx: MutationCtx, user: Doc<"users">) {
+  if (!user.whatsappInboxPrivate) return;
+  await ctx.db.patch("users", user._id, { whatsappInboxPrivate: undefined });
+  await logAudit(ctx, user, {
+    action: "update",
+    tableName: "users",
+    recordId: user._id,
+    entityLabel: user.name,
+    details: "Linha do WhatsApp deixou de ser particular",
+  });
+}
 
 /**
  * Atualiza um usuário. Ajustes individuais são reavaliados contra os acessos
@@ -135,6 +196,7 @@ export async function updateUser(
     permissionGrants,
     permissionDenials,
     whatsappInboxId,
+    whatsappInboxPrivate,
     ...updates
   } = input;
   const existing = await ctx.db.get("users", id);
@@ -168,11 +230,15 @@ export async function updateUser(
   const patch: Partial<Doc<"users">> = filterDefined(updates);
   if (email !== undefined) patch.email = email ?? undefined;
   if (phone !== undefined) patch.phone = phone ?? undefined;
-  if (whatsappInboxId !== undefined) {
-    if (whatsappInboxId !== null && (!Number.isSafeInteger(whatsappInboxId) || whatsappInboxId <= 0)) {
-      throw ruleViolation("Escolha uma linha válida do WhatsApp.");
-    }
-    patch.whatsappInboxId = whatsappInboxId ?? undefined;
+  if (whatsappInboxId !== undefined || whatsappInboxPrivate !== undefined) {
+    requireInboxId(whatsappInboxId ?? null);
+    Object.assign(
+      patch,
+      await lineFields(ctx, currentUser, existing, {
+        inboxId: whatsappInboxId,
+        isPrivate: whatsappInboxPrivate,
+      })
+    );
   }
   if (roles !== undefined) {
     Object.assign(patch, accessFields(roles));

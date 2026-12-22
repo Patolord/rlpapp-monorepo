@@ -83,7 +83,7 @@ async function preview(user: Client) {
 
 describe("Modelos do WhatsApp", () => {
   test("lista só os aprovados que o rlpapp consegue preencher", async () => {
-    const director = await withUser(setup(), { clerkId: "d", roles: ["director"] });
+    const director = await withUser(setup(), { clerkId: "d", roles: ["director"], whatsappInboxId: 16 });
     const result = await director.action(api.whatsapp.listMessageTemplates, {
       conversationId: 116,
     });
@@ -107,7 +107,7 @@ describe("Modelos do WhatsApp", () => {
 
   test("envia o texto preenchido e registra quem enviou", async () => {
     const t = setup();
-    const director = await withUser(t, { clerkId: "d", roles: ["director"] });
+    const director = await withUser(t, { clerkId: "d", roles: ["director"], whatsappInboxId: 16 });
     await director.action(api.whatsapp.sendTemplateMessage, await preview(director));
     expect(posts).toEqual([
       {
@@ -131,7 +131,7 @@ describe("Modelos do WhatsApp", () => {
 
   test("recusa campo vazio, modelo não aprovado, linha alheia e ambiente só de leitura", async () => {
     const t = setup();
-    const director = await withUser(t, { clerkId: "d", roles: ["director"] });
+    const director = await withUser(t, { clerkId: "d", roles: ["director"], whatsappInboxId: 16 });
     const action = api.whatsapp.sendTemplateMessage;
     const ready = await preview(director);
     await expect(director.action(action, { ...ready, values: { cliente: "Ana", data: " " } }))
@@ -139,7 +139,7 @@ describe("Modelos do WhatsApp", () => {
     await expect(director.action(action, { ...ready, name: "em_analise" }))
       .rejects.toThrow(/não está mais aprovado/);
     const renata = await withUser(t, {
-      clerkId: "r", roles: ["engenharia"], email: "renata@example.com",
+      clerkId: "r", roles: ["engenharia"], email: "renata@example.com", whatsappInboxId: 17,
     });
     await expect(renata.action(action, ready)).rejects.toThrow();
     vi.stubEnv("CHATWOOT_SEND_ENABLED", "false");
@@ -151,7 +151,7 @@ describe("Modelos do WhatsApp", () => {
     ["texto", [{ ...body, text: "Olá, {{cliente}}. A visita de {{data}} foi cancelada, ok?" }]],
     ["botão", [body, { type: "BUTTONS", buttons: [buttons[0]] }]],
   ])("recusa o envio se o %s mudou depois da prévia", async (_part, components) => {
-    const director = await withUser(setup(), { clerkId: "d", roles: ["director"] });
+    const director = await withUser(setup(), { clerkId: "d", roles: ["director"], whatsappInboxId: 16 });
     const ready = await preview(director);
     templates = [template("aviso_de_visita", { components })];
     await expect(director.action(api.whatsapp.sendTemplateMessage, ready))
