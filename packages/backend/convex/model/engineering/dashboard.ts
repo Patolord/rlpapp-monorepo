@@ -1,6 +1,12 @@
+import { toBrtDateKey } from "@upcraft/ponto/brt";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { isProjectArchived } from "./projects";
+
+/** Dia de um prazo sem hora (gravado ao meio-dia UTC), "AAAA-MM-DD". */
+function civilDateKey(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
@@ -43,6 +49,7 @@ export async function buildDirectorOverview(ctx: QueryCtx, now: number) {
   for (const project of projects) projectNames.set(project._id, project.name);
 
   // --- KPIs de obras ---
+  const today = toBrtDateKey(now);
   let activeProjects = 0;
   let newProjectsThisMonth = 0;
   let overdueProjects = 0;
@@ -65,7 +72,7 @@ export async function buildDirectorOverview(ctx: QueryCtx, now: number) {
     const overdue =
       isActive &&
       project.endDate !== undefined &&
-      project.endDate < now &&
+      civilDateKey(project.endDate) < today &&
       pct < 100;
     if (overdue) overdueProjects++;
 

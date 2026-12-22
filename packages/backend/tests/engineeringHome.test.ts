@@ -117,3 +117,18 @@ describe("etapas recentes de todas as obras", () => {
     expect(later.stages).toEqual([]);
   });
 });
+
+describe("prazo das obras no painel da diretoria", () => {
+  test("a obra só atrasa no dia seguinte ao prazo", async () => {
+    const t = setup();
+    const director = await withUser(t, { clerkId: "dir", roles: ["director"] });
+    await insertProject(t, { name: "Aurora", endDate: Date.parse("2026-03-10T12:00:00Z") });
+    const overdueAt = async (label: string) =>
+      (await director.query(api.dashboard.getDirectorOverview, { now: Date.parse(label) }))
+        .criticalPending.overdueProjects;
+
+    expect(await overdueAt("2026-03-10T09:30:00-03:00")).toBe(0);
+    expect(await overdueAt("2026-03-10T23:30:00-03:00")).toBe(0);
+    expect(await overdueAt("2026-03-11T00:30:00-03:00")).toBe(1);
+  });
+});
