@@ -57,7 +57,7 @@ async function scan(inboxIds: number[] | null) {
 }
 
 /** `inboxIds` null: todas as linhas. */
-export async function conversationMetrics(inboxIds: number[] | null) {
+export async function conversationMetrics(inboxIds: number[] | null, directContactIds: number[]) {
   const [allInboxes, { open, pendingCount }] = await Promise.all([
     listInboxes(),
     scan(inboxIds),
@@ -77,7 +77,9 @@ export async function conversationMetrics(inboxIds: number[] | null) {
     if (conversation.status !== "open") continue;
     const bucket = ensure(conversation.inboxId ?? 0);
     bucket.openCount += 1;
-    if (conversation.awaitingReply) {
+    const direct =
+      conversation.sender.id !== null && directContactIds.includes(conversation.sender.id);
+    if (conversation.awaitingReply && !direct) {
       waitingCount += 1;
       bucket.waitingCount += 1;
     }

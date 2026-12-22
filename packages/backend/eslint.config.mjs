@@ -26,7 +26,7 @@ export const DOMAIN_DEPENDENCIES = {
   sharepoint: [],
   fieldServices: ["engineering"],
   serviceOrders: ["notifications"],
-  whatsapp: ["engineering", "contracts", "procurement", "inventory"],
+  whatsapp: ["engineering", "contracts", "procurement", "inventory", "serviceOrders", "notifications"],
 };
 
 export default [

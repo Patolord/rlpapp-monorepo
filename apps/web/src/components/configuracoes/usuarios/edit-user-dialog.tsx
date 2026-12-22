@@ -50,6 +50,7 @@ type EditFormData = {
   phone: string;
   roles: Role[];
   whatsappInboxId: number | null;
+  whatsappPrivateInboxId: number | null;
   overrides: PermissionOverrides;
 };
 
@@ -100,6 +101,7 @@ function EditUserForm({
     phone: user.phone ?? "",
     roles: user.roles,
     whatsappInboxId: user.whatsappInboxId ?? null,
+    whatsappPrivateInboxId: user.whatsappPrivateInboxId ?? null,
     overrides: {
       permissionGrants: user.permissionGrants,
       permissionDenials: user.permissionDenials,
@@ -112,8 +114,11 @@ function EditUserForm({
     setForm((f) => ({ ...f, ...patch }));
 
   const inboxChanged = form.whatsappInboxId !== (user.whatsappInboxId ?? null);
+  const privateInboxChanged =
+    form.whatsappPrivateInboxId !== (user.whatsappPrivateInboxId ?? null);
   const isDirty =
     inboxChanged ||
+    privateInboxChanged ||
     form.name.trim() !== user.name ||
     form.email.trim() !== (user.email ?? "") ||
     form.phone.trim() !== (user.phone ?? "") ||
@@ -143,6 +148,7 @@ function EditUserForm({
           email: pending ? undefined : form.email.trim() || null,
           phone: form.phone.trim() || null,
           whatsappInboxId: inboxChanged ? form.whatsappInboxId : undefined,
+          whatsappPrivateInboxId: privateInboxChanged ? form.whatsappPrivateInboxId : undefined,
           roles: form.roles,
           permissionGrants: form.overrides.permissionGrants,
           permissionDenials: form.overrides.permissionDenials,
@@ -283,6 +289,8 @@ function EditUserForm({
           <WhatsAppInboxField
             value={form.whatsappInboxId}
             onChange={(whatsappInboxId) => update({ whatsappInboxId })}
+            privateValue={form.whatsappPrivateInboxId}
+            onPrivateChange={(whatsappPrivateInboxId) => update({ whatsappPrivateInboxId })}
           />
         )}
       </DialogBody>

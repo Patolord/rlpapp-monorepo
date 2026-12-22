@@ -542,3 +542,23 @@ export async function updateChatwootContact(
     },
   });
 }
+
+/**
+ * Pede ao Chatwoot que mande a conversa por email (as mensagens trocadas com o
+ * cliente, sem as notas internas). Sai pelo servidor de email do Chatwoot.
+ */
+export async function emailTranscript(conversationId: number, email: string): Promise<void> {
+  requireSendEnabled();
+  await chatwootFetch(`/conversations/${conversationId}/transcript`, {
+    method: "POST",
+    body: { email },
+  });
+}
+
+/** Todas as conversas de um contato, da mais recente para a mais antiga. */
+export async function listContactConversations(contactId: number): Promise<ChatwootConversation[]> {
+  return payloadOf(await chatwootFetch(`/contacts/${contactId}/conversations`))
+    .map(parseConversation)
+    .filter((item): item is ChatwootConversation => item !== null)
+    .sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0));
+}

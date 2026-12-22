@@ -5,7 +5,7 @@ import {
   CHATWOOT_CONVERSATION_STATUS_LABELS,
   type ChatwootConversationStatus,
 } from "@rlpapp/shared/whatsapp/labels";
-import { ArrowLeft, Info, SendHorizontal } from "lucide-react";
+import { ArrowLeft, FilePlus2, Info, SendHorizontal } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -63,6 +63,8 @@ export function ConversationThread({
   contactOpen,
   onToggleContact,
   onBack,
+  protocol,
+  onOpenCase,
 }: {
   conversation: Conversation;
   inboxName: string | null;
@@ -74,6 +76,10 @@ export function ConversationThread({
   contactOpen: boolean;
   onToggleContact: () => void;
   onBack: () => void;
+  /** Protocolo do atendimento em aberto. */
+  protocol: string | null;
+  /** Ausente quando já há um em aberto ou a pessoa só lê. */
+  onOpenCase?: () => void;
 }) {
   const listMessages = useAction(api.whatsapp.listAccountMessages);
   const sendMessage = useAction(api.whatsapp.sendAccountMessage);
@@ -237,6 +243,20 @@ export function ConversationThread({
             </span>
           </span>
         </button>
+        {protocol ? (
+          <button
+            type="button"
+            onClick={contactOpen ? undefined : onToggleContact}
+            className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 font-mono text-xs font-medium text-primary"
+          >
+            {protocol}
+          </button>
+        ) : onOpenCase ? (
+          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onOpenCase}>
+            <FilePlus2 />
+            <span className="max-sm:sr-only">Abrir atendimento</span>
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="ghost"

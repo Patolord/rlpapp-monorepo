@@ -53,6 +53,8 @@ export const chatwootConversationValidator = v.object({
   awaitingReply: v.boolean(),
   // false fora da janela de 24 h do WhatsApp: só modelo aprovado sai.
   canReply: v.boolean(),
+  // Contato marcado como "Direto": fica fora de "aguardando retorno".
+  direct: v.boolean(),
   sender: chatwootSenderValidator,
   lastMessage: v.union(chatwootMessageValidator, v.null()),
 });

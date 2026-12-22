@@ -6,6 +6,7 @@ import {
   type ServiceOrderType,
 } from "@rlpapp/shared/manutencao/serviceOrders";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
@@ -53,18 +54,24 @@ function nextHour(): number {
  */
 export function ServiceOrderFormDialog({
   order,
+  initial,
+  onCreate,
   onClose,
 }: {
   order?: ServiceOrderRow;
+  /** Campos já preenchidos de uma OS nova (ex.: vinda de um atendimento). */
+  initial?: { type: ServiceOrderType; customer: PickedCustomer | null; description: string };
+  /** Quem abre a OS, no lugar de `serviceOrders.create`. */
+  onCreate?: (fields: FunctionArgs<typeof api.serviceOrders.create>) => Promise<unknown>;
   onClose: () => void;
 }) {
-  const [type, setType] = useState<ServiceOrderType>(order?.type ?? "preventive");
-  const [customer, setCustomer] = useState<PickedCustomer | null>(null);
-  const [address, setAddress] = useState(order?.address ?? "");
+  const [type, setType] = useState<ServiceOrderType>(order?.type ?? initial?.type ?? "preventive");
+  const [customer, setCustomer] = useState<PickedCustomer | null>(initial?.customer ?? null);
+  const [address, setAddress] = useState(order?.address ?? initial?.customer?.address ?? "");
   const [technicianId, setTechnicianId] = useState<Id<"users"> | null>(order?.technicianId ?? null);
   const [when, setWhen] = useState(() => toDateTimeInput(order?.scheduledFor ?? nextHour()));
   const [formId, setFormId] = useState<string>(AUTO_FORM);
-  const [description, setDescription] = useState(order?.description ?? "");
+  const [description, setDescription] = useState(order?.description ?? initial?.description ?? "");
   const [saving, setSaving] = useState(false);
 
   const forms = useQuery(api.serviceOrderForms.list, order ? "skip" : {});
@@ -82,7 +89,7 @@ export function ServiceOrderFormDialog({
         if (order) {
           await update({ orderId: order._id, address, description, technicianId, scheduledFor });
         } else if (customer) {
-          await create({
+          await (onCreate ?? create)({
             type,
             customerId: customer._id,
             address,

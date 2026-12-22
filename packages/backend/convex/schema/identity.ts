@@ -73,6 +73,8 @@ export const identityTables = {
     permissionDenials: v.optional(v.array(v.string())),
     // Limita as linhas já permitidas no Chatwoot, inclusive para a diretoria.
     whatsappInboxId: v.optional(v.number()),
+    // Linha particular: só este usuário vê as conversas dela, nem a diretoria.
+    whatsappPrivateInboxId: v.optional(v.number()),
     // Descontinuados: cargo e departamento. Nada grava nem lê estes campos
     // fora da migração, que também os apaga. Remover do schema no passo final.
     role: v.optional(userRoles),
@@ -91,7 +93,8 @@ export const identityTables = {
   })
     .index("by_email", ["email"])
     .index("by_clerkId", ["clerkId"])
-    .index("by_active", ["isActive"]),
+    .index("by_active", ["isActive"])
+    .index("by_whatsappPrivateInboxId", ["whatsappPrivateInboxId"]),
 
   // --- Tokens de agente (MCP / acesso programático) ---
   // Credencial de longa duração que age em nome do usuário dono (mesma role e

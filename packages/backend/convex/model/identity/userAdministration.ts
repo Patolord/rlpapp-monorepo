@@ -114,9 +114,40 @@ export type UpdateUserInput = {
   permissionGrants?: Permission[];
   permissionDenials?: Permission[];
   whatsappInboxId?: number | null;
+  whatsappPrivateInboxId?: number | null;
   phone?: string | null;
   isActive?: boolean;
 };
+
+function requireInboxId(inboxId: number | null) {
+  if (inboxId !== null && (!Number.isSafeInteger(inboxId) || inboxId <= 0)) {
+    throw ruleViolation("Escolha uma linha válida do WhatsApp.");
+  }
+}
+
+/**
+ * A linha particular esconde as conversas até de quem administra o sistema.
+ * Por isso só o dono a desfaz; a administração só mexe quando ele foi desativado.
+ */
+async function assertCanChangePrivateInbox(
+  ctx: MutationCtx,
+  currentUser: Doc<"users">,
+  target: Doc<"users">,
+  next: number | null
+) {
+  const current = target.whatsappPrivateInboxId;
+  if (current !== undefined && current !== next && target.isActive && target._id !== currentUser._id) {
+    throw ruleViolation(`Só ${target.name} pode deixar de ter a linha particular.`);
+  }
+  if (next === null || next === current) return;
+  const owner = await ctx.db
+    .query("users")
+    .withIndex("by_whatsappPrivateInboxId", (q) => q.eq("whatsappPrivateInboxId", next))
+    .first();
+  if (owner && owner._id !== target._id) {
+    throw ruleViolation(`Esta linha já é particular de ${owner.name}.`);
+  }
+}
 
 /**
  * Atualiza um usuário. Ajustes individuais são reavaliados contra os acessos
@@ -135,6 +166,7 @@ export async function updateUser(
     permissionGrants,
     permissionDenials,
     whatsappInboxId,
+    whatsappPrivateInboxId,
     ...updates
   } = input;
   const existing = await ctx.db.get("users", id);
@@ -169,10 +201,13 @@ export async function updateUser(
   if (email !== undefined) patch.email = email ?? undefined;
   if (phone !== undefined) patch.phone = phone ?? undefined;
   if (whatsappInboxId !== undefined) {
-    if (whatsappInboxId !== null && (!Number.isSafeInteger(whatsappInboxId) || whatsappInboxId <= 0)) {
-      throw ruleViolation("Escolha uma linha válida do WhatsApp.");
-    }
+    requireInboxId(whatsappInboxId);
     patch.whatsappInboxId = whatsappInboxId ?? undefined;
+  }
+  if (whatsappPrivateInboxId !== undefined) {
+    requireInboxId(whatsappPrivateInboxId);
+    await assertCanChangePrivateInbox(ctx, currentUser, existing, whatsappPrivateInboxId);
+    patch.whatsappPrivateInboxId = whatsappPrivateInboxId ?? undefined;
   }
   if (roles !== undefined) {
     Object.assign(patch, accessFields(roles));

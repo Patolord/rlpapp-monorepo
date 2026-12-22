@@ -16,6 +16,7 @@ import { OBRA_DETAIL_PATH, obraDetailParams } from "@/lib/engenharia/obra-paths"
 
 import { ContactAvatar } from "./contact-avatar";
 import { ContactEditor, type ContactEditorMode } from "./contact-editor";
+import { DirectSwitch } from "./direct-switch";
 import { ConversationBudgets } from "./conversation-budgets";
 import { ProjectDossier } from "./project-dossier";
 
@@ -29,11 +30,13 @@ export function ContextPanel({
   canWrite,
   sendEnabled,
   onClose,
+  caseSection,
 }: {
   conversation: Conversation;
   canWrite: boolean;
   sendEnabled: boolean;
   onClose: () => void;
+  caseSection: ReactNode;
 }) {
   const canEditContacts = useCan("cadastros.write") && canWrite;
   const canEditChatwoot = useCan("atendimentos.contatos") && sendEnabled;
@@ -176,7 +179,15 @@ export function ContextPanel({
               <Pencil /> Editar no Chatwoot
             </Button>
           ) : null}
+          {canWrite && sender.id != null ? (
+            <DirectSwitch
+              conversationId={conversation.id}
+              direct={conversation.direct}
+            />
+          ) : null}
         </section>
+
+        {caseSection}
 
         <PanelSection title="Cliente no rlpapp">
           {contextError ? (

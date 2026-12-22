@@ -1,7 +1,7 @@
 import { type Infer, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { type ActionCtx, internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { logAudit } from "./lib/audit";
 import { ruleViolation } from "./lib/domainErrors";
 import {
@@ -25,13 +25,17 @@ import {
 } from "./model/whatsapp/client";
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
 import { linkConversation, registerContact, unlinkConversation } from "./model/whatsapp/links";
+import {
+  listDirectContactIds,
+  markDirect,
+  setContactDirect,
+} from "./model/whatsapp/directContacts";
 import { conversationMetrics } from "./model/whatsapp/metrics";
 import { scopedConversationPages } from "./model/whatsapp/conversations";
 import {
-  type InboxScope,
   inboxViewer,
   requireConversationInScope,
-  resolveInboxScope,
+  scopeOf,
   scopedContact,
   scopedConversation,
   scopeAllowsInbox,
@@ -66,13 +70,10 @@ export const viewer = internalQuery({
     email: v.union(v.string(), v.null()),
     allInboxes: v.boolean(),
     inboxId: v.optional(v.number()),
+    hiddenInboxIds: v.array(v.number()),
   }),
-  handler: async (ctx) => inboxViewer(await requireUser(ctx)),
+  handler: async (ctx) => await inboxViewer(ctx, await requireUser(ctx)),
 });
-
-async function scopeOf(ctx: ActionCtx): Promise<InboxScope> {
-  return await resolveInboxScope(await ctx.runQuery(internal.whatsapp.viewer, {}));
-}
 
 // Configurações → Usuários precisa listar as opções mesmo quando o administrador
 // restringiu o próprio atendimento. Nenhuma conversa é retornada aqui.
@@ -119,7 +120,7 @@ export const listAccountConversations = atendimentosReadAction({
     pages: v.optional(v.number()),
   },
   returns: conversationListResultValidator,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Infer<typeof conversationListResultValidator>> => {
     const config = chatwootConfig();
     if (!config.configured) {
       return {
@@ -132,8 +133,11 @@ export const listAccountConversations = atendimentosReadAction({
     }
     try {
       const scope = await scopeOf(ctx);
-      const result = await scopedConversationPages(scope, args);
-      return { configured: true, message: scope.kind === "none" ? scope.message : null, ...result };
+      const [result, directIds] = await Promise.all([
+        scopedConversationPages(scope, args),
+        ctx.runQuery(internal.whatsapp.directContactIds, {}),
+      ]);
+      return { configured: true, message: scope.kind === "none" ? scope.message : null, ...result, conversations: markDirect(result.conversations, directIds) };
     } catch (error) {
       return {
         configured: true,
@@ -227,7 +231,7 @@ export const recordSent = internalMutation({
 export const getMetrics = atendimentosReadAction({
   args: {},
   returns: metricsResultValidator,
-  handler: async (ctx) => {
+  handler: async (ctx): Promise<Infer<typeof metricsResultValidator>> => {
     const config = chatwootConfig();
     if (!config.configured) {
       return {
@@ -254,7 +258,10 @@ export const getMetrics = atendimentosReadAction({
         };
       }
       const { openCount, waitingCount, pendingCount, byInbox, partial } =
-        await conversationMetrics(scope.kind === "all" ? null : scope.inboxIds);
+        await conversationMetrics(
+          scope.kind === "all" ? null : scope.inboxIds,
+          await ctx.runQuery(internal.whatsapp.directContactIds, {})
+        );
       return {
         configured: true,
         message: null,
@@ -431,6 +438,40 @@ export const recordContactEdit = internalMutation({
       details: "Contato atualizado no Chatwoot",
       source: "chatwoot",
     });
+    return null;
+  },
+});
+
+/** Contatos marcados como "Direto". */
+export const directContactIds = internalQuery({
+  args: {},
+  returns: v.array(v.number()),
+  handler: async (ctx) => await listDirectContactIds(ctx),
+});
+
+/** "Direto": família, equipe e quem fala sem protocolo. Vale para o contato em todas as linhas. */
+export const setDirect = atendimentosWriteAction({
+  args: { chatwootConversationId: v.number(), direct: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    const contact = await scopedContact(await scopeOf(ctx), args.chatwootConversationId);
+    if (contact.chatwootContactId === undefined) {
+      throw ruleViolation("A conversa não tem contato no Chatwoot.");
+    }
+    return await ctx.runMutation(internal.whatsapp.saveDirect, {
+      chatwootContactId: contact.chatwootContactId,
+      direct: args.direct,
+    });
+  },
+});
+
+export const saveDirect = internalMutation({
+  args: { chatwootContactId: v.number(), direct: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    requirePermission(user, "atendimentos.write");
+    await setContactDirect(ctx, user, args);
     return null;
   },
 });

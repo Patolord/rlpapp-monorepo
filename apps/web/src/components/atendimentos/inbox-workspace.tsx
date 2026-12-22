@@ -4,12 +4,15 @@ import { useAction, useQuery } from "convex/react";
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { OpenCaseDialog } from "@/components/atendimentos/case-dialogs";
+import { ConversationCase } from "@/components/atendimentos/conversation-case";
 import { ConversationList } from "@/components/atendimentos/conversation-list";
 import { ConversationThread } from "@/components/atendimentos/conversation-thread";
 import { ContextPanel } from "@/components/atendimentos/context-panel";
 import { InboxWelcome } from "@/components/atendimentos/inbox-welcome";
 import { MetricsStrip } from "@/components/atendimentos/metrics-bar";
 import { useCan } from "@/hooks/use-can";
+import { useConversationCases } from "@/hooks/use-conversation-cases";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -42,15 +45,15 @@ const STATUS_CHIPS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "Todas" },
 ];
 
-export function InboxWorkspace() {
+export function InboxWorkspace({ initialSearch }: { initialSearch?: string }) {
   const user = useQuery(api.users.getCurrentUser);
   if (!user) return null;
   // Uma mudança de linha precisa descartar a conversa, o painel e os dados já carregados.
   const key = [user._id, user.email, user.whatsappInboxId, user.permissions.join(",")].join("|");
-  return <ScopedInbox key={key} />;
+  return <ScopedInbox key={key} initialSearch={initialSearch} />;
 }
 
-function ScopedInbox() {
+function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
   const canWrite = useCan("atendimentos.write");
   const listInboxes = useAction(api.whatsapp.listAccountInboxes);
   const listConversations = useAction(api.whatsapp.listAccountConversations);
@@ -70,9 +73,9 @@ function ScopedInbox() {
   const [loadingList, setLoadingList] = useState(true);
 
   const [inboxFilter, setInboxFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
-  const [search, setSearch] = useState("");
-  const [searchDraft, setSearchDraft] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialSearch ? "all" : "open");
+  const [search, setSearch] = useState(initialSearch);
+  const [searchDraft, setSearchDraft] = useState(initialSearch);
   const [pages, setPages] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   // A conversa aberta continua na tela mesmo que saia da lista (outro filtro,
@@ -98,6 +101,8 @@ function ScopedInbox() {
       current.map((row) => (row.id === conversationId ? { ...row, unreadCount: 0 } : row))
     );
   }, []);
+  const { cases, error: casesError, reload: reloadCases } = useConversationCases(selectedId);
+  const [openingCase, setOpeningCase] = useState(false);
   const inboxNames = useMemo(
     () => new Map(inboxes.map((inbox) => [inbox.id, inbox.name])),
     [inboxes]
@@ -190,6 +195,13 @@ function ScopedInbox() {
     );
   }, [conversations]);
 
+  const notifyBlocked =
+    sendEnabled === false
+      ? "O envio está desligado neste ambiente."
+      : selected && !selected.canReply
+        ? "Passaram 24 horas da última mensagem do cliente: o WhatsApp só aceita modelo aprovado."
+        : null;
+
   function changeFilter(apply: () => void) {
     apply();
     setPages(1);
@@ -202,7 +214,7 @@ function ScopedInbox() {
       : configMessage;
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden border-t border-[#dfe5ee] bg-white">
+    <div className="flex h-full min-h-0 overflow-hidden bg-white">
       <aside
         className={cn(
           "flex min-h-0 w-full flex-col border-r border-[#dfe5ee] bg-white md:w-[320px] md:shrink-0 min-[90rem]:w-[360px] 2xl:w-[400px]",
@@ -210,7 +222,7 @@ function ScopedInbox() {
         )}
       >
         <div className="flex h-[60px] shrink-0 items-center justify-between gap-3 px-4">
-          <h1 className="text-[22px] font-bold tracking-tight text-slate-900">Atendimentos</h1>
+          <h1 className="text-[22px] font-bold tracking-tight text-slate-900">Conversas</h1>
           {inboxes.length === 1 ? (
             <span
               title={inboxes[0].name}
@@ -335,6 +347,10 @@ function ScopedInbox() {
               contactOpen={contactOpen}
               onToggleContact={() => setContactChoice(!contactOpen)}
               onBack={() => setSelectedSnapshot(null)}
+              protocol={cases?.current?.protocol ?? null}
+              onOpenCase={
+                canWrite && cases && !cases.current ? () => setOpeningCase(true) : undefined
+              }
             />
           ) : (
             <InboxWelcome metrics={metrics} />
@@ -348,8 +364,32 @@ function ScopedInbox() {
               canWrite={canWrite}
               sendEnabled={sendEnabled === true}
               onClose={() => setContactChoice(false)}
+              caseSection={
+                <ConversationCase
+                  key={`atendimento-${selected.id}`}
+                  cases={cases}
+                  error={casesError}
+                  canWrite={canWrite}
+                  notifyBlocked={notifyBlocked}
+                  onOpenCase={() => setOpeningCase(true)}
+                  onChanged={reloadCases}
+                />
+              }
             />
           </div>
+        ) : null}
+        {selected && openingCase ? (
+          <OpenCaseDialog
+            key={`abrir-${selected.id}`}
+            conversationId={selected.id}
+            contactName={selected.sender.name ?? selected.sender.phoneNumber ?? "Sem nome"}
+            notifyBlocked={notifyBlocked}
+            onOpened={() => {
+              reloadCases();
+              setContactChoice(true);
+            }}
+            onClose={() => setOpeningCase(false)}
+          />
         ) : null}
       </main>
     </div>

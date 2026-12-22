@@ -1,4 +1,6 @@
 import type { Doc } from "../../_generated/dataModel";
+import { internal } from "../../_generated/api";
+import type { ActionCtx, QueryCtx } from "../../_generated/server";
 import { forbidden } from "../../lib/accessErrors";
 import { hasPermission } from "../../lib/rbac";
 import {
@@ -65,18 +67,39 @@ export type InboxViewer = {
   email: string | null;
   allInboxes: boolean;
   inboxId?: number;
+  /** Linhas particulares de outras pessoas: ninguém mais as vê. */
+  hiddenInboxIds: number[];
 };
 
-export function inboxViewer(user: Doc<"users">): InboxViewer {
+/** Linhas particulares de outros usuários. As de um dono desativado seguem fechadas. */
+export async function hiddenInboxIdsFor(ctx: QueryCtx, user: Doc<"users">): Promise<number[]> {
+  const owners = await ctx.db
+    .query("users")
+    .withIndex("by_whatsappPrivateInboxId", (q) => q.gt("whatsappPrivateInboxId", 0))
+    .take(1000);
+  return owners.flatMap((owner) =>
+    owner._id !== user._id && owner.whatsappPrivateInboxId !== undefined
+      ? [owner.whatsappPrivateInboxId]
+      : []
+  );
+}
+
+/** As linhas de quem chamou a action. */
+export async function scopeOf(ctx: ActionCtx): Promise<InboxScope> {
+  return await resolveInboxScope(await ctx.runQuery(internal.whatsapp.viewer, {}));
+}
+
+export async function inboxViewer(ctx: QueryCtx, user: Doc<"users">): Promise<InboxViewer> {
   return {
     email: user.email?.trim().toLowerCase() || null,
     allInboxes: hasPermission(user, "atendimentos.todas_linhas"),
     inboxId: user.whatsappInboxId,
+    hiddenInboxIds: await hiddenInboxIdsFor(ctx, user),
   };
 }
 
 export async function resolveInboxScope(viewer: InboxViewer): Promise<InboxScope> {
-  const scope = await permittedInboxes(viewer);
+  const scope = await withoutHidden(await permittedInboxes(viewer), viewer.hiddenInboxIds);
   // A restrição só reduz o acesso. Não libera uma linha de outra pessoa nem
   // volta a mostrar as demais quando a pessoa sai da linha selecionada.
   if (viewer.inboxId === undefined || scope.kind === "none") return scope;
@@ -87,6 +110,16 @@ export async function resolveInboxScope(viewer: InboxViewer): Promise<InboxScope
     };
   }
   return { kind: "inboxes", inboxIds: [viewer.inboxId] };
+}
+
+async function withoutHidden(scope: InboxScope, hidden: number[]): Promise<InboxScope> {
+  if (hidden.length === 0 || scope.kind === "none") return scope;
+  const inboxIds =
+    scope.kind === "all" ? (await listInboxes()).map((inbox) => inbox.id) : scope.inboxIds;
+  const visible = inboxIds.filter((id) => !hidden.includes(id));
+  return visible.length > 0
+    ? { kind: "inboxes", inboxIds: visible }
+    : { kind: "none", message: "As linhas que você atenderia são particulares de outra pessoa." };
 }
 
 async function permittedInboxes(viewer: InboxViewer): Promise<InboxScope> {

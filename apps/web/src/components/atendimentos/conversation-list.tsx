@@ -123,12 +123,17 @@ export function ConversationList({
                     </span>
                   ) : null}
                 </span>
-                {inboxName || conversation.awaitingReply || conversation.status !== "open" ? (
+                {inboxName || conversation.direct || conversation.awaitingReply || conversation.status !== "open" ? (
                   <span className="flex min-w-0 items-center gap-2 text-[11.5px]">
                     {conversation.status === "open" && conversation.awaitingReply ? (
                       <span className="flex shrink-0 items-center gap-1 font-medium text-amber-700">
                         <Clock3 className="size-3" />
                         Aguardando retorno
+                      </span>
+                    ) : null}
+                    {conversation.direct ? (
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 font-medium text-slate-600">
+                        Direto
                       </span>
                     ) : null}
                     {conversation.status !== "open" ? (
