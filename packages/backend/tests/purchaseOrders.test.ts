@@ -570,6 +570,70 @@ describe("purchaseOrders: autorizar exige compras.autorizar", () => {
     });
   });
 
+  test("OC autorizada: mudar valor, fornecedor ou obra pede a permissão", async () => {
+    const { t, buyer, approver } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.create, baseOrder);
+    // Antes de autorizar, compras corrige à vontade.
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, amountCents: 111_00 });
+    await approver.mutation(api.purchaseOrders.setStatus, { purchaseOrderId, status: "authorized" });
+    const otherProjectId = await t.run(async (ctx) => {
+      const order = (await ctx.db.get("purchaseOrders", purchaseOrderId))!;
+      const { _id, _creationTime, ...project } = (await ctx.db.get("projects", order.projectId))!;
+      return await ctx.db.insert("projects", {
+        ...project,
+        name: "Outra obra",
+        slug: "outra-obra",
+        legacyNumber: 9999,
+      });
+    });
+    for (const change of [
+      { amountCents: 999_00 },
+      { supplierNameRaw: "Outro Fornecedor" },
+      { projectId: otherProjectId },
+    ]) {
+      await expect(
+        buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, ...change })
+      ).rejects.toThrow(/já está autorizada: mudar o valor, o fornecedor ou a obra/);
+    }
+    // Reenviar o mesmo valor (o formulário manda todos os campos) não conta como mudança.
+    await buyer.mutation(api.purchaseOrders.update, {
+      purchaseOrderId,
+      amountCents: 111_00,
+      notes: "Entrega parcial",
+    });
+    await approver.mutation(api.purchaseOrders.update, { purchaseOrderId, amountCents: 222_00 });
+    // Sem a permissão: devolve, edita e pede de novo.
+    await buyer.mutation(api.purchaseOrders.setStatus, {
+      purchaseOrderId,
+      status: "awaiting_authorization",
+    });
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, amountCents: 333_00 });
+    expect(await buyer.query(api.purchaseOrders.get, { purchaseOrderId })).toMatchObject({
+      status: "awaiting_authorization",
+      amountCents: 333_00,
+    });
+  });
+
+  test("OC carregada como histórica não passa para depois do corte ainda autorizada", async () => {
+    const { buyer, approver } = await seed();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(brt(2027, 1, 10));
+    try {
+      const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.upsert, {
+        ...baseOrder,
+        status: "authorized",
+      });
+      const move = { purchaseOrderId, number: "27.00002CO", issuedAt: brt(2027, 1, 5) };
+      expectAuthorizeForbidden(
+        await rejection(buyer.mutation(api.purchaseOrders.update, move)),
+        "27.00002CO"
+      );
+      await approver.mutation(api.purchaseOrders.update, move);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("carga da planilha: OC de antes da data de corte entra já autorizada; depois, não", async () => {
     const { buyer, approver } = await seed();
     const historical = await buyer.mutation(api.purchaseOrders.upsert, {
