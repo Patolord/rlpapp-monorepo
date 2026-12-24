@@ -23,8 +23,6 @@ export interface OverrideRules<T> {
   same: (a: T, b: T) => boolean;
 }
 
-export const noOverrides = <T>(): Overrides<T> => ({ overrides: [], removed: [] });
-
 /** The published defaults when there are any, else the bundled seeds. */
 export const defaultsOf = <T>(
   remote: readonly T[] | null | undefined,

@@ -429,16 +429,8 @@ export function reportAgentReviewStatsAsUser(args: {
 // Cloud takeoff workspaces for the web app (`takeoffWorkspaces.*`)
 // ---------------------------------------------------------------------------
 
-export type WorkspaceSummary = FunctionReturnType<typeof api.takeoffWorkspaces.list>[number];
 export type WorkspaceDetail = FunctionReturnType<typeof api.takeoffWorkspaces.get>;
 export type WorkspaceCreateArgs = FunctionArgs<typeof api.takeoffWorkspaces.create>;
-export type WorkspaceSaveArgs = FunctionArgs<typeof api.takeoffWorkspaces.save>;
-export type WorkspaceRegisterPdfArgs = FunctionArgs<typeof api.takeoffWorkspaces.registerPdf>;
-
-export function listWorkspacesAsUser(includeArchived = false): Promise<WorkspaceSummary[]> {
-  return asUser((c) => c.query(api.takeoffWorkspaces.list, { includeArchived }));
-}
-
 export function getWorkspaceAsUser(id: string): Promise<WorkspaceDetail> {
   return asUser((c) => c.query(api.takeoffWorkspaces.get, { id: id as Id<"takeoffWorkspaces"> }));
 }
@@ -506,21 +498,6 @@ export function saveWorkspaceAsUser(args: {
       id: args.id as Id<"takeoffWorkspaces">,
       projectStorageId: args.projectStorageId as Id<"_storage">,
     }),
-  );
-}
-
-export function setWorkspaceArchivedAsUser(id: string, archived: boolean): Promise<null> {
-  return asUser((c) =>
-    c.mutation(api.takeoffWorkspaces.setArchived, {
-      id: id as Id<"takeoffWorkspaces">,
-      archived,
-    }),
-  );
-}
-
-export function deleteWorkspaceAsUser(id: string): Promise<null> {
-  return asUser((c) =>
-    c.mutation(api.takeoffWorkspaces.remove, { id: id as Id<"takeoffWorkspaces"> }),
   );
 }
 

@@ -88,23 +88,9 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-footer"
-      className={cn(
-        "bg-muted border-t border-border flex items-center justify-end gap-2 px-[18px] py-[10px] group-data-[size=sm]/card:px-[12px] group-data-[size=sm]/card:py-[8px]",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 export {
   Card,
   CardHeader,
-  CardFooter,
   CardTitle,
   CardAction,
   CardDescription,

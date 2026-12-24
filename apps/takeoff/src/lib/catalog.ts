@@ -496,9 +496,6 @@ export const withCompanyDefaults = (
   };
 };
 
-/** The kits the user works with after the defaults or the overrides changed (see withCompanyDefaults). */
-export const withEffectiveKits = withCompanyDefaults;
-
 /** What of an edited weight table is the user's own (see diffOverrides). */
 export const diffWeights = (
   store: Pick<CatalogStore, "remoteWeights" | "weightOverrides" | "weightRemoved">,

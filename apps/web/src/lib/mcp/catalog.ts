@@ -57,10 +57,6 @@ export type CatalogLoader = (principal: McpPrincipal) => Promise<CatalogEntry[]>
 type CacheEntry = { entries: CatalogEntry[]; expiresAt: number };
 const cache = new Map<string, CacheEntry>();
 
-export function resetCatalogCacheForTests(): void {
-  cache.clear();
-}
-
 /** Carrega o catálogo pelo Convex, com cache curto por usuário. */
 export const loadCatalog: CatalogLoader = async (principal) => {
   const now = Date.now();

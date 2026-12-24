@@ -5,7 +5,7 @@ export { Chips, type ChipItem } from "./chips";
 export { Field, SearchField, type FieldProps } from "./field";
 export { IconButton, Screen, ScreenHeader, SectionTitle, screenStyles } from "./screen";
 export { Sheet } from "./sheet";
-export { EmptyState, ErrorState, LoadingState } from "./state";
+export { EmptyState, LoadingState } from "./state";
 export { Divider, ListRow, Pill, StatTile, StatusBadge, Surface } from "./surface";
 export { Banner } from "./banner";
 export { ConfirmDialog } from "./confirm-dialog";

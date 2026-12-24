@@ -1,4 +1,3 @@
-import { AlertCircle } from "lucide-react-native";
 import React from "react";
 import { ActivityIndicator, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -67,30 +66,6 @@ export function LoadingState({
       <ActivityIndicator size="large" color={colors.primary} />
       {text ? <Text style={[type.bodySm, { color: colors.textSecondary }]}>{text}</Text> : null}
     </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// ErrorState: compact inline error with retry.
-// ---------------------------------------------------------------------------
-export function ErrorState({
-  message = "Não deu para carregar. Confira a internet e tente de novo.",
-  onRetry,
-  style,
-}: {
-  message?: string;
-  onRetry?: () => void;
-  style?: StyleProp<ViewStyle>;
-}) {
-  return (
-    <Surface style={[styles.empty, style]}>
-      <View style={[styles.emptyIcon, { backgroundColor: colors.dangerSoft }]}>
-        <AlertCircle size={24} color={colors.danger} strokeWidth={2} />
-      </View>
-      <Text style={[type.bodyStrong, styles.center, { color: colors.text }]}>Não deu para carregar</Text>
-      <Text style={[type.bodySm, styles.center, { color: colors.textSecondary }]}>{message}</Text>
-      {onRetry ? <AppButton label="Tentar de novo" variant="secondary" size="sm" onPress={onRetry} /> : null}
-    </Surface>
   );
 }
 

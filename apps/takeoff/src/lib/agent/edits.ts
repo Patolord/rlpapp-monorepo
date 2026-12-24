@@ -5,7 +5,6 @@
  * to existing takeoff entries are staged as `AiProposal`s in `lib/aiProposals.ts` and applied
  * only when the user accepts them.
  */
-import { applyDeleteItems, applyDeleteLocations, applyDeleteMarkings } from "../aiProposals";
 import { type CatalogEntry, type CatalogStore, kindForUnit, normalizeDiscipline } from "../catalog";
 import { componentItem } from "../componentItem";
 import { dist, type Pt } from "../geom";
@@ -186,15 +185,6 @@ export function removeAiSuggestions(
     kept,
   };
 }
-
-/** Erase budget items and all of their measurements. */
-export const deleteItems = applyDeleteItems;
-
-/** Erase locations and/or individual location regions. */
-export const deleteLocations = applyDeleteLocations;
-
-/** Erase measurements and/or location regions by id (kit runs as a whole). */
-export const deleteMarkings = applyDeleteMarkings;
 
 export interface ItemSpec {
   name: string;
