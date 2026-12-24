@@ -27,8 +27,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCan } from "@/hooks/use-can";
+import { useDayNow } from "@/hooks/use-day-now";
 import { useNow } from "@/hooks/use-now";
 import { useStableQuery } from "@/hooks/use-stable-query";
+import { todayDateKey } from "@/lib/rh/time-clock";
 import { cn } from "@/lib/utils";
 
 type OrdensCompraSearch = { fila?: QueueKey };
@@ -103,8 +105,8 @@ function OrdensCompraPage() {
 }
 
 function OrdensCompraContent() {
-  // Renovado a cada minuto: as filas de entrega acompanham o relógio com a tela aberta.
-  const now = useNow();
+  // As filas de entrega dependem só do dia: com a tela aberta, viram à meia-noite.
+  const now = useDayNow(todayDateKey(new Date(useNow())));
   const { fila } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queue: QueueKey = fila ?? "awaiting_authorization";

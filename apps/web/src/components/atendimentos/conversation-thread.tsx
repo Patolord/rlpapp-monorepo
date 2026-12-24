@@ -5,6 +5,7 @@ import {
   CHATWOOT_CONVERSATION_STATUS_LABELS,
   type ChatwootConversationStatus,
 } from "@rlpapp/shared/whatsapp/labels";
+import { marksOf } from "@rlpapp/shared/whatsapp/changes";
 import { ArrowLeft, FilePlus2, Info, SendHorizontal } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { dayLabel, sameDay } from "@/lib/atendimentos/chat-time";
+import { pollTag, startPolling } from "@/lib/atendimentos/polling";
 import { getErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +26,8 @@ type Conversation = FunctionReturnType<
 >["conversations"][number];
 
 const POLL_MS = 5000;
+// O Chatwoot devolve as 20 mensagens mais recentes; só elas são comparadas.
+const POLL_WINDOW = 20;
 
 // Papel de parede da conversa, no lugar dos desenhos do WhatsApp: balão, floco
 // (ar-condicionado), prédio, chave e duto, em traço azul bem claro.
@@ -46,10 +50,14 @@ function olderCursor({ hasOlder, messages }: { hasOlder: boolean; messages: Mess
 
 function mergeMessages(current: Map<number, Message>, incoming: Message[]) {
   const next = new Map(current);
-  for (const message of incoming) {
-    if (message.messageType !== "activity") next.set(message.id, message);
-  }
+  for (const message of incoming) next.set(message.id, message);
   return next;
+}
+
+/** As mais recentes que a tela já tem, atividades ocultas inclusive. */
+function newestMarks(byId: Map<number, Message>) {
+  const newest = [...byId.values()].sort((a, b) => b.id - a.id).slice(0, POLL_WINDOW);
+  return marksOf(newest);
 }
 
 /** Montado com `key` igual ao ID da conversa: trocar de conversa recomeça o estado. */
@@ -81,9 +89,12 @@ export function ConversationThread({
   onOpenCase?: () => void;
 }) {
   const listMessages = useAction(api.whatsapp.listAccountMessages);
+  const pollMessages = useAction(api.whatsapp.pollMessages);
   const sendMessage = useAction(api.whatsapp.sendAccountMessage);
   const markRead = useAction(api.whatsapp.markAccountConversationRead);
   const [byId, setById] = useState<Map<number, Message>>(() => new Map());
+  const held = useRef(byId);
+  held.current = byId;
   // O cursor inclui atividades ocultas para avançar até em páginas sem mensagens visíveis.
   const [before, setBefore] = useState<number | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -96,7 +107,10 @@ export function ConversationThread({
   const followNewest = useRef(true);
 
   const messages = useMemo(
-    () => [...byId.values()].sort((a, b) => a.id - b.id),
+    () =>
+      [...byId.values()]
+        .filter((message) => message.messageType !== "activity")
+        .sort((a, b) => a.id - b.id),
     [byId]
   );
   const canSend = canWrite && conversation.canReply && sendEnabled !== false;
@@ -118,14 +132,22 @@ export function ConversationThread({
     let cancelled = false;
     let first = true;
     let generation = 0;
-    const load = async (force: boolean) => {
-      if (!force && document.visibilityState === "hidden") return;
+    const lastTag = pollTag();
+    const load = async () => {
       const request = ++generation;
+      const known = newestMarks(held.current);
       try {
-        const result = await listMessages({ conversationId: conversation.id });
+        const result = await pollMessages({
+          conversationId: conversation.id,
+          known,
+          tag: lastTag.for(known),
+        });
         if (cancelled || request !== generation) return;
-        setError(result.message);
-        if (result.message) return;
+        setError(result?.message ?? null);
+        // null: nada mudou desde o pedido anterior.
+        if (result === null || result.message) return;
+        const merged = mergeMessages(held.current, result.messages);
+        lastTag.keep(newestMarks(merged), result.tag);
         setById((current) => mergeMessages(current, result.messages));
         if (first) setBefore(olderCursor(result));
         first = false;
@@ -136,13 +158,13 @@ export function ConversationThread({
         if (!cancelled) setLoading(false);
       }
     };
-    void load(true);
-    const timer = window.setInterval(() => void load(false), POLL_MS);
+    void load();
+    const stop = startPolling(() => void load(), POLL_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
-  }, [conversation.id, listMessages]);
+  }, [conversation.id, pollMessages]);
 
   useEffect(() => {
     if (newestId !== null && followNewest.current) {

@@ -266,10 +266,24 @@ function chatwootStatusMessage(status: number, detail: string | null): string {
   return detail ? `${base} Detalhe: ${detail.slice(0, 200)}` : base;
 }
 
-async function chatwootFetch(
+// A ETag volta do navegador: só entra no cabeçalho com a forma de uma.
+const ETAG = /^(?:W\/)?"[\w+/=:.-]{1,128}"$/;
+
+type ChatwootRequest = {
+  method?: string;
+  body?: unknown;
+  query?: Record<string, string | number | undefined>;
+};
+
+async function chatwootFetch(path: string, init?: ChatwootRequest): Promise<unknown> {
+  return (await chatwootRequest(path, init)).parsed;
+}
+
+/** Com `etag`, o Chatwoot responde 304 sem corpo se nada mudou (`unchanged`). */
+async function chatwootRequest(
   path: string,
-  init?: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> }
-): Promise<unknown> {
+  init?: ChatwootRequest & { etag?: string }
+): Promise<{ parsed: unknown; etag: string | null; unchanged: boolean }> {
   const { token, baseUrl, accountId } = requireToken();
   const url = new URL(`${baseUrl}/api/v1/accounts/${encodeURIComponent(accountId)}${path}`);
   for (const [key, value] of Object.entries(init?.query ?? {})) {
@@ -280,6 +294,8 @@ async function chatwootFetch(
     api_access_token: token,
     Accept: "application/json",
   };
+  const etag = init?.etag && ETAG.test(init.etag) ? init.etag : null;
+  if (etag) headers["If-None-Match"] = etag;
   let body: string | undefined;
   if (init?.body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -301,6 +317,9 @@ async function chatwootFetch(
       "Não foi possível falar com o Chatwoot (rede ou tempo esgotado). Tente de novo."
     );
   }
+  if (etag && response.status === 304) {
+    return { parsed: null, etag, unchanged: true };
+  }
   let parsed: unknown = null;
   let isJson = false;
   if (text) {
@@ -319,7 +338,7 @@ async function chatwootFetch(
   if (text && !isJson) {
     throw chatwootError("CHATWOOT_ERROR", "O Chatwoot respondeu algo que não é JSON.");
   }
-  return parsed;
+  return { parsed, etag: response.headers.get("ETag"), unchanged: false };
 }
 
 function payloadOf(value: unknown): unknown[] {
@@ -346,19 +365,39 @@ export async function getConversation(conversationId: number): Promise<ChatwootC
   return conversation;
 }
 
-export async function listConversations(input: {
-  inboxId?: number;
-  status?: string;
-  page?: number;
-}): Promise<ChatwootConversationList> {
-  const parsed = await chatwootFetch("/conversations", {
-    query: {
-      status: input.status && input.status !== "all" ? input.status : "all",
-      assignee_type: "all",
-      inbox_id: input.inboxId,
-      page: input.page ?? 1,
-    },
-  });
+type ConversationListInput = { inboxId?: number; status?: string; page?: number };
+
+const conversationListQuery = (input: ConversationListInput) => ({
+  status: input.status && input.status !== "all" ? input.status : "all",
+  assignee_type: "all",
+  inbox_id: input.inboxId,
+  page: input.page ?? 1,
+});
+
+export async function listConversations(
+  input: ConversationListInput
+): Promise<ChatwootConversationList> {
+  const query = conversationListQuery(input);
+  return parseConversationList(await chatwootFetch("/conversations", { query }), input);
+}
+
+/** O que o Chatwoot respondeu desta vez, ou `list: null` se é igual à resposta de `etag`. */
+export async function listConversationsSince(
+  input: ConversationListInput,
+  etag: string | undefined
+): Promise<{ list: ChatwootConversationList | null; etag: string | null }> {
+  const query = conversationListQuery(input);
+  const response = await chatwootRequest("/conversations", { query, etag });
+  return {
+    list: response.unchanged ? null : parseConversationList(response.parsed, input),
+    etag: response.etag,
+  };
+}
+
+function parseConversationList(
+  parsed: unknown,
+  input: ConversationListInput
+): ChatwootConversationList {
   const record = asRecord(parsed);
   const data = asRecord(record?.data) ?? record;
   const meta = asRecord(data?.meta) ?? asRecord(record?.meta);
@@ -377,6 +416,26 @@ export async function listConversations(input: {
       allCount: asNumber(meta?.all_count),
     },
   };
+}
+
+/** Só o total, sem baixar as conversas; um Chatwoot sem `/meta` responde pela lista. */
+export async function countConversations(input: {
+  inboxId: number;
+  status: string;
+}): Promise<number> {
+  try {
+    const parsed = asRecord(
+      await chatwootFetch("/conversations/meta", {
+        query: { status: input.status, inbox_id: input.inboxId },
+      })
+    );
+    const count = asNumber(asRecord(parsed?.meta)?.all_count);
+    if (count !== null) return count;
+  } catch {
+    // Segue para a lista, que devolve o erro de verdade se o Chatwoot estiver fora.
+  }
+  const { conversations, meta } = await listConversations({ ...input, page: 1 });
+  return Math.max(meta.allCount ?? 0, conversations.length);
 }
 
 function filterConversations(
@@ -435,16 +494,26 @@ export async function searchConversations(input: {
 // O Chatwoot devolve as mensagens em páginas de 20 (as mais recentes, ou as anteriores a `before`).
 const CHATWOOT_MESSAGES_PAGE_SIZE = 20;
 
-export async function listMessages(
+type MessagePage = { messages: ChatwootMessage[]; hasOlder: boolean };
+
+export async function listMessages(conversationId: number, before?: number): Promise<MessagePage> {
+  const path = `/conversations/${conversationId}/messages`;
+  return parseMessagePage(await chatwootFetch(path, { query: { before } }));
+}
+
+/** As mais recentes, ou `page: null` se são iguais à resposta de `etag`. */
+export async function listMessagesSince(
   conversationId: number,
-  before?: number
-): Promise<{
-  messages: ChatwootMessage[];
-  hasOlder: boolean;
-}> {
-  const parsed = await chatwootFetch(`/conversations/${conversationId}/messages`, {
-    query: { before },
-  });
+  etag: string | undefined
+): Promise<{ page: MessagePage | null; etag: string | null }> {
+  const response = await chatwootRequest(`/conversations/${conversationId}/messages`, { etag });
+  return {
+    page: response.unchanged ? null : parseMessagePage(response.parsed),
+    etag: response.etag,
+  };
+}
+
+function parseMessagePage(parsed: unknown): MessagePage {
   const record = asRecord(parsed);
   const payload = record?.payload;
   const messagesRaw = Array.isArray(payload)

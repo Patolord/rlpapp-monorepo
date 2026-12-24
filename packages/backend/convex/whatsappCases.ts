@@ -1,5 +1,6 @@
 import { appErrorData } from "@rlpapp/shared/errors";
 import { caseClosedMessage, caseOpenedMessage } from "@rlpapp/shared/whatsapp/cases";
+import { markOf } from "@rlpapp/shared/whatsapp/changes";
 import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -90,20 +91,32 @@ const conversationCasesValidator = v.object({
   previous: v.array(caseDetailValidator),
 });
 
+async function casesOfConversation(
+  ctx: ActionCtx,
+  chatwootConversationId: number
+): Promise<Infer<typeof conversationCasesValidator>> {
+  const { inboxId, sender } = await scopedConversation(await scopeOf(ctx), chatwootConversationId);
+  return await ctx.runQuery(internal.whatsappCases.readOfConversation, {
+    chatwootConversationId,
+    chatwootInboxId: inboxId ?? undefined,
+    chatwootContactId: sender.id ?? undefined,
+  });
+}
+
 /** O atendimento em aberto e os anteriores de uma conversa, para quem atende a linha. */
 export const ofConversation = atendimentosReadAction({
   args: { chatwootConversationId: v.number() },
   returns: conversationCasesValidator,
-  handler: async (ctx, args): Promise<Infer<typeof conversationCasesValidator>> => {
-    const { inboxId, sender } = await scopedConversation(
-      await scopeOf(ctx),
-      args.chatwootConversationId
-    );
-    return await ctx.runQuery(internal.whatsappCases.readOfConversation, {
-      ...args,
-      chatwootInboxId: inboxId ?? undefined,
-      chatwootContactId: sender.id ?? undefined,
-    });
+  handler: async (ctx, args) => await casesOfConversation(ctx, args.chatwootConversationId),
+});
+
+/** O mesmo para o polling da tela: null quando `known` (`markOf`) mostra que nada mudou. */
+export const pollOfConversation = atendimentosReadAction({
+  args: { chatwootConversationId: v.number(), known: v.string() },
+  returns: v.union(conversationCasesValidator, v.null()),
+  handler: async (ctx, args): Promise<Infer<typeof conversationCasesValidator> | null> => {
+    const cases = await casesOfConversation(ctx, args.chatwootConversationId);
+    return markOf(cases) === args.known ? null : cases;
   },
 });
 

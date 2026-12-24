@@ -73,12 +73,29 @@ export const conversationListResultValidator = v.object({
   }),
 });
 
+/**
+ * Versão da resposta do Chatwoot. A tela devolve no pedido seguinte, enquanto
+ * não mexer no que recebeu; null quando não dá para comparar.
+ */
+const pollTag = v.union(v.string(), v.null());
+
+/** A lista em relação ao que a tela já tem: um número é o id de uma conversa que não mudou. */
+export const conversationChangesValidator = v.object({
+  configured: v.boolean(),
+  message: v.union(v.string(), v.null()),
+  hasMore: v.boolean(),
+  conversations: v.array(v.union(chatwootConversationValidator, v.number())),
+  tag: pollTag,
+});
+
 export const messagesResultValidator = v.object({
   configured: v.boolean(),
   message: v.union(v.string(), v.null()),
   messages: v.array(chatwootMessageValidator),
   hasOlder: v.boolean(),
 });
+
+export const messageChangesValidator = messagesResultValidator.extend({ tag: pollTag });
 
 export const inboxListResultValidator = v.object({
   configured: v.boolean(),
@@ -114,6 +131,8 @@ export const metricsResultValidator = v.object({
   // e as contagens por linha cobrem só as mais recentes.
   partial: v.boolean(),
 });
+
+export const metricsChangesValidator = metricsResultValidator.extend({ tag: pollTag });
 
 export const customerSummaryValidator = v.object({
   _id: v.id("customers"),
