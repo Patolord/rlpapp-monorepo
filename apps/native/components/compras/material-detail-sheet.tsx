@@ -41,6 +41,7 @@ export function MaterialDetailSheet({ materialId, onClose }: { materialId: Id<"m
   const update = useMutation(api.materials.update);
   const addAlias = useMutation(api.materials.addAlias);
   const generateUploadUrl = useMutation(api.materials.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const me = useProfile();
   // Quem só consulta Materiais e preços (a engenharia, decisão 44) não edita.
   const readOnly = !can(me?.user, "materiais.write");
@@ -58,7 +59,7 @@ export function MaterialDetailSheet({ materialId, onClose }: { materialId: Id<"m
     if (result.canceled || !result.assets[0]) return;
     setPhotoBusy(true);
     try {
-      const [imageId] = await uploadPhotos(generateUploadUrl, [result.assets[0].uri]);
+      const [imageId] = await uploadPhotos(generateUploadUrl, [result.assets[0].uri], { registerThumb });
       await update({ materialId: material._id, imageId: imageId as Id<"_storage"> });
       toast.success("Foto atualizada");
     } catch (error) {

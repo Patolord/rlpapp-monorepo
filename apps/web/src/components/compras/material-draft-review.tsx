@@ -75,7 +75,7 @@ export function MaterialDraftReview({
             <li key={capture._id} className="flex items-center gap-2">
               {capture.photoUrl ? (
                 <a href={capture.photoUrl} target="_blank" rel="noreferrer">
-                  <img src={capture.photoUrl} alt="" className="h-10 w-10 rounded border object-cover" />
+                  <img loading="lazy" src={capture.photoThumbUrl ?? capture.photoUrl} alt="" className="h-10 w-10 rounded border object-cover" />
                 </a>
               ) : null}
               <span>

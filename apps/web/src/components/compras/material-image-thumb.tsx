@@ -26,15 +26,19 @@ function useCanHover() {
 
 type MaterialImageThumbProps = {
   imageUrl: string | null;
+  /** Miniatura; foto antiga não tem e usa a original. */
+  imageThumbUrl?: string;
   alt: string;
   className?: string;
 };
 
 export function MaterialImageThumb({
   imageUrl,
+  imageThumbUrl,
   alt,
   className,
 }: MaterialImageThumbProps) {
+  const src = imageThumbUrl ?? imageUrl ?? undefined;
   const canHover = useCanHover();
   const [open, setOpen] = useState(false);
 
@@ -46,7 +50,7 @@ export function MaterialImageThumb({
       )}
     >
       {imageUrl ? (
-        <img src={imageUrl} alt="" className="size-full object-cover" />
+        <img loading="lazy" src={src} alt="" className="size-full object-cover" />
       ) : (
         <Package className="size-4 text-muted-foreground/70" />
       )}
@@ -82,7 +86,7 @@ export function MaterialImageThumb({
         arrowClassName="bg-background fill-background"
       >
         <img
-          src={imageUrl}
+          src={src}
           alt={alt}
           className="size-[220px] rounded-sm object-cover"
         />

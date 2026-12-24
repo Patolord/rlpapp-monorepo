@@ -54,6 +54,7 @@ export function RegisterStageSheet({
   const team = useQuery(api.fieldServices.listTeam, open ? { projectId } : "skip");
   const currentUser = useQuery(api.users.getCurrentUser);
   const generateUploadUrl = useMutation(api.fieldServices.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const registerStage = useMutation(api.fieldServices.registerServiceStage);
 
   const [description, setDescription] = useState("");
@@ -117,7 +118,7 @@ export function RegisterStageSheet({
     setSubmitting(true);
     setError(null);
     try {
-      const photoIds = await uploadPhotos(() => generateUploadUrl({}), photos);
+      const photoIds = await uploadPhotos(() => generateUploadUrl({}), photos, { registerThumb });
       await registerStage({
         disciplineId,
         location: stageLocation ?? undefined,

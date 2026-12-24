@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { MONTH_LABELS } from "@rlpapp/shared/rh/payrollLabels";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { useAction, useQuery } from "convex/react";
 import { AlertTriangle, ArrowLeft, FileDown, Loader2, Pencil, Printer } from "lucide-react";
 import { useState } from "react";
@@ -28,6 +28,9 @@ function parseInt(value: unknown, min: number, max: number): number | undefined 
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : undefined;
 }
 
+// Pela id, e não por `Route`: importar `Route` prende esta tela ao arquivo de entrada, que muda a cada deploy.
+const route = getRouteApi("/rh/ponto/espelho");
+
 export const Route = createFileRoute("/rh/ponto/espelho")({
   validateSearch: (search: Record<string, unknown>): SheetSearch => ({
     pessoa: typeof search.pessoa === "string" && search.pessoa ? search.pessoa : undefined,
@@ -51,8 +54,8 @@ const PRINT_STYLES = `
 
 /** Espelho de ponto de uma pessoa no mês, para conferir, imprimir e baixar em PDF. */
 function TimeSheetPage() {
-  const { pessoa, ano, mes } = Route.useSearch();
-  const navigate = Route.useNavigate();
+  const { pessoa, ano, mes } = route.useSearch();
+  const navigate = route.useNavigate();
   const today = todayDateKey();
   const year = ano ?? Number(today.slice(0, 4));
   const month = mes ?? Number(today.slice(5, 7));

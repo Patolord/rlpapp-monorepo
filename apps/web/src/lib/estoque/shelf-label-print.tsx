@@ -1,5 +1,6 @@
 import { QRCodeSVG } from "qrcode.react";
-import { renderToStaticMarkup } from "react-dom/server";
+
+import { openPrintWindow, type RenderMarkup } from "@/lib/print-window";
 
 import type { ShelfLabelRow, ShelfLabelSheet } from "./shelf-labels";
 
@@ -34,10 +35,10 @@ function ShelfLabel({ row }: { row: ShelfLabelRow }) {
   );
 }
 
-function buildSheetsMarkup(labels: readonly ShelfLabelRow[], perSheet: number) {
+function buildSheetsMarkup(render: RenderMarkup, labels: readonly ShelfLabelRow[], perSheet: number) {
   const sheets: ShelfLabelRow[][] = [];
   for (let i = 0; i < labels.length; i += perSheet) sheets.push(labels.slice(i, i + perSheet));
-  return renderToStaticMarkup(
+  return render(
     <>
       {sheets.map((sheet, index) => (
         <div className="sheet" key={index}>
@@ -50,7 +51,11 @@ function buildSheetsMarkup(labels: readonly ShelfLabelRow[], perSheet: number) {
   );
 }
 
-export function buildShelfLabelDocument(labels: readonly ShelfLabelRow[], sheet: ShelfLabelSheet): string {
+function buildShelfLabelDocument(
+  render: RenderMarkup,
+  labels: readonly ShelfLabelRow[],
+  sheet: ShelfLabelSheet
+): string {
   const gridWidth = sheet.columns * sheet.widthMm + (sheet.columns - 1) * sheet.gapMm;
   const gridHeight = sheet.rows * sheet.heightMm + (sheet.rows - 1) * sheet.gapMm;
   const marginX = Math.max((A4_WIDTH_MM - gridWidth) / 2, 0);
@@ -109,7 +114,7 @@ export function buildShelfLabelDocument(labels: readonly ShelfLabelRow[], sheet:
     </style>
   </head>
   <body>
-    ${buildSheetsMarkup(labels, sheet.columns * sheet.rows)}
+    ${buildSheetsMarkup(render, labels, sheet.columns * sheet.rows)}
     <script>
       window.addEventListener("load", () => { window.focus(); window.print(); });
     </script>
@@ -120,10 +125,5 @@ export function buildShelfLabelDocument(labels: readonly ShelfLabelRow[], sheet:
 /** Abre a janela de impressão; devolve false se o navegador bloqueou o pop-up. */
 export function printShelfLabels(labels: readonly ShelfLabelRow[], sheet: ShelfLabelSheet): boolean {
   if (labels.length === 0) return true;
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return false;
-  printWindow.document.open();
-  printWindow.document.write(buildShelfLabelDocument(labels, sheet));
-  printWindow.document.close();
-  return true;
+  return openPrintWindow((render) => buildShelfLabelDocument(render, labels, sheet));
 }

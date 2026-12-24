@@ -8,6 +8,7 @@ import { hrTables } from "./schema/hr";
 import { identityTables } from "./schema/identity";
 import { inventoryTables } from "./schema/inventory";
 import { notificationsTables } from "./schema/notifications";
+import { photosTables } from "./schema/photos";
 import { procurementTables } from "./schema/procurement";
 import { serviceOrdersTables } from "./schema/serviceOrders";
 import { whatsappTables } from "./schema/whatsapp";
@@ -22,6 +23,7 @@ export default defineSchema({
   ...budgetBoardTables,
   ...procurementTables,
   ...inventoryTables,
+  ...photosTables,
   ...hrTables,
   ...notificationsTables,
   ...aiTables,
