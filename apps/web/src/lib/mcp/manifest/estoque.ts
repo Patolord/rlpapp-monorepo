@@ -100,7 +100,7 @@ export const ESTOQUE_TOOLS: readonly ToolSpec[] = [
     function: "inventoryRequests:closePartiallySent",
     title: "Close partially sent request",
     description:
-      "Mark a partially sent request as fulfilled when the rest will not be sent.",
+      "Mark a partially sent request as fulfilled when the rest will not be sent. sentQuantity on each line still shows what actually went out.",
     idempotent: true,
   },
 ];

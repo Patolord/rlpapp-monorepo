@@ -166,13 +166,14 @@ async function releaseEquipment(ctx: MutationCtx, slot: Slot): Promise<void> {
 /**
  * Põe o equipamento real na vaga. Os dois passam a ter um status só: o
  * informado, ou o que o equipamento já tinha. Quem ocupava a vaga é solto.
+ * `installed` registra a instalação mesmo com o aparelho em alerta ou falha.
  */
 export async function linkSlot(
   ctx: MutationCtx,
   user: Doc<"users">,
   slotId: Id<"projectEquipment">,
   equipmentId: Id<"equipment">,
-  status?: EquipmentStatus
+  options: { status?: EquipmentStatus; installed?: boolean } = {}
 ): Promise<void> {
   const slot = await ctx.db.get("projectEquipment", slotId);
   if (!slot) throw notFound("Equipamento planejado não encontrado");
@@ -184,14 +185,15 @@ export async function linkSlot(
   }
 
   if (slot.linkedEquipmentId !== equipmentId) await releaseEquipment(ctx, slot);
-  await ctx.db.patch("projectEquipment", slotId, { linkedEquipmentId: equipmentId });
+  const dates = options.installed ? installationDatesFor("operational", slot) : {};
+  await ctx.db.patch("projectEquipment", slotId, { linkedEquipmentId: equipmentId, ...dates });
   await ctx.db.patch("equipment", equipmentId, { projectEquipmentId: slotId });
   await syncQrProjectId(ctx, equipmentId, slot.projectId);
   await setSlotStatus(
     ctx,
     user,
-    { ...slot, linkedEquipmentId: equipmentId },
-    status ?? equipment.status
+    { ...slot, ...dates, linkedEquipmentId: equipmentId },
+    options.status ?? equipment.status
   );
 }
 

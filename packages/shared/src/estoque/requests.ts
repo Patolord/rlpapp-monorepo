@@ -8,9 +8,13 @@ export type InventoryRequestStatus =
 
 /**
  * O que a tela mostra: o status gravado e, enquanto o pedido aprovado espera o
- * resto, "Enviado em parte". Esse não é gravado: sai do que já foi enviado.
+ * resto, "Enviado em parte"; se foi encerrado sem o resto, "Encerrado com
+ * falta". Esses dois não são gravados: saem do que já foi enviado.
  */
-export type InventoryRequestDisplayStatus = InventoryRequestStatus | "partially_sent";
+export type InventoryRequestDisplayStatus =
+  | InventoryRequestStatus
+  | "partially_sent"
+  | "closed_short";
 
 export const INVENTORY_REQUEST_STATUS_LABELS: Record<InventoryRequestDisplayStatus, string> = {
   pending: "Pendente",
@@ -19,6 +23,7 @@ export const INVENTORY_REQUEST_STATUS_LABELS: Record<InventoryRequestDisplayStat
   rejected: "Recusado",
   cancelled: "Cancelado",
   fulfilled: "Enviado",
+  closed_short: "Encerrado com falta",
 };
 
 type RequestItemProgress = { quantity: number; sentQuantity: number };
@@ -41,9 +46,12 @@ export function inventoryRequestDisplayStatus(request: {
   status: InventoryRequestStatus;
   items: readonly RequestItemProgress[];
 }): InventoryRequestDisplayStatus {
-  return request.status === "approved" && request.items.some((item) => item.sentQuantity > 0)
-    ? "partially_sent"
-    : request.status;
+  const partial =
+    request.items.some((item) => item.sentQuantity > 0) && !isRequestFullySent(request.items);
+  // Aprovado com tudo enviado não existe: o envio que completa o pedido o conclui.
+  if (partial && request.status === "approved") return "partially_sent";
+  if (partial && request.status === "fulfilled") return "closed_short";
+  return request.status;
 }
 
 /** "enviado 8 de 10", ou só "enviado" quando o item saiu todo; `null` se nada saiu. */

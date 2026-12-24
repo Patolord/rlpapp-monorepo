@@ -74,7 +74,7 @@ export async function updateEquipment(
     if (slot?.linkedEquipmentId && slot.linkedEquipmentId !== id) {
       throw ruleViolation("Esta vaga já tem um equipamento vinculado");
     }
-    await linkSlot(ctx, user, projectEquipmentId, id, status);
+    await linkSlot(ctx, user, projectEquipmentId, id, { status });
   } else if (status !== undefined) {
     await setEquipmentStatus(ctx, user, id, status);
   }

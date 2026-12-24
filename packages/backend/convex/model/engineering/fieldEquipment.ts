@@ -127,13 +127,10 @@ export async function linkEquipmentToPlannedItem(
   const equipment = await ctx.db.get("equipment", args.equipmentId);
   if (!equipment) throw notFound("Equipamento não encontrado");
   const hasProblem = equipment.status === "warning" || equipment.status === "error";
-  await linkSlot(
-    ctx,
-    user,
-    args.itemId,
-    args.equipmentId,
-    hasProblem ? equipment.status : "operational"
-  );
+  await linkSlot(ctx, user, args.itemId, args.equipmentId, {
+    status: hasProblem ? equipment.status : "operational",
+    installed: true,
+  });
 }
 
 export async function unlinkEquipmentFromPlannedItem(

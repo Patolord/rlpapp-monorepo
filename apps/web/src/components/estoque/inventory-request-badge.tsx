@@ -17,9 +17,10 @@ const VARIANT: Record<
   rejected: "destructive",
   cancelled: "secondary",
   fulfilled: "success",
+  closed_short: "secondary",
 };
 
-/** Status do pedido de material, com "Enviado em parte" enquanto falta algo. */
+/** Status do pedido de material, com o que falta enviar à vista. */
 export function InventoryRequestBadge({
   request,
 }: {

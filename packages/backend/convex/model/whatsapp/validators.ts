@@ -182,7 +182,11 @@ export const requestSummaryValidator = v.object({
   _id: v.id("inventoryRequests"),
   status: inventoryRequestStatus,
   /** O que a tela mostra: também "Enviado em parte", que não é gravado. */
-  displayStatus: v.union(inventoryRequestStatus, v.literal("partially_sent")),
+  displayStatus: v.union(
+    inventoryRequestStatus,
+    v.literal("partially_sent"),
+    v.literal("closed_short")
+  ),
   createdAt: v.number(),
   notes: v.union(v.string(), v.null()),
 });

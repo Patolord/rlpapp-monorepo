@@ -81,8 +81,10 @@ describe("status do equipamento: vaga da obra e equipamento real", () => {
   test.each(["warning", "error"] as const)("vincular não apaga o status %s registrado em campo", async (status) => {
     const { read, link } = await seed(status);
     await link();
-    const { planned, real } = await read();
+    const { planned, real, item } = await read();
     expect([planned, real]).toEqual([status, status]);
+    expect(item.installedAt).toBeDefined();
+    expect(item.installationDate).toBeDefined();
   });
 
   test("registro de manutenção com erro tira a vaga de operacional e entra no histórico", async () => {

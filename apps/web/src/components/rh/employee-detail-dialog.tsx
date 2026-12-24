@@ -78,7 +78,9 @@ export function EmployeeCreateDialog({
   const loginForm: LoginForm = loginTouched
     ? login
     : { ...emptyLoginForm(form.name, hasCpf), password: login.password };
-  const creatingLogin = canCreateLogin && withLogin;
+  // Quem já entra desligado tem a ficha arquivada, que não aceita login.
+  const canHaveLogin = canCreateLogin && form.status !== "terminated";
+  const creatingLogin = canHaveLogin && withLogin;
 
   async function handleCreate() {
     if (!form.name.trim()) {
@@ -129,7 +131,7 @@ export function EmployeeCreateDialog({
           <DialogTitle>Novo funcionário</DialogTitle>
         </DialogHeader>
         <EmployeeFields form={form} setForm={setForm} />
-        {canCreateLogin ? (
+        {canHaveLogin ? (
           <div className="grid gap-3">
             <label className="flex items-center gap-2 text-sm font-medium">
               <Checkbox

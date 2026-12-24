@@ -23,15 +23,20 @@ export default function FilaRevisaoScreen() {
   const suppliers = useQuery(api.suppliers.list, reviewing ? { activeOnly: true } : "skip");
   const [unit, setUnit] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // O toast fica atrás da folha: o erro da revisão aparece dentro dela.
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   async function setStatus(event: PriceEvent, reviewStatus: "reviewed" | "ignored" | "duplicate", extra?: { materialId?: Id<"materials">; supplierId?: Id<"suppliers">; unit?: string }) {
     setBusyId(event._id);
+    setReviewError(null);
     try {
       await updateReview({ eventId: event._id, reviewStatus, ...extra });
       toast.success(reviewStatus === "reviewed" ? "Preço revisado" : reviewStatus === "ignored" ? "Preço ignorado" : "Marcado como duplicado");
       setReviewing(null);
     } catch (error) {
-      toast.error(getErrorMessage(error, "Não foi possível atualizar"));
+      const message = getErrorMessage(error, "Não foi possível atualizar");
+      if (reviewing) setReviewError(message);
+      else toast.error(message);
     } finally {
       setBusyId(null);
     }
@@ -39,6 +44,7 @@ export default function FilaRevisaoScreen() {
 
   function openReview(event: PriceEvent) {
     setReviewing(event);
+    setReviewError(null);
     setMaterial(event.materialId && event.materialName ? { materialId: event.materialId, name: event.materialName, variantLabel: null, unit: event.unit } : null);
     setSupplierId(event.supplierId ?? null);
     setUnit(event.unit ?? "");
@@ -92,6 +98,11 @@ export default function FilaRevisaoScreen() {
           placeholder={reviewing?.supplierName ?? "Selecionar"}
         />
         <Field label="Unidade" value={unit} onChangeText={setUnit} placeholder="m, un..." autoCapitalize="none" autoCorrect={false} />
+        {reviewError ? (
+          <Text accessibilityRole="alert" style={[type.bodySm, { color: colors.danger }]}>
+            {reviewError}
+          </Text>
+        ) : null}
       </Sheet>
     </View>
   );

@@ -205,7 +205,7 @@ export async function fulfillInventoryRequest(
     return;
   }
   if (request.status === "fulfilled") {
-    throw ruleViolation("Este pedido já foi enviado por completo");
+    throw ruleViolation("Este pedido já foi concluído");
   }
   if (request.status !== "approved") {
     throw ruleViolation("Só é possível enviar pedidos já aprovados");

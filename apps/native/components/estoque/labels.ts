@@ -34,6 +34,7 @@ export const REQUEST_STATUS: Record<InventoryRequestDisplayStatus, { label: stri
   rejected: { label: R.rejected, tone: "danger" },
   cancelled: { label: R.cancelled, tone: "neutral" },
   fulfilled: { label: R.fulfilled, tone: "success" },
+  closed_short: { label: R.closed_short, tone: "neutral" },
 };
 
 export const NEEDS_PROJECT: Record<MovementType, boolean> = {

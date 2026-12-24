@@ -660,7 +660,7 @@ A project's request for materials from the central warehouse, fulfilled by one
 or more transfer movements (`inventoryDocuments.fulfillsRequestId`). Until
 everything is sent it stays `approved` and the UI says "Enviado em parte";
 reversing a transfer reopens it. "Encerrar pedido" (`closedAt`) ends it with
-what was already sent.
+what was already sent, and the UI says "Encerrado com falta".
 Avoid: purchase order.
 
 ## HR

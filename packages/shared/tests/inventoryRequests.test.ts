@@ -8,13 +8,16 @@ import {
 } from "../src/estoque/requests";
 
 describe("andamento do pedido de material", () => {
-  test("aprovado com algo enviado aparece como enviado em parte", () => {
+  test("envio incompleto aparece como tal, com o pedido aberto ou encerrado", () => {
     const items = [
       { quantity: 8, sentQuantity: 3 },
       { quantity: 5, sentQuantity: 0 },
     ];
     expect(inventoryRequestDisplayStatus({ status: "approved", items })).toBe("partially_sent");
-    expect(inventoryRequestDisplayStatus({ status: "fulfilled", items })).toBe("fulfilled");
+    expect(inventoryRequestDisplayStatus({ status: "fulfilled", items })).toBe("closed_short");
+    expect(
+      inventoryRequestDisplayStatus({ status: "fulfilled", items: [{ quantity: 5, sentQuantity: 5 }] })
+    ).toBe("fulfilled");
     expect(
       inventoryRequestDisplayStatus({ status: "approved", items: [{ quantity: 5, sentQuantity: 0 }] })
     ).toBe("approved");
