@@ -1,5 +1,7 @@
 import { activeAdmins, notify } from "../notifications/notify";
+import { forbidden } from "../../lib/accessErrors";
 import { diffFields, logAudit } from "../../lib/audit";
+import { hasPermission } from "../../lib/rbac";
 import { resolveCustomerLabel } from "../engineering/projects";
 import {
   assertContractEligibleForMeasurement,
@@ -202,6 +204,11 @@ export async function createContractMedicao(
 
   const billing = medicaoBillingPatch(input);
   assertCoherentBilling(billing);
+  if (billing.receivedAt !== undefined || billing.receivedCents !== undefined) {
+    throw ruleViolation(
+      "A medição nova entra em rascunho: registre o recebimento depois de aprová-la"
+    );
+  }
   const externalRef = readExternalRef(input);
   if (externalRef) await assertExternalRefFree(ctx, externalRef);
 
@@ -311,8 +318,27 @@ const BILLING_AUDIT_FIELDS = [
 ] as const;
 
 /**
- * Nota fiscal, vencimento, retenção e recebimento de uma medição, em qualquer
- * status. Também é por aqui que uma medição já lançada ganha a referência
+ * Recebimento e status "paga" contam a mesma coisa: os totais da obra somam as
+ * pagas. Por isso o recebimento só entra numa medição já aprovada, e nela é o
+ * que a marca como paga, o que pede a permissão de quem aprova.
+ */
+function assertMayReceive(user: Doc<"users">, medicao: Doc<"medicoes">): void {
+  if (medicao.status === "rascunho") {
+    throw ruleViolation(
+      `A medição nº ${medicao.sequence} ainda está em rascunho: aprove-a antes de registrar o recebimento`
+    );
+  }
+  if (medicao.status === "aprovada" && !hasPermission(user, "medicoes.aprovar")) {
+    throw forbidden(
+      `Registrar o recebimento marca a medição nº ${medicao.sequence} como paga. Peça a quem tem a permissão de aprovar medições.`,
+      "medicoes.aprovar"
+    );
+  }
+}
+
+/**
+ * Nota fiscal, vencimento e retenção de uma medição, em qualquer status, e o
+ * recebimento, que marca como paga a que estava aprovada. Também é por aqui que uma medição já lançada ganha a referência
  * externa que uma automação passa a reconhecer.
  */
 export async function setMedicaoBilling(
@@ -331,12 +357,14 @@ export async function setMedicaoBilling(
     Object.assign(patch, externalRef);
   }
 
-  const changes = diffFields(
-    medicao,
-    { ...medicao, ...patch },
-    [...BILLING_AUDIT_FIELDS]
-  );
+  const next = { ...medicao, ...patch };
+  const changes = diffFields(medicao, next, [...BILLING_AUDIT_FIELDS]);
   if (changes.length === 0) return;
+  // Só o que esta escrita traz de novo: repetir uma carga não é receber de novo.
+  const receives =
+    (next.receivedAt !== undefined && next.receivedAt !== medicao.receivedAt) ||
+    (next.receivedCents !== undefined && next.receivedCents !== medicao.receivedCents);
+  if (receives) assertMayReceive(user, medicao);
 
   await ctx.db.patch("medicoes", input.medicaoId, patch);
   await logAudit(ctx, user, {
@@ -347,6 +375,9 @@ export async function setMedicaoBilling(
     source: externalRef ? externalRefLabel(externalRef) : undefined,
     changes,
   });
+  if (receives && medicao.status === "aprovada") {
+    await changeMedicaoStatus(ctx, user, { medicaoId: medicao._id, status: "paga" });
+  }
 }
 
 /**
@@ -439,7 +470,12 @@ export async function changeMedicaoStatus(
   if (input.status === "aprovada" && to > from) patch.approvedAt = now;
   if (input.status === "paga") patch.paidAt = now;
   if (input.status === "rascunho") patch.approvedAt = undefined;
-  if (input.status === "aprovada" && to < from) patch.paidAt = undefined;
+  if (input.status === "aprovada" && to < from) {
+    // Desfazer o pagamento desfaz também o recebimento que o registrou.
+    patch.paidAt = undefined;
+    patch.receivedAt = undefined;
+    patch.receivedCents = undefined;
+  }
 
   await ctx.db.patch("medicoes", input.medicaoId, patch);
 
@@ -448,6 +484,11 @@ export async function changeMedicaoStatus(
     tableName: "medicoes",
     recordId: input.medicaoId,
     details: `Medição nº ${medicao.sequence}: ${medicao.status} → ${input.status}`,
+    changes: diffFields(medicao, { ...medicao, ...patch }, [
+      "status",
+      "receivedAt",
+      "receivedCents",
+    ]),
   });
 
   // N16: só no sino da diretoria, sem push.

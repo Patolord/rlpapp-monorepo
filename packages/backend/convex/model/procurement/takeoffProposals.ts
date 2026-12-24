@@ -13,7 +13,7 @@ import {
 } from "./catalog";
 import { TAKEOFF_ESTIMATE_SUPPLIER } from "./priceSelection";
 import { materialDimensions, materialStatus } from "../../schema/procurement";
-import { catalogStatus } from "./takeoffCatalog";
+import { materialStatusOf } from "./materialStatus";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { errorMessage } from "@rlpapp/shared/errors";
 import { normalizeText } from "../kernel/text";
@@ -207,7 +207,7 @@ function toResult(
     outcome,
     materialId: material._id,
     sku: material.sku ?? null,
-    materialStatus: catalogStatus(material),
+    materialStatus: materialStatusOf(material),
     mergedInto: material.mergedIntoId ?? null,
     priceEventId,
   };

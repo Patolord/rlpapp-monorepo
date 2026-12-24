@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
+import { materialStatusFields, materialStatusOf } from "./materialStatus";
 import { buildMaterialSearchText } from "./catalog";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { errorMessage } from "@rlpapp/shared/errors";
@@ -62,10 +63,10 @@ export async function loadMergePair(
   ]);
   if (!source) throw notFound("Material de origem não encontrado");
   if (!target) throw notFound("Material canônico não encontrado");
-  if (!target.active || target.status === "archived") {
+  if (materialStatusOf(target) === "archived") {
     throw ruleViolation("O material que permanece não pode estar arquivado");
   }
-  if (!source.active || source.status === "archived") {
+  if (materialStatusOf(source) === "archived") {
     throw ruleViolation("Material de origem já foi mesclado ou arquivado");
   }
   if (
@@ -487,8 +488,7 @@ export async function executeMaterialMerge(
   });
 
   await ctx.db.patch("materials", sourceId, {
-    active: false,
-    status: "archived",
+    ...materialStatusFields("archived"),
     mergedIntoId: targetId,
     identityKey: `merged:${sourceId}`,
     sku: undefined,

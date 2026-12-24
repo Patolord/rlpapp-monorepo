@@ -12,9 +12,9 @@ import {
   MAX_INVENTORY_REQUEST_LINES,
   canReviewMaterialRequests,
   consumeRemainingOnObra,
-  loadRequestItems,
   requireAssignedProject,
 } from "./requests";
+import { loadRequestItems, loadRequestProgress } from "./requestShipments";
 import { forbidden } from "../../lib/accessErrors";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { normalizeText } from "../kernel/text";
@@ -323,6 +323,37 @@ export async function cancelInventoryRequest(
     action: "cancel",
     tableName: "inventoryRequests",
     recordId: requestId,
+  });
+}
+
+/**
+ * Encerra um pedido aprovado que saiu só em parte, quando o restante não vai
+ * mais ser enviado. Um estorno depois disso reabre o pedido.
+ */
+export async function closePartiallySentRequest(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  requestId: Id<"inventoryRequests">
+): Promise<void> {
+  const request = await ctx.db.get("inventoryRequests", requestId);
+  if (!request) throw notFound("Pedido não encontrado");
+  if (request.status === "fulfilled") return;
+  const items = await loadRequestProgress(ctx, request);
+  if (
+    request.status !== "approved" ||
+    !items.some((item) => item.sentQuantity > 0)
+  ) {
+    throw ruleViolation("Só dá para encerrar um pedido aprovado que já saiu em parte");
+  }
+  await ctx.db.patch("inventoryRequests", requestId, {
+    status: "fulfilled",
+    updatedAt: Date.now(),
+  });
+  await logAudit(ctx, user, {
+    action: "close",
+    tableName: "inventoryRequests",
+    recordId: requestId,
+    details: "Encerrado com envio parcial",
   });
 }
 

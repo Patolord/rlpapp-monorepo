@@ -6,6 +6,7 @@ import {
   assertAllowedMaterialImage,
   createMaterialInternal,
 } from "../procurement/materials";
+import { materialStatusFields, materialStatusOf } from "../procurement/materialStatus";
 import {
   aliasNeedsReview,
   findExactMatch,
@@ -150,7 +151,7 @@ async function toCandidate(
     unit: material.unit ?? null,
     category: material.category ?? null,
     barcode: material.barcode ?? null,
-    status: material.status ?? (material.active ? "active" : "archived"),
+    status: materialStatusOf(material),
     reason,
     quantityHere: balance ? balance.quantity : null,
     physicalAddress: balance?.physicalAddress ?? null,
@@ -292,8 +293,7 @@ async function resolveMaterial(
   const archived = await findIdentityMaterial(ctx, item);
   if (archived) {
     await ctx.db.patch("materials", archived._id, {
-      active: true,
-      status: "draft",
+      ...materialStatusFields("draft"),
       updatedAt: Date.now(),
     });
     await enrichExisting(ctx, archived, item, input.photoId);
@@ -536,7 +536,7 @@ export async function listMyCaptures(
         variantLabel: material?.variantLabel ?? null,
         sku: material?.sku ?? null,
         unit: material?.unit ?? null,
-        materialStatus: material?.status ?? (material?.active ? "active" : "archived"),
+        materialStatus: material ? materialStatusOf(material) : "archived",
         locationName: location?.name ?? "Estoque",
         quantityMode: capture.quantityMode,
         countedQuantity: capture.countedQuantity,
@@ -565,7 +565,7 @@ export async function captureCatalogPage(
     isDone: page.isDone,
     continueCursor: page.continueCursor,
     page: page.page
-      .filter((material) => material.status !== "archived")
+      .filter((material) => materialStatusOf(material) !== "archived")
       .map((material) => ({
         _id: material._id,
         name: material.name,

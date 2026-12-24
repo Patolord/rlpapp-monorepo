@@ -5,6 +5,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { engineeringTables } from "../../schema/engineering";
+import { changeRegisteredEquipmentStatus } from "./equipmentStatus";
 import { syncQrProjectId } from "./qrProjectLinks";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
@@ -175,7 +176,7 @@ export type CreateMaintenanceLogInput = {
   photoIds: Id<"_storage">[];
 };
 
-/** Grava o registro em nome do usuário e leva o status ao equipamento. */
+/** Grava o registro em nome do usuário e leva o status ao equipamento e à vaga da obra. */
 export async function createMaintenanceLog(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -188,9 +189,7 @@ export async function createMaintenanceLog(
   // Responsável vinculado ao usuário logado (não aceita texto livre).
   const technicianName = user.name;
 
-  await ctx.db.patch("equipment", input.equipmentId, {
-    status: input.status,
-  });
+  await changeRegisteredEquipmentStatus(ctx, user, input.equipmentId, input.status);
 
   const logId = await ctx.db.insert("maintenanceLogs", {
     equipmentId: input.equipmentId,

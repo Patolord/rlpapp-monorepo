@@ -110,6 +110,8 @@ export const inventoryTables = {
     postedAt: v.optional(v.number()),
     reversalOfDocumentId: v.optional(v.id("inventoryDocuments")),
     reversedByDocumentId: v.optional(v.id("inventoryDocuments")),
+    // Pedido de material que esta transferência atende, no todo ou em parte.
+    fulfillsRequestId: v.optional(v.id("inventoryRequests")),
     createdByUserId: v.id("users"),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -118,7 +120,8 @@ export const inventoryTables = {
     .index("by_project", ["projectId", "createdAt"])
     .index("by_project_status", ["projectId", "status", "createdAt"])
     .index("by_created_by", ["createdByUserId", "createdAt"])
-    .index("by_reversal_of", ["reversalOfDocumentId"]),
+    .index("by_reversal_of", ["reversalOfDocumentId"])
+    .index("by_fulfillsRequestId", ["fulfillsRequestId"]),
   inventoryDocumentItems: defineTable({
     documentId: v.id("inventoryDocuments"),
     lineNumber: v.number(),
@@ -192,6 +195,8 @@ export const inventoryTables = {
     reviewedByUserId: v.optional(v.id("users")),
     reviewedAt: v.optional(v.number()),
     reviewNotes: v.optional(v.string()),
+    // Transferência que completou o pedido. As parciais ficam só em
+    // `inventoryDocuments.fulfillsRequestId`.
     fulfilledByDocumentId: v.optional(v.id("inventoryDocuments")),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -199,7 +204,8 @@ export const inventoryTables = {
     .index("by_project", ["projectId", "createdAt"])
     .index("by_status", ["status", "createdAt"])
     .index("by_requested_by", ["requestedByUserId", "createdAt"])
-    .index("by_project_status", ["projectId", "status", "createdAt"]),
+    .index("by_project_status", ["projectId", "status", "createdAt"])
+    .index("by_fulfilledByDocumentId", ["fulfilledByDocumentId"]),
   inventoryRequestItems: defineTable({
     requestId: v.id("inventoryRequests"),
     materialId: v.id("materials"),

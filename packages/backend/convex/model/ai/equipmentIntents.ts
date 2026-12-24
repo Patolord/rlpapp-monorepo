@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
+import { changeEquipmentStatus } from "../engineering/equipmentStatus";
 import { findOrCreateSystemInProject } from "../engineering/systems";
 import {
   norm,
@@ -167,6 +168,7 @@ export async function applyAddEquipment(
 
 export async function applyUpdateEquipment(
   ctx: MutationCtx,
+  user: Doc<"users">,
   state: ApplyIntentsState,
   intent: AiIntentOf<"update_equipment">
 ) {
@@ -183,13 +185,15 @@ export async function applyUpdateEquipment(
   if (intent.deadline !== undefined) updates.deadline = intent.deadline;
   if (intent.modelo !== undefined) updates.modelo = intent.modelo;
   if (intent.capacidade !== undefined) updates.capacidade = intent.capacidade;
-  if (intent.status !== undefined) updates.status = intent.status;
-  if (Object.keys(updates).length === 0) {
+  if (Object.keys(updates).length === 0 && intent.status === undefined) {
     state.summary.push("Nenhuma alteração especificada");
     return;
   }
   for (const eq of candidates) {
     await ctx.db.patch("projectEquipment", eq._id, updates);
+    if (intent.status !== undefined) {
+      await changeEquipmentStatus(ctx, user, eq, intent.status);
+    }
   }
   state.summary.push(
     `${candidates.length} equipamento(s) atualizado(s) em "${intent.environmentName}"`

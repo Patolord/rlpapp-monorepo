@@ -1,13 +1,18 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
+import {
+  inventoryRequestDisplayStatus,
+  remainingToSend,
+  requestItemProgressLabel,
+} from "@rlpapp/shared/estoque/requests";
 import { useMutation } from "convex/react";
-import { Check, Truck, X } from "lucide-react";
+import { Check, CheckCheck, Truck, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { InventoryMovementDialog } from "@/components/estoque/inventory-movement-dialog";
-import { Badge } from "@/components/ui/badge";
+import { InventoryRequestBadge } from "@/components/estoque/inventory-request-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -29,17 +34,6 @@ type RequestRow = FunctionReturnType<
   typeof api.inventoryRequests.listOfficeRequests
 >[number];
 
-const STATUS_LABEL: Record<
-  RequestRow["status"],
-  { label: string; variant: "warning" | "default" | "destructive" | "secondary" | "success" }
-> = {
-  pending: { label: "Pendente", variant: "warning" },
-  approved: { label: "Aprovado", variant: "default" },
-  rejected: { label: "Recusado", variant: "destructive" },
-  cancelled: { label: "Cancelado", variant: "secondary" },
-  fulfilled: { label: "Enviado", variant: "success" },
-};
-
 export function ObraMaterialRequests({
   requests,
   access,
@@ -52,6 +46,9 @@ export function ObraMaterialRequests({
   emptyText: string;
 }) {
   const reviewRequest = useMutation(api.inventoryRequests.reviewRequest);
+  const closePartiallySent = useMutation(
+    api.inventoryRequests.closePartiallySent
+  );
   const [selected, setSelected] = useState<RequestRow | null>(null);
   const [decision, setDecision] = useState<"approve" | "reject">("approve");
   const [reason, setReason] = useState("");
@@ -81,6 +78,22 @@ export function ObraMaterialRequests({
     }
   }
 
+  async function closeRequest(request: RequestRow) {
+    if (
+      !window.confirm(
+        "Encerrar o pedido sem enviar o restante? O que já saiu continua registrado."
+      )
+    ) {
+      return;
+    }
+    try {
+      await closePartiallySent({ requestId: request._id });
+      toast.success("Pedido encerrado");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Erro ao encerrar o pedido"));
+    }
+  }
+
   if (requests.length === 0) {
     return (
       <Card>
@@ -95,7 +108,8 @@ export function ObraMaterialRequests({
     <>
       <div className="grid gap-4">
         {requests.map((request) => {
-          const status = STATUS_LABEL[request.status];
+          const partiallySent =
+            inventoryRequestDisplayStatus(request) === "partially_sent";
           return (
             <Card key={request._id}>
               <CardHeader>
@@ -109,17 +123,23 @@ export function ObraMaterialRequests({
                       {new Date(request.createdAt).toLocaleString("pt-BR")}
                     </p>
                   </div>
-                  <Badge variant={status.variant}>{status.label}</Badge>
+                  <InventoryRequestBadge request={request} />
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
-                {request.items.map((item) => (
-                  <p key={item._id} className="text-sm">
-                    {item.quantity.toLocaleString("pt-BR")} {item.unit ?? ""}{" "}
-                    {formatMaterialLabel(item.materialName, item.variantLabel)}
-                    {item.markedDepleted ? " · acabou no campo" : ""}
-                  </p>
-                ))}
+                {request.items.map((item) => {
+                  const progress = requestItemProgressLabel(item);
+                  return (
+                    <p key={item._id} className="text-sm">
+                      {item.quantity.toLocaleString("pt-BR")} {item.unit ?? ""}{" "}
+                      {formatMaterialLabel(item.materialName, item.variantLabel)}
+                      {item.markedDepleted ? " · acabou no campo" : ""}
+                      {progress ? (
+                        <span className="text-muted-foreground"> · {progress}</span>
+                      ) : null}
+                    </p>
+                  );
+                })}
                 {request.reviewNotes ? (
                   <p className="text-sm text-muted-foreground">
                     {request.reviewNotes}
@@ -161,9 +181,19 @@ export function ObraMaterialRequests({
                         onClick={() => setFulfillRequest(request)}
                       >
                         <Truck />
-                        Enviar para a obra
+                        {partiallySent ? "Enviar o restante" : "Enviar para a obra"}
                       </Button>
                     )}
+                  {partiallySent && access.canFulfillMaterialRequests && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void closeRequest(request)}
+                    >
+                      <CheckCheck />
+                      Encerrar pedido
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -237,13 +267,15 @@ function FulfillRequestDialog({
       fixedProjectId={request.projectId as Id<"projects">}
       scope="central"
       requestId={request._id}
-      prefillLines={request.items.map((item) => ({
-        materialId: item.materialId,
-        name: item.materialName,
-        variantLabel: item.variantLabel,
-        unit: item.unit,
-        quantity: item.quantity,
-      }))}
+      prefillLines={request.items
+        .filter((item) => remainingToSend(item) > 0)
+        .map((item) => ({
+          materialId: item.materialId,
+          name: item.materialName,
+          variantLabel: item.variantLabel,
+          unit: item.unit,
+          quantity: remainingToSend(item),
+        }))}
       open
       onOpenChange={(open) => {
         if (!open) onClose();

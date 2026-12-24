@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 69 módulos, 560 funções públicas.
+// 69 módulos, 561 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -299,6 +299,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "inventory:setRuleActive": { kind: "permission", permission: "estoque.rules" },
   "inventory:updatePhysicalAddress": { kind: "permission", permission: "estoque.write" },
   "inventoryRequests:cancelRequest": { kind: "authenticated" },
+  "inventoryRequests:closePartiallySent": { kind: "permission", permission: "estoque.write" },
   "inventoryRequests:createRequest": { kind: "authenticated" },
   "inventoryRequests:getRequest": { kind: "permission", permission: "estoque.read" },
   "inventoryRequests:listObraBalances": { kind: "authenticated" },

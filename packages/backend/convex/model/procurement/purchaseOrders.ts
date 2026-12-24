@@ -22,7 +22,10 @@ import {
   readExternalRef,
   type ExternalRefInput,
 } from "../kernel/externalRef";
-import { assertMayWritePurchaseOrderAuthorization } from "./purchaseOrderAuthorization";
+import {
+  assertMayWritePurchaseOrderAuthorization,
+  isHistoricalPurchaseOrder,
+} from "./purchaseOrderAuthorization";
 import {
   assertIssuedYearMatchesNumber,
   assertPurchaseOrderAmount,
@@ -215,7 +218,8 @@ async function preparePurchaseOrder(
   input: PurchaseOrderInput,
   number: string,
   existing: Doc<"purchaseOrders"> | null,
-  now: number
+  now: number,
+  options: { load: boolean }
 ): Promise<{ values: PurchaseOrderValues; project: Doc<"projects">; warnings: string[] }> {
   const parsed = readPurchaseOrderNumber(number);
   const project =
@@ -245,7 +249,16 @@ async function preparePurchaseOrder(
     cleanText(value, "O número da nota fiscal", 60)
   );
   const statusWarnings: string[] = [];
-  const status = resolveStatus(input.status, existing, { invoiceNumber, deliveredAt, authorizedAt }, statusWarnings);
+  const status = resolveStatus(
+    input.status,
+    existing,
+    { invoiceNumber, deliveredAt, authorizedAt },
+    {
+      number: parsed.number,
+      historicalLoad: options.load && isHistoricalPurchaseOrder(existing, { issuedAt }),
+      warnings: statusWarnings,
+    }
+  );
   assertStatusFields(status, { invoiceNumber });
 
   const billing = pick(input.billing, existing?.billing, same);
@@ -437,7 +450,9 @@ export async function createPurchaseOrder(
   const number = input.number?.trim()
     ? readPurchaseOrderNumber(input.number).number
     : await nextPurchaseOrderNumber(ctx, now);
-  const { values, project, warnings } = await preparePurchaseOrder(ctx, input, number, null, now);
+  const { values, project, warnings } = await preparePurchaseOrder(ctx, input, number, null, now, {
+    load: false,
+  });
   assertMayWritePurchaseOrderAuthorization(user, null, values, { historicalLoad: false });
   if (await findPurchaseOrder(ctx, values.number, project._id)) {
     throw alreadyExists(
@@ -485,7 +500,8 @@ export async function upsertPurchaseOrder(
     { ...input, projectId: project._id },
     number,
     existing,
-    now
+    now,
+    { load: true }
   );
   if (options.beforeAppCutoff && prepared.values.issuedAt >= PURCHASE_ORDER_APP_CUTOFF) {
     throw appCutoffError();
@@ -518,7 +534,8 @@ export async function previewPurchaseOrderUpsert(
     { ...input, projectId: project._id },
     number,
     existing,
-    Date.now()
+    Date.now(),
+    { load: true }
   );
   return { exists: existing !== null, warnings };
 }
@@ -590,7 +607,8 @@ export async function updatePurchaseOrder(
     input,
     number,
     existing,
-    now
+    now,
+    { load: false }
   );
   assertMayWritePurchaseOrderAuthorization(user, existing, values, { historicalLoad: false });
   const clash = await findPurchaseOrder(ctx, values.number, project._id);

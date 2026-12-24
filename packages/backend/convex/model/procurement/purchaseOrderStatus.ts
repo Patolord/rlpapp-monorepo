@@ -17,8 +17,8 @@ import {
 import { assertCanAuthorizePurchaseOrder } from "./purchaseOrderAuthorization";
 
 /**
- * O status de uma OC: o que os dados de uma carga podem fazer com ele (avançar,
- * nunca voltar) e a mudança pelo fluxo (purchaseOrders:setStatus), a única que
+ * O status de uma OC: o que os dados de uma edição ou de uma carga podem fazer
+ * com ele (avançar, nunca voltar) e a mudança pelo fluxo (purchaseOrders:setStatus), a única que
  * volta um passo.
  */
 
@@ -43,23 +43,81 @@ function isRewind(from: PurchaseOrderStatus, to: PurchaseOrderStatus): boolean {
   return fromRank !== undefined && toRank !== undefined && toRank < fromRank;
 }
 
+type Lifecycle = { invoiceNumber?: string; deliveredAt?: number; authorizedAt?: number };
+
+/** Os passos entre a emissão e a nota, na ordem, com o dado que prova cada um. */
+const PROVEN_STEPS: readonly {
+  status: "authorized" | "delivered";
+  isProven: (lifecycle: Lifecycle) => boolean;
+}[] = [
+  { status: "authorized", isProven: (lifecycle) => lifecycle.authorizedAt !== undefined },
+  { status: "delivered", isProven: (lifecycle) => lifecycle.deliveredAt !== undefined },
+];
+
 /**
- * Status de uma OC lançada ou recarregada. Numa OC nova vale o informado (ou
+ * Uma edição no app segue o mesmo fluxo do setStatus: pode avançar mais de um
+ * passo, mas só se os dados provarem os do meio. Uma NF não fatura a OC que
+ * ninguém autorizou nem recebeu.
+ */
+function assertStepsProven(
+  number: string,
+  from: PurchaseOrderStatus,
+  to: PurchaseOrderStatus,
+  lifecycle: Lifecycle
+): void {
+  const toRank = FLOW_RANK[to];
+  if (toRank === undefined) return;
+  const fromRank = FLOW_RANK[from] ?? 0;
+  const missing = PROVEN_STEPS.filter(
+    ({ status, isProven }) =>
+      FLOW_RANK[status] > fromRank && FLOW_RANK[status] < toRank && !isProven(lifecycle)
+  );
+  if (missing.length === 0) return;
+  const steps = missing.map(({ status }) => `"${PURCHASE_ORDER_STATUS_LABELS[status]}"`).join(" e ");
+  throw ruleViolation(
+    `A OC ${number} está "${PURCHASE_ORDER_STATUS_LABELS[from]}" e não pode ir para "${PURCHASE_ORDER_STATUS_LABELS[to]}" sem passar por ${steps}: registre antes a autorização e a entrega`
+  );
+}
+
+/**
+ * Status de uma OC lançada ou editada. Numa OC nova vale o informado (ou
  * o que os dados provam). Numa que já existe, nem o status informado nem os
  * dados a fazem voltar (isso é com purchaseOrders:setStatus), e os dados só a
  * avançam quando trazem algo novo: uma edição qualquer não refaz um passo que
- * o setStatus desfez.
+ * o setStatus desfez. Cancelar também segue o fluxo: OC faturada não cancela.
+ *
+ * `historicalLoad`: a carga da planilha de OCs de antes da data de corte
+ * registra o que já aconteceu, e às vezes só tem a nota; ela pode pular passos.
  */
 export function resolveStatus(
   requested: PurchaseOrderStatus | undefined,
   existing: Doc<"purchaseOrders"> | null,
-  lifecycle: { invoiceNumber?: string; deliveredAt?: number; authorizedAt?: number },
+  lifecycle: Lifecycle,
+  options: { number: string; historicalLoad: boolean; warnings: string[] }
+): PurchaseOrderStatus {
+  const status = targetStatus(requested, existing, lifecycle, options.warnings);
+  const current = existing?.status ?? "draft";
+  if (status !== current && !options.historicalLoad) {
+    assertStepsProven(options.number, current, status, lifecycle);
+  }
+  return status;
+}
+
+function targetStatus(
+  requested: PurchaseOrderStatus | undefined,
+  existing: Doc<"purchaseOrders"> | null,
+  lifecycle: Lifecycle,
   warnings: string[]
 ): PurchaseOrderStatus {
   const inferred = inferPurchaseOrderStatus(lifecycle);
   if (!existing) return requested ?? inferred;
   if (requested) {
-    if (!isRewind(existing.status, requested)) return requested;
+    const refused =
+      isRewind(existing.status, requested) ||
+      (requested === "cancelled" &&
+        existing.status !== "cancelled" &&
+        !canTransitionPurchaseOrder(existing.status, "cancelled"));
+    if (!refused) return requested;
     warnings.push(
       `Status "${PURCHASE_ORDER_STATUS_LABELS[requested]}" ignorado: a OC ${existing.number} já está "${PURCHASE_ORDER_STATUS_LABELS[existing.status]}". Para voltar, use purchaseOrders:setStatus`
     );

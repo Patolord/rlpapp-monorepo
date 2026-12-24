@@ -30,14 +30,6 @@ export const TAKEOFF_STATUS_LABELS: Record<string, string> = {
   archived: "Arquivado",
 };
 
-export const INVENTORY_REQUEST_STATUS_LABELS: Record<string, string> = {
-  pending: "Pendente",
-  approved: "Aprovado",
-  rejected: "Recusado",
-  cancelled: "Cancelado",
-  fulfilled: "Enviado",
-};
-
 export const MEDICAO_STATUS_LABELS: Record<string, string> = {
   rascunho: "Rascunho",
   aprovada: "Aprovada",

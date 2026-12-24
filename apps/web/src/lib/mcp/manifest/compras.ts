@@ -270,7 +270,8 @@ export const COMPRAS_TOOLS: readonly ToolSpec[] = [
     name: "review_price_event",
     function: "priceEvents:updateReview",
     title: "Review price event",
-    description: "Approve/reject a price event and fix its material or supplier link.",
+    description: 
+      "Approve/reject a price event and fix its material or supplier link. reviewed needs material, supplier and unit (sent here or already on the event) and always takes it out of the review queue.",
     idempotent: true,
   },
   {

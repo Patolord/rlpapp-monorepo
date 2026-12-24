@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { projectStatus } from "../../schema/engineering";
+import { inventoryRequestStatus } from "../../schema/inventory";
 export const chatwootInboxValidator = v.object({
   id: v.number(),
   name: v.string(),
@@ -179,7 +180,7 @@ export const quoteSummaryValidator = v.object({
 
 export const requestSummaryValidator = v.object({
   _id: v.id("inventoryRequests"),
-  status: v.string(),
+  status: inventoryRequestStatus,
   createdAt: v.number(),
   notes: v.union(v.string(), v.null()),
 });

@@ -1,11 +1,15 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { notFound } from "../../lib/domainErrors";
+import {
+  changeEquipmentStatus,
+  installationDatesFor,
+  type EquipmentStatus,
+} from "./equipmentStatus";
 
 // Caminho legado de planejamento por apartamentos (projectUnits): itens
 // planejados presos a uma unidade em vez de a um ambiente da hierarquia.
 
-type EquipmentStatus = Doc<"projectEquipment">["status"];
 type EquipmentKind = Doc<"projectEquipment">["kind"];
 
 export type UpsertUnitEquipmentInput = {
@@ -44,6 +48,7 @@ export type BulkCreateUnitsWithEquipmentInput = {
 
 export async function upsertUnitEquipment(
   ctx: MutationCtx,
+  user: Doc<"users">,
   args: UpsertUnitEquipmentInput
 ): Promise<Id<"projectEquipment">> {
   const unit = await ctx.db.get("projectUnits", args.unitId);
@@ -62,10 +67,10 @@ export async function upsertUnitEquipment(
   if (args.itemId) {
     const item = await ctx.db.get("projectEquipment", args.itemId);
     if (!item) throw notFound("Equipamento não encontrado");
-    await ctx.db.patch("projectEquipment", args.itemId, {
-      ...base,
-      status: args.status ?? item.status,
-    });
+    await ctx.db.patch("projectEquipment", args.itemId, base);
+    if (args.status !== undefined) {
+      await changeEquipmentStatus(ctx, user, item, args.status);
+    }
     return args.itemId;
   }
 
@@ -74,6 +79,7 @@ export async function upsertUnitEquipment(
     unitId: args.unitId,
     ...base,
     status: args.status ?? "installing",
+    ...installationDatesFor(args.status ?? "installing"),
   });
 }
 

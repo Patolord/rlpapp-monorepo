@@ -191,7 +191,11 @@ export function EmployeeDetailDialog({
     setSubmitting(true);
     try {
       await updateEmployee({ employeeId: employee._id, ...updatePayload(form) });
-      toast.success("Funcionário atualizado");
+      toast.success(
+        form.status === "terminated"
+          ? "Funcionário desligado: ficha arquivada e sem marcação de ponto"
+          : "Funcionário atualizado"
+      );
       setEditing(false);
     } catch (error) {
       toast.error(getErrorMessage(error, "Erro ao atualizar funcionário"));

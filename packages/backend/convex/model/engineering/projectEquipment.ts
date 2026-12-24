@@ -2,6 +2,11 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
+import {
+  changeEquipmentStatus,
+  installationDatesFor,
+  type EquipmentStatus,
+} from "./equipmentStatus";
 import { generateQrForItem, syncQrProjectId } from "./qrProjectLinks";
 import { equipKindValidator, equipmentStatusValidator } from "../../schema/engineering";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
@@ -10,7 +15,6 @@ import { isValidTimestamp } from "../kernel/timestamp";
 // Planejamento de equipamentos da obra (projectEquipment) na hierarquia de
 // ambientes: criação, edição, pool de não atribuídos, status e remoção.
 
-type EquipmentStatus = Doc<"projectEquipment">["status"];
 type EquipmentKind = Doc<"projectEquipment">["kind"];
 
 export const unassignedPlannedEquipmentValidator = v.object({
@@ -140,8 +144,10 @@ export async function upsertPlannedEquipmentInEnvironment(
       environmentId: args.environmentId,
       towerId: env.towerId,
       floorId: env.floorId,
-      status: args.status ?? item.status,
     });
+    if (args.status !== undefined) {
+      await changeEquipmentStatus(ctx, user, item, args.status);
+    }
     return args.itemId;
   }
 
@@ -152,6 +158,7 @@ export async function upsertPlannedEquipmentInEnvironment(
     floorId: env.floorId,
     ...base,
     status: args.status ?? "installing",
+    ...installationDatesFor(args.status ?? "installing"),
   });
   await logEquipmentHistory(ctx, user, {
     equipmentId: itemId,
@@ -389,30 +396,7 @@ export async function setPlannedEquipmentStatus(
 ): Promise<void> {
   const item = await ctx.db.get("projectEquipment", args.itemId);
   if (!item) throw notFound("Equipamento não encontrado");
-  if (item.status === args.status) return;
-
-  const now = Date.now();
-  await ctx.db.patch("projectEquipment", args.itemId, {
-    status: args.status,
-    installedAt:
-      args.status === "operational" ? item.installedAt ?? now : item.installedAt,
-    installationDate:
-      args.status === "operational"
-        ? item.installationDate ?? now
-        : item.installationDate,
-  });
-  // Reflete no equipamento real vinculado, se houver.
-  if (item.linkedEquipmentId) {
-    await ctx.db.patch("equipment", item.linkedEquipmentId, {
-      status: args.status,
-    });
-  }
-  await logEquipmentHistory(ctx, user, {
-    equipmentId: args.itemId,
-    action: "status_changed",
-    previousValue: item.status,
-    newValue: args.status,
-  });
+  await changeEquipmentStatus(ctx, user, item, args.status);
 }
 
 export async function deletePlannedEquipment(

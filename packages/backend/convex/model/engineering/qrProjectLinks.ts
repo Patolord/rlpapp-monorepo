@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
+import { changeEquipmentStatus } from "./equipmentStatus";
 import { getBatchDestination } from "./qrBatches";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
@@ -127,8 +128,9 @@ export async function generateQrForProjectEquipment(
 // do cadastro rápido. Aceita dois estados de etiqueta:
 //   - QR livre: cria o equipamento real placeholder;
 //   - QR já cadastrado pelo técnico (equipment sem item planejado): reaproveita
-//     o cadastro existente (descrição/fotos preservadas) e apenas vincula.
-// Não altera o status do planejamento (etiqueta colada não significa instalado).
+//     o cadastro existente (descrição/fotos preservadas), e o item planejado
+//     assume o status que o técnico registrou.
+// Etiqueta livre não altera o status (etiqueta colada não significa instalado).
 export async function linkQrTokenToProjectEquipment(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -162,6 +164,7 @@ export async function linkQrTokenToProjectEquipment(
   }
 
   let equipmentId: Id<"equipment">;
+  let status = item.status;
   if (qrCode.equipmentId) {
     // Etiqueta já cadastrada pelo técnico: reaproveita o equipamento real.
     const equipment = await ctx.db.get("equipment", qrCode.equipmentId);
@@ -177,6 +180,7 @@ export async function linkQrTokenToProjectEquipment(
       );
     }
     equipmentId = equipment._id;
+    status = equipment.status;
     await ctx.db.patch("equipment", equipmentId, {
       projectEquipmentId: item._id,
     });
@@ -193,6 +197,12 @@ export async function linkQrTokenToProjectEquipment(
   await ctx.db.patch("projectEquipment", item._id, {
     linkedEquipmentId: equipmentId,
   });
+  await changeEquipmentStatus(
+    ctx,
+    user,
+    { ...item, linkedEquipmentId: equipmentId },
+    status
+  );
   await ctx.db.patch("qrCodes", qrCode._id, {
     equipmentId,
     projectId: item.projectId,

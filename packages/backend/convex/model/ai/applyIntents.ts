@@ -77,7 +77,7 @@ export async function applyAiIntents(
         await applySetFloorDeadline(ctx, state, intent);
         break;
       case "update_equipment":
-        await applyUpdateEquipment(ctx, state, intent);
+        await applyUpdateEquipment(ctx, user, state, intent);
         break;
       case "rename_environment":
         await applyRenameEnvironment(ctx, state, intent);

@@ -20,6 +20,51 @@ async function seedHr() {
 }
 
 describe("employees API", () => {
+  test("desligar pela edição arquiva a ficha e tira a marcação de ponto", async () => {
+    const { t, hr } = await seedHr();
+    const employeeId = await hr.mutation(api.employees.create, { name: "Caio Teste" });
+    const userId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", {
+        name: "Caio Teste",
+        clerkId: "caio",
+        roles: [],
+        permissionGrants: ["ponto.registrar", "ponto.localizacao"],
+        isActive: true,
+        createdAt: Date.now(),
+      });
+      await ctx.db.patch("employees", employeeId, { userId: id });
+      return id;
+    });
+
+    await hr.mutation(api.employees.update, {
+      employeeId,
+      jobTitle: "Ajudante",
+      status: "terminated",
+    });
+    const { employee, user } = await t.run(async (ctx) => ({
+      employee: await ctx.db.get("employees", employeeId),
+      user: await ctx.db.get("users", userId),
+    }));
+    expect(employee).toMatchObject({ status: "terminated", jobTitle: "Ajudante" });
+    expect(employee?.archivedAt).toBeDefined();
+    expect(user?.permissionGrants ?? []).not.toContain("ponto.registrar");
+    expect(user?.permissionGrants ?? []).not.toContain("ponto.localizacao");
+
+    // Sai da lista de quem trabalha; o filtro "Desligado" acha a ficha arquivada.
+    expect(await hr.query(api.employees.list, {})).toHaveLength(0);
+    expect(await hr.query(api.employees.list, { status: "terminated" })).toHaveLength(1);
+  });
+
+  test("ficha criada já como desligada nasce arquivada", async () => {
+    const { t, hr } = await seedHr();
+    const employeeId = await hr.mutation(api.employees.create, {
+      name: "Rita Teste",
+      status: "terminated",
+    });
+    const employee = await t.run((ctx) => ctx.db.get("employees", employeeId));
+    expect(employee?.archivedAt).toBeDefined();
+  });
+
   test("RH can create, update and archive employees", async () => {
     const { hr } = await seedHr();
     const employeeId = await hr.mutation(api.employees.create, {

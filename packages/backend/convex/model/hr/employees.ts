@@ -258,7 +258,8 @@ export async function listEmployees(
         .collect()
     : await ctx.db.query("employees").order("desc").collect();
 
-  if (!input.includeArchived) {
+  // Desligado é ficha arquivada: quem filtra por esse status quer vê-las.
+  if (!input.includeArchived && input.status !== "terminated") {
     employees = employees.filter((row) => !row.archivedAt);
   }
   if (input.staffGroup) {
@@ -352,6 +353,10 @@ export async function createEmployee(
     updatedAt: now,
     createdByUserId: user._id,
     updatedByUserId: user._id,
+    // "Desligado" é sempre uma ficha arquivada, também quando já nasce assim.
+    ...(input.status === "terminated"
+      ? { archivedAt: now, archivedByUserId: user._id }
+      : {}),
   });
 
   await logAudit(ctx, user, {
@@ -438,7 +443,9 @@ export async function updateEmployee(
   if (input.notes !== undefined) {
     updates.notes = input.notes?.trim() || undefined;
   }
-  if (input.status !== undefined) updates.status = input.status;
+  // Desligar é o mesmo que arquivar (no fim): sai também a marcação de ponto.
+  const terminates = input.status === "terminated";
+  if (input.status !== undefined && !terminates) updates.status = input.status;
   if (input.paymentMethod !== undefined) {
     updates.paymentMethod = input.paymentMethod;
   }
@@ -523,9 +530,13 @@ export async function updateEmployee(
   ) {
     await pushEmployeeToPonto(ctx, user, after);
   }
+  if (terminates) await archiveEmployee(ctx, user, input.employeeId);
 }
 
-/** Arquiva (desliga) o funcionário; idempotente se já arquivado. */
+/**
+ * Arquiva (desliga) o funcionário; idempotente se já arquivado. É o único
+ * caminho para "Desligado": a edição da ficha com esse status passa por aqui.
+ */
 export async function archiveEmployee(
   ctx: MutationCtx,
   user: Doc<"users">,

@@ -71,7 +71,6 @@ export function EmployeeDetailScreen({ employeeId }: { employeeId: Id<"employees
           <>
             <View style={styles.pills}>
               <Pill label={EMPLOYEE_STATUS[employee.status].label} tone={EMPLOYEE_STATUS[employee.status].tone} />
-              {employee.archivedAt ? <Pill label="Arquivado" tone="neutral" /> : null}
               {employee.receivesFoodBasket ? <Pill label="Cesta básica" tone="info" /> : null}
             </View>
             <KeyValueList
@@ -160,7 +159,7 @@ export function EmployeeDetailScreen({ employeeId }: { employeeId: Id<"employees
       <ConfirmDialog
         open={confirm?.kind === "archive"}
         title="Arquivar funcionário?"
-        description="Sai das listas e da folha; o histórico é mantido e pode ser restaurado."
+        description="Sai das listas e da folha e deixa de bater ponto; o histórico é mantido e pode ser restaurado."
         confirmLabel="Arquivar"
         destructive
         busy={busy}

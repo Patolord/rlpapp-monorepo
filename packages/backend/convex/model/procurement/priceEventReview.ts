@@ -9,7 +9,7 @@ import type {
 import { sanitizeDimensions, type MaterialDimensions } from "./catalog";
 import { enrichPriceEvent } from "./priceEvents";
 import { assertProposalRoom, proposalSupplierKey } from "./quoteProposalRules";
-import { computeNeedsReview } from "./pricing";
+import { computeNeedsReview, missingPriceEventData } from "./pricing";
 import { promoteTakeoffItem } from "./takeoffPromotion";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
@@ -112,7 +112,6 @@ export async function addPriceEvent(
     supplierId,
     supplierNameRaw,
     unit,
-    rawDescription,
   });
 
   const now = Date.now();
@@ -186,16 +185,20 @@ export async function updatePriceEventReview(
   const supplierId = input.supplierId ?? event.supplierId;
   const unit = input.unit ?? event.unit;
 
-  const needsReview =
-    input.reviewStatus === "ignored" || input.reviewStatus === "duplicate"
-      ? false
-      : computeNeedsReview({
-          materialId,
-          supplierId,
-          supplierNameRaw: event.supplierNameRaw,
-          unit,
-          rawDescription: event.rawDescription,
-        });
+  // "Revisado" sai da fila; preço incompleto não chega a ser revisado, senão
+  // ficaria marcado e na fila ao mesmo tempo.
+  const missing = missingPriceEventData({
+    materialId,
+    supplierId,
+    supplierNameRaw: event.supplierNameRaw,
+    unit,
+  });
+  if (input.reviewStatus === "reviewed" && missing.length > 0) {
+    throw ruleViolation(
+      `Para marcar como revisado, informe ${missing.join(", ").replace(/, ([^,]*)$/, " e $1")}. Se este preço não serve, use "Ignorar"`
+    );
+  }
+  const needsReview = input.reviewStatus === "unreviewed" && missing.length > 0;
 
   await ctx.db.patch("priceEvents", input.eventId, {
     reviewStatus: input.reviewStatus,

@@ -10,7 +10,7 @@ import { EMPLOYEE_STATUS, type EmployeeStatus } from "@/components/rh/labels";
 import { Banner, Chips, EmptyState, IconButton, ListRow, LoadingState, Pill, ScreenHeader, SearchField, screenStyles } from "@/components/ui";
 import { colors, space } from "@/lib/theme";
 
-type Filter = EmployeeStatus | "archived";
+type Filter = EmployeeStatus;
 
 export default function FuncionariosScreen() {
   const router = useRouter();
@@ -19,12 +19,8 @@ export default function FuncionariosScreen() {
   const [filter, setFilter] = useState<Filter>("active");
   const [creating, setCreating] = useState(false);
 
-  const employees = useQuery(api.employees.list, {
-    search: search.trim() || undefined,
-    includeArchived: filter === "archived",
-    status: filter === "archived" ? undefined : filter,
-  });
-  const visible = employees?.filter((e) => (filter === "archived" ? Boolean(e.archivedAt) : !e.archivedAt));
+  // "Desligados" são as fichas arquivadas (o backend já as inclui nesse filtro).
+  const visible = useQuery(api.employees.list, { search: search.trim() || undefined, status: filter });
 
   return (
     <View style={{ flex: 1 }}>
@@ -41,7 +37,6 @@ export default function FuncionariosScreen() {
           { key: "active", label: "Ativos" },
           { key: "on_leave", label: "Afastados" },
           { key: "terminated", label: "Desligados" },
-          { key: "archived", label: "Arquivados" },
         ]}
       />
       {visible === undefined ? (
@@ -60,8 +55,8 @@ export default function FuncionariosScreen() {
               title={item.name}
               subtitle={[item.code ? `#${item.code}` : null, item.jobTitle, item.phone].filter(Boolean).join(" · ") || null}
               trailing={
-                item.status !== "active" || item.archivedAt ? (
-                  <Pill label={item.archivedAt ? "Arquivado" : EMPLOYEE_STATUS[item.status].label} tone={item.archivedAt ? "neutral" : EMPLOYEE_STATUS[item.status].tone} />
+                item.status !== "active" ? (
+                  <Pill label={EMPLOYEE_STATUS[item.status].label} tone={EMPLOYEE_STATUS[item.status].tone} />
                 ) : undefined
               }
               onPress={() => open(item._id)}

@@ -414,8 +414,9 @@ project, numbered within the contract. Not a takeoff marking.
 Its billing ("Faturamento", `medicaoBillingFields`) is editable in any status:
 the invoice (`invoiceNumber` "NF", `invoiceIssuedAt`, `dueDate` "Vencimento"),
 what was deducted (`retentionCents` "Retenção", `directBillingCents`
-"Faturamento direto": material the supplier bills straight to the customer)
-and what came in (`receivedAt`, `receivedCents`).
+"Faturamento direto": material the supplier bills straight to the customer).
+What came in (`receivedAt`, `receivedCents`) goes on an `aprovada` medição and
+makes it `paga`; undoing `paga` clears it.
 Avoid: measurement (in code); invoice for the medição itself.
 
 ## Procurement
@@ -653,8 +654,10 @@ an attribute; a movement breaking one needs approval.
 UI: "Pedido de material", "Pedidos de obra". Code: `inventoryRequests`,
 `inventoryRequestItems`; `status`: `pending`, `approved`, `rejected`,
 `cancelled`, `fulfilled` ("Enviado").
-A project's request for materials from the central warehouse, fulfilled by a
-transfer movement.
+A project's request for materials from the central warehouse, fulfilled by one
+or more transfer movements (`inventoryDocuments.fulfillsRequestId`). Until
+everything is sent it stays `approved` and the UI says "Enviado em parte";
+reversing a transfer reopens it.
 Avoid: purchase order.
 
 ## HR

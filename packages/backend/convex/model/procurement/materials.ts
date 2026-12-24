@@ -3,6 +3,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { diffFields, logAudit } from "../../lib/audit";
 import type { materialStatus } from "../../schema/procurement";
+import { materialStatusFields } from "./materialStatus";
 import {
   allocateNextSku,
   assertUniqueBarcode,
@@ -215,8 +216,7 @@ export async function createMaterialInternal(
     laborPriceCents: args.laborPriceCents,
     laborPriceUpdatedAt:
       args.laborPriceCents !== undefined ? now : undefined,
-    active: true,
-    status: args.status ?? "active",
+    ...materialStatusFields(args.status ?? "active"),
     createdAt: now,
     updatedAt: now,
   });
@@ -333,13 +333,12 @@ export async function updateMaterial(
   if (args.dimensions !== undefined) {
     updates.dimensions = sanitizeDimensions(args.dimensions ?? undefined);
   }
-  if (args.active !== undefined) {
-    updates.active = args.active;
-    if (args.status === undefined) {
-      updates.status = args.active ? "active" : "archived";
-    }
+  // `status` manda; só `active` equivale a ativar ou arquivar.
+  if (args.status !== undefined) {
+    Object.assign(updates, materialStatusFields(args.status));
+  } else if (args.active !== undefined) {
+    Object.assign(updates, materialStatusFields(args.active ? "active" : "archived"));
   }
-  if (args.status !== undefined) updates.status = args.status;
   if (args.laborPriceCents !== undefined) {
     const laborPriceCents = args.laborPriceCents ?? undefined;
     if (laborPriceCents !== material.laborPriceCents) {

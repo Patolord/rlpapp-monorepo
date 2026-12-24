@@ -6,8 +6,8 @@ import { isValidTimestamp } from "../kernel/timestamp";
 /**
  * Faturamento e recebimento de uma medição (`medicaoBillingFields` no schema):
  * nota fiscal, vencimento, retenção, faturamento direto e o que foi recebido.
- * Editáveis em qualquer status: a nota sai depois da aprovação e o
- * recebimento, depois da nota.
+ * A nota é editável em qualquer status; o recebimento só entra numa medição
+ * aprovada, e a marca como paga (medicoes.ts, `setMedicaoBilling`).
  */
 
 type BillingDoc = Pick<

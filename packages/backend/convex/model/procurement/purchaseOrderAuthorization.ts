@@ -100,8 +100,8 @@ export function writeAuthorizesPurchaseOrder(
 
 /** OC da época da planilha: emitida antes da data de corte, antes e depois da escrita. */
 export function isHistoricalPurchaseOrder(
-  current: AuthorizationFields | null,
-  next: AuthorizationFields
+  current: Pick<AuthorizationFields, "issuedAt"> | null,
+  next: Pick<AuthorizationFields, "issuedAt">
 ): boolean {
   return (
     next.issuedAt < PURCHASE_ORDER_APP_CUTOFF &&

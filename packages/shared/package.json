@@ -19,6 +19,7 @@
     "./manutencao/serviceOrders": "./src/manutencao/serviceOrders.ts",
     "./errors": "./src/errors.ts",
     "./estoque/movements": "./src/estoque/movements.ts",
+    "./estoque/requests": "./src/estoque/requests.ts",
     "./rh/staffGroups": "./src/rh/staffGroups.ts",
     "./rh/payrollLabels": "./src/rh/payrollLabels.ts",
     "./rh/liveLocation": "./src/rh/liveLocation.ts",

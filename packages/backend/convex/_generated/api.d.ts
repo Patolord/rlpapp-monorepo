@@ -95,6 +95,7 @@ import type * as model_engineering_checklists from "../model/engineering/checkli
 import type * as model_engineering_dashboard from "../model/engineering/dashboard.js";
 import type * as model_engineering_documents from "../model/engineering/documents.js";
 import type * as model_engineering_equipmentRecords from "../model/engineering/equipmentRecords.js";
+import type * as model_engineering_equipmentStatus from "../model/engineering/equipmentStatus.js";
 import type * as model_engineering_fieldEquipment from "../model/engineering/fieldEquipment.js";
 import type * as model_engineering_fieldPortal from "../model/engineering/fieldPortal.js";
 import type * as model_engineering_floorReplication from "../model/engineering/floorReplication.js";
@@ -164,6 +165,7 @@ import type * as model_inventory_materialCatalogRows from "../model/inventory/ma
 import type * as model_inventory_materialImport from "../model/inventory/materialImport.js";
 import type * as model_inventory_posting from "../model/inventory/posting.js";
 import type * as model_inventory_queries from "../model/inventory/queries.js";
+import type * as model_inventory_requestShipments from "../model/inventory/requestShipments.js";
 import type * as model_inventory_requestWorkflow from "../model/inventory/requestWorkflow.js";
 import type * as model_inventory_requests from "../model/inventory/requests.js";
 import type * as model_inventory_shelfLabels from "../model/inventory/shelfLabels.js";
@@ -188,6 +190,7 @@ import type * as model_procurement_familyPriceHistory from "../model/procurement
 import type * as model_procurement_materialIdentity from "../model/procurement/materialIdentity.js";
 import type * as model_procurement_materialLookup from "../model/procurement/materialLookup.js";
 import type * as model_procurement_materialQueries from "../model/procurement/materialQueries.js";
+import type * as model_procurement_materialStatus from "../model/procurement/materialStatus.js";
 import type * as model_procurement_materialValidators from "../model/procurement/materialValidators.js";
 import type * as model_procurement_materials from "../model/procurement/materials.js";
 import type * as model_procurement_mergeMaterials from "../model/procurement/mergeMaterials.js";
@@ -426,6 +429,7 @@ declare const fullApi: ApiFromModules<{
   "model/engineering/dashboard": typeof model_engineering_dashboard;
   "model/engineering/documents": typeof model_engineering_documents;
   "model/engineering/equipmentRecords": typeof model_engineering_equipmentRecords;
+  "model/engineering/equipmentStatus": typeof model_engineering_equipmentStatus;
   "model/engineering/fieldEquipment": typeof model_engineering_fieldEquipment;
   "model/engineering/fieldPortal": typeof model_engineering_fieldPortal;
   "model/engineering/floorReplication": typeof model_engineering_floorReplication;
@@ -495,6 +499,7 @@ declare const fullApi: ApiFromModules<{
   "model/inventory/materialImport": typeof model_inventory_materialImport;
   "model/inventory/posting": typeof model_inventory_posting;
   "model/inventory/queries": typeof model_inventory_queries;
+  "model/inventory/requestShipments": typeof model_inventory_requestShipments;
   "model/inventory/requestWorkflow": typeof model_inventory_requestWorkflow;
   "model/inventory/requests": typeof model_inventory_requests;
   "model/inventory/shelfLabels": typeof model_inventory_shelfLabels;
@@ -519,6 +524,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/materialIdentity": typeof model_procurement_materialIdentity;
   "model/procurement/materialLookup": typeof model_procurement_materialLookup;
   "model/procurement/materialQueries": typeof model_procurement_materialQueries;
+  "model/procurement/materialStatus": typeof model_procurement_materialStatus;
   "model/procurement/materialValidators": typeof model_procurement_materialValidators;
   "model/procurement/materials": typeof model_procurement_materials;
   "model/procurement/mergeMaterials": typeof model_procurement_mergeMaterials;

@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { toCurrencyInput } from "@/components/engenharia/medicoes/medicao-form-dialog";
+import type { MedicaoStatus } from "@/components/engenharia/medicoes/medicao-status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,12 +20,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useCan } from "@/hooks/use-can";
 import { runWithToast } from "@/lib/errors";
 import { civilDateFromInput, civilDateToInput } from "@/lib/civil-date";
 
 export interface MedicaoBilling {
   _id: Id<"medicoes">;
   sequence: number;
+  status: MedicaoStatus;
   amountCents: number;
   invoiceNumber: string | null;
   invoiceIssuedAt: number | null;
@@ -71,9 +74,18 @@ function parseOptionalCents(value: string): number | null | "invalid" {
   return BRL_AMOUNT.test(text) ? parseCurrencyToCents(text) : "invalid";
 }
 
+/** Por que o recebimento está travado, ou o que registrar ele provoca. */
+function receiptHint(status: MedicaoStatus, canApprove: boolean): string | null {
+  if (status === "rascunho") return "Aprove a medição antes de registrar o recebimento.";
+  if (status !== "aprovada") return null;
+  return canApprove
+    ? "Registrar o recebimento marca a medição como paga."
+    : "O recebimento marca a medição como paga: só quem aprova medições registra.";
+}
+
 /**
  * Nota fiscal, vencimento, retenção, faturamento direto e recebimento de uma
- * medição. Vale em qualquer status: a nota sai depois da aprovação.
+ * medição. A nota vale em qualquer status; o recebimento, depois de aprovada.
  */
 export function MedicaoBillingDialog({
   medicao,
@@ -83,6 +95,10 @@ export function MedicaoBillingDialog({
   trigger: ReactNode;
 }) {
   const setBilling = useMutation(api.medicoes.setBilling);
+  const canApprove = useCan("medicoes.aprovar");
+  const canReceive =
+    medicao.status === "paga" || (medicao.status === "aprovada" && canApprove);
+  const hint = receiptHint(medicao.status, canApprove);
 
   const [open, setOpen] = useState(false);
   const [invoiceNumber, setInvoiceNumber] = useState("");
@@ -253,8 +269,11 @@ export function MedicaoBillingDialog({
             </p>
           </fieldset>
 
-          <fieldset className="space-y-3">
+          <fieldset className="space-y-3" disabled={!canReceive}>
             <legend className="text-sm font-medium">Recebimento</legend>
+            {hint ? (
+              <p className="text-xs text-muted-foreground">{hint}</p>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="billing-received-at">Data</Label>

@@ -1,14 +1,15 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { inventoryRequestDisplayStatus, remainingToSend, requestItemProgressLabel } from "@rlpapp/shared/estoque/requests";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation, useQuery } from "convex/react";
-import { Check, Inbox, Send, X } from "lucide-react-native";
+import { Check, CheckCheck, Inbox, Send, X } from "lucide-react-native";
 import { useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { REQUEST_STATUS } from "@/components/estoque/labels";
 import { MovementFormSheet, type PrefillLine } from "@/components/estoque/movement-form-sheet";
-import { AppButton, Chips, EmptyState, Field, LoadingState, Pill, ScreenHeader, Sheet, Surface, screenStyles, useToast } from "@/components/ui";
+import { AppButton, Chips, ConfirmDialog, EmptyState, Field, LoadingState, Pill, ScreenHeader, Sheet, Surface, screenStyles, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { formatShortDateTime, formatMaterialLabel, formatQty } from "@/lib/format";
 import { colors, space, type } from "@/lib/theme";
@@ -29,10 +30,12 @@ export function RequestsList({ projectId, showHeader = false }: { projectId?: Id
   const active: Filter = filter ?? (access && access.canFulfillMaterialRequests && !access.canReviewMaterialRequests ? "approved" : "pending");
   const requests = useQuery(api.inventoryRequests.listOfficeRequests, { projectId, status: active === "all" ? undefined : active });
   const review = useMutation(api.inventoryRequests.reviewRequest);
+  const closePartiallySent = useMutation(api.inventoryRequests.closePartiallySent);
 
   const [decision, setDecision] = useState<{ request: Request; kind: "approve" | "reject" } | null>(null);
   const [reason, setReason] = useState("");
   const [fulfilling, setFulfilling] = useState<Request | null>(null);
+  const [closing, setClosing] = useState<Request | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submitDecision() {
@@ -50,7 +53,23 @@ export function RequestsList({ projectId, showHeader = false }: { projectId?: Id
     }
   }
 
-  const prefill: PrefillLine[] | undefined = fulfilling?.items.map((i) => ({ materialId: i.materialId, name: i.materialName, variantLabel: i.variantLabel, unit: i.unit, quantity: i.quantity }));
+  const prefill: PrefillLine[] | undefined = fulfilling?.items
+    .filter((i) => remainingToSend(i) > 0)
+    .map((i) => ({ materialId: i.materialId, name: i.materialName, variantLabel: i.variantLabel, unit: i.unit, quantity: remainingToSend(i) }));
+
+  async function submitClose() {
+    if (!closing) return;
+    setBusy(true);
+    try {
+      await closePartiallySent({ requestId: closing._id });
+      toast.success("Pedido encerrado");
+      setClosing(null);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Não foi possível encerrar o pedido"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <View style={{ flex: 1 }}>
@@ -78,7 +97,9 @@ export function RequestsList({ projectId, showHeader = false }: { projectId?: Id
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={<EmptyState icon={<Inbox size={30} color={colors.primary} strokeWidth={1.8} />} title="Nenhum pedido aqui" description={active === "pending" ? "Quando um técnico pedir material, o pedido aparece aqui para a engenharia decidir." : active === "approved" ? "Pedidos aprovados pela engenharia aparecem aqui para o Estoque enviar." : "Nada com este filtro."} />}
           renderItem={({ item }) => {
-            const st = REQUEST_STATUS[item.status] ?? { label: item.status, tone: "neutral" as const };
+            const displayStatus = inventoryRequestDisplayStatus(item);
+            const partiallySent = displayStatus === "partially_sent";
+            const st = REQUEST_STATUS[displayStatus];
             return (
               <Surface style={{ gap: space.sm }}>
                 <View style={styles.top}>
@@ -97,6 +118,7 @@ export function RequestsList({ projectId, showHeader = false }: { projectId?: Id
                     <Text key={line._id} style={[type.bodySm, { color: colors.text }]}>
                       {formatQty(line.quantity, line.unit)} {formatMaterialLabel(line.materialName, line.variantLabel)}
                       {line.markedDepleted ? <Text style={{ color: colors.danger }}> · acabou</Text> : line.reason === "new" ? <Text style={{ color: colors.textMuted }}> · novo</Text> : null}
+                      {requestItemProgressLabel(line) ? <Text style={{ color: colors.textMuted }}> · {requestItemProgressLabel(line)}</Text> : null}
                     </Text>
                   ))}
                 </View>
@@ -113,7 +135,10 @@ export function RequestsList({ projectId, showHeader = false }: { projectId?: Id
                   </View>
                 ) : null}
                 {item.status === "approved" && access?.canFulfillMaterialRequests ? (
-                  <AppButton label="Enviar para a obra" size="sm" icon={<Send size={18} color={colors.onPrimary} strokeWidth={2} />} onPress={() => setFulfilling(item)} />
+                  <AppButton label={partiallySent ? "Enviar o restante" : "Enviar para a obra"} size="sm" icon={<Send size={18} color={colors.onPrimary} strokeWidth={2} />} onPress={() => setFulfilling(item)} />
+                ) : null}
+                {partiallySent && access?.canFulfillMaterialRequests ? (
+                  <AppButton label="Encerrar pedido" variant="secondary" size="sm" trailing={null} icon={<CheckCheck size={18} color={colors.text} strokeWidth={2} />} onPress={() => setClosing(item)} />
                 ) : null}
               </Surface>
             );
@@ -139,6 +164,16 @@ export function RequestsList({ projectId, showHeader = false }: { projectId?: Id
           placeholder={decision?.kind === "approve" ? "Ex.: liberar do estoque central" : "Ex.: material já está na obra, no depósito do térreo"}
         />
       </Sheet>
+
+      <ConfirmDialog
+        open={closing !== null}
+        title="Encerrar o pedido?"
+        description="O restante não será enviado. O que já saiu continua registrado."
+        confirmLabel="Encerrar"
+        busy={busy}
+        onCancel={() => setClosing(null)}
+        onConfirm={() => void submitClose()}
+      />
 
       <MovementFormSheet
         open={fulfilling !== null}

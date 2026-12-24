@@ -2,6 +2,12 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
+import {
+  changeEquipmentStatus,
+  installationDatesFor,
+  writeEquipmentStatus,
+  type EquipmentStatus,
+} from "./equipmentStatus";
 import { getBatchDestination } from "./qrBatches";
 import { syncQrProjectId } from "./qrProjectLinks";
 import { equipKindValidator } from "../../schema/engineering";
@@ -64,8 +70,8 @@ export async function recordFieldAction(
 
   const now = Date.now();
   const previousStatus = item.status;
-  const patch: Record<string, unknown> = {};
-  let newStatus: typeof item.status = item.status;
+  const patch: Partial<Doc<"projectEquipment">> = {};
+  let newStatus: EquipmentStatus;
 
   if (args.action === "install") {
     newStatus = "installing";
@@ -75,18 +81,11 @@ export async function recordFieldAction(
     newStatus = "warning";
     patch.testDate = item.testDate ?? now;
   } else {
+    // As datas de instalação que faltarem saem do próprio status.
     newStatus = "operational";
-    patch.installationDate = item.installationDate ?? now;
-    patch.installedAt = item.installedAt ?? now;
   }
-  patch.status = newStatus;
 
-  await ctx.db.patch("projectEquipment", args.itemId, patch);
-  if (item.linkedEquipmentId) {
-    await ctx.db.patch("equipment", item.linkedEquipmentId, {
-      status: newStatus,
-    });
-  }
+  await writeEquipmentStatus(ctx, item, newStatus, patch);
   await logEquipmentHistory(ctx, user, {
     equipmentId: args.itemId,
     action:
@@ -130,9 +129,12 @@ export async function addPlannedEquipmentMedia(
   });
 }
 
-// Vincula um equipamento real (QR) a um item planejado → verde/instalado.
+// Vincula um equipamento real (QR) a um item planejado → verde/instalado, nos
+// dois registros. Se o técnico já registrou atenção ou erro no equipamento, o
+// vínculo não apaga o problema: é o item da obra que assume esse status.
 export async function linkEquipmentToPlannedItem(
   ctx: MutationCtx,
+  user: Doc<"users">,
   args: LinkEquipmentToPlannedItemInput
 ): Promise<void> {
   const item = await ctx.db.get("projectEquipment", args.itemId);
@@ -155,19 +157,30 @@ export async function linkEquipmentToPlannedItem(
     await syncQrProjectId(ctx, item.linkedEquipmentId, undefined);
   }
 
+  const hasProblem =
+    equipment.status === "warning" || equipment.status === "error";
   await ctx.db.patch("projectEquipment", args.itemId, {
     linkedEquipmentId: args.equipmentId,
-    status: "operational",
-    installedAt: item.installedAt ?? Date.now(),
   });
   await ctx.db.patch("equipment", args.equipmentId, {
     projectEquipmentId: args.itemId,
   });
+  await changeEquipmentStatus(
+    ctx,
+    user,
+    { ...item, linkedEquipmentId: args.equipmentId },
+    hasProblem ? equipment.status : "operational"
+  );
   await syncQrProjectId(ctx, args.equipmentId, item.projectId);
 }
 
+/**
+ * Solta o equipamento real da vaga, que volta a "instalando" sem as datas do
+ * equipamento que saiu. O real continua com o status que tinha.
+ */
 export async function unlinkEquipmentFromPlannedItem(
   ctx: MutationCtx,
+  user: Doc<"users">,
   itemId: Id<"projectEquipment">
 ): Promise<void> {
   const item = await ctx.db.get("projectEquipment", itemId);
@@ -180,9 +193,16 @@ export async function unlinkEquipmentFromPlannedItem(
   }
   await ctx.db.patch("projectEquipment", itemId, {
     linkedEquipmentId: undefined,
-    status: "installing",
     installedAt: undefined,
+    installationDate: undefined,
+    testDate: undefined,
   });
+  await changeEquipmentStatus(
+    ctx,
+    user,
+    { ...item, linkedEquipmentId: undefined },
+    "installing"
+  );
 }
 
 // Cria um item planejado diretamente a partir de um equipamento já cadastrado
@@ -268,6 +288,7 @@ export async function createPlannedItemFromRegisteredEquipment(
     modelo: args.modelo?.trim() ?? "",
     capacidade: args.capacidade?.trim() ?? "",
     status: equipment.status,
+    ...installationDatesFor(equipment.status),
     linkedEquipmentId: equipment._id,
   });
   await ctx.db.patch("equipment", equipment._id, {
@@ -396,11 +417,16 @@ export async function claimPendingSlot(
 
   await ctx.db.patch("projectEquipment", args.itemId, {
     linkedEquipmentId: args.equipmentId,
-    status: equipment.status,
   });
   await ctx.db.patch("equipment", args.equipmentId, {
     projectEquipmentId: args.itemId,
   });
+  await changeEquipmentStatus(
+    ctx,
+    user,
+    { ...item, linkedEquipmentId: args.equipmentId },
+    equipment.status
+  );
   await syncQrProjectId(ctx, args.equipmentId, item.projectId);
 
   await logEquipmentHistory(ctx, user, {
