@@ -14,7 +14,8 @@ test("o app não pede localização em segundo plano", () => {
 });
 
 // Um binário só recebe atualização OTA da mesma versão: é o que impede JS novo
-// de chegar a um build sem o módulo nativo dele.
+// de chegar a um build sem o módulo nativo dele. Por isso, mudança nativa (módulo,
+// plugin, permissão) sobe `expo.version` e pede binário novo antes da OTA.
 test("a atualização OTA fica presa à versão do binário", () => {
   expect(expo.runtimeVersion).toEqual({ policy: "appVersion" });
 });

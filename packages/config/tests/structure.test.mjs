@@ -35,19 +35,16 @@ test("não há arquivo genérico (utils, helpers, common, misc)", () => {
   assert.deepEqual(found, [], "Dê ao arquivo o nome do que ele faz.");
 });
 
-/** Onde o vitest (ou o Playwright) de cada pacote procura testes: fora daí, o teste nunca roda. */
-const TEST_ROOTS = [
-  "apps/native/lib/",
-  "apps/takeoff/src/",
-  "apps/web/e2e/",
-  "apps/web/src/",
-  "packages/backend/tests/",
-  "packages/shared/tests/",
-  "packages/upcraft-ponto/tests/",
+/** O que o vitest de cada pacote inclui, mais o Playwright do web: fora daí, o teste nunca roda. */
+const TEST_PATHS = [
+  /^apps\/native\/lib\/.+\.test\.ts$/,
+  /^apps\/(takeoff|web)\/src\/.+\.test\.ts$/,
+  /^packages\/(backend|shared|upcraft-ponto)\/tests\/.+\.test\.ts$/,
+  /^apps\/web\/e2e\/.+\.spec\.ts$/,
 ];
 
-test("todo teste está onde o CI o roda", () => {
-  const lost = present.filter((file) => isTest(file) && !TEST_ROOTS.some((root) => file.startsWith(root)));
+test("todo teste está onde o vitest ou o Playwright o encontra", () => {
+  const lost = present.filter((file) => isTest(file) && !TEST_PATHS.some((pattern) => pattern.test(file)));
   assert.deepEqual(lost, []);
 });
 
