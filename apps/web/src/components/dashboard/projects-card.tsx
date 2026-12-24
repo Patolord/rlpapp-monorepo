@@ -1,3 +1,4 @@
+import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { Link } from "@tanstack/react-router";
 import { Building2, MoreVertical } from "lucide-react";
 
@@ -10,13 +11,6 @@ import {
 import { civilDateToInput } from "@/lib/civil-date";
 import { obraLinkSlug } from "@/lib/engenharia/obra-paths";
 import { todayDateKey } from "@/lib/rh/time-clock";
-
-const statusLabels: Record<string, string> = {
-  planning: "Planejamento",
-  in_progress: "Em andamento",
-  completed: "Concluída",
-  paused: "Pausada",
-};
 
 export function ProjectsCard({
   projects,
@@ -80,7 +74,7 @@ function ProjectRow({
           {project.name}
         </p>
         <p className="truncate text-xs text-slate-400">
-          {project.address ?? statusLabels[project.status ?? ""] ?? "Obra"}
+          {project.address ?? PROJECT_STATUS_LABELS[project.status ?? ""] ?? "Obra"}
         </p>
       </div>
 

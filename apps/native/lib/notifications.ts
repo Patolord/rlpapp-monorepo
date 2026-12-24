@@ -1,3 +1,4 @@
+import type { NotificationTarget } from "@rlpapp/backend/notifications";
 import { can } from "@rlpapp/shared/auth/permissions";
 import type { Href } from "expo-router";
 import {
@@ -79,24 +80,6 @@ export function hasBell(profile: Profile): boolean {
   return profile !== "cliente";
 }
 
-export type NotificationTarget =
-  | "pedido"
-  | "estoque_obra"
-  | "aprovacao"
-  | "movimentacao"
-  | "obra"
-  | "documentos"
-  | "equipamento"
-  | "predio_atraso"
-  | "revisao_precos"
-  | "takeoff"
-  | "estoque_repor"
-  | "medicao"
-  | "ordem_servico"
-  | "ponto"
-  | "ordens_compra"
-  | "atendimento";
-
 export const UNAVAILABLE_HREF = "/notificacoes/indisponivel" as Href;
 
 /**
@@ -149,7 +132,8 @@ export function hrefForNotification(
   const p = params ?? {};
   const projectId = p.projectId;
   const field = profile === "tecnico";
-  switch (target as NotificationTarget) {
+  const known = target as NotificationTarget;
+  switch (known) {
     case "pedido":
       if (profile === "estoque" || profile === "diretoria") return "/(tabs)/estoque/requisicoes" as Href;
       return projectId ? (`/obra/${projectId}/estoque?aba=pedidos` as Href) : ("/(tabs)/estoque/requisicoes" as Href);
@@ -189,7 +173,14 @@ export function hrefForNotification(
       // Lembrete de marcar o ponto: abre a marcação na aba Ponto.
       if (profile === "cliente") return null;
       return (field ? "/campo/ponto" : "/(tabs)/ponto") as Href;
+    case "ordens_compra":
+    case "atendimento":
+      // Só no web (webUrlForNotification).
+      return null;
     default:
+      // Destino novo no backend não compila até ganhar um caso aqui; o de um
+      // servidor mais novo que o app instalado cai no "não disponível".
+      known satisfies never;
       return null;
   }
 }

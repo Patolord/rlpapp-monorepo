@@ -904,7 +904,9 @@ export const backfillSuppliersCatalog = internalMutation({
  * mesma unidade; nomes iguais em outra unidade só aparecem em
  * `skippedUnitMismatch`.
  * Materiais que já têm mão de obra ficam como estão, salvo `overwrite`.
- * Por padrão só simula (`dryRun: true`); veja `convex/README.md` para rodar.
+ * Por padrão só simula (`dryRun: true`). `entries` são as entradas de
+ * `apps/takeoff/src/data/catalog.seed.json` com `laborPrice` > 0, só com
+ * `name`, `unit` e `laborPrice`. Não grava auditoria: confira a simulação antes.
  */
 export const importSeedLaborPrices = internalMutation({
   args: {

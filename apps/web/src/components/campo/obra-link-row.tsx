@@ -1,9 +1,10 @@
+import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { Link } from "@tanstack/react-router";
 import { Building2, ChevronRight, FileText, QrCode } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { obraLinkSlug } from "@/lib/engenharia/obra-paths";
-import { OBRA_STATUS_LABELS, obraSubtitle, obraTitle } from "./obra-context";
+import { obraSubtitle, obraTitle } from "./obra-context";
 
 interface ObraLinkRowProps {
   project: {
@@ -40,7 +41,7 @@ export function ObraLinkRow({ project }: ObraLinkRowProps) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {project.status && (
             <Badge variant="secondary">
-              {OBRA_STATUS_LABELS[project.status] ?? project.status}
+              {PROJECT_STATUS_LABELS[project.status] ?? project.status}
             </Badge>
           )}
           <span className="inline-flex items-center gap-1 tabular-nums">

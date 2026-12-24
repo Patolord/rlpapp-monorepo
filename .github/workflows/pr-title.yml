@@ -1,0 +1,23 @@
+name: Título do PR
+
+# O título vira a mensagem do commit no master (squash): "Área: descrição".
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: "Área: descrição"
+    runs-on: avrea-ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Conferir o título
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! node -e 'process.exit(/^\p{Lu}[^:]{1,40}: \S/u.test(process.env.TITLE) ? 0 : 1)'; then
+            echo "::error::Título fora do formato \"Área: descrição\" (ex.: \"Materiais: tabela com filtro de status\"). Edite o título; não precisa de push novo."
+            exit 1
+          fi

@@ -65,6 +65,7 @@ export function PunchPhoto({ punchId, personName }: { punchId: PunchId; personNa
         if (controller.signal.aborted) return;
         setResult({
           punchId,
+          // eslint-disable-next-line no-restricted-syntax -- erro do fetch desta função, não do Convex
           error: error instanceof Error ? error.message : errorMessage(404),
         });
       }

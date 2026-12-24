@@ -1,0 +1,19 @@
+[
+  "apps/native/app/obra/[projectId]/documentos.tsx:ACCESS_LABEL",
+  "apps/native/components/compras/labels.ts:PRICE_SOURCE",
+  "apps/native/components/engenharia/medicoes/labels.ts:BASIS_LABELS",
+  "apps/native/components/engenharia/predio/types.ts:STATUS_TONE",
+  "apps/native/components/rh/labels.ts:PAYMENT_METHOD",
+  "apps/native/lib/equipment-status.ts:EQUIPMENT_STATUS_TONE",
+  "apps/takeoff/src/components/AgentMemoryPanel.tsx:KIND_LABEL",
+  "apps/takeoff/src/components/AiReviewLessons.tsx:KIND_LABEL",
+  "apps/takeoff/src/components/VrfBrandsDialog.tsx:ROLE_NOTE",
+  "apps/takeoff/src/lib/vrf.ts:ROLE_LABELS",
+  "apps/web/src/components/compras/material-price-history.tsx:PRICE_SOURCE_LABELS",
+  "apps/web/src/components/engenharia/medicoes/medicao-status-badge.tsx:MEDICAO_BASIS_LABELS",
+  "apps/web/src/components/estoque/inventory-movement-form.tsx:MOVEMENT_LABELS",
+  "apps/web/src/components/rh/employee-detail/employee-form.ts:PAYMENT_METHOD_LABEL",
+  "apps/web/src/components/takeoff/vrf-brand-editor.tsx:ROLE_LABELS",
+  "apps/web/src/components/takeoff/vrf-brand-editor.tsx:ROLE_NOTE",
+  "apps/web/src/lib/project-documents.ts:TECHNICIAN_ACCESS_LABELS"
+]

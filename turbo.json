@@ -54,14 +54,41 @@
         "MCP_ALLOWED_HOSTS"
       ]
     },
+    "transit": {
+      "dependsOn": [
+        "^transit"
+      ]
+    },
     "lint": {
+      "dependsOn": [
+        "transit"
+      ],
       "outputs": []
     },
     "check-types": {
+      "dependsOn": [
+        "transit"
+      ],
       "outputs": []
     },
     "test": {
+      "dependsOn": [
+        "transit"
+      ],
       "outputs": []
+    },
+    "@rlpapp/backend#test": {
+      "dependsOn": [
+        "transit"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/CONTEXT.md"
+      ],
+      "outputs": []
+    },
+    "@rlpapp/config#test": {
+      "cache": false
     },
     "dev": {
       "cache": false,

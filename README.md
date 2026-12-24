@@ -27,7 +27,7 @@ rlpapp/
 │   ├── backend/       # Backend Convex (schema, funções, crons, webhook Clerk)
 │   ├── env/           # Validação de variáveis de ambiente (zod)
 │   ├── shared/        # Código puro compartilhado; inclui o cálculo de dutos NBR 16401 (único, usado pelo takeoff)
-│   └── config/        # Configurações compartilhadas (tsconfig)
+│   └── config/        # tsconfig compartilhado e testes de estrutura do repositório
 ```
 
 ## Setup
@@ -563,7 +563,9 @@ Discovery:
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) roda lint, typecheck e testes em PRs e em pushes para `master`, numa única invocação do Turbo (`turbo run lint check-types test`), com o cache do Turbo (`.turbo/cache`) guardado entre runs via `actions/cache`. Um pacote que não mudou desde a última run (do `master` ou da própria branch) tem suas tarefas reaproveitadas em vez de re-executadas; uma mudança só em páginas do `apps/web` re-executa apenas as tarefas do `web`.
+GitHub Actions (`.github/workflows/ci.yml`) roda lint, typecheck e testes em PRs e em pushes para `master`, numa única invocação do Turbo (`turbo run lint check-types test`), com o cache do Turbo (`.turbo/cache`) guardado entre runs via `actions/cache`. Um pacote que não mudou desde a última run (do `master` ou da própria branch) tem suas tarefas reaproveitadas em vez de re-executadas; uma mudança só em páginas do `apps/web` re-executa apenas as tarefas do `web`. Mudança num pacote de `packages/` re-executa também quem depende dele (tarefa `transit` do `turbo.json`).
+
+As regras de estrutura do repositório (tamanho e nome de arquivo, lugar dos testes, rótulo em dobro, links e comandos dos documentos) são testes em `packages/config/tests`, sempre executados. As listas `oversized.json` e `duplicated-labels.json` guardam o que já existia antes da regra e só encolhem. `pr-title.yml` confere o título do PR (`Área: descrição`).
 
 As runs no `master` são as que alimentam os caches das PRs (pnpm store e Turbo), por isso não são canceladas por `concurrency`.
 

@@ -10,13 +10,6 @@ export type FieldObra = NonNullable<
   FunctionReturnType<typeof api.technicianPortal.getFieldProject>
 >;
 
-export const OBRA_STATUS_LABELS: Record<string, string> = {
-  planning: "Planejamento",
-  in_progress: "Em andamento",
-  completed: "Concluída",
-  paused: "Pausada",
-};
-
 /** Nomes legados seguem "Obra 1801 - Rocontec - Lorena" (número, cliente, projeto). */
 const LEGACY_NAME = /^obra\s*(\d+)\s*[-–]\s*(.+?)\s+[-–]\s+(.+)$/i;
 

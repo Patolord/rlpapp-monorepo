@@ -1,7 +1,8 @@
+import { PROJECT_STATUS_LABELS } from "../whatsapp/labels";
+
 /**
- * Espelho no frontend dos intents da IA (backend: convex/aiIntents.ts).
- * Usado para preview e para enviar a `aiIntents.applyIntents`. Cópia de
- * apps/web/src/components/engenharia/ai/intents.ts: mantenha as duas iguais.
+ * Espelho nos apps dos intents da IA (backend: convex/aiIntents.ts).
+ * Usado para preview e para enviar a `aiIntents.applyIntents`.
  */
 export type ProjectStatus =
   | "planning"
@@ -117,13 +118,6 @@ function describeGridSize(intent: {
   return parts.join(", ");
 }
 
-const STATUS_LABELS: Record<ProjectStatus, string> = {
-  planning: "Planejamento",
-  in_progress: "Em andamento",
-  completed: "Concluída",
-  paused: "Pausada",
-};
-
 /** Descrição curta e legível de um intent para o preview. */
 export function describeIntent(intent: AiIntent): {
   title: string;
@@ -134,7 +128,7 @@ export function describeIntent(intent: AiIntent): {
       const parts: string[] = [];
       if (intent.client) parts.push(`Cliente: ${intent.client}`);
       if (intent.address) parts.push(`Endereço: ${intent.address}`);
-      if (intent.status) parts.push(`Status: ${STATUS_LABELS[intent.status]}`);
+      if (intent.status) parts.push(`Status: ${PROJECT_STATUS_LABELS[intent.status]}`);
       if (intent.startDate)
         parts.push(`Início: ${new Date(intent.startDate).toLocaleDateString("pt-BR")}`);
       if (intent.endDate)

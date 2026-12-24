@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { AppButton, ConfirmDialog, EmptyState, IconButton, LoadingState, Sheet, Surface, useToast } from "@/components/ui";
-import { describeIntent, type AiIntent } from "@/lib/ai-intents";
+import { describeIntent, type AiIntent } from "@rlpapp/shared/engenharia/aiIntents";
 import { getErrorMessage } from "@/lib/errors";
 import { formatShortDateTime } from "@/lib/format";
 import { colors, radius, space, type } from "@/lib/theme";

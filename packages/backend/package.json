@@ -13,6 +13,9 @@
     },
     "./convex/_generated/dataModel": {
       "types": "./convex/_generated/dataModel.d.ts"
+    },
+    "./notifications": {
+      "types": "./convex/model/notifications/notify.ts"
     }
   },
   "scripts": {

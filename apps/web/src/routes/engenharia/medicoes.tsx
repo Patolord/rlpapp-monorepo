@@ -2,6 +2,7 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { formatCurrency } from "@rlpapp/shared";
+import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { ChevronRight, CircleDollarSign } from "lucide-react";
 import { EmptyState as EmptyStateBlock } from "@rlpapp/ui/web";
 
@@ -28,13 +29,6 @@ export const Route = createFileRoute("/engenharia/medicoes")({
     </PermissionGate>
   ),
 });
-
-const PROJECT_STATUS_LABELS: Record<string, string> = {
-  planning: "Planejamento",
-  in_progress: "Em andamento",
-  completed: "Concluída",
-  paused: "Pausada",
-};
 
 function MedicoesOverviewPage() {
   const overview = useQuery(api.medicoes.getOverview);

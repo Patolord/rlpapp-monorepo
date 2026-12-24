@@ -12,6 +12,10 @@ import { parseNotificationData, registerAfterLogin } from "@/lib/push";
 /**
  * Depois do login: pede permissão, registra o token Expo no backend e abre o
  * aviso tocado (incluindo o que acordou o app).
+ *
+ * No Android o push ainda não chega: faltam o `google-services.json` em
+ * `app.json` (`android.googleServicesFile`) e a chave de serviço FCM V1 no EAS.
+ * Até lá o aviso fica só no sino.
  */
 export function PushRegistration() {
   const { isAuthenticated } = useConvexAuth();

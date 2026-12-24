@@ -249,6 +249,7 @@ import type * as model_serviceOrders_field from "../model/serviceOrders/field.js
 import type * as model_serviceOrders_forms from "../model/serviceOrders/forms.js";
 import type * as model_serviceOrders_input from "../model/serviceOrders/input.js";
 import type * as model_serviceOrders_messages from "../model/serviceOrders/messages.js";
+import type * as model_serviceOrders_notices from "../model/serviceOrders/notices.js";
 import type * as model_serviceOrders_office from "../model/serviceOrders/office.js";
 import type * as model_serviceOrders_orders from "../model/serviceOrders/orders.js";
 import type * as model_serviceOrders_planVisits from "../model/serviceOrders/planVisits.js";
@@ -587,6 +588,7 @@ declare const fullApi: ApiFromModules<{
   "model/serviceOrders/forms": typeof model_serviceOrders_forms;
   "model/serviceOrders/input": typeof model_serviceOrders_input;
   "model/serviceOrders/messages": typeof model_serviceOrders_messages;
+  "model/serviceOrders/notices": typeof model_serviceOrders_notices;
   "model/serviceOrders/office": typeof model_serviceOrders_office;
   "model/serviceOrders/orders": typeof model_serviceOrders_orders;
   "model/serviceOrders/planVisits": typeof model_serviceOrders_planVisits;
