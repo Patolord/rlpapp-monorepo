@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import * as Location from "expo-location";
 import { LocateFixed, MapPinned } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -8,6 +8,7 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, Chips, EmptyState, Field, LoadingState, Pill, Sheet, Surface, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors, space, type } from "@/lib/theme";
 
 type Worksite = FunctionReturnType<typeof api.timeClock.listWorksites>[number];
@@ -26,7 +27,7 @@ function parseCoordinate(value: string, limit: number): number | null {
 /** Cercas das obras: a posição e o raio em que a marcação conta como "na obra". */
 export default function CercasScreen() {
   const toast = useToast();
-  const worksites = useQuery(api.timeClock.listWorksites, {});
+  const worksites = usePackedQuery(api.timeClock.listWorksites, {});
   const setProjectGeofence = useMutation(api.timeClock.setProjectGeofence);
   const [filter, setFilter] = useState<Filter>("sem");
   const [editing, setEditing] = useState<Worksite | null>(null);

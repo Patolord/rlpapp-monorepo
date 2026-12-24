@@ -1,4 +1,3 @@
-import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { Plus, User } from "lucide-react-native";
 import { useState } from "react";
@@ -17,6 +16,7 @@ import {
 } from "@/components/ui";
 import { formatTaxId } from "@rlpapp/shared/formatters";
 import { colors, space } from "@/lib/theme";
+import { usePackedQuery } from "@/lib/use-packed-query";
 
 import type { PartyAdapter, PartyRow } from "./adapter";
 import { PartyDetailSheet } from "./party-detail-sheet";
@@ -32,7 +32,7 @@ export function PartyListScreen({ adapter, subtitle }: { adapter: PartyAdapter; 
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const rows = useQuery(adapter.list, {
+  const rows = usePackedQuery(adapter.list, {
     search: search.trim() || undefined,
     includeArchived: scope === "archived",
   }) as PartyRow[] | undefined;

@@ -21,6 +21,7 @@ import {
   screenStyles,
 } from "@/components/ui";
 import { useProfile } from "@/lib/profile";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
@@ -54,7 +55,7 @@ function matches(term: string, ...values: (string | null | undefined)[]) {
 
 function EngineeringObras({ canCreate }: { canCreate: boolean }) {
   const router = useRouter();
-  const projects = useQuery(api.projects.list, {});
+  const projects = usePackedQuery(api.projects.list, {});
   const [filter, setFilter] = useState<StatusKey>("in_progress");
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);

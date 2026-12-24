@@ -10,6 +10,7 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 import { StatusBadge } from "@/components/engenharia/status-badge";
 import { AppButton, Banner, EmptyState, Field, LoadingState, MetricStrip, Pill, PickerField, SearchField, SectionTitle, Sheet, Surface, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { formatShortDateTime } from "@/lib/format";
 import { colors, radius, space, type } from "@/lib/theme";
 
@@ -143,7 +144,7 @@ export default function QrCodesScreen() {
 /** Gerar lote (G6): nome, obra (obrigatória), quantidade e prefixo. */
 function GenerateBatchSheet({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (batchId: string) => void }) {
   const toast = useToast();
-  const projects = useQuery(api.projects.list, open ? {} : "skip");
+  const projects = usePackedQuery(api.projects.listOptions, open ? {} : "skip");
   const batchCreate = useMutation(api.qrCodes.batchCreate);
   const [name, setName] = useState("");
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -205,7 +206,7 @@ function GenerateBatchSheet({ open, onClose, onCreated }: { open: boolean; onClo
 /** Dar obra ao lote (G7). */
 function AssignProjectSheet({ batch, onClose }: { batch: NoProject | null; onClose: () => void }) {
   const toast = useToast();
-  const projects = useQuery(api.projects.list, batch ? {} : "skip");
+  const projects = usePackedQuery(api.projects.listOptions, batch ? {} : "skip");
   const setBatchProject = useMutation(api.qrCodes.setBatchProject);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

@@ -9,6 +9,7 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-nativ
 import { StatusBadge } from "@/components/engenharia/status-badge";
 import { Chips, EmptyState, LoadingState, Pill, PickerField, SearchField, Surface } from "@/components/ui";
 import { formatShortDateTime } from "@/lib/format";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors, space, type } from "@/lib/theme";
 
 type Tab = "etiquetas" | "servicos";
@@ -35,7 +36,7 @@ export default function ObraQrScreen() {
 
 function Tags({ projectId }: { projectId: Id<"projects"> }) {
   const router = useRouter();
-  const qrCodes = useQuery(api.qrCodes.listByProject, { projectId });
+  const qrCodes = usePackedQuery(api.qrCodes.listByProject, { projectId });
   const [search, setSearch] = useState("");
   const list = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");

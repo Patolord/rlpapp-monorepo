@@ -44,8 +44,8 @@ function Group({ title, items, note }: { title: string; items: Item[]; note?: st
 /** Menu da área Engenharia (B6, ficha G1): só as telas que a pessoa abre. */
 export default function EngenhariaMenuScreen() {
   const me = useProfile();
-  const equipment = useQuery(api.equipment.list, opensScreen(me?.user, "engenharia.equipamentos") ? {} : "skip");
-  const errors = equipment?.filter((e) => e.status === "error").length ?? 0;
+  const equipment = useQuery(api.equipment.counts, opensScreen(me?.user, "engenharia.equipamentos") ? {} : "skip");
+  const errors = equipment?.error ?? 0;
   const ic = (Icon: typeof Fan) => <Icon size={20} color={colors.primary} strokeWidth={2} />;
 
   return (
@@ -58,7 +58,7 @@ export default function EngenhariaMenuScreen() {
             screen: "engenharia.equipamentos",
             href: "/(tabs)/engenharia/equipamentos",
             title: "Equipamentos",
-            subtitle: equipment ? `${equipment.length} cadastrados pelas etiquetas` : "Cadastrados pelas etiquetas",
+            subtitle: equipment ? `${equipment.total} cadastrados pelas etiquetas` : "Cadastrados pelas etiquetas",
             icon: ic(Fan),
             trailing: errors > 0 ? <Pill label={`${errors} com erro`} tone="danger" /> : undefined,
           },

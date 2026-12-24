@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency } from "@rlpapp/shared";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Check, ChevronLeft, ChevronRight, Lock, LockOpen, Plus, SlidersHorizontal, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -12,6 +12,7 @@ import { PayrollLineSheet, type PayrollLine } from "@/components/rh/payroll-line
 import { RunParametersSheet } from "@/components/rh/run-parameters-sheet";
 import { AppButton, ConfirmDialog, EmptyState, IconButton, LoadingState, PickerField, Pill, SectionTitle, Sheet, StatTile, Surface, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors, radius, space, type } from "@/lib/theme";
 
 function shiftMonth(year: number, month: number, delta: number) {
@@ -24,7 +25,7 @@ export default function FolhaScreen() {
   const toast = useToast();
   const now = new Date();
   const [period, setPeriod] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 });
-  const workspace = useQuery(api.payroll.getWorkspace, { year: period.year, paymentMonth: period.month });
+  const workspace = usePackedQuery(api.payroll.getWorkspace, { year: period.year, paymentMonth: period.month });
   const createRun = useMutation(api.payroll.createRun);
   const addEmployee = useMutation(api.payroll.addEmployeeToRun);
   const togglePaid = useMutation(api.payroll.togglePaid);

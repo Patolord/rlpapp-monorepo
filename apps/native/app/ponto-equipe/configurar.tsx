@@ -9,6 +9,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, Banner, Divider, Field, ListRow, LoadingState, SectionTitle, Surface, Toggle, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { parseCurrencyInput, toCurrencyInput } from "@/lib/format";
 import { colors, space, type } from "@/lib/theme";
 
@@ -23,8 +24,8 @@ export default function ConfigurarPontoScreen() {
   const router = useRouter();
   const toast = useToast();
   const settings = useQuery(api.timeClock.getTimeClockSettings, {});
-  const people = useQuery(api.timeClock.listClockPeople, {});
-  const worksites = useQuery(api.timeClock.listWorksites, {});
+  const people = usePackedQuery(api.timeClock.listClockPeople, {});
+  const worksites = usePackedQuery(api.timeClock.listWorksites, {});
   const update = useMutation(api.timeClock.updateTimeClockSettings);
 
   const [cost, setCost] = useState("");
