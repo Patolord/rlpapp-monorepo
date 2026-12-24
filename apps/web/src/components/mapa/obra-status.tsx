@@ -1,11 +1,11 @@
-import { OBRA_STATUS_LABELS } from "@/components/campo/obra-context";
+import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { obraStatusColor, type ObraPin } from "@/lib/mapa/obra-pins";
 import { cn } from "@/lib/utils";
 
 /** Rótulo do status da obra ("Sem status" quando a obra não tem). */
 export function obraStatusLabel(status: string | null): string {
   if (status === null || status === "none") return "Sem status";
-  return OBRA_STATUS_LABELS[status] ?? status;
+  return PROJECT_STATUS_LABELS[status] ?? status;
 }
 
 /**

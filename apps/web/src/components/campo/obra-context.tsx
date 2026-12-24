@@ -11,13 +11,6 @@ export type FieldObra = NonNullable<
   FunctionReturnType<typeof api.technicianPortal.getFieldProject>
 >;
 
-export const OBRA_STATUS_LABELS: Record<string, string> = {
-  planning: "Planejamento",
-  in_progress: "Em andamento",
-  completed: "Concluída",
-  paused: "Pausada",
-};
-
 export function obraTitle(project: {
   name: string;
   legacyNumber: number | null;

@@ -67,7 +67,10 @@ apps/native/android/
 **/xcuserdata/
 
 *.md
-# Agent/contributor guides (root and per package) are tracked
+# Documentação do repositório: README e o que fica em docs/ entram com git add comum
+!README.md
+!CONTEXT.md
+!docs/**/*.md
 !AGENTS.md
 !CLAUDE.md
 # Eve agent markdown is functional (system prompt, skills), keep it tracked
@@ -85,7 +88,6 @@ ds-bundle/
 packages/ui/.ds-cache/
 !.design-sync/NOTES.md
 !.design-sync/conventions.md
-!.claude/plans/*.md
 
 # CSV files
 *.csv

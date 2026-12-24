@@ -56,6 +56,19 @@ const TYPED_ERRORS = [
   },
 ];
 
+// O arquivo público tem args, returns, wrapper e uma chamada; a lógica mora em
+// model/<domínio>, onde outro arquivo pode reaproveitá-la.
+const PUBLIC_FILE_IS_THIN = {
+  selector: "Program > FunctionDeclaration",
+  message: "Arquivo público não declara função auxiliar: mova para model/<domínio>.",
+};
+
+// Actions que só orquestram chamadas e declaram um auxiliar para isso, de antes
+// da regra. A lista só encolhe.
+const PUBLIC_FILES_WITH_HELPERS = ["push", "userAdmin", "whatsapp", "whatsappCases", "migrations"].map(
+  (name) => `convex/${name}.ts`
+);
+
 /** Recusa a gravação direta das tabelas de RECORD_WRITERS, menos as de `file`. */
 const singleWriter = (file) =>
   Object.entries(RECORD_WRITERS)
@@ -114,7 +127,7 @@ export default [
   // Arquivos da raiz de convex/ são a API pública (o caminho vira `api.x.y`).
   // Eles só importam de _generated, lib/, model/, schema/, mcp/ e gateway/ (rotas
   // HTTP registradas em http.ts); nunca uns dos outros. Código reaproveitado
-  // mora em model/<domínio> (ver convex/README.md).
+  // mora em model/<domínio>.
   {
     files: ["convex/*.ts"],
     rules: {
@@ -181,6 +194,13 @@ export default [
     ignores: ["convex/migrations.ts", "convex/lib/apiCrypto.ts", "convex/lib/agentTokens.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...TYPED_ERRORS, ...singleWriter()],
+    },
+  },
+  {
+    files: ["convex/*.ts"],
+    ignores: PUBLIC_FILES_WITH_HELPERS,
+    rules: {
+      "no-restricted-syntax": ["error", ...TYPED_ERRORS, ...singleWriter(), PUBLIC_FILE_IS_THIN],
     },
   },
   ...[...new Set(Object.values(RECORD_WRITERS))].map((file) => ({

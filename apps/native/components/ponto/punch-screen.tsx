@@ -90,6 +90,7 @@ type LocationState =
   | { status: "error"; message: string };
 
 function locationErrorMessage(error: unknown): string {
+  // eslint-disable-next-line no-restricted-properties -- erro do expo-location, não do Convex
   const message = error instanceof Error ? error.message : "";
   if (/timeout|tempo/i.test(message)) {
     return "Tempo esgotado ao obter localização. Verifique se o GPS está ligado e tente novamente.";

@@ -1,3 +1,4 @@
+import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -14,7 +15,6 @@ import {
 
 import { FieldPageShell } from "@/components/campo/field-page-shell";
 import {
-  OBRA_STATUS_LABELS,
   obraSubtitle,
   obraTitle,
   useFieldObra,
@@ -119,7 +119,7 @@ function CampoObraHubPage() {
         <div className="flex flex-wrap items-center gap-2">
           {obra.status && (
             <Badge variant="secondary">
-              {OBRA_STATUS_LABELS[obra.status] ?? obra.status}
+              {PROJECT_STATUS_LABELS[obra.status] ?? obra.status}
             </Badge>
           )}
           {fromCache && (

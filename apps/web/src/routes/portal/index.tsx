@@ -1,4 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { Building2, ChevronRight, Loader2 } from "lucide-react";
@@ -13,13 +14,6 @@ export const Route = createFileRoute("/portal/")({
     </AuthShell>
   ),
 });
-
-const STATUS_LABELS: Record<string, string> = {
-  planning: "Planejamento",
-  in_progress: "Em andamento",
-  completed: "Concluída",
-  paused: "Pausada",
-};
 
 function PortalHome() {
   const projects = useQuery(api.portal.listMyProjects, {});
@@ -63,7 +57,7 @@ function PortalHome() {
                       </span>
                       {p.status && (
                         <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                          {STATUS_LABELS[p.status] ?? p.status}
+                          {PROJECT_STATUS_LABELS[p.status] ?? p.status}
                         </span>
                       )}
                     </div>

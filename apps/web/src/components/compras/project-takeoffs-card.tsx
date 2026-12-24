@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatDate } from "@rlpapp/shared";
+import { TAKEOFF_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { ArrowRight } from "lucide-react";
@@ -17,14 +18,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-
-const STATUS_LABELS: Record<string, string> = {
-  draft: "Rascunho",
-  pricing: "Em precificação",
-  quoted: "Cotado",
-  approved: "Aprovado",
-  archived: "Arquivado",
-};
 
 /** Takeoffs da obra, na aba Compras (para quem vê suprimentos). */
 export function ProjectTakeoffsCard({
@@ -87,7 +80,7 @@ export function ProjectTakeoffsCard({
                   <TableCell>
                     {t.status ? (
                       <Badge variant="secondary">
-                        {STATUS_LABELS[t.status] ?? t.status}
+                        {TAKEOFF_STATUS_LABELS[t.status] ?? t.status}
                       </Badge>
                     ) : (
                       <span className="text-muted-foreground">—</span>

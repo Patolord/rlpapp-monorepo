@@ -2,7 +2,7 @@
 // Documentação: https://docs.renovatebot.com/configuration-options/
 //
 // Cada push num PR que mexe no pnpm-lock.yaml gasta um deployment de preview da Vercel e um do Convex
-// (ver "Deploys da Vercel" no AGENTS.md). Por isso: PRs agrupados, uma vez por semana, sem rebase a
+// (ver "Vercel: quando cada app builda" no README.md). Por isso: PRs agrupados, uma vez por semana, sem rebase a
 // cada merge no master, e majors só depois de aprovados no painel (issue "Painel de dependências").
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',

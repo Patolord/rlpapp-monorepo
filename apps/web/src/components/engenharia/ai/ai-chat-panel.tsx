@@ -6,7 +6,7 @@ import { Bot, Loader2 } from "lucide-react";
 
 import { ChatBubble } from "@/components/engenharia/ai/chat-bubble";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
-import type { AiIntent } from "@/components/engenharia/ai/intents";
+import type { AiIntent } from "@rlpapp/shared/engenharia/aiIntents";
 
 import { ChatInputBar, PendingIntentsPreview } from "./ai-chat-composer";
 import { AiChatHeader, type View } from "./ai-chat-header";

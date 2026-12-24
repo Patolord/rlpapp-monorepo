@@ -20,6 +20,49 @@ export default [
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
       "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react-native",
+              importNames: ["Alert"],
+              message:
+                "Use useToast para ação concluída, Banner para a situação da tela e ConfirmDialog para o que não tem volta (@/components/ui).",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='className']",
+          message: "O visual sai de @/lib/theme e StyleSheet, não de className.",
+        },
+        {
+          selector: "Identifier[name='requestBackgroundPermissionsAsync']",
+          message:
+            'A localização "sempre" não é pedida, de propósito (LGPD/CLT, @rlpapp/shared/rh/liveLocation): o compartilhamento segue com a permissão "durante o uso".',
+        },
+        {
+          selector:
+            "MemberExpression[object.name=/^(user|me|currentUser)$/][property.name=/^(role|department)$/]",
+          message: 'Use can(currentUser, "funcionalidade.verbo"): role e department são legado.',
+        },
+      ],
+    },
+  },
+  {
+    files: ["{app,components}/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        ...["e", "err", "error"].map((object) => ({
+          object,
+          property: "message",
+          message: "A message de um ConvexError é o JSON dele: use getErrorMessage (@/lib/errors).",
+        })),
+      ],
     },
   },
 ];

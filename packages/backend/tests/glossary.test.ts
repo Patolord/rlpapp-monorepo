@@ -33,6 +33,19 @@ describe("CONTEXT.md", () => {
     expect(missing, "domínios fora do mapa de contextos de CONTEXT.md").toEqual([]);
   });
 
+  test("the context map draws the same dependencies ESLint enforces", () => {
+    const drawn = Object.fromEntries(
+      [...glossary.matchAll(/^\| `(\w+)` \|.*\| ([^|]+) \|$/gm)].map(([, domain, deps]) => [
+        domain,
+        deps === "—" ? [] : deps!.split(", ").sort(),
+      ])
+    );
+    const enforced = Object.fromEntries(
+      Object.entries(DOMAIN_DEPENDENCIES).map(([domain, deps]) => [domain, [...deps].sort()])
+    );
+    expect(drawn).toEqual(enforced);
+  });
+
   test("the ESLint context map covers exactly the model domains", () => {
     expect(Object.keys(DOMAIN_DEPENDENCIES).sort()).toEqual(modelDomains);
   });

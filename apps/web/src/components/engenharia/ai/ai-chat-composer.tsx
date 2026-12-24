@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   describeIntent,
   type AiIntent,
-} from "@/components/engenharia/ai/intents";
+} from "@rlpapp/shared/engenharia/aiIntents";
 
 /** Ações propostas pela IA, aguardando confirmação antes de salvar. */
 export function PendingIntentsPreview({

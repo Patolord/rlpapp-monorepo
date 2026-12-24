@@ -20,7 +20,7 @@
  *   http://localhost:1420/?pdf=<caminho absoluto do PDF>&plan=auto[&catalog=<caminho do catalog.json>]
  *
  * (Vite serves files only from inside the repository: copy the PDF and the catalog to the
- * gitignored `samples/`; see AGENTS.md).
+ * gitignored `samples/`; see README.md).
  * Without `&plan=auto` the pass stops at the approval and the report says so. Reload the tab
  * before each run: a pass goes on from where the takeoff stands.
  *
