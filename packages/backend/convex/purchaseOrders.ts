@@ -21,11 +21,9 @@ import {
 } from "./model/procurement/purchaseOrderPdf";
 import {
   getPurchaseOrder,
-  listPurchaseOrderRows,
   listPurchaseOrders,
   projectPurchaseSummary,
   projectPurchaseSummaryValidator,
-  purchaseOrderCompactListValidator,
   purchaseOrderDetailValidator,
   purchaseOrderListValidator,
   purchaseOrderListView,
@@ -34,6 +32,10 @@ import {
   purchaseOrderReconciliation,
   purchaseOrderReconciliationValidator,
 } from "./model/procurement/purchaseOrderQueries";
+import {
+  listPurchaseOrderRows,
+  purchaseOrderCompactListValidator,
+} from "./model/procurement/purchaseOrderRows";
 import {
   listPurchaseOrderProjectOptions,
   purchaseOrderProjectOptionValidator,

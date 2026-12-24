@@ -210,6 +210,7 @@ import type * as model_procurement_purchaseOrderMigration from "../model/procure
 import type * as model_procurement_purchaseOrderPdf from "../model/procurement/purchaseOrderPdf.js";
 import type * as model_procurement_purchaseOrderProjectOptions from "../model/procurement/purchaseOrderProjectOptions.js";
 import type * as model_procurement_purchaseOrderQueries from "../model/procurement/purchaseOrderQueries.js";
+import type * as model_procurement_purchaseOrderRows from "../model/procurement/purchaseOrderRows.js";
 import type * as model_procurement_purchaseOrderRules from "../model/procurement/purchaseOrderRules.js";
 import type * as model_procurement_purchaseOrderStatus from "../model/procurement/purchaseOrderStatus.js";
 import type * as model_procurement_purchaseOrderWeeklyCheck from "../model/procurement/purchaseOrderWeeklyCheck.js";
@@ -550,6 +551,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/purchaseOrderPdf": typeof model_procurement_purchaseOrderPdf;
   "model/procurement/purchaseOrderProjectOptions": typeof model_procurement_purchaseOrderProjectOptions;
   "model/procurement/purchaseOrderQueries": typeof model_procurement_purchaseOrderQueries;
+  "model/procurement/purchaseOrderRows": typeof model_procurement_purchaseOrderRows;
   "model/procurement/purchaseOrderRules": typeof model_procurement_purchaseOrderRules;
   "model/procurement/purchaseOrderStatus": typeof model_procurement_purchaseOrderStatus;
   "model/procurement/purchaseOrderWeeklyCheck": typeof model_procurement_purchaseOrderWeeklyCheck;
