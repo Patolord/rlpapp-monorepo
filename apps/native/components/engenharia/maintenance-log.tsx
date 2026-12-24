@@ -30,6 +30,7 @@ interface MaintenanceLogProps {
       gas?: boolean;
     };
     photoUrls: string[];
+    photoThumbUrls?: (string | null)[];
     createdAt: number;
   };
 }
@@ -56,6 +57,7 @@ export function MaintenanceLogCard({ log }: MaintenanceLogProps) {
 
   const addPhotos = useMutation(api.maintenanceLogs.addPhotos);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
 
   const date = new Date(log.createdAt);
   const when = `${date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })} às ${date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
@@ -65,7 +67,7 @@ export function MaintenanceLogCard({ log }: MaintenanceLogProps) {
     setSubmitting(true);
     setError(null);
     try {
-      const photoIds = await uploadPhotos(generateUploadUrl, newPhotos);
+      const photoIds = await uploadPhotos(generateUploadUrl, newPhotos, { registerThumb });
       await addPhotos({ logId: log._id as Id<"maintenanceLogs">, photoIds });
       setNewPhotos([]);
       setAdding(false);
@@ -111,7 +113,7 @@ export function MaintenanceLogCard({ log }: MaintenanceLogProps) {
       {log.photoUrls.length > 0 ? (
         <View style={styles.photos}>
           {log.photoUrls.map((url, index) => (
-            <Image key={index} source={{ uri: url }} style={styles.photo} contentFit="cover" accessibilityLabel={`Foto ${index + 1}`} />
+            <Image key={index} source={{ uri: log.photoThumbUrls?.[index] ?? url }} style={styles.photo} contentFit="cover" accessibilityLabel={`Foto ${index + 1}`} />
           ))}
         </View>
       ) : null}

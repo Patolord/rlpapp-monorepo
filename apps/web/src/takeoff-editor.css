@@ -1,0 +1,5 @@
+/* CSS completo do app mais as classes do editor do Takeoff. É completo, e não só o que falta, para a
+   ordem das utilities do Tailwind continuar certa quando as duas folhas estão na página. */
+@import "./index.css";
+
+@source "../../../apps/takeoff/src";

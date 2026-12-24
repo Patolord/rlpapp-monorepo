@@ -1,12 +1,9 @@
-import { ConvexQueryClient } from "@convex-dev/react-query";
 import { env } from "@rlpapp/env/web";
-import { QueryClient } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
-import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
+import { ConvexReactClient } from "convex/react";
 
 import Loader from "./components/loader";
 import { NotFoundPage } from "./components/not-found-page";
-import "./index.css";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -15,32 +12,13 @@ export function getRouter() {
     throw new Error("VITE_CONVEX_URL is not set");
   }
 
-  const convexQueryClient = new ConvexQueryClient(convexUrl);
-
-  const queryClient: QueryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        queryKeyHashFn: convexQueryClient.hashFn(),
-        queryFn: convexQueryClient.queryFn(),
-      },
-    },
-  });
-  convexQueryClient.connect(queryClient);
-
-  const router = createTanStackRouter({
+  return createTanStackRouter({
     routeTree,
     defaultPreload: "intent",
     defaultPendingComponent: () => <Loader />,
     defaultNotFoundComponent: () => <NotFoundPage />,
-    context: { queryClient, convexQueryClient },
+    context: { convexClient: new ConvexReactClient(convexUrl) },
   });
-
-  setupRouterSsrQueryIntegration({
-    router,
-    queryClient,
-  });
-
-  return router;
 }
 
 declare module "@tanstack/react-router" {

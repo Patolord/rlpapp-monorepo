@@ -358,7 +358,7 @@ export function usePunch() {
       }
       let photoStorageId: Awaited<ReturnType<typeof uploadPhotos>>[number] | undefined;
       if (photo) {
-        [photoStorageId] = await uploadPhotos(generateUploadUrl, [photo.uri]);
+        [photoStorageId] = await uploadPhotos(generateUploadUrl, [photo.uri], { original: true });
       }
       const result = await register({ ...base, photoStorageId });
       setReceipt(result);

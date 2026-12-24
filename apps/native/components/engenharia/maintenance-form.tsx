@@ -55,6 +55,7 @@ export function MaintenanceForm({ equipmentId, qrToken, technicianName, onQueued
   const styles = useStyles();
   const createLog = useMutation(api.maintenanceLogs.create);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const online = useOnline();
   const toast = useToast();
 
@@ -125,7 +126,7 @@ export function MaintenanceForm({ equipmentId, qrToken, technicianName, onQueued
         await queueOffline();
         return;
       }
-      const photoIds = await uploadPhotos(generateUploadUrl, photos);
+      const photoIds = await uploadPhotos(generateUploadUrl, photos, { registerThumb });
       await createLog({
         equipmentId,
         type: logType!,

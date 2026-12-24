@@ -11,6 +11,7 @@ const EMAIL_DOMAIN = "rlpeng.com.br";
 const MAX_STRETCH_HOURS = LIVE_LOCATION_MAX_STRETCH_MS / (60 * 60 * 1000);
 
 export const Route = createFileRoute("/politica-privacidade")({
+  staticData: { semScripts: true },
   head: () => ({
     meta: [
       { title: "Política de Privacidade | RLP Engenharia" },

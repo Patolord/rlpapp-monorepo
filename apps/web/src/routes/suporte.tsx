@@ -8,6 +8,7 @@ const EMAIL_DOMAIN = "rlpeng.com.br";
 const BUNDLE_ID = "com.upcraft.rlpapp";
 
 export const Route = createFileRoute("/suporte")({
+  staticData: { semScripts: true },
   head: () => ({
     meta: [
       { title: "Suporte | RLP Engenharia" },

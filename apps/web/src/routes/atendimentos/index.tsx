@@ -1,8 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
 import { AuthShell } from "@/components/auth-shell";
 import { AtendimentosPage, type AtendimentosSearch } from "@/components/atendimentos/atendimentos-page";
 import { PermissionGate } from "@/components/role-area-gate";
+
+// Pela id, e não por `Route`: importar `Route` prende esta tela ao arquivo de entrada, que muda a cada deploy.
+const route = getRouteApi("/atendimentos/");
 
 export const Route = createFileRoute("/atendimentos/")({
   validateSearch: (search: Record<string, unknown>): AtendimentosSearch => ({
@@ -13,8 +16,8 @@ export const Route = createFileRoute("/atendimentos/")({
 });
 
 function AtendimentosRoute() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
+  const search = route.useSearch();
+  const navigate = route.useNavigate();
   return (
     <PermissionGate permissions={["atendimentos.read"]}>
       <AuthShell>

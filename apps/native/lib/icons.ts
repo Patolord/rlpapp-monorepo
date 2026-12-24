@@ -1,7 +1,6 @@
 // Ícones das áreas do técnico (Phosphor). Um import por arquivo: o índice do
 // pacote levaria os mais de 1.500 ícones para dentro do app.
 export { ArrowLeftIcon } from "phosphor-react-native/src/icons/ArrowLeft";
-export { ArrowsOutIcon } from "phosphor-react-native/src/icons/ArrowsOut";
 export { BellIcon } from "phosphor-react-native/src/icons/Bell";
 export { BuildingsIcon } from "phosphor-react-native/src/icons/Buildings";
 export { CalendarBlankIcon } from "phosphor-react-native/src/icons/CalendarBlank";
@@ -38,17 +37,13 @@ export { WifiSlashIcon } from "phosphor-react-native/src/icons/WifiSlash";
 export { WrenchIcon } from "phosphor-react-native/src/icons/Wrench";
 export { TrashIcon } from "phosphor-react-native/src/icons/Trash";
 export { DownloadSimpleIcon } from "phosphor-react-native/src/icons/DownloadSimple";
-export { ArrowsLeftRightIcon } from "phosphor-react-native/src/icons/ArrowsLeftRight";
 export { QuestionIcon } from "phosphor-react-native/src/icons/Question";
 export { ShieldCheckIcon } from "phosphor-react-native/src/icons/ShieldCheck";
 export { ClockCounterClockwiseIcon } from "phosphor-react-native/src/icons/ClockCounterClockwise";
 export { FolderOpenIcon } from "phosphor-react-native/src/icons/FolderOpen";
 export { PencilLineIcon } from "phosphor-react-native/src/icons/PencilLine";
-export { ArrowClockwiseIcon } from "phosphor-react-native/src/icons/ArrowClockwise";
 export { MagnifyingGlassIcon } from "phosphor-react-native/src/icons/MagnifyingGlass";
 export { ChecksIcon } from "phosphor-react-native/src/icons/Checks";
 export { PaperPlaneRightIcon } from "phosphor-react-native/src/icons/PaperPlaneRight";
 export { ChatCircleDotsIcon } from "phosphor-react-native/src/icons/ChatCircleDots";
-export { ToolboxIcon } from "phosphor-react-native/src/icons/Toolbox";
 export { FlashlightIcon } from "phosphor-react-native/src/icons/Flashlight";
-export { IdentificationCardIcon } from "phosphor-react-native/src/icons/IdentificationCard";

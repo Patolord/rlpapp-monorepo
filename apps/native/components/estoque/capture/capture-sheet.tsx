@@ -105,6 +105,7 @@ export function CaptureSheet({
   const { userId } = useAuth();
   const capture = useMutation(api.materialCaptures.capture);
   const generateUploadUrl = useMutation(api.materialCaptures.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const isCentral = location.projectId === null;
 
   const [quantity, setQuantity] = useState("");
@@ -259,7 +260,7 @@ export function CaptureSheet({
   }
 
   async function sendNow(pending: PendingCapture) {
-    const [photoId] = pending.photoUri ? await uploadPhotos(generateUploadUrl, [pending.photoUri]) : [];
+    const [photoId] = pending.photoUri ? await uploadPhotos(generateUploadUrl, [pending.photoUri], { registerThumb }) : [];
     const result = await capture({
       clientId: pending.clientId,
       projectId: pending.projectId as Id<"projects"> | undefined,
