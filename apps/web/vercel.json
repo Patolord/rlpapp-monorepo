@@ -5,6 +5,12 @@
   "ignoreCommand": "bash ../../scripts/vercel-ignore-build.sh",
   "headers": [
     {
+      "source": "/(logo\\.jpg|favicon\\.ico|favicon\\.png|pwa-192\\.png|pwa-512\\.png)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=2592000" }
+      ]
+    },
+    {
       "source": "/((?!(?:politica-privacidade|suporte|excluir-conta)/?$).*)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },

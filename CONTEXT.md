@@ -40,7 +40,7 @@ domain's model functions.
 
 | Domain (`model/…`) | Business area (UI) | Depends on |
 | --- | --- | --- |
-| `kernel` | Shared kernel: text normalization, CPF/CNPJ, bulk import results | — |
+| `kernel` | Shared kernel: photo thumbnails, text normalization, CPF/CNPJ, bulk import results | — |
 | `identity` | Usuários, acessos, agentes (MCP), auditoria | — |
 | `notifications` | Notificações (sino e push) | — |
 | `engineering` | Engenharia: obras, estrutura do prédio, equipamentos, etiquetas QR, campo | notifications |
@@ -287,6 +287,12 @@ A step of work the team records in the field for a discipline at a location,
 with photos and the people who did it; it either continues later (and says
 what is missing) or concludes the service. Engineering checks it.
 Avoid: confusing it with a budget card's stage.
+
+### Photo thumbnail
+UI: not named. Code: `photoThumbs`.
+A small copy of a stored photo, made by the device that sent it and shown in
+lists. Photos without one (old photos, old apps) are shown in full. Time clock
+photos never have one.
 
 ### Service order
 UI: "Ordem de serviço (OS)". Code: `serviceOrders` (domain `serviceOrders`;

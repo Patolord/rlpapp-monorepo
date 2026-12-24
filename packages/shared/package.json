@@ -50,6 +50,7 @@
     "./auth/screens": "./src/auth/screens.ts",
     "./whatsapp/phone": "./src/whatsapp/phone.ts",
     "./whatsapp/cases": "./src/whatsapp/cases.ts",
+    "./whatsapp/changes": "./src/whatsapp/changes.ts",
     "./whatsapp/labels": "./src/whatsapp/labels.ts",
     "./whatsapp/templates": "./src/whatsapp/templates.ts"
   },

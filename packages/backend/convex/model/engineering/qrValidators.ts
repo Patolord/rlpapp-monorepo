@@ -165,6 +165,7 @@ export const registeredQrEquipmentValidator = v.object({
   equipmentId: v.id("equipment"),
   description: v.union(v.string(), v.null()),
   photoUrl: v.union(v.string(), v.null()),
+  photoThumbUrl: v.optional(v.string()),
   batchName: v.union(v.string(), v.null()),
   registeredAt: v.number(),
 });

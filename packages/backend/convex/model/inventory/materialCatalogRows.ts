@@ -14,6 +14,7 @@ import { materialMatchesSearch, toMaterialCatalogRow } from "../procurement/cata
 import { buildPriceHistory } from "../procurement/priceHistory";
 import { priceFreshness } from "../procurement/pricing";
 import { normalizeText } from "../kernel/text";
+import { thumbUrlOf } from "../kernel/photoThumbs";
 
 export type ListMaterialCatalogInput = {
   search?: string;
@@ -115,8 +116,9 @@ async function buildCatalogRow(
     }
   }
 
-  const [imageUrl, suppliers, latestPrice] = await Promise.all([
+  const [imageUrl, imageThumbUrl, suppliers, latestPrice] = await Promise.all([
     material.imageId ? ctx.storage.getUrl(material.imageId) : null,
+    thumbUrlOf(ctx, material.imageId),
     summarizeSuppliers(ctx, material._id),
     latestPriceFor(ctx, material, options.now ?? Date.now()),
   ]);
@@ -124,6 +126,7 @@ async function buildCatalogRow(
   return {
     ...toMaterialCatalogRow(material),
     imageUrl,
+    imageThumbUrl: imageThumbUrl ?? undefined,
     centralReplenishmentState,
     centralQuantity,
     ...suppliers,

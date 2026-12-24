@@ -3,6 +3,7 @@ import {
   type ChatwootConversation,
   type ChatwootConversationList,
   listConversations,
+  listConversationsSince,
   searchConversations,
 } from "./client";
 import type { InboxScope } from "./scope";
@@ -44,6 +45,25 @@ async function conversationPages(input: {
     hasMore: hasMore && pages < MAX_PAGES,
     meta: meta ?? { mineCount: null, unassignedCount: null, assignedCount: null, allCount: null },
   };
+}
+
+/**
+ * A primeira página de uma linha, ou null quando o Chatwoot diz que é igual à
+ * da `etag`. Várias páginas e busca não têm uma resposta só para comparar.
+ */
+export async function firstPageSince(
+  scope: InboxScope,
+  input: { status?: string; search?: string; pages?: number },
+  etag: string | undefined
+): Promise<{ found: ChatwootConversationList & { hasMore: boolean }; etag: string | null } | null> {
+  if (scope.kind === "none" || input.search?.trim() || (input.pages ?? 1) > 1) {
+    return { found: await scopedConversationPages(scope, input), etag: null };
+  }
+  const { inboxId } = scope;
+  const page = await listConversationsSince({ status: input.status, inboxId }, etag);
+  if (page.list === null) return null;
+  const hasMore = page.list.conversations.length >= CHATWOOT_CONVERSATIONS_PAGE_SIZE;
+  return { found: { ...page.list, hasMore }, etag: page.etag };
 }
 
 const EMPTY_META: ChatwootConversationList["meta"] = {
