@@ -68,6 +68,24 @@ export const inventoryBalanceRowValidator = v.object({
   updatedAt: v.number(),
 });
 
+/** Linha enxuta do saldo: só o que as tabelas mostram; campo vazio não vem. */
+export const inventoryBalanceCompactRowValidator = v.object({
+  _id: v.id("inventoryBalances"),
+  materialName: v.string(),
+  variantLabel: v.optional(v.string()),
+  materialSku: v.optional(v.string()),
+  category: v.optional(v.string()),
+  unit: v.optional(v.string()),
+  quantity: v.number(),
+  physicalAddress: v.optional(v.string()),
+  replenishmentState: replenishmentState,
+  suggestedOrderQuantity: v.optional(v.number()),
+  minimumQuantity: v.optional(v.number()),
+  reorderPoint: v.optional(v.number()),
+  targetQuantity: v.optional(v.number()),
+  leadTimeDays: v.optional(v.number()),
+});
+
 export const inventoryEventRowValidator = v.object({
   _id: v.id("inventoryEvents"),
   type: inventoryEventType,

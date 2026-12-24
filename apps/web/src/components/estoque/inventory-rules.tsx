@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -32,24 +32,20 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatMaterialLabel } from "@/lib/material-import";
 
 type Rule = FunctionReturnType<typeof api.inventory.listRules>[number];
-type Material = FunctionReturnType<
-  typeof api.inventory.listMaterialOptions
->[number];
 
 type RuleType = "forbidden_pair" | "attributes_must_match";
 
 export function InventoryRules({
   rules,
-  materials,
   canConfigure,
 }: {
   rules: Rule[];
-  materials: Material[];
   canConfigure: boolean;
 }) {
   const createRule = useMutation(api.inventory.createRule);
   const setRuleActive = useMutation(api.inventory.setRuleActive);
   const [open, setOpen] = useState(false);
+  const materials = useQuery(api.inventory.listMaterialOptions, open ? {} : "skip") ?? [];
   const [type, setType] = useState<RuleType>("forbidden_pair");
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");

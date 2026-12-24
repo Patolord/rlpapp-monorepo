@@ -19,8 +19,7 @@ export default function ObraEstoqueScreen() {
   const { projectId, aba } = useLocalSearchParams<{ projectId: string; aba?: string }>();
   const id = projectId as Id<"projects">;
   const [tab, setTab] = useState<Tab>(aba === "pedidos" ? "pedidos" : "saldos");
-  const summaries = useQuery(api.inventory.listProjectSummaries, {});
-  const summary = summaries?.find((s) => s.projectId === id);
+  const summary = useQuery(api.inventory.projectSummary, { projectId: id });
 
   return (
     <View style={{ flex: 1 }}>
@@ -52,7 +51,7 @@ export default function ObraEstoqueScreen() {
 }
 
 function Balances({ projectId }: { projectId: Id<"projects"> }) {
-  const { results, status, loadMore } = usePaginatedQuery(api.inventory.listBalances, { projectId }, { initialNumItems: 50 });
+  const { results, status, loadMore } = usePaginatedQuery(api.inventory.listBalanceRows, { projectId }, { initialNumItems: 50 });
   if (status === "LoadingFirstPage") return <LoadingState message="Carregando estoque…" />;
   return (
     <FlatList

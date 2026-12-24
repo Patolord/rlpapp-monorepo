@@ -13,16 +13,19 @@ import { suggestPriceEstimate } from "./model/procurement/priceEstimates";
 import {
   addPriceEvent,
   listPriceReviewQueue,
+  listPriceReviewRows,
   updatePriceEventReview,
 } from "./model/procurement/priceEventReview";
 import {
   getMaterialPriceHistory,
   getPriceDashboardStats,
   listLatestPricesForMaterial,
+  listPriceEventRows,
   listPriceEvents,
 } from "./model/procurement/priceEvents";
 import {
   estimateSuggestionValidator,
+  priceEventCompactRowValidator,
   priceEventValidator,
   priceHistoryValidator,
 } from "./model/procurement/priceEventValidators";
@@ -51,6 +54,31 @@ export const list = engineeringOrPurchasingQuery({
   returns: v.array(priceEventValidator),
   handler: async (ctx, args) => {
     return await listPriceEvents(ctx, args);
+  },
+});
+
+/** Os preços mais recentes para a lista do app; o cliente completa cada linha. */
+export const listRows = engineeringOrPurchasingQuery({
+  args: { limit: v.optional(v.number()) },
+  returns: v.array(priceEventCompactRowValidator),
+  handler: async (ctx, args) => {
+    return await listPriceEventRows(ctx, args.limit);
+  },
+});
+
+/**
+ * Data do primeiro preço depois de `after`, ou null. As telas que cortam os
+ * preços em `now` só refazem as consultas quando essa hora chega.
+ */
+export const nextAt = engineeringOrPurchasingQuery({
+  args: { after: v.number() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, args) => {
+    const next = await ctx.db
+      .query("priceEvents")
+      .withIndex("by_occurred_at", (q) => q.gt("occurredAt", args.after))
+      .first();
+    return next?.occurredAt ?? null;
   },
 });
 
@@ -193,6 +221,15 @@ export const reviewQueue = purchasingQuery({
   returns: v.array(priceEventValidator),
   handler: async (ctx, args) => {
     return await listPriceReviewQueue(ctx, args);
+  },
+});
+
+/** `reviewQueue` em linhas enxutas; o cliente completa cada linha. */
+export const reviewRows = purchasingQuery({
+  args: {},
+  returns: v.array(priceEventCompactRowValidator),
+  handler: async (ctx) => {
+    return await listPriceReviewRows(ctx);
   },
 });
 

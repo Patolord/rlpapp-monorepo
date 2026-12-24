@@ -1,11 +1,10 @@
-import type { api } from "@rlpapp/backend/convex/_generated/api";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { FunctionReturnType } from "convex/server";
 import { CalendarDays, Folder, FolderCheck, FolderInput, FolderX, StickyNote } from "lucide-react";
 
 import {
   dueState,
+  type expandBudgetCards,
   folderStatus,
   initials,
   shortDate,
@@ -14,7 +13,7 @@ import {
 } from "@/lib/engenharia/budget-board";
 import { cn } from "@/lib/utils";
 
-export type BudgetCardData = FunctionReturnType<typeof api.budgetBoard.list>["cards"][number];
+export type BudgetCardData = ReturnType<typeof expandBudgetCards>[number];
 
 /** Card arrastável: abre o editor no clique (o arrastar só começa depois de 5 px). */
 export function SortableBudgetCard({

@@ -51,10 +51,17 @@ async function asUser<T>(call: (c: ConvexHttpClient) => Promise<T>): Promise<T> 
   }
 }
 
-/** The company catalog (`takeoffCatalog.current`), parsed like the token route's JSON. */
-export async function fetchCatalogAsUser(): Promise<RemoteCatalog> {
-  const snapshot = await asUser((c) => c.query(api.takeoffCatalog.current, {}));
-  return parseRemoteCatalogResponse(snapshot);
+/**
+ * The company catalog (`takeoffCatalog.currentIfChanged`), parsed like the token route's JSON;
+ * `catalog` is null when the copy of `knownVersion` is still the current one.
+ */
+export async function fetchCatalogAsUser(
+  knownVersion?: string,
+): Promise<{ version: string; generatedAt: number; catalog: RemoteCatalog | null }> {
+  const { version, generatedAt, catalog } = await asUser((c) =>
+    c.query(api.takeoffCatalog.currentIfChanged, { knownVersion }),
+  );
+  return { version, generatedAt, catalog: catalog && parseRemoteCatalogResponse(catalog) };
 }
 
 export type FamilyPriceHistory = FunctionReturnType<typeof api.priceEvents.familyHistory>;

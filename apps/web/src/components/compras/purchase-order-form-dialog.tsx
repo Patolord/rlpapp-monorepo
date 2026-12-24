@@ -117,7 +117,7 @@ function PurchaseOrderForm({
   onDone: (purchaseOrderId?: Id<"purchaseOrders">) => void;
   onCancel: () => void;
 }) {
-  const suppliers = useQuery(api.suppliers.list, { activeOnly: true });
+  const suppliers = useQuery(api.suppliers.listOptions, {});
   const createOrder = useMutation(api.purchaseOrders.create);
   const updateOrder = useMutation(api.purchaseOrders.update);
   const uploadOrderPdf = useUploadPurchaseOrderPdf();

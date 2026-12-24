@@ -35,7 +35,16 @@ function proposalTerms(column: Column): string {
  * Mapa da rodada: um cartão por fornecedor (data, validade, condição, total)
  * e a tabela item × fornecedor com o menor preço de cada linha em verde.
  */
-export function QuoteWeekMap({ week, now }: { week: Week; now: number }) {
+export function QuoteWeekMap({
+  week,
+  now,
+  priceCutoff,
+}: {
+  week: Week;
+  now: number;
+  /** `now` das consultas de preço (usePriceCutoff). */
+  priceCutoff: number;
+}) {
   if (week.rows.length === 0) {
     return (
       <Card>
@@ -133,7 +142,7 @@ export function QuoteWeekMap({ week, now }: { week: Week; now: number }) {
             </TableHeader>
             <TableBody>
               {week.rows.map((row) => (
-                <QuoteWeekRow key={row.rowKey} row={row} columns={week.columns} now={now} />
+                <QuoteWeekRow key={row.rowKey} row={row} columns={week.columns} now={priceCutoff} />
               ))}
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableCell colSpan={3} className="font-medium">

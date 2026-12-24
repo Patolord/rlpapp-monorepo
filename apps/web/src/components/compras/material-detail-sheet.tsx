@@ -71,7 +71,7 @@ export function MaterialDetailSheet({
     material?.familyId ? { familyId: material.familyId } : "skip"
   );
   const addAlias = useMutation(api.materials.addAlias);
-  const suppliers = useQuery(api.suppliers.list, { activeOnly: true });
+  const suppliers = useQuery(api.suppliers.listOptions, material ? {} : "skip");
   const offerings = useQuery(
     api.suppliers.listMaterialOfferings,
     material ? { materialId: material._id } : "skip"

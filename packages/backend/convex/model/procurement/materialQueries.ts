@@ -1,4 +1,4 @@
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import {
   materialMatchesSearch,
@@ -7,6 +7,7 @@ import {
   toMaterialListRow,
 } from "./catalog";
 import { materialIdentityInput } from "./materialIdentity";
+import { materialStatusOf } from "./materialRecord";
 import { normalizeText } from "../kernel/text";
 
 export type FindMaterialDuplicateCandidatesInput = {
@@ -131,10 +132,9 @@ export async function findMaterialDuplicateCandidates(
     }));
 }
 
-export async function listMaterials(
-  ctx: QueryCtx,
-  args: { search?: string; activeOnly?: boolean }
-) {
+type ListMaterialsArgs = { search?: string; activeOnly?: boolean };
+
+async function findMaterials(ctx: QueryCtx, args: ListMaterialsArgs) {
   let materials = await ctx.db.query("materials").order("desc").collect();
   if (args.activeOnly) {
     materials = materials.filter((m) => m.active);
@@ -144,7 +144,35 @@ export async function listMaterials(
       materialMatchesSearch(m, args.search!)
     );
   }
-  return materials.map(toMaterialListRow);
+  return materials;
+}
+
+export async function listMaterials(ctx: QueryCtx, args: ListMaterialsArgs) {
+  return (await findMaterials(ctx, args)).map(toMaterialListRow);
+}
+
+/** A mesma lista de `listMaterials`, só com o que a tela mostra. */
+export async function listMaterialCompactRows(ctx: QueryCtx, args: ListMaterialsArgs) {
+  return (await findMaterials(ctx, args)).map((m) => ({
+    ...toMaterialOptionRow(m),
+    sku: m.sku || undefined,
+    category: m.category || undefined,
+    status: materialStatusOf(m),
+  }));
+}
+
+/** Materiais ativos para os seletores, os mais novos primeiro. */
+export async function listMaterialOptionRows(ctx: QueryCtx) {
+  return (await findMaterials(ctx, { activeOnly: true })).map(toMaterialOptionRow);
+}
+
+function toMaterialOptionRow(m: Doc<"materials">) {
+  return {
+    _id: m._id,
+    name: m.name,
+    variantLabel: m.variantLabel || undefined,
+    unit: m.unit || undefined,
+  };
 }
 
 export async function listMaterialCategories(ctx: QueryCtx): Promise<string[]> {

@@ -24,7 +24,6 @@
   "packages/backend/convex/model/procurement/purchaseOrders.ts": 700,
   "packages/backend/convex/model/procurement/takeoffAgent.ts": 1500,
   "packages/backend/convex/model/procurement/takeoffAgentPass.ts": 750,
-  "packages/backend/convex/model/whatsapp/client.ts": 650,
   "packages/backend/convex/schema/hr.ts": 650,
   "packages/backend/convex/schema/procurement.ts": 1200,
   "packages/shared/src/auth/permissions.ts": 950,

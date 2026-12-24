@@ -3,6 +3,8 @@
  * estado da pasta na TRELLO, prazo e a posição de um card movido (a mesma
  * conta do backend, para o arrastar responder na hora).
  */
+import type { api } from "@rlpapp/backend/convex/_generated/api";
+import type { FunctionReturnType } from "convex/server";
 
 export type BudgetStage = "para_fazer" | "em_andamento" | "concluido" | "obsoleto";
 
@@ -26,11 +28,35 @@ export function stageLabel(stage: BudgetStage | "missing"): string {
 }
 
 export interface CardFolder {
-  itemId: string;
   name: string | null;
   webUrl: string | null;
   stage: BudgetStage | "missing" | null;
-  checkedAt: number | null;
+}
+
+/** Os cards de `budgetBoard.board` com os nulos e os responsáveis por extenso. */
+export function expandBudgetCards({
+  cards,
+  people,
+}: FunctionReturnType<typeof api.budgetBoard.board>) {
+  return cards.map((card) => ({
+    _id: card._id,
+    title: card.title,
+    customerId: card.customerId ?? null,
+    client: card.client ?? null,
+    prcNumber: card.prcNumber ?? null,
+    stage: card.stage,
+    position: card.position,
+    assignees: (card.assignees ?? []).map((position) => people[position]!),
+    dueDate: card.dueDate ?? null,
+    notes: card.notes ?? null,
+    folder: card.folder
+      ? {
+          name: card.folder.name ?? null,
+          webUrl: card.folder.webUrl ?? null,
+          stage: card.folder.stage ?? null,
+        }
+      : null,
+  }));
 }
 
 /**

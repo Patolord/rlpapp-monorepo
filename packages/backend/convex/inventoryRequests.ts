@@ -13,6 +13,7 @@ import {
   fulfillInventoryRequest,
   listEnrichedRequests,
   listProjectMaterialBalances,
+  listRequestsByFilter,
   requireAssignedProject,
   resolveProjectByIdentifier,
 } from "./model/inventory/requests";
@@ -195,6 +196,15 @@ export const listOfficeRequests = inventoryQuery({
       status: args.status,
       limit: 100,
     });
+  },
+});
+
+/** Quantos pedidos `listOfficeRequests` traria (até 100), para os selos do app. */
+export const countOfficeRequests = inventoryQuery({
+  args: { status: inventoryRequestStatus },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    return (await listRequestsByFilter(ctx, { status: args.status, limit: 100 })).length;
   },
 });
 

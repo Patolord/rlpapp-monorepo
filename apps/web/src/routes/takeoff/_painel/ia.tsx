@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { agentMonthKey } from "@rlpapp/shared/takeoff/agentModels";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -18,6 +18,7 @@ import { AiUsageSection, recentMonthOptions } from "@/components/takeoff/ai-usag
 import { PublishBar, TakeoffPageHeader, usePublisher } from "@/components/takeoff/painel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCan } from "@/hooks/use-can";
+import { useStableQuery } from "@/hooks/use-stable-query";
 
 export const Route = createFileRoute("/takeoff/_painel/ia")({
   component: () => (
@@ -38,10 +39,12 @@ function TakeoffIaPage() {
   const currentMonthRef = useRef(currentMonth);
   currentMonthRef.current = currentMonth;
   const lastClockSyncRef = useRef(now);
+  const hasRunning = useRef(false);
 
   // Advance the diagnostic clock every minute while visible so `running` runs
   // transition to `stalled` without reloading, and keep the Brasília month
-  // anchor synchronized separately across month rollovers.
+  // anchor synchronized separately across month rollovers. Each new `now`
+  // downloads the whole dashboard again, so it only moves with runs in progress.
   useEffect(() => {
     const syncClock = (force: boolean) => {
       const liveNow = Date.now();
@@ -49,6 +52,7 @@ function TakeoffIaPage() {
       const monthChanged = liveMonth !== currentMonthRef.current;
       const clockStale = liveNow - lastClockSyncRef.current >= DIAGNOSTIC_CLOCK_REFRESH_MS;
       if (!force && !monthChanged && !clockStale) return;
+      if (!monthChanged && !hasRunning.current) return;
 
       lastClockSyncRef.current = liveNow;
       setNow(liveNow);
@@ -74,10 +78,11 @@ function TakeoffIaPage() {
 
   const monthOptions = useMemo(() => recentMonthOptions(currentMonth), [currentMonth]);
 
-  const dashboard = useQuery(api.takeoffAgent.getDashboard, {
+  const dashboard = useStableQuery(api.takeoffAgent.getDashboard, {
     month: selectedMonth,
     now,
   });
+  hasRunning.current = (dashboard?.diagnostics.running ?? 0) > 0;
   const saveSettings = useMutation(api.takeoffAgent.saveSettings);
   const canWrite = useCan("takeoff.config");
   const { busy, run } = usePublisher();

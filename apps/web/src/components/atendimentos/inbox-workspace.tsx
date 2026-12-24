@@ -1,8 +1,9 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import { applyChangedRows, marksOf } from "@rlpapp/shared/whatsapp/changes";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useAction, useQuery } from "convex/react";
 import { Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { OpenCaseDialog } from "@/components/atendimentos/case-dialogs";
 import { ConversationCase } from "@/components/atendimentos/conversation-case";
@@ -14,6 +15,7 @@ import { MetricsStrip } from "@/components/atendimentos/metrics-bar";
 import { useCan } from "@/hooks/use-can";
 import { useConversationCases } from "@/hooks/use-conversation-cases";
 import { Input } from "@/components/ui/input";
+import { pollTag, startPolling } from "@/lib/atendimentos/polling";
 import { getErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
@@ -49,8 +51,8 @@ export function InboxWorkspace({ initialSearch }: { initialSearch?: string }) {
 function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
   const canWrite = useCan("atendimentos.write");
   const listInboxes = useAction(api.whatsapp.listAccountInboxes);
-  const listConversations = useAction(api.whatsapp.listAccountConversations);
-  const getMetrics = useAction(api.whatsapp.getMetrics);
+  const pollConversations = useAction(api.whatsapp.pollConversations);
+  const pollMetrics = useAction(api.whatsapp.pollMetrics);
   const [configured, setConfigured] = useState<boolean | null>(null);
   // null até a resposta chegar: o campo fica liberado e o backend recusa se for o caso.
   const [sendEnabled, setSendEnabled] = useState<boolean | null>(null);
@@ -67,6 +69,8 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
   const [searchDraft, setSearchDraft] = useState(initialSearch);
   const [pages, setPages] = useState(1);
   const [hasMore, setHasMore] = useState(false);
+  const held = useRef({ conversations, hasMore });
+  held.current = { conversations, hasMore };
   // A conversa aberta continua na tela mesmo que saia da lista (outro filtro,
   // resolvida por um colega); a cópia é atualizada sempre que ela volta na lista.
   const [selectedSnapshot, setSelectedSnapshot] = useState<Conversation | null>(null);
@@ -114,44 +118,59 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
   useEffect(() => {
     let cancelled = false;
     let generation = 0;
+    let tag: string | undefined;
     const load = () => {
       if (document.visibilityState === "hidden") return;
       const request = ++generation;
-      getMetrics({})
+      pollMetrics({ tag })
         .then((result) => {
-          if (!cancelled && request === generation) setMetrics(result);
+          if (cancelled || request !== generation || result === null) return;
+          tag = result.tag ?? undefined;
+          setMetrics(result);
         })
         .catch(() => {});
     };
     load();
-    const timer = window.setInterval(load, METRICS_POLL_MS);
+    const stop = startPolling(load, METRICS_POLL_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
-  }, [getMetrics]);
+  }, [pollMetrics]);
 
   useEffect(() => {
     let cancelled = false;
     // Um polling pode começar antes do anterior responder; só a resposta do
     // pedido mais recente vale.
     let generation = 0;
+    const lastTag = pollTag();
     setLoadingList(true);
-    const load = async (force: boolean) => {
-      if (!force && document.visibilityState === "hidden") return;
+    const load = async () => {
       const request = ++generation;
+      const shown = held.current;
+      const known = marksOf(shown.conversations, shown.hasMore);
       try {
-        const result = await listConversations({
+        const result = await pollConversations({
           status: statusFilter,
           search: search.trim() || undefined,
           pages,
+          known,
+          tag: lastTag.for(known),
         });
         if (cancelled || request !== generation) return;
+        // null: nada mudou desde o pedido anterior.
+        if (result === null) {
+          setConfigured(true);
+          setConfigMessage(null);
+          return;
+        }
         setConfigured(result.configured);
         setConfigMessage(result.message);
         // Falha passageira do Chatwoot mantém a lista (e a conversa aberta) na tela.
         if (!result.configured || result.message === null) {
-          setConversations(result.conversations);
+          const rows = applyChangedRows(shown.conversations, result.conversations);
+          lastTag.keep(marksOf(rows, result.hasMore), result.tag);
+          setConversations(rows);
           setHasMore(result.hasMore);
         }
       } catch (error) {
@@ -162,13 +181,13 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
         if (!cancelled) setLoadingList(false);
       }
     };
-    void load(true);
-    const timer = window.setInterval(() => void load(false), POLL_MS);
+    void load();
+    const stop = startPolling(() => void load(), POLL_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
-  }, [listConversations, pages, search, statusFilter]);
+  }, [pollConversations, pages, search, statusFilter]);
 
   useEffect(() => {
     // Nada abre sozinho: abrir marca como lida no Chatwoot, e isso é ato de quem atende.

@@ -262,44 +262,64 @@ export async function enrichInventoryDocument(
   };
 }
 
+async function projectInventorySummary(ctx: QueryCtx, project: Doc<"projects">) {
+  const location = await ctx.db
+    .query("inventoryLocations")
+    .withIndex("by_project", (q) => q.eq("projectId", project._id))
+    .first();
+  const balances = location
+    ? await ctx.db
+        .query("inventoryBalances")
+        .withIndex("by_location", (q) =>
+          q.eq("locationId", location._id)
+        )
+        .take(500)
+    : [];
+  const documents = await ctx.db
+    .query("inventoryDocuments")
+    .withIndex("by_project", (q) => q.eq("projectId", project._id))
+    .order("desc")
+    .take(500);
+  const posted = documents.filter((document) => document.status === "posted");
+
+  return {
+    projectId: project._id,
+    projectName: project.name,
+    responsibleId: project.responsibleId ?? null,
+    materialCount: balances.filter((balance) => balance.quantity !== 0).length,
+    transferCount: posted.filter((document) => document.type === "transfer")
+      .length,
+    consumptionCount: posted.filter(
+      (document) => document.type === "consumption"
+    ).length,
+    returnCount: posted.filter((document) => document.type === "return")
+      .length,
+  };
+}
+
 export async function listProjectInventorySummaries(ctx: QueryCtx) {
   const projects = await ctx.db.query("projects").order("desc").take(100);
-  return await Promise.all(
-    projects.map(async (project) => {
-      const location = await ctx.db
-        .query("inventoryLocations")
-        .withIndex("by_project", (q) => q.eq("projectId", project._id))
-        .first();
-      const balances = location
-        ? await ctx.db
-            .query("inventoryBalances")
-            .withIndex("by_location", (q) =>
-              q.eq("locationId", location._id)
-            )
-            .take(500)
-        : [];
-      const documents = await ctx.db
-        .query("inventoryDocuments")
-        .withIndex("by_project", (q) => q.eq("projectId", project._id))
-        .order("desc")
-        .take(500);
-      const posted = documents.filter((document) => document.status === "posted");
+  return await Promise.all(projects.map((project) => projectInventorySummary(ctx, project)));
+}
 
-      return {
-        projectId: project._id,
-        projectName: project.name,
-        responsibleId: project.responsibleId ?? null,
-        materialCount: balances.filter((balance) => balance.quantity !== 0).length,
-        transferCount: posted.filter((document) => document.type === "transfer")
-          .length,
-        consumptionCount: posted.filter(
-          (document) => document.type === "consumption"
-        ).length,
-        returnCount: posted.filter((document) => document.type === "return")
-          .length,
-      };
-    })
-  );
+/** O resumo de uma obra só; null se ela não existe. */
+export async function getProjectInventorySummary(ctx: QueryCtx, projectId: Id<"projects">) {
+  const project = await ctx.db.get("projects", projectId);
+  return project ? await projectInventorySummary(ctx, project) : null;
+}
+
+/** As que `listInventoryDocuments` traria esperando aprovação, até 50. */
+export async function countPendingInventoryDocuments(
+  ctx: QueryCtx,
+  user: Doc<"users">
+): Promise<number> {
+  const { page } = await paginateInventoryDocuments(ctx, {
+    status: "pending_approval",
+    numItems: 50,
+    cursor: null,
+    projectOnly: !canViewCentralInventory(user),
+  });
+  return page.length;
 }
 
 /**

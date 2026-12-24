@@ -2,13 +2,14 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import { Check, ChevronDown, Package, Plus } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { AppButton, Banner, EmptyState, Field, LoadingState, SearchField, Sheet, Surface } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { formatMaterialLabel } from "@/lib/format";
 import { colors, control, radius, space, type } from "@/lib/theme";
+import { useDebounced } from "@/lib/use-debounced";
 
 export type PickedMaterial = {
   materialId: Id<"materials">;
@@ -17,15 +18,6 @@ export type PickedMaterial = {
   unit: string | null;
   sku?: string | null;
 };
-
-function useDebounced<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(id);
-  }, [value, delay]);
-  return debounced;
-}
 
 /**
  * Seletor de material com busca no catálogo (servidor). Visual de Field com

@@ -1,3 +1,5 @@
+import { omitNulls } from "@rlpapp/shared/compactRow";
+import { priceEventWarnings } from "@rlpapp/shared/compras/priceFreshness";
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import type { MaterialDimensions } from "./catalog";
@@ -39,12 +41,7 @@ type PriceEventForView = {
   createdAt: number;
 };
 
-/** Evento como a UI o mostra: nomes resolvidos, idade, frescor e avisos. */
-export async function enrichPriceEvent(
-  ctx: { db: QueryCtx["db"] },
-  event: PriceEventForView,
-  now: number
-) {
+async function priceEventNames(ctx: { db: QueryCtx["db"] }, event: PriceEventForView) {
   let materialName: string | null = null;
   if (event.materialId) {
     const material = await ctx.db.get("materials", event.materialId);
@@ -56,17 +53,51 @@ export async function enrichPriceEvent(
     const supplier = await ctx.db.get("suppliers", event.supplierId);
     if (supplier) supplierName = supplier.name;
   }
+  return { materialName, supplierName };
+}
 
+function hasSupplier(event: PriceEventForView): boolean {
+  return Boolean(event.supplierId || event.supplierNameRaw?.trim());
+}
+
+/** Linha enxuta das listas (`priceEventCompactRowValidator`). */
+export async function toPriceEventCompactRow(
+  ctx: { db: QueryCtx["db"] },
+  event: PriceEventForView
+) {
+  const { materialName, supplierName } = await priceEventNames(ctx, event);
+  return omitNulls({
+    _id: event._id,
+    rawDescription: event.rawDescription ?? null,
+    materialId: event.materialId ?? null,
+    materialName,
+    supplierId: event.supplierId ?? null,
+    supplierName,
+    noSupplier: hasSupplier(event) ? null : (true as const),
+    unitPriceCents: event.unitPriceCents,
+    unit: event.unit ?? null,
+    source: event.source,
+    occurredAt: event.occurredAt,
+    reviewStatus: event.reviewStatus ?? null,
+    needsReview: event.needsReview,
+  });
+}
+
+/** Evento como a UI o mostra: nomes resolvidos, idade, frescor e avisos. */
+export async function enrichPriceEvent(
+  ctx: { db: QueryCtx["db"] },
+  event: PriceEventForView,
+  now: number
+) {
+  const { materialName, supplierName } = await priceEventNames(ctx, event);
   const freshness = priceFreshness(event.occurredAt, now);
-  const warnings: string[] = [];
-  if (event.needsReview) warnings.push("Precisa revisão");
-  if (!event.materialId) warnings.push("Sem material vinculado");
-  if (!event.supplierId && !event.supplierNameRaw?.trim()) {
-    warnings.push("Sem fornecedor vinculado");
-  }
-  if (!event.unit?.trim()) warnings.push("Unidade ausente");
-  if (freshness === "old") warnings.push("Preço antigo — use com cautela");
-  if (freshness === "stale") warnings.push("Preço obsoleto — solicite cotação");
+  const warnings = priceEventWarnings({
+    needsReview: event.needsReview,
+    hasMaterial: Boolean(event.materialId),
+    hasSupplier: hasSupplier(event),
+    unit: event.unit,
+    freshness,
+  });
 
   return {
     _id: event._id,
@@ -195,6 +226,16 @@ export async function listPriceEvents(
     out.push(await enrichPriceEvent(ctx, event, input.now));
   }
   return out;
+}
+
+/** Os preços mais recentes, enxutos: a lista do histórico do app. */
+export async function listPriceEventRows(ctx: QueryCtx, limit = 100) {
+  const events = await ctx.db
+    .query("priceEvents")
+    .withIndex("by_occurred_at")
+    .order("desc")
+    .take(Math.min(Math.max(limit, 1), 500));
+  return await Promise.all(events.map((event) => toPriceEventCompactRow(ctx, event)));
 }
 
 export type ListLatestPricesForMaterialInput = {

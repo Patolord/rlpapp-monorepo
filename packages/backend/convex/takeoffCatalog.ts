@@ -1,17 +1,19 @@
 import { v } from "convex/values";
 import { engineeringOrPurchasingQuery } from "./lib/rbac";
+import { takeoffCatalogItemValidator } from "./model/procurement/takeoffCatalog";
 import {
-  listTakeoffCatalog,
-  takeoffCatalogItemValidator,
-} from "./model/procurement/takeoffCatalog";
-import {
-  listPublishedTakeoffKits,
-  takeoffKitValidator,
-} from "./model/procurement/takeoffKits";
-import {
-  listPublishedTakeoffSettings,
-  takeoffSettingsValidator,
-} from "./model/procurement/takeoffSettings";
+  takeoffCatalogContent,
+  takeoffCatalogVersion,
+} from "./model/procurement/takeoffCatalogContent";
+import { takeoffKitValidator } from "./model/procurement/takeoffKits";
+import { takeoffSettingsValidator } from "./model/procurement/takeoffSettings";
+
+const catalogValidator = v.object({
+  generatedAt: v.number(),
+  items: v.array(takeoffCatalogItemValidator),
+  kits: v.array(takeoffKitValidator),
+  ...takeoffSettingsValidator.fields,
+});
 
 /**
  * Catalog consumed by the RLP Takeoff desktop app, signed in with the company
@@ -23,19 +25,33 @@ import {
  */
 export const current = engineeringOrPurchasingQuery({
   args: {},
-  returns: v.object({
-    generatedAt: v.number(),
-    items: v.array(takeoffCatalogItemValidator),
-    kits: v.array(takeoffKitValidator),
-    ...takeoffSettingsValidator.fields,
-  }),
+  returns: catalogValidator,
   handler: async (ctx) => {
     const generatedAt = Date.now();
+    return { generatedAt, ...(await takeoffCatalogContent(ctx, generatedAt)) };
+  },
+});
+
+/**
+ * `current`, sent only when it differs from the copy the caller already has:
+ * `knownVersion` is the `version` that came with that copy. `catalog` is null
+ * when nothing changed.
+ */
+export const currentIfChanged = engineeringOrPurchasingQuery({
+  args: { knownVersion: v.optional(v.string()) },
+  returns: v.object({
+    version: v.string(),
+    generatedAt: v.number(),
+    catalog: v.union(catalogValidator, v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const generatedAt = Date.now();
+    const content = await takeoffCatalogContent(ctx, generatedAt);
+    const version = await takeoffCatalogVersion(content);
     return {
+      version,
       generatedAt,
-      items: await listTakeoffCatalog(ctx, generatedAt),
-      kits: await listPublishedTakeoffKits(ctx),
-      ...(await listPublishedTakeoffSettings(ctx)),
+      catalog: version === args.knownVersion ? null : { generatedAt, ...content },
     };
   },
 });

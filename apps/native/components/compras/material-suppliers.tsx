@@ -83,7 +83,7 @@ export function MaterialSuppliers({ materialId, readOnly }: { materialId: Id<"ma
 
 function OfferingSheet({ open, materialId, offering, onClose }: { open: boolean; materialId: Id<"materials">; offering: Offering | null; onClose: () => void }) {
   const toast = useToast();
-  const suppliers = useQuery(api.suppliers.list, open && !offering ? {} : "skip");
+  const suppliers = useQuery(api.suppliers.listOptions, open && !offering ? {} : "skip");
   const upsert = useMutation(api.suppliers.upsertMaterialOffering);
   const [supplierId, setSupplierId] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -129,7 +129,7 @@ function OfferingSheet({ open, materialId, offering, onClose }: { open: boolean;
     <Sheet open={open} onClose={onClose} title={offering ? offering.supplierName : "Vincular fornecedor"} footer={<AppButton label="Salvar" block disabled={!supplierId} loading={saving} onPress={() => void save()} />}>
       <View style={{ gap: space.lg }}>
         {!offering ? (
-          <PickerField label="Fornecedor" value={supplierId} onChange={setSupplierId} options={(suppliers ?? []).filter((s) => s.active !== false).map((s) => ({ value: s._id as string, label: s.name }))} searchable loading={suppliers === undefined} placeholder="Escolha o fornecedor" />
+          <PickerField label="Fornecedor" value={supplierId} onChange={setSupplierId} options={(suppliers ?? []).map((s) => ({ value: s._id as string, label: s.name }))} searchable loading={suppliers === undefined} placeholder="Escolha o fornecedor" />
         ) : null}
         <Field label="Código no fornecedor (opcional)" value={code} onChangeText={setCode} autoCapitalize="characters" />
         <View style={{ flexDirection: "row", gap: space.sm }}>
