@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "@/components/ui";
 import { colors, space, type } from "@/lib/field-theme";
 import { ArrowLeftIcon } from "@/lib/icons";
+import { FieldLook } from "@/lib/look";
 
 // ---------------------------------------------------------------------------
 // Topo das telas do técnico: título grande direto no fundo e botões num
@@ -28,13 +29,16 @@ export function FieldHeader({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top + space.sm }]}>
-      {left}
-      <Text style={[left ? type.title : type.display, styles.title]} numberOfLines={2} accessibilityRole="header">
-        {title}
-      </Text>
-      {right}
-    </View>
+    // O topo é desenhado pela pilha, fora do `FieldLook` da tela.
+    <FieldLook>
+      <View style={[styles.wrap, { paddingTop: insets.top + space.sm }]}>
+        {left}
+        <Text style={[left ? type.title : type.display, styles.title]} numberOfLines={2} accessibilityRole="header">
+          {title}
+        </Text>
+        {right}
+      </View>
+    </FieldLook>
   );
 }
 

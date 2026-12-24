@@ -13,7 +13,8 @@ const OBRA_SCREENS = [
   { name: "outras-obras", options: { title: "Outras obras" } },
   { name: "meus-registros", options: { title: "Meus registros" } },
 ];
-const SERVICOS_SCREENS = [{ name: "servicos", options: { title: "Serviços" } }];
+// Primeira tela da aba: não há para onde voltar.
+const SERVICOS_SCREENS = [{ name: "servicos", options: { title: "Serviços", headerLeft: () => null } }];
 
 /**
  * Abas Obra e Serviços do técnico, cada uma com a sua pilha. As telas de dentro

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { FieldIcon } from "@/components/campo/field-ui";
 import { isHidden, type HiddenAware, type TabBarProps } from "@/components/navigation/top-tab-bar";
 import { colors, fonts, space } from "@/lib/field-theme";
+import { solidWeight } from "@/lib/icons";
 
 /** Barra das áreas do técnico: uma pílula branca, com a aba atual em azul cheio. */
 export function FieldTabBar({
@@ -36,7 +37,7 @@ export function FieldTabBar({
               }}
               style={[styles.tab, focused && styles.tabActive]}
             >
-              <Icon size={24} color={color} weight={focused ? "fill" : "regular"} />
+              <Icon size={24} color={color} weight={focused ? solidWeight(Icon) : "regular"} />
               <Text style={[styles.label, { color }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
                 {label}
               </Text>

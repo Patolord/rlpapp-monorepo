@@ -155,7 +155,7 @@ export function MaintenanceForm({ equipmentId, qrToken, technicianName, onQueued
   if (!open) {
     return (
       <AppButton
-        label="Registrar instalação ou manutenção"
+        label="Registrar serviço"
         block
         icon={<Plus size={20} color={colors.onPrimary} />}
         onPress={() => setOpen(true)}

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 
 import { Pill } from "@/components/ui";
 import { colors, fonts, radius, space, tone as toneColors, type, type Tone } from "@/lib/field-theme";
-import { CaretRightIcon, CheckCircleIcon, CircleIcon, PlayCircleIcon } from "@/lib/icons";
+import { CaretRightIcon, CheckCircleIcon, CircleIcon, PlayCircleIcon, solidWeight } from "@/lib/icons";
 
 // ---------------------------------------------------------------------------
 // Peças das áreas do técnico. Regra: alvo grande (≥ 60 px), uma ação principal
@@ -58,7 +58,7 @@ export function BigAction({
         style,
       ]}
     >
-      {Icon ? <Icon size={ACTION_SIZE[size].icon} color={palette.fg} weight="fill" /> : null}
+      {Icon ? <Icon size={ACTION_SIZE[size].icon} color={palette.fg} weight={solidWeight(Icon)} /> : null}
       <Text style={[ACTION_SIZE[size].label, styles.actionLabel, { color: palette.fg }]}>{label}</Text>
     </Pressable>
   );

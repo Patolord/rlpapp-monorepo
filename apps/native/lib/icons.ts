@@ -1,5 +1,9 @@
 // Ícones das áreas do técnico (Phosphor). Um import por arquivo: o índice do
 // pacote levaria os mais de 1.500 ícones para dentro do app.
+import { DotsThreeIcon } from "phosphor-react-native/src/icons/DotsThree";
+import { MagnifyingGlassIcon } from "phosphor-react-native/src/icons/MagnifyingGlass";
+import { PlusIcon } from "phosphor-react-native/src/icons/Plus";
+
 export { ArrowLeftIcon } from "phosphor-react-native/src/icons/ArrowLeft";
 export { BellIcon } from "phosphor-react-native/src/icons/Bell";
 export { BuildingsIcon } from "phosphor-react-native/src/icons/Buildings";
@@ -13,7 +17,6 @@ export { CircleIcon } from "phosphor-react-native/src/icons/Circle";
 export { ClipboardTextIcon } from "phosphor-react-native/src/icons/ClipboardText";
 export { ClockIcon } from "phosphor-react-native/src/icons/Clock";
 export { CloudArrowUpIcon } from "phosphor-react-native/src/icons/CloudArrowUp";
-export { DotsThreeIcon } from "phosphor-react-native/src/icons/DotsThree";
 export { FileTextIcon } from "phosphor-react-native/src/icons/FileText";
 export { ForkKnifeIcon } from "phosphor-react-native/src/icons/ForkKnife";
 export { HouseIcon } from "phosphor-react-native/src/icons/House";
@@ -25,7 +28,6 @@ export { PackageIcon } from "phosphor-react-native/src/icons/Package";
 export { PhoneIcon } from "phosphor-react-native/src/icons/Phone";
 export { PlayCircleIcon } from "phosphor-react-native/src/icons/PlayCircle";
 export { PlayIcon } from "phosphor-react-native/src/icons/Play";
-export { PlusIcon } from "phosphor-react-native/src/icons/Plus";
 export { QrCodeIcon } from "phosphor-react-native/src/icons/QrCode";
 export { SignInIcon } from "phosphor-react-native/src/icons/SignIn";
 export { SignOutIcon } from "phosphor-react-native/src/icons/SignOut";
@@ -42,8 +44,17 @@ export { ShieldCheckIcon } from "phosphor-react-native/src/icons/ShieldCheck";
 export { ClockCounterClockwiseIcon } from "phosphor-react-native/src/icons/ClockCounterClockwise";
 export { FolderOpenIcon } from "phosphor-react-native/src/icons/FolderOpen";
 export { PencilLineIcon } from "phosphor-react-native/src/icons/PencilLine";
-export { MagnifyingGlassIcon } from "phosphor-react-native/src/icons/MagnifyingGlass";
 export { ChecksIcon } from "phosphor-react-native/src/icons/Checks";
 export { PaperPlaneRightIcon } from "phosphor-react-native/src/icons/PaperPlaneRight";
 export { ChatCircleDotsIcon } from "phosphor-react-native/src/icons/ChatCircleDots";
 export { FlashlightIcon } from "phosphor-react-native/src/icons/Flashlight";
+
+export { DotsThreeIcon, MagnifyingGlassIcon, PlusIcon };
+
+// O preenchido destes vira um quadrado cheio: em destaque, ficam só mais grossos.
+const LINE_ICONS: ReadonlySet<unknown> = new Set([DotsThreeIcon, MagnifyingGlassIcon, PlusIcon]);
+
+/** Peso de um ícone em destaque: preenchido, ou grosso quando ele é só traço. */
+export function solidWeight(icon: unknown): "fill" | "bold" {
+  return LINE_ICONS.has(icon) ? "bold" : "fill";
+}
