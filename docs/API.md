@@ -232,7 +232,8 @@ não arquivada. Sem `status`, vale o que os dados provam (NF → `invoiced`, ent
 `delivered`, autorização → `authorized`, senão `awaiting_authorization`). Em `create` e `update` os
 dados precisam provar também os passos do meio: uma NF só fatura a OC autorizada e entregue
 (`authorizedAt`, `deliveredAt`). A carga (`upsert`, `bulkUpsert`) de OC emitida antes de 01/01/2027
-não exige isso. Informar `status` `authorized` ou `delivered` sem a data registra agora. São recusados um
+não exige isso, e um `update` posterior só cobra os passos entre o status atual e o novo: uma OC carregada
+como `authorized` sem `authorizedAt` pode ser faturada sem essa data. Informar `status` `authorized` ou `delivered` sem a data registra agora. São recusados um
 `status` anterior ao que os dados provam e apagar (`null`) a data ou a NF de um passo já dado: volte
 antes com `setStatus`. OC faturada não é cancelada: volte-a antes para entregue com `setStatus`.
 
