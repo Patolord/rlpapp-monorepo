@@ -13,15 +13,6 @@ export function priceSourceOfEntry(entry: Pick<CatalogEntry, "source" | "kgPerUn
 
 const date = (ms?: number) => (ms ? ` em ${new Date(ms).toLocaleDateString("pt-BR")}` : "");
 
-/** Short name of where a price came from, for badges. */
-export const PRICE_SOURCE_LABEL: Record<PriceSource, string> = {
-  catalog: "nuvem",
-  saved: "salvo",
-  seed: "tabela",
-  manual: "digitado",
-  weight: "por peso",
-};
-
 /** Labour taken from the sheets once bundled with the app (old lines only; tooltip line). */
 export const SEED_LABOR_NOTE =
   "Mão de obra das planilhas antigas do app: o catálogo da empresa não tinha mão de obra para este material";

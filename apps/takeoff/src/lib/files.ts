@@ -259,12 +259,6 @@ export async function pickAndOpenPdf(): Promise<void> {
 }
 
 /**
- * Add a PDF to the project (or switch to it when it is already there) and show it.
- * Markings and locations are kept per drawing; items are shared by the whole project.
- */
-export const openPdfFile = (path: string): Promise<void> => openPdfFiles([path]);
-
-/**
  * Add several PDFs to the project at once (one undo step; those already there are kept) and
  * show the first of them. The others are parsed in the background so their tabs open instantly.
  */

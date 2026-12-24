@@ -5,8 +5,7 @@
   "type": "module",
   "exports": {
     "./tokens": "./src/tokens/index.ts",
-    "./web": "./src/web/index.ts",
-    "./native": "./src/native/index.ts"
+    "./web": "./src/web/index.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -15,18 +14,10 @@
   },
   "peerDependencies": {
     "@base-ui/react": "*",
-    "nativewind": "*",
-    "react": "*",
-    "react-native": "*"
+    "react": "*"
   },
   "peerDependenciesMeta": {
     "@base-ui/react": {
-      "optional": true
-    },
-    "nativewind": {
-      "optional": true
-    },
-    "react-native": {
       "optional": true
     }
   },

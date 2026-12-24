@@ -93,7 +93,6 @@ function Select({
     </SelectPrimitive.Root>
   );
 }
-const SelectGroup = SelectPrimitive.Group;
 const SelectValue = SelectPrimitive.Value;
 
 const SelectTrigger = React.forwardRef<
@@ -189,7 +188,6 @@ SelectSeparator.displayName = "SelectSeparator";
 
 export {
   Select,
-  SelectGroup,
   SelectValue,
   SelectTrigger,
   SelectContent,

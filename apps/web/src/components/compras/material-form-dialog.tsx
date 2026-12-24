@@ -358,5 +358,3 @@ export function MaterialFormDialog({
     </Dialog>
   );
 }
-
-export type MaterialFormDialogMaterialId = Id<"materials">;

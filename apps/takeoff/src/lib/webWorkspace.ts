@@ -38,10 +38,6 @@ export function getActiveWebWorkspace(): ActiveWebWorkspace | null {
   return activeWorkspace;
 }
 
-export function setActiveWebWorkspace(ws: ActiveWebWorkspace | null): void {
-  activeWorkspace = ws;
-}
-
 export function resetWebWorkspaceSession(): void {
   activeWorkspace = null;
   clearRememberedCloudPdfs();

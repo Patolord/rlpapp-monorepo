@@ -145,19 +145,6 @@ export function formatDateKeyShort(dateKey: string): string {
   return shortDateFormatter.format(new Date(`${dateKey}T00:00:00Z`)).replace(".", "");
 }
 
-/** Tempo relativo curto ("há 5 min", "há 3 h", "há 2 d"). */
-export function formatRelative(ms: number | null | undefined, now = Date.now()): string {
-  if (ms === null || ms === undefined) return "nunca";
-  const diff = Math.max(0, now - ms);
-  const minutes = Math.round(diff / 60_000);
-  if (minutes < 1) return "agora";
-  if (minutes < 60) return `há ${minutes} min`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `há ${hours} h`;
-  const days = Math.round(hours / 24);
-  return `há ${days} d`;
-}
-
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const first = parts[0]?.[0] ?? "";

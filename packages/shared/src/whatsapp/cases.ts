@@ -5,11 +5,6 @@
 
 export type WhatsappCaseStatus = "open" | "closed";
 
-export const WHATSAPP_CASE_STATUS_LABELS: Record<WhatsappCaseStatus, string> = {
-  open: "Em aberto",
-  closed: "Encerrado",
-};
-
 export type WhatsappCaseEventKind =
   | "opened"
   | "transferred"

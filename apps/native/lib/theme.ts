@@ -159,6 +159,3 @@ export const tone: Record<Tone, { bg: string; fg: string; dot: string }> = {
   warning: { bg: colors.warningSoft, fg: colors.warning, dot: status.warning },
   danger: { bg: colors.dangerSoft, fg: colors.danger, dot: status.danger },
 };
-
-export const theme = { colors, status, radius, space, control, type, shadow, tone } as const;
-export type Theme = typeof theme;
