@@ -2,7 +2,6 @@ import { Download, FileUp, Loader2 } from "lucide-react";
 import type { ReactElement } from "react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import * as XLSX from "xlsx";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -127,12 +126,13 @@ export function CsvImportDialog<T>({
 
     try {
       if (/\.xlsx?$/i.test(file.name)) {
-        const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+        const { read, utils } = await import("xlsx");
+        const workbook = read(await file.arrayBuffer(), { type: "array" });
         const firstSheetName = workbook.SheetNames[0];
         if (!firstSheetName) throw new Error("A planilha não contém abas");
         const sheet = workbook.Sheets[firstSheetName];
         if (!sheet) throw new Error("Não foi possível ler a primeira aba");
-        const matrix = XLSX.utils.sheet_to_json<string[]>(sheet, {
+        const matrix = utils.sheet_to_json<string[]>(sheet, {
           header: 1,
           defval: "",
           raw: false,
