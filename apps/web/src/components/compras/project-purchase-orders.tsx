@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { expandPurchaseOrderRows } from "@rlpapp/shared/compras/purchaseOrderRows";
 import { useQuery } from "convex/react";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -18,8 +19,8 @@ const PROJECT_LIST_LIMIT = 500;
 
 /** As OCs da obra na aba Compras: resumo contra o contrato, tabela e emissão. */
 export function ProjectPurchaseOrders({ projectId }: { projectId: Id<"projects"> }) {
-  const result = useQuery(api.purchaseOrders.list, { projectId, limit: PROJECT_LIST_LIMIT });
-  const orders = result?.orders;
+  const result = useQuery(api.purchaseOrders.listRows, { projectId, limit: PROJECT_LIST_LIMIT });
+  const orders = useMemo(() => result && expandPurchaseOrderRows(result), [result]);
   const canWrite = useCan("compras.write");
   // Renovado a cada minuto: a OC que passa do prazo com a tela aberta vira "atrasada".
   const now = useNow();

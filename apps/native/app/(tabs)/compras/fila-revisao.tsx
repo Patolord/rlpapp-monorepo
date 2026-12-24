@@ -1,8 +1,9 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { expandPriceEventRow } from "@rlpapp/shared/compras/priceEventRows";
 import { useMutation, useQuery } from "convex/react";
 import { Check, ClipboardCheck, Copy, EyeOff, Truck } from "lucide-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { MaterialPickerField, type PickedMaterial } from "@/components/compras/material-picker";
@@ -15,12 +16,13 @@ import { colors, space, type } from "@/lib/theme";
 export default function FilaRevisaoScreen() {
   const toast = useToast();
   const [now] = useState(() => Date.now());
-  const queue = useQuery(api.priceEvents.reviewQueue, { now });
+  const rows = useQuery(api.priceEvents.reviewRows, {});
+  const queue = useMemo(() => rows?.map((row) => expandPriceEventRow(row, now)), [rows, now]);
   const updateReview = useMutation(api.priceEvents.updateReview);
   const [reviewing, setReviewing] = useState<PriceEvent | null>(null);
   const [material, setMaterial] = useState<PickedMaterial | null>(null);
   const [supplierId, setSupplierId] = useState<string | null>(null);
-  const suppliers = useQuery(api.suppliers.list, reviewing ? { activeOnly: true } : "skip");
+  const suppliers = useQuery(api.suppliers.listOptions, reviewing ? {} : "skip");
   const [unit, setUnit] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   // O toast fica atrás da folha: o erro da revisão aparece dentro dela.

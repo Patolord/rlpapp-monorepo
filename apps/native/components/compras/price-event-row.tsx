@@ -1,5 +1,7 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
+import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency, formatDate } from "@rlpapp/shared";
+import type { expandPriceEventRow } from "@rlpapp/shared/compras/priceEventRows";
 import type { FunctionReturnType } from "convex/server";
 import { AlertTriangle } from "lucide-react-native";
 import React from "react";
@@ -10,7 +12,10 @@ import { colors, space, type } from "@/lib/theme";
 
 import { FRESHNESS, PRICE_SOURCE, REVIEW_STATUS } from "./labels";
 
-export type PriceEvent = FunctionReturnType<typeof api.priceEvents.list>[number];
+type Row = FunctionReturnType<typeof api.priceEvents.listRows>[number];
+export type PriceEvent = ReturnType<
+  typeof expandPriceEventRow<Row["_id"], Id<"materials">, Id<"suppliers">, Row["source"], NonNullable<Row["reviewStatus"]>>
+>;
 
 /** Linha de evento de preço (histórico e fila de revisão). */
 export function PriceEventRow({ event, children, onPress }: { event: PriceEvent; children?: React.ReactNode; onPress?: () => void }) {

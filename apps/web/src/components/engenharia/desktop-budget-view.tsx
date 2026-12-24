@@ -1,7 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatCurrency, formatNumber } from "@rlpapp/shared";
 import { useMutation } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import { Receipt, Trash2 } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -31,6 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { TakeoffDetail, TakeoffDetailItem } from "@/hooks/use-takeoff-detail";
 import {
   formatBdi,
   groupDesktopBudget,
@@ -38,9 +38,6 @@ import {
   lineMaterialCents,
 } from "@/lib/engenharia/desktop-budget";
 import { getErrorMessage } from "@/lib/errors";
-
-type TakeoffDetail = NonNullable<FunctionReturnType<typeof api.takeoffs.get>>;
-type TakeoffItem = TakeoffDetail["items"][number];
 
 const COLUMNS = 9;
 
@@ -297,7 +294,7 @@ function DesktopBudgetLine({
   canEdit,
   onQuote,
 }: {
-  item: TakeoffItem;
+  item: TakeoffDetailItem;
   canPromoteMaterial: boolean;
   canQuote: boolean;
   canEdit: boolean;

@@ -55,7 +55,7 @@ export function TakeoffQuoteDialog({
   item: TakeoffQuoteTarget | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const suppliers = useQuery(api.suppliers.list, item ? { activeOnly: true } : "skip");
+  const suppliers = useQuery(api.suppliers.listOptions, item ? {} : "skip");
   const addPrice = useMutation(api.priceEvents.add);
 
   const [supplierId, setSupplierId] = useState(NO_SUPPLIER);

@@ -8,15 +8,17 @@ import { FlatList, View } from "react-native";
 import { SupplierDetailSheet, SupplierFormSheet } from "@/components/compras/supplier-sheets";
 import { Chips, EmptyState, IconButton, ListRow, LoadingState, Pill, ScreenHeader, SearchField, screenStyles } from "@/components/ui";
 import { colors, space } from "@/lib/theme";
+import { useDebounced } from "@/lib/use-debounced";
 
 type Scope = "active" | "all";
 
 export default function FornecedoresScreen() {
   const [search, setSearch] = useState("");
+  const term = useDebounced(search.trim(), 250);
   const [scope, setScope] = useState<Scope>("active");
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<Id<"suppliers"> | null>(null);
-  const suppliers = useQuery(api.suppliers.list, { search: search.trim() || undefined, activeOnly: scope === "active" });
+  const suppliers = useQuery(api.suppliers.listRows, { search: term || undefined, activeOnly: scope === "active" });
 
   return (
     <View style={{ flex: 1 }}>

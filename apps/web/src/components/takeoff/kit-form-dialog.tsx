@@ -108,7 +108,7 @@ export function KitFormDialog({
   onClose: () => void;
 }) {
   const save = useMutation(api.takeoffKits.save);
-  const catalog = useQuery(api.takeoffCatalog.current, draft ? {} : "skip");
+  const materials = useQuery(api.materials.listRows, draft ? { activeOnly: true } : "skip");
   const [form, setForm] = useState<KitDraft>(emptyKitDraft);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -124,9 +124,12 @@ export function KitFormDialog({
     const skuByName = new Map<string, string>();
     const nameBySku = new Map<string, string>();
     const out = new Set<string>();
-    for (const item of catalog?.items ?? []) {
-      if (item.status === "archived") continue;
-      const name = catalogProductName(item);
+    // na ordem do catálogo do app desktop: por nome, os mais antigos antes
+    const byName = [...(materials ?? [])]
+      .reverse()
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    for (const item of byName) {
+      const name = catalogProductName({ name: item.name, variant: item.variantLabel?.trim() });
       out.add(name);
       if (item.sku) {
         const key = foldName(name);
@@ -139,7 +142,7 @@ export function KitFormDialog({
       skuByName,
       nameBySku,
     };
-  }, [catalog]);
+  }, [materials]);
   /** O nome escolhido decide o código: o do material do catálogo, nenhum num item próprio. */
   const setComponentName = (i: number, name: string) =>
     updateComp(i, { name, sku: skuByName.get(foldName(name)) });
@@ -317,7 +320,7 @@ export function KitFormDialog({
                         <SkuCell
                           sku={c.sku}
                           catalogName={
-                            catalog ? (nameBySku.get(c.sku.toUpperCase()) ?? null) : undefined
+                            materials ? (nameBySku.get(c.sku.toUpperCase()) ?? null) : undefined
                           }
                         />
                       ) : (

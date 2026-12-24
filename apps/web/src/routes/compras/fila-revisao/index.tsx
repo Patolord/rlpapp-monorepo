@@ -2,8 +2,9 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { formatCurrency, formatDate } from "@rlpapp/shared";
+import { expandPriceEventRow } from "@rlpapp/shared/compras/priceEventRows";
 import { toast } from "sonner";
 
 import { AuthShell } from "@/components/auth-shell";
@@ -33,9 +34,11 @@ function FilaRevisaoPage() {
 
 function FilaRevisaoContent() {
   const [now] = useState(() => Date.now());
-  const queue = useQuery(api.priceEvents.reviewQueue, { now });
-  const materials = useQuery(api.materials.list, { activeOnly: true });
-  const suppliers = useQuery(api.suppliers.list, { activeOnly: true });
+  const rows = useQuery(api.priceEvents.reviewRows, {});
+  const queue = useMemo(() => rows?.map((row) => expandPriceEventRow(row, now)), [rows, now]);
+  const optionsArgs = queue?.length ? {} : "skip";
+  const materials = useQuery(api.materials.listOptions, optionsArgs);
+  const suppliers = useQuery(api.suppliers.listOptions, optionsArgs);
   const updateReview = useMutation(api.priceEvents.updateReview);
 
   const [linkState, setLinkState] = useState<

@@ -1,9 +1,8 @@
-import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency, formatDate } from "@rlpapp/shared";
+import type { expandPurchaseOrderRows } from "@rlpapp/shared/compras/purchaseOrderRows";
 import { isPurchaseOrderDeliveryOverdue } from "@rlpapp/shared/compras/purchaseOrders";
 import { Link } from "@tanstack/react-router";
-import type { FunctionReturnType } from "convex/server";
 import { FileText, Link2 } from "lucide-react";
 
 import { PurchaseOrderStatusBadge } from "@/components/compras/purchase-order-status-badge";
@@ -18,9 +17,9 @@ import {
 import { obraLinkSlug } from "@/lib/engenharia/obra-paths";
 import { cn } from "@/lib/utils";
 
-export type PurchaseOrderRow = FunctionReturnType<
-  typeof api.purchaseOrders.list
->["orders"][number];
+export type PurchaseOrderRow = ReturnType<
+  typeof expandPurchaseOrderRows<Id<"purchaseOrders">, Id<"projects">>
+>[number];
 
 /**
  * OCs em tabela. Clicar na linha (ou no número) abre o detalhe; com

@@ -9,7 +9,7 @@ import type { SortingTableFeatures } from "@/components/data-table/sorting-featu
 import { InventoryAddressDialog } from "@/components/estoque/inventory-address-dialog";
 
 export type InventoryBalanceRow = FunctionReturnType<
-  typeof api.inventory.listBalances
+  typeof api.inventory.listBalanceRows
 >["page"][number];
 
 const HEALTH_SORT_ORDER = {

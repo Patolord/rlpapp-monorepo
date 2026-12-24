@@ -1,5 +1,4 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { FunctionReturnType } from "convex/server";
 import { useMutation } from "convex/react";
 import { Receipt, Trash2 } from "lucide-react";
 import { formatCurrency } from "@rlpapp/shared";
@@ -20,9 +19,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { TakeoffDetailItem } from "@/hooks/use-takeoff-detail";
 import { getErrorMessage } from "@/lib/errors";
-
-type TakeoffItem = NonNullable<FunctionReturnType<typeof api.takeoffs.get>>["items"][number];
 
 /** Itens do takeoff manual com referências de preço e ações por linha. */
 export function TakeoffItemsCard({
@@ -32,7 +30,7 @@ export function TakeoffItemsCard({
   canPromoteMaterial,
   onQuote,
 }: {
-  items: TakeoffItem[];
+  items: TakeoffDetailItem[];
   canEdit: boolean;
   canQuote: boolean;
   canPromoteMaterial: boolean;

@@ -25,6 +25,7 @@ import type { Project } from "../lib/types";
 import { syncWeightItems, type WeightRow } from "../lib/weights";
 import { errorMessage, type Slice } from "./shared";
 
+const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? "0";
 const SIGN_IN_FOR_CATALOG =
   "Entre com a conta da empresa (Entrar, no topo) para atualizar o catálogo";
 
@@ -123,37 +124,42 @@ export const createCatalogSlice: Slice<CatalogSlice> = (set, get) => {
   const fetchAndApply = async (): Promise<number> => {
     if (!isSignedIn()) throw new Error(SIGN_IN_FOR_CATALOG);
     const { catalog } = get();
-    let remote: Awaited<ReturnType<typeof fetchCatalogAsUser>>;
+    const known = catalog.remoteVersion;
+    let fetched: Awaited<ReturnType<typeof fetchCatalogAsUser>>;
     try {
-      remote = await fetchCatalogAsUser();
+      fetched = await fetchCatalogAsUser(known?.app === APP_VERSION ? known.catalog : undefined);
     } catch (e) {
       // revoked in the dashboard: signed out now, the cached catalog stays in use
       if (await get().handleSignedOut(e)) throw new Error(SIGN_IN_FOR_CATALOG);
       throw e;
     }
+    const remote = fetched.catalog;
+    const received = {
+      ...catalog,
+      remoteGeneratedAt: fetched.generatedAt,
+      remoteVersion: { app: APP_VERSION, catalog: fetched.version },
+      fetchedAt: new Date().toISOString(),
+    };
     // the company's defaults (kits, weight table, gauges, prices per kg, VRF brands) come
-    // with the catalog; what a server from before them leaves out stays as it is
+    // with the catalog; what a server from before them leaves out stays as it is, and so does
+    // everything when the company's catalog has not changed
     const next = withCompanyDefaults(
-      {
-        ...catalog,
-        remote: remote.entries,
-        redirects: remote.redirects,
-        remoteGeneratedAt: remote.generatedAt,
-        fetchedAt: new Date().toISOString(),
-      },
-      {
-        ...(remote.kits !== null ? { remoteKits: remote.kits } : {}),
-        ...(remote.weights !== null
-          ? {
-              remoteWeights: remote.weights.rows,
-              remoteGaugeWeights: remote.weights.gaugeWeights,
-            }
-          : {}),
-        ...(remote.basePrices !== null ? { remoteBasePrices: remote.basePrices } : {}),
-        ...(remote.vrfBrands !== null ? { remoteVrfBrands: remote.vrfBrands } : {}),
-        ...(remote.labor !== null ? { remoteLabor: remote.labor } : {}),
-        ...(remote.ductNormas !== null ? { remoteDuctNormas: remote.ductNormas } : {}),
-      },
+      remote ? { ...received, remote: remote.entries, redirects: remote.redirects } : received,
+      remote
+        ? {
+            ...(remote.kits !== null ? { remoteKits: remote.kits } : {}),
+            ...(remote.weights !== null
+              ? {
+                  remoteWeights: remote.weights.rows,
+                  remoteGaugeWeights: remote.weights.gaugeWeights,
+                }
+              : {}),
+            ...(remote.basePrices !== null ? { remoteBasePrices: remote.basePrices } : {}),
+            ...(remote.vrfBrands !== null ? { remoteVrfBrands: remote.vrfBrands } : {}),
+            ...(remote.labor !== null ? { remoteLabor: remote.labor } : {}),
+            ...(remote.ductNormas !== null ? { remoteDuctNormas: remote.ductNormas } : {}),
+          }
+        : {},
     );
     const { project } = get();
     // derived prices follow what arrived: weight lines and duct networks here, VRF systems
@@ -166,11 +172,11 @@ export const createCatalogSlice: Slice<CatalogSlice> = (set, get) => {
     await saveCatalogStore(next);
     // lines linked to a material purchasing merged into another follow it, prices untouched
     get().commit((p) => {
-      const items = applyRedirects(p.items, remote.redirects);
+      const items = applyRedirects(p.items, next.redirects);
       return items === p.items ? p : { ...p, items };
     });
     await get().flushProposals();
-    return remote.entries.length;
+    return next.remote.length;
   };
 
   return {

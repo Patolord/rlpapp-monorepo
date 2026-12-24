@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { applyMove, dueState, folderStatus, initials, shortDate } from "./budget-board";
 
 describe("folderStatus", () => {
-  const folder = { itemId: "x", name: "X", webUrl: null, checkedAt: 1 };
+  const folder = { name: "X", webUrl: null };
   test("compara a etapa da pasta com a do card", () => {
     expect(folderStatus({ stage: "em_andamento", folder: null })).toBe("none");
     expect(folderStatus({ stage: "em_andamento", folder: { ...folder, stage: null } })).toBe("unchecked");

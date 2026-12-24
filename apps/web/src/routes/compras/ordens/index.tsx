@@ -1,9 +1,11 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { expandPurchaseOrderRows } from "@rlpapp/shared/compras/purchaseOrderRows";
 import {
   PURCHASE_ORDER_STATUS_LABELS,
   PURCHASE_ORDER_STATUSES,
   parsePurchaseOrderNumber,
+  purchaseOrderQueryNow,
   type PurchaseOrderStatus,
 } from "@rlpapp/shared/compras/purchaseOrders";
 import { createFileRoute } from "@tanstack/react-router";
@@ -105,6 +107,7 @@ function OrdensCompraPage() {
 function OrdensCompraContent() {
   // Renovado a cada minuto: as filas de entrega acompanham o relógio com a tela aberta.
   const now = useNow();
+  const queryNow = purchaseOrderQueryNow(now);
   const { fila } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queue: QueueKey = fila ?? "awaiting_authorization";
@@ -116,13 +119,13 @@ function OrdensCompraContent() {
   const canWrite = useCan("compras.write");
 
   const searchedNumber = parsePurchaseOrderNumber(search)?.number ?? null;
-  const overview = useStableQuery(api.purchaseOrders.overview, { now });
+  const overview = useStableQuery(api.purchaseOrders.overview, { now: queryNow });
   const queueResult = useStableQuery(
-    api.purchaseOrders.list,
-    !searchedNumber && queue !== "all" ? { view: queue, now, limit: LIST_LIMIT } : "skip"
+    api.purchaseOrders.listRows,
+    !searchedNumber && queue !== "all" ? { view: queue, now: queryNow, limit: LIST_LIMIT } : "skip"
   );
   const otherResult = useQuery(
-    api.purchaseOrders.list,
+    api.purchaseOrders.listRows,
     searchedNumber
       ? { number: searchedNumber, limit: LIST_LIMIT }
       : queue === "all"
@@ -130,7 +133,7 @@ function OrdensCompraContent() {
         : "skip"
   );
   const result = queueResult ?? otherResult;
-  const orders = result?.orders;
+  const orders = useMemo(() => result && expandPurchaseOrderRows(result), [result]);
   const current = QUEUES.find((q) => q.key === queue) ?? QUEUES[0];
   const disciplines = useMemo(
     () =>

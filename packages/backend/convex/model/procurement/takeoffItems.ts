@@ -1,3 +1,4 @@
+import { takeoffItemWarnings } from "@rlpapp/shared/takeoff/takeoffItemRows";
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -142,20 +143,6 @@ async function resolveLatestPrices(
   return results.sort((a, b) => b.occurredAt - a.occurredAt).slice(0, 5);
 }
 
-function itemWarnings(item: {
-  materialId?: Id<"materials">;
-  unit?: string;
-  estimatedUnitPriceCents?: number;
-}): string[] {
-  const warnings: string[] = [];
-  if (!item.materialId) warnings.push("Sem material vinculado");
-  if (!item.unit?.trim()) warnings.push("Unidade ausente");
-  if (item.estimatedUnitPriceCents === undefined) {
-    warnings.push("Sem preço estimado");
-  }
-  return warnings;
-}
-
 /** Linha como a tela do takeoff a mostra: material, avisos, preços e cotações. */
 export async function toTakeoffItemView(
   ctx: { db: QueryCtx["db"] },
@@ -205,7 +192,7 @@ export async function toTakeoffItemView(
     laborTotalCents: item.laborTotalCents ?? null,
     sortOrder: item.sortOrder ?? null,
     externalRemovedAt: item.externalRemovedAt ?? null,
-    warnings: itemWarnings(item),
+    warnings: takeoffItemWarnings(item),
     latestPrices,
     quotes,
   };

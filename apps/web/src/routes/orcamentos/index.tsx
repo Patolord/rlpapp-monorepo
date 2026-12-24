@@ -20,7 +20,7 @@ import { PermissionGate } from "@/components/role-area-gate";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useCan } from "@/hooks/use-can";
 import { useFolderCheck } from "@/hooks/use-folder-check";
-import { todayIso, type BudgetStage } from "@/lib/engenharia/budget-board";
+import { expandBudgetCards, todayIso, type BudgetStage } from "@/lib/engenharia/budget-board";
 
 export const Route = createFileRoute("/orcamentos/")({
   component: () => (
@@ -40,14 +40,14 @@ type DialogState = { kind: "create"; stage: BudgetStage } | { kind: "edit"; card
  * página, e a conferência mostra o que falta arrumar nelas.
  */
 function OrcamentosPage() {
-  const board = useQuery(api.budgetBoard.list);
+  const board = useQuery(api.budgetBoard.board);
   const canEdit = useCan("orcamentos.quadro.write");
   const folderCheck = useFolderCheck();
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [checkOpen, setCheckOpen] = useState(false);
   const today = todayIso();
 
-  const cards = useMemo(() => board?.cards ?? [], [board]);
+  const cards = useMemo(() => (board ? expandBudgetCards(board) : []), [board]);
   const stageFolders = useMemo(() => {
     const byStage: Partial<Record<BudgetStage, StageFolderInfo>> = {};
     for (const stage of folderCheck.result?.stages ?? []) byStage[stage.stage] = stage;

@@ -26,7 +26,9 @@ import {
   findMaterialDuplicateCandidates,
   listMaterialAliases,
   listMaterialCategories,
+  listMaterialCompactRows,
   listMaterialFamilies,
+  listMaterialOptionRows,
   listMaterials,
   listMaterialVariants,
   suggestMaterials,
@@ -36,10 +38,12 @@ import {
   materialAliasValidator,
   materialCatalogPageValidator,
   materialCatalogValidator,
+  materialCompactRowValidator,
   materialDimensionsValidator,
   materialDuplicateCandidateValidator,
   materialFamilyValidator,
   materialMergePreviewValidator,
+  materialOptionRowValidator,
   materialSuggestionValidator,
   materialValidator,
   technicalAttributeValidator,
@@ -87,6 +91,27 @@ export const list = engineeringOrPurchasingQuery({
   returns: v.array(materialValidator),
   handler: async (ctx, args) => {
     return await listMaterials(ctx, args);
+  },
+});
+
+/** `list` só com os campos das telas: a lista inteira cabe em bem menos bytes. */
+export const listRows = engineeringOrPurchasingQuery({
+  args: {
+    search: v.optional(v.string()),
+    activeOnly: v.optional(v.boolean()),
+  },
+  returns: v.array(materialCompactRowValidator),
+  handler: async (ctx, args) => {
+    return await listMaterialCompactRows(ctx, args);
+  },
+});
+
+/** Materiais ativos para os seletores (nome, variação e unidade). */
+export const listOptions = engineeringOrPurchasingQuery({
+  args: {},
+  returns: v.array(materialOptionRowValidator),
+  handler: async (ctx) => {
+    return await listMaterialOptionRows(ctx);
   },
 });
 

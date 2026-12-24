@@ -44,6 +44,26 @@ export const priceEventValidator = v.object({
   warnings: v.array(v.string()),
 });
 
+/**
+ * Linha enxuta das listas de preços: campo vazio não vem. Idade, frescor e
+ * avisos dependem da hora: o cliente os calcula com `expandPriceEventRow`.
+ */
+export const priceEventCompactRowValidator = v.object({
+  _id: v.id("priceEvents"),
+  rawDescription: v.optional(v.string()),
+  materialId: v.optional(v.id("materials")),
+  materialName: v.optional(v.string()),
+  supplierId: v.optional(v.id("suppliers")),
+  supplierName: v.string(),
+  noSupplier: v.optional(v.literal(true)),
+  unitPriceCents: v.number(),
+  unit: v.optional(v.string()),
+  source: priceEventSource,
+  occurredAt: v.number(),
+  reviewStatus: v.optional(priceEventReviewStatus),
+  needsReview: v.boolean(),
+});
+
 const nullablePriceChange = v.union(priceChangeValidator, v.null());
 
 const priceHistoryPointValidator = v.object({

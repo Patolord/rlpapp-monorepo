@@ -1,4 +1,5 @@
 import { hasPermission } from "@rlpapp/shared/auth/permissions";
+import { omitNulls } from "@rlpapp/shared/compactRow";
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -69,6 +70,37 @@ export const budgetBoardValidator = v.object({
   truncated: v.array(budgetStage),
 });
 
+/**
+ * O quadro enxuto: campo vazio não vem e cada responsável vem uma vez só, em
+ * `people` (os cards guardam a posição). O cliente remonta com
+ * `expandBudgetBoard`.
+ */
+export const budgetBoardLeanValidator = v.object({
+  people: v.array(v.object({ _id: v.id("users"), name: v.string() })),
+  cards: v.array(
+    v.object({
+      _id: v.id("budgetCards"),
+      title: v.string(),
+      customerId: v.optional(v.id("customers")),
+      client: v.optional(v.string()),
+      prcNumber: v.optional(v.string()),
+      stage: budgetStage,
+      position: v.number(),
+      assignees: v.optional(v.array(v.number())),
+      dueDate: v.optional(v.string()),
+      notes: v.optional(v.string()),
+      folder: v.optional(
+        v.object({
+          name: v.optional(v.string()),
+          webUrl: v.optional(v.string()),
+          stage: v.optional(budgetFolderStage),
+        })
+      ),
+    })
+  ),
+  truncated: v.array(budgetStage),
+});
+
 export type BudgetCardView = Infer<typeof budgetCardViewValidator>;
 
 async function stageCards(ctx: QueryCtx, stage: BudgetStage, limit: number) {
@@ -91,6 +123,45 @@ export async function listBoard(ctx: QueryCtx): Promise<Infer<typeof budgetBoard
   return {
     cards: await cardViews(ctx, perStage.flat()),
     truncated: BUDGET_STAGES.filter((stage) => truncated.includes(stage)),
+  };
+}
+
+export async function listBoardLean(
+  ctx: QueryCtx
+): Promise<Infer<typeof budgetBoardLeanValidator>> {
+  const { cards, truncated } = await listBoard(ctx);
+  const people: BudgetCardView["assignees"] = [];
+  const positions = new Map<Id<"users">, number>();
+  const positionOf = (person: BudgetCardView["assignees"][number]) => {
+    const known = positions.get(person._id);
+    if (known !== undefined) return known;
+    positions.set(person._id, people.length);
+    return people.push(person) - 1;
+  };
+  return {
+    cards: cards.map((card) =>
+      omitNulls({
+        _id: card._id,
+        title: card.title,
+        customerId: card.customerId,
+        client: card.client,
+        prcNumber: card.prcNumber,
+        stage: card.stage,
+        position: card.position,
+        assignees: card.assignees.length > 0 ? card.assignees.map(positionOf) : null,
+        dueDate: card.dueDate,
+        notes: card.notes,
+        folder:
+          card.folder &&
+          omitNulls({
+            name: card.folder.name,
+            webUrl: card.folder.webUrl,
+            stage: card.folder.stage,
+          }),
+      })
+    ),
+    people,
+    truncated,
   };
 }
 

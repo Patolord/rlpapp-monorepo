@@ -27,7 +27,7 @@ export function ProjectTakeoffsCard({
   projectId: Id<"projects">;
   obraSlug: string;
 }) {
-  const takeoffs = useQuery(api.takeoffs.list, { projectId });
+  const takeoffs = useQuery(api.takeoffs.listSummaries, { projectId });
 
   return (
     <Card>

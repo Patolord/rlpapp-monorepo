@@ -25,7 +25,7 @@ export function InventoryAddressDialog({
 }: {
   balanceId: Id<"inventoryBalances">;
   materialName: string;
-  currentAddress: string | null;
+  currentAddress?: string;
 }) {
   const updateAddress = useMutation(api.inventory.updatePhysicalAddress);
   const [open, setOpen] = useState(false);
