@@ -26,6 +26,7 @@ interface MaintenanceLogProps {
       gas?: boolean;
     };
     photoUrls: string[];
+    photoThumbUrls?: (string | null)[];
     createdAt: number;
   };
 }
@@ -51,6 +52,7 @@ export function MaintenanceLogCard({ log }: MaintenanceLogProps) {
 
   const addPhotosMutation = useMutation(api.maintenanceLogs.addPhotos);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
 
   const date = new Date(log.createdAt);
   const formattedDate = date.toLocaleDateString("pt-BR", {
@@ -70,7 +72,7 @@ export function MaintenanceLogCard({ log }: MaintenanceLogProps) {
     setSubmitting(true);
     setError(null);
     try {
-      const photoIds = await uploadPhotos(generateUploadUrl, newPhotos);
+      const photoIds = await uploadPhotos(generateUploadUrl, newPhotos, registerThumb);
       await addPhotosMutation({
         logId: log._id as Id<"maintenanceLogs">,
         photoIds,
@@ -145,7 +147,8 @@ export function MaintenanceLogCard({ log }: MaintenanceLogProps) {
                 className="aspect-square overflow-hidden rounded-md"
               >
                 <img
-                  src={url}
+                  loading="lazy"
+                  src={log.photoThumbUrls?.[index] ?? url}
                   alt={`Foto ${index + 1}`}
                   className="h-full w-full object-cover transition-transform hover:scale-105"
                 />

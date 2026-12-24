@@ -320,7 +320,8 @@ export function LinkMode({
                 >
                   {entry.photoUrl ? (
                     <img
-                      src={entry.photoUrl}
+                      loading="lazy"
+                      src={entry.photoThumbUrl ?? entry.photoUrl}
                       alt=""
                       className="size-8 shrink-0 rounded object-cover"
                     />

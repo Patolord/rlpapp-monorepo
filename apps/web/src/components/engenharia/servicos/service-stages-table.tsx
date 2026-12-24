@@ -130,7 +130,7 @@ function StageRow({
                 className="block size-9 overflow-hidden rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <img
-                  src={url}
+                  src={stage.photoThumbUrls?.[index] ?? url}
                   alt={`Foto ${index + 1} da etapa`}
                   loading="lazy"
                   className="size-full object-cover"

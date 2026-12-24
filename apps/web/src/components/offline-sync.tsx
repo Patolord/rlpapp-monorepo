@@ -22,6 +22,7 @@ export function OfflineSync() {
   const registerForQr = useMutation(api.qrCodes.registerForQr);
   const createLog = useMutation(api.maintenanceLogs.create);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const syncing = useRef(false);
 
   const processRecord = useCallback(
@@ -49,7 +50,8 @@ export function OfflineSync() {
         }
         const labelPhotoIds = await uploadPhotos(
           generateUploadUrl,
-          record.photos
+          record.photos,
+          registerThumb
         );
         await registerForQr({
           token: record.qrToken,
@@ -69,7 +71,7 @@ export function OfflineSync() {
           `QR ${record.qrToken} ainda não tem equipamento cadastrado`
         );
       }
-      const photoIds = await uploadPhotos(generateUploadUrl, record.photos);
+      const photoIds = await uploadPhotos(generateUploadUrl, record.photos, registerThumb);
       await createLog({
         equipmentId: data.equipment._id,
         type: record.logType,
@@ -80,7 +82,7 @@ export function OfflineSync() {
         photoIds,
       });
     },
-    [convex, registerForQr, createLog, generateUploadUrl]
+    [convex, registerForQr, createLog, generateUploadUrl, registerThumb]
   );
 
   const runSync = useCallback(async () => {
