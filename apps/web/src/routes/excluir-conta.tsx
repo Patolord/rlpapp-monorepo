@@ -6,6 +6,7 @@ const EMAIL_DOMAIN = "rlpeng.com.br";
 const DELETE_SUBJECT = "Exclusão de conta — app RLP";
 
 export const Route = createFileRoute("/excluir-conta")({
+  staticData: { semScripts: true },
   head: () => ({
     meta: [
       { title: "Exclusão de conta | RLP Engenharia" },

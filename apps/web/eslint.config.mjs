@@ -23,7 +23,7 @@ const ROUTE_LOADER = {
 
 const QUERY_CLIENT_IMPORTS = {
   regex: "^@(tanstack/react-query|convex-dev/react-query)$",
-  message: "Use useQuery/useMutation de convex/react. O QueryClient existe só para o SSR (router.tsx e __root.tsx).",
+  message: "Use useQuery/useMutation de convex/react. O app não tem QueryClient.",
 };
 
 const ROUTE_UI_IMPORTS = {

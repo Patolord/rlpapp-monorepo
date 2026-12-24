@@ -54,7 +54,8 @@ export default defineConfig({
     registerType: "autoUpdate",
     // App SSR: o registro do SW é feito manualmente no cliente.
     injectRegister: false,
-    includeAssets: ["logo.jpg", "favicon.png", "favicon.ico"],
+    // Nada de baixar o app de antemão: cada arquivo entra na cache quando é usado.
+    includeManifestIcons: false,
     manifest: {
       name: "RLP Engenharia",
       short_name: "RLP",
@@ -77,7 +78,7 @@ export default defineConfig({
     },
     workbox: {
       importScripts: ["ponto-cache-cleanup.js"],
-      globPatterns: ["**/*.{js,css,ico,png,svg,woff2}"],
+      globPatterns: [],
       // SSR: não existe index.html para fallback de navegação.
       navigateFallback: undefined,
       maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
@@ -109,12 +110,29 @@ export default defineConfig({
           }
         }
       }, {
+        // Nome com hash do conteúdo: o que está na cache nunca fica velho.
+        urlPattern: ({
+          url,
+          sameOrigin
+        }) => sameOrigin && url.pathname.startsWith("/assets/"),
+        handler: "CacheFirst",
+        options: {
+          cacheName: "assets",
+          expiration: {
+            maxEntries: 200,
+            maxAgeSeconds: 60 * 60 * 24 * 30
+          },
+          cacheableResponse: {
+            statuses: [200]
+          }
+        }
+      }, {
         urlPattern: ({
           request
         }) => request.destination === "script" || request.destination === "style" || request.destination === "worker",
         handler: "StaleWhileRevalidate",
         options: {
-          cacheName: "assets",
+          cacheName: "scripts",
           expiration: {
             maxEntries: 200,
             maxAgeSeconds: 60 * 60 * 24 * 30
