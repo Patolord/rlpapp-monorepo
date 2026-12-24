@@ -13,16 +13,19 @@ import { suggestPriceEstimate } from "./model/procurement/priceEstimates";
 import {
   addPriceEvent,
   listPriceReviewQueue,
+  listPriceReviewRows,
   updatePriceEventReview,
 } from "./model/procurement/priceEventReview";
 import {
   getMaterialPriceHistory,
   getPriceDashboardStats,
   listLatestPricesForMaterial,
+  listPriceEventRows,
   listPriceEvents,
 } from "./model/procurement/priceEvents";
 import {
   estimateSuggestionValidator,
+  priceEventCompactRowValidator,
   priceEventValidator,
   priceHistoryValidator,
 } from "./model/procurement/priceEventValidators";
@@ -51,6 +54,15 @@ export const list = engineeringOrPurchasingQuery({
   returns: v.array(priceEventValidator),
   handler: async (ctx, args) => {
     return await listPriceEvents(ctx, args);
+  },
+});
+
+/** Os preços mais recentes para a lista do app; o cliente completa cada linha. */
+export const listRows = engineeringOrPurchasingQuery({
+  args: { limit: v.optional(v.number()) },
+  returns: v.array(priceEventCompactRowValidator),
+  handler: async (ctx, args) => {
+    return await listPriceEventRows(ctx, args.limit);
   },
 });
 
@@ -193,6 +205,15 @@ export const reviewQueue = purchasingQuery({
   returns: v.array(priceEventValidator),
   handler: async (ctx, args) => {
     return await listPriceReviewQueue(ctx, args);
+  },
+});
+
+/** `reviewQueue` em linhas enxutas; o cliente completa cada linha. */
+export const reviewRows = purchasingQuery({
+  args: {},
+  returns: v.array(priceEventCompactRowValidator),
+  handler: async (ctx) => {
+    return await listPriceReviewRows(ctx);
   },
 });
 

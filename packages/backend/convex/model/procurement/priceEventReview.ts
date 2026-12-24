@@ -7,7 +7,7 @@ import type {
   priceEventSource,
 } from "../../schema/procurement";
 import { sanitizeDimensions, type MaterialDimensions } from "./catalog";
-import { enrichPriceEvent } from "./priceEvents";
+import { enrichPriceEvent, toPriceEventCompactRow } from "./priceEvents";
 import { assertProposalRoom, proposalSupplierKey } from "./quoteProposalRules";
 import { missingPriceEventData } from "./pricing";
 import { priceEventRecords } from "./priceEventRecord";
@@ -142,22 +142,29 @@ export async function addPriceEvent(
   return eventId;
 }
 
-export async function listPriceReviewQueue(
-  ctx: QueryCtx,
-  input: { now: number; limit?: number }
-) {
-  const limit = input.limit ?? 100;
-  const events = await ctx.db
+async function eventsNeedingReview(ctx: QueryCtx, limit = 100) {
+  return await ctx.db
     .query("priceEvents")
     .withIndex("by_needs_review", (q) => q.eq("needsReview", true))
     .order("desc")
     .take(limit);
+}
 
+export async function listPriceReviewQueue(
+  ctx: QueryCtx,
+  input: { now: number; limit?: number }
+) {
   const out = [];
-  for (const event of events) {
+  for (const event of await eventsNeedingReview(ctx, input.limit)) {
     out.push(await enrichPriceEvent(ctx, event, input.now));
   }
   return out;
+}
+
+/** A fila de revisão em linhas enxutas. */
+export async function listPriceReviewRows(ctx: QueryCtx) {
+  const events = await eventsNeedingReview(ctx);
+  return await Promise.all(events.map((event) => toPriceEventCompactRow(ctx, event)));
 }
 
 export type UpdatePriceEventReviewInput = {

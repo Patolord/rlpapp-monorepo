@@ -233,6 +233,7 @@ import type * as model_procurement_takeoffAgentReadingCalls from "../model/procu
 import type * as model_procurement_takeoffAgentReadingPictures from "../model/procurement/takeoffAgentReadingPictures.js";
 import type * as model_procurement_takeoffAgentReadingPrompt from "../model/procurement/takeoffAgentReadingPrompt.js";
 import type * as model_procurement_takeoffCatalog from "../model/procurement/takeoffCatalog.js";
+import type * as model_procurement_takeoffCatalogContent from "../model/procurement/takeoffCatalogContent.js";
 import type * as model_procurement_takeoffEstimate from "../model/procurement/takeoffEstimate.js";
 import type * as model_procurement_takeoffItems from "../model/procurement/takeoffItems.js";
 import type * as model_procurement_takeoffKits from "../model/procurement/takeoffKits.js";
@@ -572,6 +573,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffAgentReadingPictures": typeof model_procurement_takeoffAgentReadingPictures;
   "model/procurement/takeoffAgentReadingPrompt": typeof model_procurement_takeoffAgentReadingPrompt;
   "model/procurement/takeoffCatalog": typeof model_procurement_takeoffCatalog;
+  "model/procurement/takeoffCatalogContent": typeof model_procurement_takeoffCatalogContent;
   "model/procurement/takeoffEstimate": typeof model_procurement_takeoffEstimate;
   "model/procurement/takeoffItems": typeof model_procurement_takeoffItems;
   "model/procurement/takeoffKits": typeof model_procurement_takeoffKits;
