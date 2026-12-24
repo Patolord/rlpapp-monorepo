@@ -2,10 +2,12 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { notFound } from "../../lib/domainErrors";
 import {
-  changeEquipmentStatus,
-  installationDatesFor,
+  deleteSlot,
+  insertSlot,
+  patchSlotDetails,
+  setSlotStatus,
   type EquipmentStatus,
-} from "./equipmentStatus";
+} from "./equipmentSlots";
 
 // Caminho legado de planejamento por apartamentos (projectUnits): itens
 // planejados presos a uma unidade em vez de a um ambiente da hierarquia.
@@ -67,19 +69,18 @@ export async function upsertUnitEquipment(
   if (args.itemId) {
     const item = await ctx.db.get("projectEquipment", args.itemId);
     if (!item) throw notFound("Equipamento não encontrado");
-    await ctx.db.patch("projectEquipment", args.itemId, base);
+    await patchSlotDetails(ctx, args.itemId, base);
     if (args.status !== undefined) {
-      await changeEquipmentStatus(ctx, user, item, args.status);
+      await setSlotStatus(ctx, user, item, args.status);
     }
     return args.itemId;
   }
 
-  return await ctx.db.insert("projectEquipment", {
+  return await insertSlot(ctx, {
     projectId: args.projectId,
     unitId: args.unitId,
     ...base,
-    status: args.status ?? "installing",
-    ...installationDatesFor(args.status ?? "installing"),
+    status: args.status,
   });
 }
 
@@ -110,7 +111,7 @@ export async function bulkCreateUnitsWithEquipment(
     unitCount++;
 
     for (const e of u.equipment) {
-      await ctx.db.insert("projectEquipment", {
+      await insertSlot(ctx, {
         projectId: args.projectId,
         unitId,
         system: e.system.trim() || "Split",
@@ -192,12 +193,7 @@ export async function removeProjectUnit(
     .withIndex("by_unit", (q) => q.eq("unitId", unitId))
     .collect();
   for (const item of items) {
-    if (item.linkedEquipmentId) {
-      await ctx.db.patch("equipment", item.linkedEquipmentId, {
-        projectEquipmentId: undefined,
-      });
-    }
-    await ctx.db.delete("projectEquipment", item._id);
+    await deleteSlot(ctx, item);
   }
   await ctx.db.delete("projectUnits", unitId);
 }

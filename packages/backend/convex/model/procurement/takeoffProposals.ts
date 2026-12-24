@@ -13,7 +13,8 @@ import {
 } from "./catalog";
 import { TAKEOFF_ESTIMATE_SUPPLIER } from "./priceSelection";
 import { materialDimensions, materialStatus } from "../../schema/procurement";
-import { materialStatusOf } from "./materialStatus";
+import { materialRecords, materialStatusOf } from "./materialRecord";
+import { priceEventRecords } from "./priceEventRecord";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { errorMessage } from "@rlpapp/shared/errors";
 import { normalizeText } from "../kernel/text";
@@ -276,7 +277,7 @@ async function resolveMaterial(
 
   const sku = await allocateNextSku(ctx);
   const category = input.category ?? family.category;
-  const materialId = await ctx.db.insert("materials", {
+  const materialId = await materialRecords.insert(ctx, {
     name: family.name,
     familyId: family._id,
     variantLabel,
@@ -294,7 +295,6 @@ async function resolveMaterial(
       spec: input.spec,
     }),
     trackInventory: true,
-    active: true,
     // Purchasing promotes the draft to "active" (or merges it) in the web app.
     status: "draft",
     createdAt: now,
@@ -316,7 +316,7 @@ async function recordEstimate(
   const context = [input.takeoffName, input.requestedBy]
     .filter(Boolean)
     .join(" — ");
-  return await ctx.db.insert("priceEvents", {
+  return await priceEventRecords.insert(ctx, {
     rawDescription: [material.name, material.variantLabel]
       .filter(Boolean)
       .join(" — "),
@@ -332,7 +332,6 @@ async function recordEstimate(
     // Always queued for purchasing: an estimate must not displace real quotes
     // until someone reviews it (see pickCurrentPriceEvent).
     reviewStatus: "unreviewed",
-    needsReview: true,
     createdAt: now,
   });
 }

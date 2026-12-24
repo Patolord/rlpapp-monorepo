@@ -6,7 +6,7 @@ import {
   assertAllowedMaterialImage,
   createMaterialInternal,
 } from "../procurement/materials";
-import { materialStatusFields, materialStatusOf } from "../procurement/materialStatus";
+import { materialRecords, materialStatusOf } from "../procurement/materialRecord";
 import {
   aliasNeedsReview,
   findExactMatch,
@@ -224,7 +224,7 @@ async function enrichExisting(
   }
   if (photoId && !material.imageId) patch.imageId = photoId;
   if (Object.keys(patch).length > 0) {
-    await ctx.db.patch("materials", material._id, {
+    await materialRecords.patch(ctx, material, {
       ...patch,
       updatedAt: Date.now(),
     });
@@ -292,11 +292,11 @@ async function resolveMaterial(
   // a existir fisicamente. Reativa em rascunho em vez de criar um repetido.
   const archived = await findIdentityMaterial(ctx, item);
   if (archived) {
-    await ctx.db.patch("materials", archived._id, {
-      ...materialStatusFields("draft"),
+    const reactivated = await materialRecords.patch(ctx, archived, {
+      status: "draft",
       updatedAt: Date.now(),
     });
-    await enrichExisting(ctx, archived, item, input.photoId);
+    await enrichExisting(ctx, reactivated, item, input.photoId);
     const material = await ctx.db.get("materials", archived._id);
     // eslint-disable-next-line no-restricted-syntax -- invariante: o registro acabou de ser gravado nesta transação
     if (!material) throw new Error("Falha ao reativar o material");

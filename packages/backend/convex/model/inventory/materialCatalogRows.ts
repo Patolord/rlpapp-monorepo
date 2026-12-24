@@ -3,7 +3,7 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import type { materialStatus } from "../../schema/procurement";
-import { materialStatusOf } from "../procurement/materialStatus";
+import { materialStatusOf } from "../procurement/materialRecord";
 import { findInventoryLocation } from "./locations";
 import {
   canViewCentralInventory,

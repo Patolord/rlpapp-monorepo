@@ -1,4 +1,3 @@
-import { isRequestFullySent } from "@rlpapp/shared/estoque/requests";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { forbidden } from "../../lib/accessErrors";
@@ -10,7 +9,7 @@ import {
 import { hasPermission } from "../../lib/rbac";
 import { notify, plural } from "../notifications/notify";
 import { findInventoryLocation } from "./locations";
-import { loadRequestProgress, requestOfDocument } from "./requestShipments";
+import { addShipment, loadRequestProgress, requestOfDocument } from "./requestRecord";
 import { createAndPostConsumption, postInventoryDocument } from "./posting";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
@@ -243,19 +242,7 @@ export async function fulfillInventoryRequest(
     );
   }
 
-  const now = Date.now();
-  await ctx.db.patch("inventoryDocuments", document._id, {
-    fulfillsRequestId: request._id,
-    updatedAt: now,
-  });
-  const progress = await loadRequestProgress(ctx, request);
-  const complete = isRequestFullySent(progress);
-  await ctx.db.patch("inventoryRequests", request._id, {
-    ...(complete
-      ? { status: "fulfilled" as const, fulfilledByDocumentId: document._id }
-      : {}),
-    updatedAt: now,
-  });
+  const complete = (await addShipment(ctx, request, document)) === "fulfilled";
   await logAudit(ctx, user, {
     action: "fulfill",
     tableName: "inventoryRequests",

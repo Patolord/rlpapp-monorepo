@@ -101,4 +101,38 @@ describe("editar a OC segue o mesmo fluxo do setStatus", () => {
     const saved = await t.run((ctx) => ctx.db.get("purchaseOrders", purchaseOrderId));
     expect(saved?.status).toBe("invoiced");
   });
+
+  test("status informado sem data registra agora; o dado de um passo dado não se apaga", async () => {
+    const { t, ids, approver } = await seed();
+    const { purchaseOrderId } = await approver.mutation(api.purchaseOrders.create, {
+      ...order(ids.p1779),
+      number: numberFor(37004),
+      status: "authorized",
+    });
+    const read = () => t.run((ctx) => ctx.db.get("purchaseOrders", purchaseOrderId));
+    expect((await read())?.authorizedAt).toBeDefined();
+    await expect(
+      approver.mutation(api.purchaseOrders.update, { purchaseOrderId, authorizedAt: null })
+    ).rejects.toThrow(/para apagar o registro de .*Autorizada.*, volte o status/);
+
+    // Voltar o status apaga o registro do passo desfeito.
+    await approver.mutation(api.purchaseOrders.setStatus, {
+      purchaseOrderId,
+      status: "awaiting_authorization",
+    });
+    expect(await read()).toMatchObject({ status: "awaiting_authorization" });
+    expect((await read())?.authorizedAt).toBeUndefined();
+  });
+
+  test("um rascunho não guarda a data de uma entrega", async () => {
+    const { ids, approver } = await seed();
+    await expect(
+      approver.mutation(api.purchaseOrders.create, {
+        ...order(ids.p1779),
+        number: numberFor(37005),
+        status: "draft",
+        deliveredAt: Date.now(),
+      })
+    ).rejects.toThrow(/já são de .*Entregue.*, mas o status informado é .*Rascunho/);
+  });
 });

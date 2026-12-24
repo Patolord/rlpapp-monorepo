@@ -1,18 +1,7 @@
 import type { Doc } from "../../_generated/dataModel";
-
-// O material guarda dois campos do mesmo fato: `status` (rascunho, ativo,
-// arquivado) e `active`, que os índices das buscas usam. Quem grava passa por
-// `materialStatusFields`; quem lê, por `materialStatusOf`.
+import { derivedTable } from "../../lib/derivedTable";
 
 export type MaterialStatus = NonNullable<Doc<"materials">["status"]>;
-
-/** Os dois campos em acordo: só o arquivado fica fora das buscas. */
-export function materialStatusFields(status: MaterialStatus): {
-  status: MaterialStatus;
-  active: boolean;
-} {
-  return { status, active: status !== "archived" };
-}
 
 /**
  * Situação do material. Linhas antigas não têm `status`, e algumas foram
@@ -24,3 +13,9 @@ export function materialStatusOf(
   if (!material.active || material.status === "archived") return "archived";
   return material.status === "draft" ? "draft" : "active";
 }
+
+/** O fato é `status`; `active`, que os índices das buscas usam, sai dele. */
+export const materialRecords = derivedTable<"materials", "active">("materials", {
+  factsOf: (stored) => ({ status: materialStatusOf(stored) }),
+  derive: ({ status }) => ({ active: status !== "archived" }),
+});

@@ -2,6 +2,7 @@ import { diffFields, logAudit } from "../../lib/audit";
 
 import { assertNonNegativeCents } from "./payroll";
 import { pushEmployeeToPonto } from "./employeePonto";
+import { employeeRecords } from "./employeeRecord";
 import { loginOf } from "./ponto";
 import { setUserClocksIn } from "./timeClockSettings";
 import {
@@ -317,7 +318,7 @@ export async function createEmployee(
   const staffGroup = input.staffGroup ?? DEFAULT_STAFF_GROUP;
   const defaults = STAFF_GROUP_PAYROLL_DEFAULTS[staffGroup];
   const now = Date.now();
-  const employeeId = await ctx.db.insert("employees", {
+  const employeeId = await employeeRecords.insert(ctx, {
     code,
     name,
     nameNormalized: normalizeText(name),
@@ -353,10 +354,6 @@ export async function createEmployee(
     updatedAt: now,
     createdByUserId: user._id,
     updatedByUserId: user._id,
-    // "Desligado" é sempre uma ficha arquivada, também quando já nasce assim.
-    ...(input.status === "terminated"
-      ? { archivedAt: now, archivedByUserId: user._id }
-      : {}),
   });
 
   await logAudit(ctx, user, {
@@ -402,7 +399,7 @@ export async function updateEmployee(
   }
 
   const before = employeeSnapshot(employee);
-  const updates: Partial<Doc<"employees">> = {
+  const updates: Parameters<typeof employeeRecords.patch>[2] = {
     updatedAt: Date.now(),
     updatedByUserId: user._id,
   };
@@ -486,14 +483,13 @@ export async function updateEmployee(
     excludeId: input.employeeId,
   });
 
-  await ctx.db.patch("employees", input.employeeId, updates);
-  const after = await ctx.db.get("employees", input.employeeId);
+  const after = await employeeRecords.patch(ctx, employee, updates);
   await logAudit(ctx, user, {
     action: "update",
     tableName: "employees",
     recordId: input.employeeId,
     entityLabel: nextName,
-    changes: diffFields(before, employeeSnapshot(after!), [
+    changes: diffFields(before, employeeSnapshot(after), [
       "code",
       "name",
       "cpf",
@@ -518,15 +514,14 @@ export async function updateEmployee(
       "employmentType",
     ]),
     snapshotBefore: before,
-    snapshotAfter: after ? employeeSnapshot(after) : undefined,
+    snapshotAfter: employeeSnapshot(after),
   });
   // O ponto do login acompanha a ficha (o componente recusa tirar o CPF de
   // quem bate ponto, e a edição inteira volta atrás).
   if (
-    after &&
-    (after.cpf !== employee.cpf ||
-      after.hiredAt !== employee.hiredAt ||
-      after.jobTitle !== employee.jobTitle)
+    after.cpf !== employee.cpf ||
+    after.hiredAt !== employee.hiredAt ||
+    after.jobTitle !== employee.jobTitle
   ) {
     await pushEmployeeToPonto(ctx, user, after);
   }
@@ -554,10 +549,8 @@ export async function archiveEmployee(
 
   const now = Date.now();
   const before = employeeSnapshot(employee);
-  await ctx.db.patch("employees", employeeId, {
+  const after = await employeeRecords.patch(ctx, employee, {
     status: "terminated",
-    archivedAt: now,
-    archivedByUserId: user._id,
     updatedAt: now,
     updatedByUserId: user._id,
   });
@@ -567,7 +560,7 @@ export async function archiveEmployee(
     recordId: employeeId,
     entityLabel: employee.name,
     snapshotBefore: before,
-    snapshotAfter: { ...before, status: "terminated", archivedAt: now },
+    snapshotAfter: employeeSnapshot(after),
   });
 }
 
@@ -583,10 +576,8 @@ export async function restoreEmployee(
 
   const now = Date.now();
   const before = employeeSnapshot(employee);
-  await ctx.db.patch("employees", employeeId, {
+  const after = await employeeRecords.patch(ctx, employee, {
     status: "active",
-    archivedAt: undefined,
-    archivedByUserId: undefined,
     updatedAt: now,
     updatedByUserId: user._id,
   });
@@ -596,6 +587,6 @@ export async function restoreEmployee(
     recordId: employeeId,
     entityLabel: employee.name,
     snapshotBefore: before,
-    snapshotAfter: { ...before, status: "active", archivedAt: undefined },
+    snapshotAfter: employeeSnapshot(after),
   });
 }

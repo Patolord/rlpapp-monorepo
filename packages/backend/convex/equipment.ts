@@ -8,6 +8,7 @@ import {
 } from "./model/engineering/equipmentRecords";
 import { equipmentStatusValidator } from "./schema/engineering";
 import { ruleViolation } from "./lib/domainErrors";
+import { insertEquipment } from "./model/engineering/equipmentSlots";
 
 export const get = authedQuery({
   args: { id: v.id("equipment") },
@@ -75,7 +76,7 @@ export const create = authedMutation({
       throw ruleViolation("É obrigatório anexar pelo menos uma foto da etiqueta");
     }
 
-    return await ctx.db.insert("equipment", {
+    return await insertEquipment(ctx, {
       description: args.description.trim(),
       labelPhotoIds: args.labelPhotoIds,
       status: args.status ?? "installing",
@@ -93,7 +94,7 @@ export const update = authedMutation({
     projectEquipmentId: v.optional(v.id("projectEquipment")),
   },
   returns: v.id("equipment"),
-  handler: async (ctx, args) => await updateEquipment(ctx, args),
+  handler: async (ctx, args) => await updateEquipment(ctx, ctx.user, args),
 });
 
 // Equipamentos que ainda não foram alocados a nenhum item de obra.

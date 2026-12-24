@@ -99,7 +99,7 @@ export function ProjectDossier({ history }: { history: NonNullable<Context["hist
         items={
           history.requests?.map((request) => ({
             id: request._id,
-            title: INVENTORY_REQUEST_STATUS_LABELS[request.status],
+            title: INVENTORY_REQUEST_STATUS_LABELS[request.displayStatus],
             meta: formatDate(request.createdAt),
           })) ?? null
         }

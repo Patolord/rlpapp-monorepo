@@ -137,7 +137,7 @@ export function MedicaoBillingDialog({
       toast.error("Faturamento direto inválido");
       return;
     }
-    if (receivedCents === "invalid") {
+    if (canReceive && receivedCents === "invalid") {
       toast.error("Valor recebido inválido");
       return;
     }
@@ -171,12 +171,17 @@ export function MedicaoBillingDialog({
             before.directBilling,
             directBillingCents
           ),
-          receivedAt: ifChanged(
-            receivedAt,
-            before.receivedAt,
-            civilDateFromInput(receivedAt)
-          ),
-          receivedCents: ifChanged(received, before.received, receivedCents),
+          // Os campos podem ter sido travados com o diálogo aberto.
+          ...(canReceive && receivedCents !== "invalid"
+            ? {
+                receivedAt: ifChanged(
+                  receivedAt,
+                  before.receivedAt,
+                  civilDateFromInput(receivedAt)
+                ),
+                receivedCents: ifChanged(received, before.received, receivedCents),
+              }
+            : {}),
         }),
       "Faturamento salvo",
       "Não foi possível salvar o faturamento"

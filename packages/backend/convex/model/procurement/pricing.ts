@@ -56,11 +56,6 @@ export function missingPriceEventData(params: PriceEventLinks): string[] {
   return missing;
 }
 
-/** Regras para marcar evento como precisando revisão. */
-export function computeNeedsReview(params: PriceEventLinks): boolean {
-  return missingPriceEventData(params).length > 0;
-}
-
 export function formatBrlFromCents(cents: number): string {
   return (cents / 100).toLocaleString("pt-BR", {
     style: "currency",

@@ -3,11 +3,13 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
 import {
-  changeEquipmentStatus,
-  installationDatesFor,
+  deleteSlot,
+  insertSlot,
+  patchSlotDetails,
+  setSlotStatus,
   type EquipmentStatus,
-} from "./equipmentStatus";
-import { generateQrForItem, syncQrProjectId } from "./qrProjectLinks";
+} from "./equipmentSlots";
+import { generateQrForItem } from "./qrProjectLinks";
 import { equipKindValidator, equipmentStatusValidator } from "../../schema/engineering";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { isValidTimestamp } from "../kernel/timestamp";
@@ -139,26 +141,25 @@ export async function upsertPlannedEquipmentInEnvironment(
   if (args.itemId) {
     const item = await ctx.db.get("projectEquipment", args.itemId);
     if (!item) throw notFound("Equipamento não encontrado");
-    await ctx.db.patch("projectEquipment", args.itemId, {
+    await patchSlotDetails(ctx, args.itemId, {
       ...base,
       environmentId: args.environmentId,
       towerId: env.towerId,
       floorId: env.floorId,
     });
     if (args.status !== undefined) {
-      await changeEquipmentStatus(ctx, user, item, args.status);
+      await setSlotStatus(ctx, user, item, args.status);
     }
     return args.itemId;
   }
 
-  const itemId = await ctx.db.insert("projectEquipment", {
+  const itemId = await insertSlot(ctx, {
     projectId: env.projectId,
     environmentId: args.environmentId,
     towerId: env.towerId,
     floorId: env.floorId,
     ...base,
-    status: args.status ?? "installing",
-    ...installationDatesFor(args.status ?? "installing"),
+    status: args.status,
   });
   await logEquipmentHistory(ctx, user, {
     equipmentId: itemId,
@@ -235,7 +236,7 @@ export async function bulkAddPlannedEquipmentToEnvironments(
     for (const item of args.items) {
       const qty = Math.max(0, Math.floor(item.qty));
       for (let i = 0; i < qty; i++) {
-        const itemId = await ctx.db.insert("projectEquipment", {
+        const itemId = await insertSlot(ctx, {
           projectId,
           environmentId: env._id,
           towerId: env.towerId,
@@ -326,7 +327,7 @@ export async function createUnassignedPlannedEquipment(
     systemName = system.name;
   }
 
-  const itemId = await ctx.db.insert("projectEquipment", {
+  const itemId = await insertSlot(ctx, {
     projectId: args.projectId,
     system: systemName,
     systemId: args.systemId,
@@ -374,7 +375,7 @@ export async function assignPlannedEquipmentToEnvironment(
     systemName = system.name;
   }
 
-  await ctx.db.patch("projectEquipment", args.itemId, {
+  await patchSlotDetails(ctx, args.itemId, {
     environmentId: args.environmentId,
     towerId: env.towerId,
     floorId: env.floorId,
@@ -396,7 +397,7 @@ export async function setPlannedEquipmentStatus(
 ): Promise<void> {
   const item = await ctx.db.get("projectEquipment", args.itemId);
   if (!item) throw notFound("Equipamento não encontrado");
-  await changeEquipmentStatus(ctx, user, item, args.status);
+  await setSlotStatus(ctx, user, item, args.status);
 }
 
 export async function deletePlannedEquipment(
@@ -405,13 +406,7 @@ export async function deletePlannedEquipment(
 ): Promise<void> {
   const item = await ctx.db.get("projectEquipment", itemId);
   if (!item) return;
-  if (item.linkedEquipmentId) {
-    await ctx.db.patch("equipment", item.linkedEquipmentId, {
-      projectEquipmentId: undefined,
-    });
-    await syncQrProjectId(ctx, item.linkedEquipmentId, undefined);
-  }
-  await ctx.db.delete("projectEquipment", itemId);
+  await deleteSlot(ctx, item);
 }
 
 /** Histórico de um item planejado, do mais novo ao mais antigo, com o nome de quem registrou. */
@@ -461,7 +456,7 @@ export async function setPlannedEquipmentStartup(
   const item = await ctx.db.get("projectEquipment", args.itemId);
   if (!item) throw notFound("Equipamento não encontrado");
 
-  const patch: Partial<Doc<"projectEquipment">> = {};
+  const patch: Parameters<typeof patchSlotDetails>[2] = {};
   if (args.serialNumber !== undefined) {
     patch.serialNumber = args.serialNumber?.trim() || undefined;
   }
@@ -486,7 +481,7 @@ export async function setPlannedEquipmentStartup(
   const changed = fields.filter((field) => patch[field] !== item[field]);
   if (changed.length === 0) return;
 
-  await ctx.db.patch("projectEquipment", args.itemId, patch);
+  await patchSlotDetails(ctx, args.itemId, patch);
   const describe = (doc: Partial<Doc<"projectEquipment">>) =>
     JSON.stringify({
       serialNumber: doc.serialNumber,

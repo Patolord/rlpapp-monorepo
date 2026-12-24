@@ -17,6 +17,7 @@ import {
 } from "./payrollRuns";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 import { normalizeText } from "../kernel/text";
+import { employeeRecords } from "./employeeRecord";
 
 /**
  * Edição das linhas de funcionário de uma folha em rascunho: incluir
@@ -84,7 +85,7 @@ export async function addEmployeeToPayrollRun(
       throw alreadyExists("Já existe um funcionário com este nome");
     }
     const now = Date.now();
-    const employeeId = await ctx.db.insert("employees", {
+    const employeeId = await employeeRecords.insert(ctx, {
       name,
       nameNormalized: normalizeText(name),
       status: "active",
@@ -241,7 +242,7 @@ export async function updatePayrollLine(
 
   await recomputeLine(ctx, run, line, extra);
 
-  const identityPatch: Partial<Doc<"employees">> = {};
+  const identityPatch: Parameters<typeof employeeRecords.patch>[2] = {};
   if (args.name !== undefined) {
     const name = extra.name!;
     identityPatch.name = name;
@@ -258,7 +259,9 @@ export async function updatePayrollLine(
   if (Object.keys(identityPatch).length > 0) {
     identityPatch.updatedAt = Date.now();
     identityPatch.updatedByUserId = user._id;
-    await ctx.db.patch("employees", line.employeeId, identityPatch);
+    const employee = await ctx.db.get("employees", line.employeeId);
+    if (!employee) throw notFound("Funcionário não encontrado");
+    await employeeRecords.patch(ctx, employee, identityPatch);
   }
 }
 

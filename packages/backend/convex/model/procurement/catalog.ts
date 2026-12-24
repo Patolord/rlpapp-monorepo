@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { alreadyExists, ruleViolation } from "../../lib/domainErrors";
 import { normalizeText } from "../kernel/text";
+import { materialStatusOf } from "./materialRecord";
 
 export const SKU_PREFIX = "MAT";
 export const SKU_COUNTER_KEY = "material" as const;
@@ -361,8 +362,8 @@ export function toMaterialCatalogRow(m: MaterialDoc) {
     imageId: m.imageId ?? null,
     laborPriceCents: m.laborPriceCents ?? null,
     laborPriceUpdatedAt: m.laborPriceUpdatedAt ?? null,
-    active: m.active,
-    status: m.status ?? null,
+    active: materialStatusOf(m) !== "archived",
+    status: materialStatusOf(m),
     createdAt: m.createdAt,
     updatedAt: m.updatedAt ?? null,
   };
@@ -397,8 +398,8 @@ export function toMaterialListRow(m: MaterialDoc) {
     spec: m.spec ?? null,
     brandPreference: m.brandPreference ?? null,
     technicalAttributes: m.technicalAttributes ?? null,
-    active: m.active,
-    status: m.status ?? null,
+    active: materialStatusOf(m) !== "archived",
+    status: materialStatusOf(m),
     createdAt: m.createdAt,
     updatedAt: m.updatedAt ?? null,
   };

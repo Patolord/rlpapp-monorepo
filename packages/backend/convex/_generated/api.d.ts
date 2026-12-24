@@ -51,6 +51,7 @@ import type * as lib_apiCrypto from "../lib/apiCrypto.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_clerkBackendApi from "../lib/clerkBackendApi.js";
+import type * as lib_derivedTable from "../lib/derivedTable.js";
 import type * as lib_domainErrors from "../lib/domainErrors.js";
 import type * as lib_rbac from "../lib/rbac.js";
 import type * as lib_takeoffAuth from "../lib/takeoffAuth.js";
@@ -81,6 +82,7 @@ import type * as model_contracts_customerRecords from "../model/contracts/custom
 import type * as model_contracts_customerValidators from "../model/contracts/customerValidators.js";
 import type * as model_contracts_customers from "../model/contracts/customers.js";
 import type * as model_contracts_medicaoBilling from "../model/contracts/medicaoBilling.js";
+import type * as model_contracts_medicaoRecord from "../model/contracts/medicaoRecord.js";
 import type * as model_contracts_medicoes from "../model/contracts/medicoes.js";
 import type * as model_contracts_mutations from "../model/contracts/mutations.js";
 import type * as model_contracts_projectContracts from "../model/contracts/projectContracts.js";
@@ -95,7 +97,7 @@ import type * as model_engineering_checklists from "../model/engineering/checkli
 import type * as model_engineering_dashboard from "../model/engineering/dashboard.js";
 import type * as model_engineering_documents from "../model/engineering/documents.js";
 import type * as model_engineering_equipmentRecords from "../model/engineering/equipmentRecords.js";
-import type * as model_engineering_equipmentStatus from "../model/engineering/equipmentStatus.js";
+import type * as model_engineering_equipmentSlots from "../model/engineering/equipmentSlots.js";
 import type * as model_engineering_fieldEquipment from "../model/engineering/fieldEquipment.js";
 import type * as model_engineering_fieldPortal from "../model/engineering/fieldPortal.js";
 import type * as model_engineering_floorReplication from "../model/engineering/floorReplication.js";
@@ -131,6 +133,7 @@ import type * as model_hr_alimonyMutations from "../model/hr/alimonyMutations.js
 import type * as model_hr_employeeLoans from "../model/hr/employeeLoans.js";
 import type * as model_hr_employeeLogin from "../model/hr/employeeLogin.js";
 import type * as model_hr_employeePonto from "../model/hr/employeePonto.js";
+import type * as model_hr_employeeRecord from "../model/hr/employeeRecord.js";
 import type * as model_hr_employees from "../model/hr/employees.js";
 import type * as model_hr_inService from "../model/hr/inService.js";
 import type * as model_hr_payroll from "../model/hr/payroll.js";
@@ -165,7 +168,7 @@ import type * as model_inventory_materialCatalogRows from "../model/inventory/ma
 import type * as model_inventory_materialImport from "../model/inventory/materialImport.js";
 import type * as model_inventory_posting from "../model/inventory/posting.js";
 import type * as model_inventory_queries from "../model/inventory/queries.js";
-import type * as model_inventory_requestShipments from "../model/inventory/requestShipments.js";
+import type * as model_inventory_requestRecord from "../model/inventory/requestRecord.js";
 import type * as model_inventory_requestWorkflow from "../model/inventory/requestWorkflow.js";
 import type * as model_inventory_requests from "../model/inventory/requests.js";
 import type * as model_inventory_shelfLabels from "../model/inventory/shelfLabels.js";
@@ -190,11 +193,12 @@ import type * as model_procurement_familyPriceHistory from "../model/procurement
 import type * as model_procurement_materialIdentity from "../model/procurement/materialIdentity.js";
 import type * as model_procurement_materialLookup from "../model/procurement/materialLookup.js";
 import type * as model_procurement_materialQueries from "../model/procurement/materialQueries.js";
-import type * as model_procurement_materialStatus from "../model/procurement/materialStatus.js";
+import type * as model_procurement_materialRecord from "../model/procurement/materialRecord.js";
 import type * as model_procurement_materialValidators from "../model/procurement/materialValidators.js";
 import type * as model_procurement_materials from "../model/procurement/materials.js";
 import type * as model_procurement_mergeMaterials from "../model/procurement/mergeMaterials.js";
 import type * as model_procurement_priceEstimates from "../model/procurement/priceEstimates.js";
+import type * as model_procurement_priceEventRecord from "../model/procurement/priceEventRecord.js";
 import type * as model_procurement_priceEventReview from "../model/procurement/priceEventReview.js";
 import type * as model_procurement_priceEventValidators from "../model/procurement/priceEventValidators.js";
 import type * as model_procurement_priceEvents from "../model/procurement/priceEvents.js";
@@ -385,6 +389,7 @@ declare const fullApi: ApiFromModules<{
   "lib/audit": typeof lib_audit;
   "lib/auth": typeof lib_auth;
   "lib/clerkBackendApi": typeof lib_clerkBackendApi;
+  "lib/derivedTable": typeof lib_derivedTable;
   "lib/domainErrors": typeof lib_domainErrors;
   "lib/rbac": typeof lib_rbac;
   "lib/takeoffAuth": typeof lib_takeoffAuth;
@@ -415,6 +420,7 @@ declare const fullApi: ApiFromModules<{
   "model/contracts/customerValidators": typeof model_contracts_customerValidators;
   "model/contracts/customers": typeof model_contracts_customers;
   "model/contracts/medicaoBilling": typeof model_contracts_medicaoBilling;
+  "model/contracts/medicaoRecord": typeof model_contracts_medicaoRecord;
   "model/contracts/medicoes": typeof model_contracts_medicoes;
   "model/contracts/mutations": typeof model_contracts_mutations;
   "model/contracts/projectContracts": typeof model_contracts_projectContracts;
@@ -429,7 +435,7 @@ declare const fullApi: ApiFromModules<{
   "model/engineering/dashboard": typeof model_engineering_dashboard;
   "model/engineering/documents": typeof model_engineering_documents;
   "model/engineering/equipmentRecords": typeof model_engineering_equipmentRecords;
-  "model/engineering/equipmentStatus": typeof model_engineering_equipmentStatus;
+  "model/engineering/equipmentSlots": typeof model_engineering_equipmentSlots;
   "model/engineering/fieldEquipment": typeof model_engineering_fieldEquipment;
   "model/engineering/fieldPortal": typeof model_engineering_fieldPortal;
   "model/engineering/floorReplication": typeof model_engineering_floorReplication;
@@ -465,6 +471,7 @@ declare const fullApi: ApiFromModules<{
   "model/hr/employeeLoans": typeof model_hr_employeeLoans;
   "model/hr/employeeLogin": typeof model_hr_employeeLogin;
   "model/hr/employeePonto": typeof model_hr_employeePonto;
+  "model/hr/employeeRecord": typeof model_hr_employeeRecord;
   "model/hr/employees": typeof model_hr_employees;
   "model/hr/inService": typeof model_hr_inService;
   "model/hr/payroll": typeof model_hr_payroll;
@@ -499,7 +506,7 @@ declare const fullApi: ApiFromModules<{
   "model/inventory/materialImport": typeof model_inventory_materialImport;
   "model/inventory/posting": typeof model_inventory_posting;
   "model/inventory/queries": typeof model_inventory_queries;
-  "model/inventory/requestShipments": typeof model_inventory_requestShipments;
+  "model/inventory/requestRecord": typeof model_inventory_requestRecord;
   "model/inventory/requestWorkflow": typeof model_inventory_requestWorkflow;
   "model/inventory/requests": typeof model_inventory_requests;
   "model/inventory/shelfLabels": typeof model_inventory_shelfLabels;
@@ -524,11 +531,12 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/materialIdentity": typeof model_procurement_materialIdentity;
   "model/procurement/materialLookup": typeof model_procurement_materialLookup;
   "model/procurement/materialQueries": typeof model_procurement_materialQueries;
-  "model/procurement/materialStatus": typeof model_procurement_materialStatus;
+  "model/procurement/materialRecord": typeof model_procurement_materialRecord;
   "model/procurement/materialValidators": typeof model_procurement_materialValidators;
   "model/procurement/materials": typeof model_procurement_materials;
   "model/procurement/mergeMaterials": typeof model_procurement_mergeMaterials;
   "model/procurement/priceEstimates": typeof model_procurement_priceEstimates;
+  "model/procurement/priceEventRecord": typeof model_procurement_priceEventRecord;
   "model/procurement/priceEventReview": typeof model_procurement_priceEventReview;
   "model/procurement/priceEventValidators": typeof model_procurement_priceEventValidators;
   "model/procurement/priceEvents": typeof model_procurement_priceEvents;

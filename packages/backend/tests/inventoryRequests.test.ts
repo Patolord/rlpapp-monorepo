@@ -574,6 +574,39 @@ describe("envio em partes e estorno", () => {
     expect(await read()).toEqual({ status: "fulfilled", sent: [8, 5] });
   });
 
+  test("estornar o estorno devolve o envio ao pedido", async () => {
+    const { ids, warehouse, send, read } = await approvedRequest();
+    await send(ids.tapeId, 8);
+    const documentId = await send(ids.copperId, 5);
+    const reversalId = await warehouse.mutation(api.inventory.reverseDocument, {
+      documentId,
+      reason: "Obra errada",
+    });
+    expect(await read()).toEqual({ status: "approved", sent: [8, 0] });
+    await warehouse.mutation(api.inventory.reverseDocument, {
+      documentId: reversalId,
+      reason: "Era a obra certa",
+    });
+    expect(await read()).toEqual({ status: "fulfilled", sent: [8, 5] });
+  });
+
+  test("mesclar materiais mantém o que o pedido já recebeu", async () => {
+    const { t, ids, purchasing, send, read } = await approvedRequest();
+    await t.run(async (ctx) => {
+      const { unit } = (await ctx.db.get("materials", ids.copperId))!;
+      await ctx.db.patch("materials", ids.tapeId, { unit });
+    });
+    await send(ids.tapeId, 8);
+    await purchasing.mutation(api.materials.merge, {
+      sourceId: ids.tapeId,
+      targetId: ids.copperId,
+    });
+    // Os dois itens do pedido viram um só: 13 pedidos, 8 enviados.
+    expect(await read()).toEqual({ status: "approved", sent: [8] });
+    await send(ids.copperId, 5);
+    expect(await read()).toEqual({ status: "fulfilled", sent: [13] });
+  });
+
   test("estorno também reabre pedido enviado antes de a transferência guardar o pedido", async () => {
     const { t, ids, requestId, purchasing, warehouse, read } = await approvedRequest();
     const documentId = await sendToObra(purchasing, warehouse, ids.projectId, ids.tapeId, 1);

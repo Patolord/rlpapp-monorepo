@@ -12,6 +12,7 @@ import {
 import { logAudit } from "../../lib/audit";
 import { ruleViolation } from "../../lib/domainErrors";
 import { normalizeText } from "../kernel/text";
+import { materialRecords } from "./materialRecord";
 
 /**
  * Vincula um item do takeoff a um material do catálogo: acha a família pelo
@@ -79,7 +80,7 @@ export async function promoteTakeoffItem(
 
   const sku = await allocateNextSku(ctx);
   const category = options.category?.trim() || family.category;
-  const materialId = await ctx.db.insert("materials", {
+  const materialId = await materialRecords.insert(ctx, {
     name: family.name,
     familyId: family._id,
     variantLabel,
@@ -97,7 +98,6 @@ export async function promoteTakeoffItem(
       spec: item.customSpecification,
     }),
     trackInventory: true,
-    active: true,
     status: "active",
     createdAt: now,
     updatedAt: now,

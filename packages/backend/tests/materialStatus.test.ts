@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
-import { materialStatusOf } from "../convex/model/procurement/materialStatus";
+import { materialStatusOf } from "../convex/model/procurement/materialRecord";
 import { setup, withUser } from "./helpers";
 
 async function seed() {

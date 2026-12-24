@@ -1,3 +1,4 @@
+import { inventoryRequestDisplayStatus } from "@rlpapp/shared/estoque/requests";
 import { canonicalBrazilianPhone } from "@rlpapp/shared/whatsapp/phone";
 import { normalizeText } from "../kernel/text";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -18,6 +19,7 @@ import type {
   projectOptionValidator,
 } from "./validators";
 import type { Infer } from "convex/values";
+import { loadRequestProgress } from "../inventory/requestRecord";
 
 type ConversationContext = Infer<typeof conversationContextValidator>;
 type ProjectOption = Infer<typeof projectOptionValidator>;
@@ -186,13 +188,20 @@ async function projectHistory(
         receivedAt: quote.receivedAt,
         reference: quote.reference ?? null,
       })) ?? null,
-    requests:
-      requests?.map((request) => ({
-        _id: request._id,
-        status: request.status,
-        createdAt: request.createdAt,
-        notes: request.notes ?? null,
-      })) ?? null,
+    requests: requests
+      ? await Promise.all(
+          requests.map(async (request) => ({
+            _id: request._id,
+            status: request.status,
+            displayStatus: inventoryRequestDisplayStatus({
+              status: request.status,
+              items: await loadRequestProgress(ctx, request),
+            }),
+            createdAt: request.createdAt,
+            notes: request.notes ?? null,
+          }))
+        )
+      : null,
     contractTotalCents:
       contracts?.reduce((sum, contract) => sum + contract.valueCents, 0) ?? null,
     // Mesma regra do "Pago" da tela de medições.

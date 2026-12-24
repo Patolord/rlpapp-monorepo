@@ -198,6 +198,8 @@ export const inventoryTables = {
     // Transferência que completou o pedido. As parciais ficam só em
     // `inventoryDocuments.fulfillsRequestId`.
     fulfilledByDocumentId: v.optional(v.id("inventoryDocuments")),
+    // Encerrado com o que já tinha saído: o restante não vai mais ser enviado.
+    closedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

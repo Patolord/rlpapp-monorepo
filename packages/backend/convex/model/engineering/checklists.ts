@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { patchSlotDetails } from "./equipmentSlots";
 
 /**
  * Checklists de instalação: modelos (`checklistTemplates`, por obra ou
@@ -119,7 +120,7 @@ export async function applyChecklistTemplate(
       order: order++,
     });
   }
-  await ctx.db.patch("projectEquipment", args.equipmentId, {
+  await patchSlotDetails(ctx, args.equipmentId, {
     checklistTemplateId: args.templateId,
   });
   return template.items.length;

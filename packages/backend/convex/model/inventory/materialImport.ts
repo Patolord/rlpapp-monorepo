@@ -25,6 +25,7 @@ import {
 } from "../procurement/materialIdentity";
 import type { bulkMaterialItemValidator } from "../procurement/materialValidators";
 import { ruleViolation } from "../../lib/domainErrors";
+import { materialRecords } from "../procurement/materialRecord";
 
 export type BulkMaterialItemInput = Infer<typeof bulkMaterialItemValidator>;
 
@@ -141,7 +142,7 @@ export async function bulkCreateMaterials(
       result.skipped++;
     } else {
       const sku = await allocateNextSku(ctx);
-      materialId = await ctx.db.insert("materials", {
+      materialId = await materialRecords.insert(ctx, {
         name: family.name,
         familyId: family._id,
         variantLabel,
@@ -162,7 +163,6 @@ export async function bulkCreateMaterials(
           spec: item.spec?.trim() || undefined,
         }),
         trackInventory: true,
-        active: true,
         status: "active",
         createdAt: now,
         updatedAt: now,

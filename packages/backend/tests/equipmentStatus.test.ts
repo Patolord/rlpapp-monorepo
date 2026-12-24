@@ -138,4 +138,35 @@ describe("status do equipamento: vaga da obra e equipamento real", () => {
     expect(item.installationDate).toBeUndefined();
     expect(item.testDate).toBeUndefined();
   });
+
+  test("editar o equipamento real leva o status à vaga", async () => {
+    const { admin, ids, read, link } = await seed();
+    await link();
+    await admin.mutation(api.equipment.update, { id: ids.equipmentId, status: "error" });
+    const { planned, real } = await read();
+    expect([planned, real]).toEqual(["error", "error"]);
+  });
+
+  test("vincular pelo equipamento real grava os dois lados do vínculo", async () => {
+    const { t, admin, ids, read } = await seed("warning");
+    await admin.mutation(api.equipment.update, {
+      id: ids.equipmentId,
+      projectEquipmentId: ids.itemId,
+    });
+    const { planned, real, item } = await read();
+    expect([planned, real]).toEqual(["warning", "warning"]);
+    expect(item.linkedEquipmentId).toBe(ids.equipmentId);
+
+    const other = await t.run((ctx) =>
+      ctx.db.insert("equipment", { status: "installing", createdAt: Date.now() })
+    );
+    await expect(
+      admin.mutation(api.equipment.update, { id: other, projectEquipmentId: ids.itemId })
+    ).rejects.toThrow("já tem um equipamento vinculado");
+
+    // Apagar o ambiente solta o equipamento, sem deixar vínculo pendurado.
+    await admin.mutation(api.environments.remove, { environmentId: ids.environmentId });
+    const equipment = await t.run((ctx) => ctx.db.get("equipment", ids.equipmentId));
+    expect(equipment?.projectEquipmentId).toBeUndefined();
+  });
 });

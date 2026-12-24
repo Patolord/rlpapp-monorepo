@@ -210,7 +210,7 @@ call mutation '{
 `basis` é `percentual` (com `percent`), `valor_fixo` (com `amountCents`) ou
 `progresso_equipamentos`. Quando o dinheiro entra, registre o recebimento. A
 medição precisa estar aprovada; o recebimento a marca como `paga` e por isso exige a permissão de
-aprovar medições (numa medição em rascunho, ou na criação, ele é recusado):
+aprovar medições. Numa já paga, basta a de editar medições. (Numa medição em rascunho, ou na criação, o recebimento é recusado):
 
 ```bash
 call mutation '{
@@ -220,8 +220,8 @@ call mutation '{
 ```
 
 O status (`rascunho` → `aprovada` → `paga`) anda um passo por vez com
-`medicoes:setMedicaoStatus`, que exige a permissão de aprovar medições. A data do status "paga"
-é a da chamada; a data real do recebimento é `receivedAt`. Voltar de `paga` para `aprovada` apaga o
+`medicoes:setMedicaoStatus`, que exige a permissão de aprovar medições. A data do pagamento
+é a da chamada, ou a do recebimento (`receivedAt`) quando é ele que marca a medição como paga. Voltar de `paga` para `aprovada` apaga o
 recebimento registrado.
 
 ### Ordem de compra (OC)
@@ -232,7 +232,9 @@ não arquivada. Sem `status`, vale o que os dados provam (NF → `invoiced`, ent
 `delivered`, autorização → `authorized`, senão `awaiting_authorization`). Em `create` e `update` os
 dados precisam provar também os passos do meio: uma NF só fatura a OC autorizada e entregue
 (`authorizedAt`, `deliveredAt`). A carga (`upsert`, `bulkUpsert`) de OC emitida antes de 01/01/2027
-não exige isso. OC faturada não é cancelada: volte-a antes para entregue com `setStatus`.
+não exige isso. Informar `status` `authorized` ou `delivered` sem a data registra agora. São recusados um
+`status` anterior ao que os dados provam e apagar (`null`) a data ou a NF de um passo já dado: volte
+antes com `setStatus`. OC faturada não é cancelada: volte-a antes para entregue com `setStatus`.
 
 ```bash
 call mutation '{

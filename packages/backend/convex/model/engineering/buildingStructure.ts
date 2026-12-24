@@ -3,6 +3,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { deleteSystemsIfOrphaned } from "./systems";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { deleteSlot, insertSlot } from "./equipmentSlots";
 
 // Estrutura física da obra: torres e ambientes (andares em `floors.ts`).
 // Exclusões em cascata, duplicação de torre e validação da matriz de
@@ -127,12 +128,7 @@ async function cascadeDeleteTower(
         .collect();
       for (const item of items) {
         if (item.systemId) affectedSystemIds.add(item.systemId);
-        if (item.linkedEquipmentId) {
-          await ctx.db.patch("equipment", item.linkedEquipmentId, {
-            projectEquipmentId: undefined,
-          });
-        }
-        await ctx.db.delete("projectEquipment", item._id);
+        await deleteSlot(ctx, item);
       }
       await ctx.db.delete("environments", env._id);
     }
@@ -224,7 +220,7 @@ export async function copyTowerTree(
 
       for (const item of items) {
         // Equipamentos duplicados começam como planejados (sem vínculo de QR).
-        await ctx.db.insert("projectEquipment", {
+        await insertSlot(ctx, {
           projectId: item.projectId,
           unitId: item.unitId,
           environmentId: newEnvId,
@@ -454,12 +450,7 @@ export async function removeEnvironment(
   const affectedSystemIds = new Set<Id<"systems">>();
   for (const item of items) {
     if (item.systemId) affectedSystemIds.add(item.systemId);
-    if (item.linkedEquipmentId) {
-      await ctx.db.patch("equipment", item.linkedEquipmentId, {
-        projectEquipmentId: undefined,
-      });
-    }
-    await ctx.db.delete("projectEquipment", item._id);
+    await deleteSlot(ctx, item);
   }
   await ctx.db.delete("environments", environmentId);
   // Cascata: sistemas que ficaram sem equipamentos são removidos também.

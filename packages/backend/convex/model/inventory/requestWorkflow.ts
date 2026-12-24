@@ -14,7 +14,13 @@ import {
   consumeRemainingOnObra,
   requireAssignedProject,
 } from "./requests";
-import { loadRequestItems, loadRequestProgress } from "./requestShipments";
+import {
+  decideRequest,
+  insertRequest,
+  loadRequestItems,
+  loadRequestProgress,
+  settleRequest,
+} from "./requestRecord";
 import { forbidden } from "../../lib/accessErrors";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { normalizeText } from "../kernel/text";
@@ -249,9 +255,8 @@ export async function createInventoryRequest(
 
   const now = Date.now();
   const notes = input.notes?.trim();
-  const requestId = await ctx.db.insert("inventoryRequests", {
+  const requestId = await insertRequest(ctx, {
     projectId: input.projectId,
-    status: "pending",
     requestedByUserId: user._id,
     notes: notes || undefined,
     createdAt: now,
@@ -315,10 +320,7 @@ export async function cancelInventoryRequest(
   if (request.status !== "pending") {
     throw ruleViolation("Somente pedidos pendentes podem ser cancelados");
   }
-  await ctx.db.patch("inventoryRequests", requestId, {
-    status: "cancelled",
-    updatedAt: Date.now(),
-  });
+  await decideRequest(ctx, request, "cancelled");
   await logAudit(ctx, user, {
     action: "cancel",
     tableName: "inventoryRequests",
@@ -345,10 +347,7 @@ export async function closePartiallySentRequest(
   ) {
     throw ruleViolation("Só dá para encerrar um pedido aprovado que já saiu em parte");
   }
-  await ctx.db.patch("inventoryRequests", requestId, {
-    status: "fulfilled",
-    updatedAt: Date.now(),
-  });
+  await settleRequest(ctx, request, { closed: true });
   await logAudit(ctx, user, {
     action: "close",
     tableName: "inventoryRequests",
@@ -379,14 +378,10 @@ export async function reviewInventoryRequest(
     throw ruleViolation("Este pedido não está pendente");
   }
 
-  const now = Date.now();
-  const status = input.decision === "approve" ? "approved" : "rejected";
-  await ctx.db.patch("inventoryRequests", input.requestId, {
-    status,
+  await decideRequest(ctx, request, input.decision === "approve" ? "approved" : "rejected", {
     reviewedByUserId: user._id,
-    reviewedAt: now,
+    reviewedAt: Date.now(),
     reviewNotes: reason,
-    updatedAt: now,
   });
   await logAudit(ctx, user, {
     action: input.decision,

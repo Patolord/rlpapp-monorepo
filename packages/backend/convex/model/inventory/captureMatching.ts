@@ -1,4 +1,4 @@
-import { materialStatusOf } from "../procurement/materialStatus";
+import { materialStatusOf } from "../procurement/materialRecord";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import {

@@ -5,7 +5,7 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
-import { materialStatusOf } from "./materialStatus";
+import { materialStatusOf } from "./materialRecord";
 import {
   isComparableUnit,
   materialEventsBetween,

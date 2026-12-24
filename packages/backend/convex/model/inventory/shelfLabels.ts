@@ -1,7 +1,7 @@
 import type { PaginationOptions } from "convex/server";
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { materialStatusOf } from "../procurement/materialStatus";
+import { materialStatusOf } from "../procurement/materialRecord";
 import { findInventoryLocation } from "./locations";
 import { canViewCentralInventory } from "./stockPolicy";
 import { ruleViolation } from "../../lib/domainErrors";

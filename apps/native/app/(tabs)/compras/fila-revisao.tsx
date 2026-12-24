@@ -74,7 +74,7 @@ export default function FilaRevisaoScreen() {
         title="Revisar preço"
         subtitle={reviewing?.rawDescription ?? reviewing?.materialName ?? undefined}
         maxHeight={0.8}
-        footer={<AppButton label="Confirmar revisão" loading={busyId === reviewing?._id} onPress={() => reviewing && void setStatus(reviewing, "reviewed", { materialId: material?.materialId, supplierId: (supplierId as Id<"suppliers"> | null) ?? undefined, unit: unit.trim() || undefined })} />}
+        footer={<AppButton label="Confirmar revisão" loading={busyId === reviewing?._id} onPress={() => reviewing && void setStatus(reviewing, "reviewed", { materialId: material?.materialId, supplierId: (supplierId as Id<"suppliers"> | null) ?? undefined, unit: unit.trim() === (reviewing.unit ?? "") ? undefined : unit.trim() || undefined })} />}
       >
         <Text style={[type.bodySm, { color: colors.textSecondary }]}>
           Preço revisado precisa de material, fornecedor e unidade. Campos vazios mantêm o que já estava no preço.

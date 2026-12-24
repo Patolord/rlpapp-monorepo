@@ -42,7 +42,12 @@ import {
   resolvePurchaseOrderProject,
 } from "./purchaseOrderRules";
 import { releasePurchaseOrderPdf } from "./purchaseOrderPdf";
-import { resolveStatus } from "./purchaseOrderStatus";
+import {
+  datesOfStep,
+  insertPurchaseOrderRow,
+  resolveStatus,
+  rewritePurchaseOrder,
+} from "./purchaseOrderStatus";
 
 /**
  * Ordens de compra (OCs): emitir no app, carregar da planilha de compras
@@ -249,13 +254,15 @@ async function preparePurchaseOrder(
     cleanText(value, "O número da nota fiscal", 60)
   );
   const statusWarnings: string[] = [];
+  const historicalLoad = options.load && isHistoricalPurchaseOrder(existing, { issuedAt });
+  const proof = { invoiceNumber, deliveredAt, authorizedAt };
   const status = resolveStatus(
     input.status,
     existing,
-    { invoiceNumber, deliveredAt, authorizedAt },
+    proof,
     {
       number: parsed.number,
-      historicalLoad: options.load && isHistoricalPurchaseOrder(existing, { issuedAt }),
+      historicalLoad,
       warnings: statusWarnings,
     }
   );
@@ -337,12 +344,13 @@ async function preparePurchaseOrder(
     billedToCustomerId,
     deliveryLocation: pick(input.deliveryLocation, existing?.deliveryLocation, same),
     issuedAt,
-    authorizedAt,
+    ...(historicalLoad
+      ? { authorizedAt, deliveredAt }
+      : datesOfStep(status, existing?.status, proof, now)),
     authorizedBy: pick(input.authorizedBy, existing?.authorizedBy, (value) =>
       cleanText(value, "Quem autorizou", 120)
     ),
     expectedDeliveryAt,
-    deliveredAt,
     receivedBy: pick(input.receivedBy, existing?.receivedBy, (value) =>
       cleanText(value, "Quem recebeu", 120)
     ),
@@ -379,7 +387,7 @@ async function insertPurchaseOrder(
   values: PurchaseOrderValues,
   now: number
 ): Promise<Id<"purchaseOrders">> {
-  const purchaseOrderId = await ctx.db.insert("purchaseOrders", {
+  const purchaseOrderId = await insertPurchaseOrderRow(ctx, {
     ...values,
     createdAt: now,
     createdByUserId: user._id,
@@ -404,7 +412,7 @@ async function patchPurchaseOrder(
 ): Promise<boolean> {
   const fields = changedFields(existing, values);
   if (fields.length === 0) return false;
-  await ctx.db.patch("purchaseOrders", existing._id, {
+  await rewritePurchaseOrder(ctx, existing._id, {
     ...values,
     updatedAt: now,
     updatedByUserId: user._id,

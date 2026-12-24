@@ -2,14 +2,8 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
-import {
-  changeEquipmentStatus,
-  installationDatesFor,
-  writeEquipmentStatus,
-  type EquipmentStatus,
-} from "./equipmentStatus";
+import { insertSlot, linkSlot, patchSlotDetails, setSlotStatus, unlinkSlot } from "./equipmentSlots";
 import { getBatchDestination } from "./qrBatches";
-import { syncQrProjectId } from "./qrProjectLinks";
 import { equipKindValidator } from "../../schema/engineering";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
@@ -69,36 +63,29 @@ export async function recordFieldAction(
   if (!item) throw notFound("Equipamento não encontrado");
 
   const now = Date.now();
-  const previousStatus = item.status;
-  const patch: Partial<Doc<"projectEquipment">> = {};
-  let newStatus: EquipmentStatus;
-
-  if (args.action === "install") {
-    newStatus = "installing";
-    patch.installationDate = item.installationDate ?? now;
-    patch.installedAt = item.installedAt ?? now;
-  } else if (args.action === "test") {
-    newStatus = "warning";
-    patch.testDate = item.testDate ?? now;
-  } else {
-    // As datas de instalação que faltarem saem do próprio status.
-    newStatus = "operational";
+  const event = { notes: args.notes?.trim() || undefined, location: args.location };
+  switch (args.action) {
+    case "install":
+      await setSlotStatus(ctx, user, item, "installing", {
+        ...event,
+        name: "installed",
+        dates: {
+          installationDate: item.installationDate ?? now,
+          installedAt: item.installedAt ?? now,
+        },
+      });
+      break;
+    case "test":
+      await setSlotStatus(ctx, user, item, "warning", {
+        ...event,
+        name: "tested",
+        dates: { testDate: item.testDate ?? now },
+      });
+      break;
+    case "finalize":
+      await setSlotStatus(ctx, user, item, "operational", { ...event, name: "finalized" });
+      break;
   }
-
-  await writeEquipmentStatus(ctx, item, newStatus, patch);
-  await logEquipmentHistory(ctx, user, {
-    equipmentId: args.itemId,
-    action:
-      args.action === "install"
-        ? "installed"
-        : args.action === "test"
-          ? "tested"
-          : "finalized",
-    previousValue: previousStatus,
-    newValue: newStatus,
-    notes: args.notes?.trim() || undefined,
-    location: args.location,
-  });
 }
 
 // Anexa fotos/vídeos a um equipamento planejado (upload feito via Convex storage).
@@ -110,7 +97,7 @@ export async function addPlannedEquipmentMedia(
   const item = await ctx.db.get("projectEquipment", args.itemId);
   if (!item) throw notFound("Equipamento não encontrado");
 
-  const patch: Record<string, unknown> = {};
+  const patch: Parameters<typeof patchSlotDetails>[2] = {};
   if (args.photoIds && args.photoIds.length > 0) {
     patch.photoIds = [...(item.photoIds ?? []), ...args.photoIds];
   }
@@ -119,7 +106,7 @@ export async function addPlannedEquipmentMedia(
   }
   if (Object.keys(patch).length === 0) return;
 
-  await ctx.db.patch("projectEquipment", args.itemId, patch);
+  await patchSlotDetails(ctx, args.itemId, patch);
   await logEquipmentHistory(ctx, user, {
     equipmentId: args.itemId,
     action: "media_added",
@@ -137,47 +124,18 @@ export async function linkEquipmentToPlannedItem(
   user: Doc<"users">,
   args: LinkEquipmentToPlannedItemInput
 ): Promise<void> {
-  const item = await ctx.db.get("projectEquipment", args.itemId);
-  if (!item) throw notFound("Equipamento planejado não encontrado");
-
   const equipment = await ctx.db.get("equipment", args.equipmentId);
   if (!equipment) throw notFound("Equipamento não encontrado");
-  if (
-    equipment.projectEquipmentId &&
-    equipment.projectEquipmentId !== args.itemId
-  ) {
-    throw ruleViolation("Este equipamento já está vinculado a outro item");
-  }
-
-  // Desvincula o equipamento anterior, se houver.
-  if (item.linkedEquipmentId && item.linkedEquipmentId !== args.equipmentId) {
-    await ctx.db.patch("equipment", item.linkedEquipmentId, {
-      projectEquipmentId: undefined,
-    });
-    await syncQrProjectId(ctx, item.linkedEquipmentId, undefined);
-  }
-
-  const hasProblem =
-    equipment.status === "warning" || equipment.status === "error";
-  await ctx.db.patch("projectEquipment", args.itemId, {
-    linkedEquipmentId: args.equipmentId,
-  });
-  await ctx.db.patch("equipment", args.equipmentId, {
-    projectEquipmentId: args.itemId,
-  });
-  await changeEquipmentStatus(
+  const hasProblem = equipment.status === "warning" || equipment.status === "error";
+  await linkSlot(
     ctx,
     user,
-    { ...item, linkedEquipmentId: args.equipmentId },
+    args.itemId,
+    args.equipmentId,
     hasProblem ? equipment.status : "operational"
   );
-  await syncQrProjectId(ctx, args.equipmentId, item.projectId);
 }
 
-/**
- * Solta o equipamento real da vaga, que volta a "instalando" sem as datas do
- * equipamento que saiu. O real continua com o status que tinha.
- */
 export async function unlinkEquipmentFromPlannedItem(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -185,24 +143,7 @@ export async function unlinkEquipmentFromPlannedItem(
 ): Promise<void> {
   const item = await ctx.db.get("projectEquipment", itemId);
   if (!item) throw notFound("Equipamento planejado não encontrado");
-  if (item.linkedEquipmentId) {
-    await ctx.db.patch("equipment", item.linkedEquipmentId, {
-      projectEquipmentId: undefined,
-    });
-    await syncQrProjectId(ctx, item.linkedEquipmentId, undefined);
-  }
-  await ctx.db.patch("projectEquipment", itemId, {
-    linkedEquipmentId: undefined,
-    installedAt: undefined,
-    installationDate: undefined,
-    testDate: undefined,
-  });
-  await changeEquipmentStatus(
-    ctx,
-    user,
-    { ...item, linkedEquipmentId: undefined },
-    "installing"
-  );
+  await unlinkSlot(ctx, user, item);
 }
 
 // Cria um item planejado diretamente a partir de um equipamento já cadastrado
@@ -276,7 +217,7 @@ export async function createPlannedItemFromRegisteredEquipment(
     }
   }
 
-  const itemId = await ctx.db.insert("projectEquipment", {
+  const itemId = await insertSlot(ctx, {
     projectId: env.projectId,
     environmentId: args.environmentId,
     towerId: env.towerId,
@@ -288,13 +229,8 @@ export async function createPlannedItemFromRegisteredEquipment(
     modelo: args.modelo?.trim() ?? "",
     capacidade: args.capacidade?.trim() ?? "",
     status: equipment.status,
-    ...installationDatesFor(equipment.status),
-    linkedEquipmentId: equipment._id,
   });
-  await ctx.db.patch("equipment", equipment._id, {
-    projectEquipmentId: itemId,
-  });
-  await syncQrProjectId(ctx, equipment._id, env.projectId);
+  await linkSlot(ctx, user, itemId, equipment._id);
 
   await logEquipmentHistory(ctx, user, {
     equipmentId: itemId,
@@ -393,12 +329,6 @@ export async function claimPendingSlot(
 
   const equipment = await ctx.db.get("equipment", args.equipmentId);
   if (!equipment) throw notFound("Equipamento não encontrado");
-  if (
-    equipment.projectEquipmentId &&
-    equipment.projectEquipmentId !== args.itemId
-  ) {
-    throw ruleViolation("Este equipamento já está vinculado a outra vaga");
-  }
 
   // Se a etiqueta veio de um lote com obra de destino, valida contra a obra.
   const qrCode = await ctx.db
@@ -415,19 +345,7 @@ export async function claimPendingSlot(
     }
   }
 
-  await ctx.db.patch("projectEquipment", args.itemId, {
-    linkedEquipmentId: args.equipmentId,
-  });
-  await ctx.db.patch("equipment", args.equipmentId, {
-    projectEquipmentId: args.itemId,
-  });
-  await changeEquipmentStatus(
-    ctx,
-    user,
-    { ...item, linkedEquipmentId: args.equipmentId },
-    equipment.status
-  );
-  await syncQrProjectId(ctx, args.equipmentId, item.projectId);
+  await linkSlot(ctx, user, args.itemId, args.equipmentId);
 
   await logEquipmentHistory(ctx, user, {
     equipmentId: args.itemId,
