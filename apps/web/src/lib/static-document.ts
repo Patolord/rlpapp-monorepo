@@ -8,12 +8,20 @@ declare module "@tanstack/react-router" {
   }
 }
 
+type StaticCandidate = {
+  staticData: { semScripts?: boolean };
+  status: string;
+  _notFound?: boolean;
+};
+
 /**
  * Só no servidor: quem abre a página pública direto recebe HTML sem script, e
  * o React nunca a hidrata. Vindo de dentro do app, ela é uma tela como as outras.
+ * Endereço inexistente abaixo dela (`/suporte/nada`) casa com a mesma rota, mas
+ * é a página de "não encontrado" do app, com 404, CSS e scripts normais.
  */
-export function isStaticDocument(
-  matches: readonly { staticData: { semScripts?: boolean } }[]
-): boolean {
-  return typeof window === "undefined" && matches.some((match) => match.staticData.semScripts);
+export function isStaticDocument(matches: readonly StaticCandidate[]): boolean {
+  if (typeof window !== "undefined") return false;
+  if (matches.some((match) => match._notFound || match.status === "notFound")) return false;
+  return matches.some((match) => match.staticData.semScripts === true);
 }

@@ -59,6 +59,16 @@ describe("resolveClientAuth", () => {
     expect(fetchAuth).toHaveBeenCalledOnce();
   });
 
+  test("resposta atrasada do servidor não desfaz a troca de conta", async () => {
+    let answer = (_auth: AuthSnapshot) => {};
+    const slow = () => new Promise<AuthSnapshot>((resolve) => (answer = resolve));
+    const late = mod.resolveClientAuth(undefined, slow);
+    await mod.resolveClientAuth(signedIn(BIA), offline());
+    answer({ userId: ANA, unavailable: false });
+    expect((await late).userId).toBe(BIA);
+    expect(store.get("rlp-last-user-id")).toBe(BIA);
+  });
+
   test("sessão pendente conta como fora da conta, como no servidor", async () => {
     const pending = { ...signedIn(ANA), session: { status: "pending" } };
     expect((await mod.resolveClientAuth(pending, offline())).userId).toBeNull();

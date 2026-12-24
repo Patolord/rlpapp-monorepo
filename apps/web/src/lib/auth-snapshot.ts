@@ -33,6 +33,8 @@ export function readClerkSession(clerk: LoadedClerk | undefined): AuthSnapshot |
 }
 
 let lastKnownAuth: AuthSnapshot | null = null;
+/** Quantas vezes a sessão já foi lida do Clerk do navegador. */
+let clerkReads = 0;
 
 /**
  * Guarda a última sessão conhecida para a navegação continuar funcionando
@@ -62,12 +64,18 @@ export async function resolveClientAuth(
   fetchAuth: () => Promise<AuthSnapshot>
 ): Promise<AuthSnapshot> {
   let auth = readClerkSession(clerk);
-  if (!auth) {
+  if (auth) {
+    clerkReads += 1;
+  } else {
+    const readsBefore = clerkReads;
     try {
       auth = await fetchAuth();
     } catch {
       return recallAuth();
     }
+    // O Clerk do navegador respondeu enquanto o servidor pensava: a conta dele é
+    // a mais nova, e esta resposta não pode passar por cima dela.
+    if (clerkReads !== readsBefore) return recallAuth();
   }
   rememberAuth(auth);
   return auth.unavailable ? recallAuth() : auth;
