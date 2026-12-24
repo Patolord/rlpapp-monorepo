@@ -30,10 +30,6 @@ export default [
               message:
                 "Use useToast para ação concluída, Banner para a situação da tela e ConfirmDialog para o que não tem volta (@/components/ui).",
             },
-            {
-              name: "@rlpapp/ui/native",
-              message: "O app usa @/components/ui e @/lib/theme.",
-            },
           ],
         },
       ],

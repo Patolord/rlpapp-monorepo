@@ -20,7 +20,6 @@
   "apps/takeoff/src/lib/xlsxBudgetWriter.ts": 850,
   "apps/takeoff/src/store/items.ts": 700,
   "apps/web/src/components/compras/material-detail-sheet.tsx": 650,
-  "apps/web/src/components/ui/sidebar.tsx": 800,
   "packages/backend/convex/migrations.ts": 1250,
   "packages/backend/convex/model/inventory/capture.ts": 650,
   "packages/backend/convex/model/procurement/purchaseOrders.ts": 700,
