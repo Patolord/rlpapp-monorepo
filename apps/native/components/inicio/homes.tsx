@@ -22,6 +22,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, Banner, EmptyState, LoadingState, MetricStrip, SectionTitle, Surface, screenStyles } from "@/components/ui";
 import { toBrtDateKey } from "@/lib/brt-date";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { PROFILE_LABEL, type CurrentUser, type Profile } from "@/lib/profile";
 import { opensScreen, otherAreas } from "@/lib/screen-access";
 import { colors, status, type } from "@/lib/theme";
@@ -122,12 +123,12 @@ export function EngineeringHome({ user, right }: { user: User; right?: React.Rea
   const readsProjects = can(user, "obras.read");
   const approvals = useQuery(api.inventory.listPendingApprovals, readsStock ? {} : "skip");
   const requests = useQuery(api.inventoryRequests.countOfficeRequests, readsStock ? { status: "pending" } : "skip");
-  const equipment = useQuery(api.equipment.list, readsProjects ? {} : "skip");
+  const equipment = useQuery(api.equipment.counts, readsProjects ? {} : "skip");
   const batches = useQuery(api.qrCodes.listBatchesWithoutProject, readsProjects ? {} : "skip");
-  const projects = useQuery(api.projects.list, readsProjects ? {} : "skip");
+  const projects = usePackedQuery(api.projects.list, readsProjects ? {} : "skip");
 
-  const errors = equipment?.filter((e) => e.status === "error").length ?? 0;
-  const warnings = equipment?.filter((e) => e.status === "warning").length ?? 0;
+  const errors = equipment?.error ?? 0;
+  const warnings = equipment?.warning ?? 0;
   const mine = projects?.filter((p) => p.responsibleId === user._id && !p.archivedAt) ?? [];
 
   return (
@@ -316,7 +317,7 @@ export function HrHome({ user, right }: { user: User; right?: React.ReactNode })
   const [today] = useState(() => toBrtDateKey(Date.now()));
   const readsClock = can(user, "rh.ponto.read");
   const readsPayroll = can(user, "rh.folha.read");
-  const live = useQuery(api.timeClock.getLiveStatus, readsClock ? { date: today } : "skip");
+  const live = useQuery(api.timeClock.getLiveSummary, readsClock ? { date: today } : "skip");
   const runs = useQuery(api.payroll.listRuns, readsPayroll ? { year: new Date().getFullYear() } : "skip");
   const latest = runs ? [...runs].sort((a, b) => b.year - a.year || b.paymentMonth - a.paymentMonth)[0] : undefined;
 
@@ -331,9 +332,9 @@ export function HrHome({ user, right }: { user: User; right?: React.ReactNode })
             <MetricStrip
               onPress={() => router.push("/(tabs)/rh/ponto" as Href)}
               items={[
-                { label: "Na obra", value: live.summary.onSite, hint: `de ${live.summary.total} pessoas` },
-                { label: "Almoço", value: live.summary.lunch },
-                { label: "Ausentes", value: live.summary.absent, hint: live.summary.outsideFence ? `${live.summary.outsideFence} fora da cerca` : null },
+                { label: "Na obra", value: live.onSite, hint: `de ${live.total} pessoas` },
+                { label: "Almoço", value: live.lunch },
+                { label: "Ausentes", value: live.absent, hint: live.outsideFence ? `${live.outsideFence} fora da cerca` : null },
               ]}
             />
           )}

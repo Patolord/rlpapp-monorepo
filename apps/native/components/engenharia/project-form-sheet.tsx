@@ -9,6 +9,7 @@ import { View } from "react-native";
 
 import { AppButton, Banner, ChoiceGroup, Field, PickerField, Sheet, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { maskDateInput, parseDateInput, toDateInput } from "@/lib/format";
 import { space } from "@/lib/theme";
 
@@ -34,7 +35,7 @@ export function ProjectFormSheet({ open, onClose, project }: { open: boolean; on
   const router = useRouter();
   const toast = useToast();
   const isEdit = Boolean(project);
-  const customers = useQuery(api.customers.list, open ? { activeOnly: true } : "skip");
+  const customers = usePackedQuery(api.customers.listOptions, open ? {} : "skip");
   const contracts = useQuery(api.contracts.listUnassignedOptions, open && !isEdit ? {} : "skip");
   // Só quem gerencia obras pode listar pessoas; o responsável é um engenheiro.
   const me = useQuery(api.users.getCurrentUser);

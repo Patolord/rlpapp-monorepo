@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { useQuery } from "convex/react";
 import { Plus, ScanLine, X, Zap } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import type { ProjectHierarchy } from "@/components/engenharia/building-panel/hierarchy";
 import { AddMode } from "@/components/engenharia/building-panel/quick-add-add-mode";
 import {
@@ -42,7 +42,7 @@ export function QuickAddPanel({
   onClearSelection: () => void;
   onClose: () => void;
 }) {
-  const hierarchy = useQuery(api.projects.getHierarchy, {
+  const hierarchy = usePackedQuery(api.projects.getHierarchy, {
     projectId,
   }) as ProjectHierarchy | null | undefined;
 

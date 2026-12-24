@@ -1,17 +1,17 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatCurrency } from "@rlpapp/shared";
-import { useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
 import { Ruler } from "lucide-react-native";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { EmptyState, LoadingState, Pill, ScreenHeader, StatTile, Surface, screenStyles } from "@/components/ui";
 import { colors, radius, space, type } from "@/lib/theme";
+import { usePackedQuery } from "@/lib/use-packed-query";
 
 /** Visão global das medições por obra; toque abre as medições da obra. */
 export default function MedicoesOverviewScreen() {
   const router = useRouter();
-  const overview = useQuery(api.medicoes.getOverview);
+  const overview = usePackedQuery(api.medicoes.getOverview, {});
 
   const totals = (overview ?? []).reduce(
     (acc, p) => {

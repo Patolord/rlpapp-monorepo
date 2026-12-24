@@ -9,6 +9,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { AppButton, Field, IconButton, PickerField, SegmentedField, Sheet, Surface, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { maskDateInput, parseCurrencyInput, parseDateInput, toCurrencyInput, toDateInput } from "@/lib/format";
 import { colors, space, type } from "@/lib/theme";
 
@@ -54,9 +55,9 @@ export function ContractFormSheet({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const projects = useQuery(api.projects.list, open ? {} : "skip");
-  const customers = useQuery(api.customers.list, open && direction === "client_sale" ? { activeOnly: true } : "skip");
-  const contractors = useQuery(api.contractors.list, open && direction === "contractor_hire" ? { activeOnly: true } : "skip");
+  const projects = usePackedQuery(api.projects.listOptions, open ? {} : "skip");
+  const customers = usePackedQuery(api.customers.listOptions, open && direction === "client_sale" ? {} : "skip");
+  const contractors = usePackedQuery(api.contractors.list, open && direction === "contractor_hire" ? { activeOnly: true } : "skip");
   const baseOptions = useQuery(
     api.contracts.listBaseOptions,
     open && kind === "addendum"

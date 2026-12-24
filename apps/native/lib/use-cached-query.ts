@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { openPackedValue } from "@rlpapp/shared/packedValue";
 import { useQuery, type OptionalRestArgsOrSkip } from "convex/react";
 import type { FunctionReference, FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
@@ -26,7 +27,7 @@ export function useCachedQuery<Query extends FunctionReference<"query">>(
   /** Quando a cópia do aparelho foi salva (para "dados de 14:05"); null se não se sabe. */
   cachedAt: number | null;
 } {
-  const live = useQuery(query, ...args);
+  const live = openPackedValue(useQuery(query, ...args));
   const [cached, setCached] = useState<{ key: string; value: FunctionReturnType<Query>; at: number | null } | undefined>(undefined);
   // Chave cuja leitura local já terminou (com ou sem cópia).
   const [checkedKey, setCheckedKey] = useState<string | null>(null);

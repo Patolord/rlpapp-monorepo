@@ -1,10 +1,10 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { useQuery } from "convex/react";
 import { Search, X } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Input } from "@/components/ui/input";
 
 export type PickedCustomer = { _id: Id<"customers">; name: string; address?: string };
@@ -23,9 +23,9 @@ export function CustomerPicker({
 }) {
   const [search, setSearch] = useState("");
   const term = search.trim();
-  const customers = useQuery(
+  const customers = usePackedQuery(
     api.customers.list,
-    value === null && term !== "" ? { search: term, activeOnly: true } : "skip"
+    value === null && term !== "" ? { search: term, activeOnly: true, limit: MAX_RESULTS } : "skip"
   );
 
   if (value) {
@@ -66,7 +66,7 @@ export function CustomerPicker({
         </p>
       ) : (
         <ul className="overflow-hidden rounded-md border bg-card">
-          {customers.slice(0, MAX_RESULTS).map((customer) => (
+          {customers.map((customer) => (
             <li key={customer._id} className="border-b last:border-b-0">
               <button
                 type="button"

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { accessRoles } from "./schema/identity";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import {
   adminMutation,
   adminQuery,
@@ -109,10 +110,11 @@ export const list = adminQuery({
     onlyActive: v.optional(v.boolean()),
     /** Só quem tem este acesso (ex.: técnicos de campo). */
     role: v.optional(accessRoles),
+    ...packedArg,
   },
-  returns: v.array(userValidator),
-  handler: async (ctx, args) => {
-    return await listUsers(ctx, args);
+  returns: packable(v.array(userValidator)),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await listUsers(ctx, args));
   },
 });
 

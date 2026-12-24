@@ -19,6 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { getErrorMessage } from "@/lib/errors";
 
 import { formatTaxId } from "@rlpapp/shared/formatters";
@@ -63,7 +64,7 @@ export function TimeClockSettingsView() {
 // ---------------------------------------------------------------------------
 
 function ClockPeopleCard({ canWrite }: { canWrite: boolean }) {
-  const people = useQuery(api.timeClock.listClockPeople, {});
+  const people = usePackedQuery(api.timeClock.listClockPeople, {});
   const setClocksIn = useMutation(api.timeClock.setClocksIn);
   const [search, setSearch] = useState("");
   const [onlyClocking, setOnlyClocking] = useState(false);

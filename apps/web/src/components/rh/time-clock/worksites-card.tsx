@@ -1,9 +1,9 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { useQuery } from "convex/react";
 import { MapPin, MapPinOff, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -24,7 +24,7 @@ import { GeofenceDialog, type Worksite } from "./geofence-dialog";
 // ---------------------------------------------------------------------------
 
 export function WorksitesCard({ canWrite }: { canWrite: boolean }) {
-  const worksites = useQuery(api.timeClock.listWorksites, {});
+  const worksites = usePackedQuery(api.timeClock.listWorksites, {});
   const [search, setSearch] = useState("");
   const [onlyWithFence, setOnlyWithFence] = useState(false);
   const [editing, setEditing] = useState<Worksite | null>(null);

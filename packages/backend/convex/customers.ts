@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { cadastrosLookupQuery, cadastrosMutation } from "./lib/rbac";
 import {
   addCustomerContact,
@@ -11,6 +12,7 @@ import {
   archiveCustomer,
   createCustomer,
   getCustomerWithContacts,
+  listCustomerOptions,
   listCustomers,
   restoreCustomer,
   updateCustomer,
@@ -18,6 +20,7 @@ import {
 import {
   bulkCustomerItemValidator,
   customerContactValidator,
+  customerOptionValidator,
   customerValidator,
 } from "./model/contracts/customerValidators";
 import { bulkImportResultValidator } from "./model/kernel/bulkImport";
@@ -27,11 +30,21 @@ export const list = cadastrosLookupQuery({
     search: v.optional(v.string()),
     activeOnly: v.optional(v.boolean()),
     includeArchived: v.optional(v.boolean()),
+    /** Só os primeiros (busca que mostra poucos resultados). */
+    limit: v.optional(v.number()),
+    ...packedArg,
   },
-  returns: v.array(customerValidator),
-  handler: async (ctx, args) => {
-    return await listCustomers(ctx, args);
+  returns: packable(v.array(customerValidator)),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await listCustomers(ctx, args));
   },
+});
+
+/** Clientes ativos, só com os nomes, para campos de escolha. */
+export const listOptions = cadastrosLookupQuery({
+  args: packedArg,
+  returns: packable(v.array(customerOptionValidator)),
+  handler: async (ctx, { packed }) => packedOr(packed, await listCustomerOptions(ctx)),
 });
 
 export const get = cadastrosLookupQuery({

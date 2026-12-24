@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { useQuery } from "convex/react";
 import { Building2, Loader2, Pencil, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { BuildingMatrix } from "@/components/engenharia/building-panel/building-matrix-grid";
 import { EnvironmentSheet } from "@/components/engenharia/building-panel/environment-sheet";
 import { FloorLegend } from "@/components/engenharia/building-panel/floor-grid";
@@ -80,7 +80,7 @@ export function BuildingMatrixPanel({
   onToggleEnv?: (env: HierarchyEnvironment) => void;
   onToggleFloor?: (floor: HierarchyFloor) => void;
 }) {
-  const hierarchy = useQuery(api.projects.getHierarchy, {
+  const hierarchy = usePackedQuery(api.projects.getHierarchy, {
     projectId,
   }) as ProjectHierarchy | null | undefined;
 

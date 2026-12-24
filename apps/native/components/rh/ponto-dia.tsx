@@ -1,6 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex/react";
 import { ChevronLeft, ChevronRight, Clock, MapPin } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -9,6 +8,7 @@ import { PunchPhoto } from "@/components/rh/punch-photo";
 import { PUNCH_KIND } from "@/components/rh/labels";
 import { Divider, EmptyState, IconButton, LoadingState, Pill, SectionTitle, Sheet, StatTile, Surface } from "@/components/ui";
 import { formatDateKey } from "@/lib/brt-date";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors, space, type } from "@/lib/theme";
 
 type Day = FunctionReturnType<typeof api.timeClock.getDay>;
@@ -31,7 +31,7 @@ function openMap(lat: number, lng: number, label: string) {
 export function PontoDia({ today }: { today: string }) {
   const [date, setDate] = useState(today);
   const [person, setPerson] = useState<Person | null>(null);
-  const day = useQuery(api.timeClock.getDay, { date, today });
+  const day = usePackedQuery(api.timeClock.getDay, { date, today });
 
   const punchesByPerson = useMemo(() => {
     const map = new Map<string, DayPunch[]>();

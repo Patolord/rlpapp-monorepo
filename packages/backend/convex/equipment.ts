@@ -1,7 +1,11 @@
+import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { authedMutation, authedQuery, obrasQuery, staffQuery } from "./lib/rbac";
 import {
   assignableEquipmentValidator,
+  countEquipment,
+  equipmentCountsValidator,
   equipmentDocValidator,
   listAssignableEquipment,
   updateEquipment,
@@ -51,11 +55,26 @@ export const getForEngineering = obrasQuery({
 });
 
 export const list = staffQuery({
-  args: {},
-  returns: v.array(equipmentDocValidator),
-  handler: async (ctx) => {
-    return await ctx.db.query("equipment").order("desc").collect();
+  args: packedArg,
+  returns: packable(v.array(equipmentDocValidator)),
+  handler: async (ctx, { packed }) => {
+    return packedOr(packed, await ctx.db.query("equipment").order("desc").collect());
   },
+});
+
+/** Quantos equipamentos há em cada situação (menu, telas iniciais e filtros). */
+export const counts = staffQuery({
+  args: {},
+  returns: equipmentCountsValidator,
+  handler: async (ctx) => await countEquipment(ctx),
+});
+
+/** A lista de `list`, em páginas. */
+export const listPage = staffQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(equipmentDocValidator),
+  handler: async (ctx, args) =>
+    await ctx.db.query("equipment").order("desc").paginate(args.paginationOpts),
 });
 
 export const create = authedMutation({
@@ -99,7 +118,7 @@ export const update = authedMutation({
 
 // Equipamentos que ainda não foram alocados a nenhum item de obra.
 export const listAssignable = obrasQuery({
-  args: {},
-  returns: v.array(assignableEquipmentValidator),
-  handler: async (ctx) => await listAssignableEquipment(ctx),
+  args: packedArg,
+  returns: packable(v.array(assignableEquipmentValidator)),
+  handler: async (ctx, { packed }) => packedOr(packed, await listAssignableEquipment(ctx)),
 });

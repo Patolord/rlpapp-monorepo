@@ -1,5 +1,4 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
 import { Plus, User, Users } from "lucide-react-native";
 import { useState } from "react";
@@ -9,6 +8,7 @@ import { EmployeeFormSheet } from "@/components/rh/employee-form-sheet";
 import { EMPLOYEE_STATUS, type EmployeeStatus } from "@/components/rh/labels";
 import { Banner, Chips, EmptyState, IconButton, ListRow, LoadingState, Pill, ScreenHeader, SearchField, screenStyles } from "@/components/ui";
 import { colors, space } from "@/lib/theme";
+import { usePackedQuery } from "@/lib/use-packed-query";
 
 type Filter = EmployeeStatus;
 
@@ -20,7 +20,7 @@ export default function FuncionariosScreen() {
   const [creating, setCreating] = useState(false);
 
   // "Desligados" são as fichas arquivadas (o backend já as inclui nesse filtro).
-  const visible = useQuery(api.employees.list, { search: search.trim() || undefined, status: filter });
+  const visible = usePackedQuery(api.employees.list, { search: search.trim() || undefined, status: filter });
 
   return (
     <View style={{ flex: 1 }}>

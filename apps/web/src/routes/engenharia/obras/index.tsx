@@ -1,6 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { Building2, Plus, Layers, ChevronRight } from "lucide-react";
 import { EmptyState as EmptyStateBlock } from "@rlpapp/ui/web";
 
@@ -8,6 +7,7 @@ import { AuthShell } from "@/components/auth-shell";
 import { BatchesWithoutProjectCard } from "@/components/engenharia/batches-without-project-card";
 import { ProjectFormDialog } from "@/components/engenharia/project-form-dialog";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { obraLinkSlug } from "@/lib/engenharia/obra-paths";
@@ -35,7 +35,7 @@ type ProjectSummary = {
 
 function ObrasPage() {
   const canCreate = useCan("obras.gestao");
-  const projects = useQuery(api.projects.list, {});
+  const projects = usePackedQuery(api.projects.list, {});
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">

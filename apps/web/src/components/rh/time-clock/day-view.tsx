@@ -2,7 +2,6 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import { PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex/react";
 import { MetricCard, MetricStrip } from "@rlpapp/ui/web";
 import {
   AlertTriangle,
@@ -43,6 +42,7 @@ import {
   type PunchKind,
 } from "@/lib/rh/time-clock";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { cn } from "@/lib/utils";
 
 import { PendingRequestsCard } from "./pending-requests-card";
@@ -71,7 +71,7 @@ export function TimeClockDayView({
 }) {
   const today = todayDateKey();
   const canWrite = useCan("rh.ponto.write");
-  const day = useQuery(api.timeClock.getDay, isDateKey(date) ? { date, today } : "skip");
+  const day = usePackedQuery(api.timeClock.getDay, isDateKey(date) ? { date, today } : "skip");
   const [filter, setFilter] = useState<PresenceFilter>("all");
   const [search, setSearch] = useState("");
   const [selectedPerson, setSelectedPerson] = useState<string | null>(null);

@@ -1,10 +1,10 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { Building2, ChevronRight, Loader2 } from "lucide-react";
 
 import { AuthShell } from "@/components/auth-shell";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Card, CardContent } from "@/components/ui/card";
 
 export const Route = createFileRoute("/portal/")({
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/portal/")({
 });
 
 function PortalHome() {
-  const projects = useQuery(api.portal.listMyProjects, {});
+  const projects = usePackedQuery(api.portal.listMyProjects, {});
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8">

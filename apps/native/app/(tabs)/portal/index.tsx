@@ -1,17 +1,17 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
 import { Building2, MapPin } from "lucide-react-native";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { EmptyState, LoadingState, Pill, Surface } from "@/components/ui";
 import { PROJECT_STATUS_CLIENT } from "@/lib/client-status";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors, radius, space, type } from "@/lib/theme";
 
 /** Minhas obras do cliente (ficha L1). */
 export default function PortalHomeScreen() {
   const router = useRouter();
-  const projects = useQuery(api.portal.listMyProjects);
+  const projects = usePackedQuery(api.portal.listMyProjects, {});
 
   if (projects === undefined) return <LoadingState message="Carregando suas obras…" />;
 

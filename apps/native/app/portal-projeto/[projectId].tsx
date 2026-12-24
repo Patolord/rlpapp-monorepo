@@ -10,6 +10,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Chips, EmptyState, LoadingState, MetricStrip, Pill, SectionTitle, Sheet, Surface } from "@/components/ui";
 import { CLIENT_STATUS, PROJECT_STATUS_CLIENT, clientStatusOf } from "@/lib/client-status";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { useNativeHeaderOptions } from "@/lib/native-header";
 import { colors, radius, space, type } from "@/lib/theme";
 
@@ -23,7 +24,7 @@ export default function PortalProjectScreen() {
   const id = projectId as Id<"projects">;
   const [now] = useState(() => Date.now());
   const summary = useQuery(api.portal.getProjectSummary, { projectId: id, now });
-  const hierarchy = useQuery(api.portal.getProjectHierarchy, { projectId: id });
+  const hierarchy = usePackedQuery(api.portal.getProjectHierarchy, { projectId: id });
   const [towerId, setTowerId] = useState<string | null>(null);
   const [floor, setFloor] = useState<Floor | null>(null);
 

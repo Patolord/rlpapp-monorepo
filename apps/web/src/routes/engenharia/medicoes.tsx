@@ -1,12 +1,12 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { formatCurrency } from "@rlpapp/shared";
 import { PROJECT_STATUS_LABELS } from "@rlpapp/shared/whatsapp/labels";
 import { ChevronRight, CircleDollarSign } from "lucide-react";
 import { EmptyState as EmptyStateBlock } from "@rlpapp/ui/web";
 
 import { AuthShell } from "@/components/auth-shell";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -31,7 +31,7 @@ export const Route = createFileRoute("/engenharia/medicoes")({
 });
 
 function MedicoesOverviewPage() {
-  const overview = useQuery(api.medicoes.getOverview);
+  const overview = usePackedQuery(api.medicoes.getOverview, {});
 
   const totals = (overview ?? []).reduce(
     (acc, row) => ({

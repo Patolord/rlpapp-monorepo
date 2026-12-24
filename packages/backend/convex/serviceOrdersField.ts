@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { ordensCampoMutation, ordensCampoQuery } from "./lib/rbac";
 import {
   checkInVisit,
@@ -31,18 +32,18 @@ const visitIdentity = {
 };
 
 export const agenda = ordensCampoQuery({
-  args: {},
-  returns: v.object({
+  args: packedArg,
+  returns: packable(v.object({
     open: v.array(openOrderValidator),
     recent: v.array(orderRowValidator),
-  }),
-  handler: async (ctx) => await myAgenda(ctx, ctx.user),
+  })),
+  handler: async (ctx, { packed }) => packedOr(packed, await myAgenda(ctx, ctx.user)),
 });
 
 /** Clientes (nome e endereço) e formulários, que o app guarda para usar sem sinal. */
 export const catalog = ordensCampoQuery({
-  args: {},
-  returns: v.object({
+  args: packedArg,
+  returns: packable(v.object({
     customers: v.array(
       v.object({
         _id: v.id("customers"),
@@ -51,8 +52,8 @@ export const catalog = ordensCampoQuery({
       })
     ),
     forms: v.array(formRowValidator),
-  }),
-  handler: async (ctx) => await fieldCatalog(ctx),
+  })),
+  handler: async (ctx, { packed }) => packedOr(packed, await fieldCatalog(ctx)),
 });
 
 export const generateUploadUrl = ordensCampoMutation({

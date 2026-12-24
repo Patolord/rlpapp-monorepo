@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import {
   contratosMutation,
   contratosQuery,
@@ -38,10 +39,11 @@ export const list = contratosQuery({
     projectId: v.optional(v.id("projects")),
     direction: v.optional(contractDirection),
     search: v.optional(v.string()),
+    ...packedArg,
   },
-  returns: v.array(contractListItemValidator),
-  handler: async (ctx, args) => {
-    return await listContracts(ctx, args);
+  returns: packable(v.array(contractListItemValidator)),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await listContracts(ctx, args));
   },
 });
 

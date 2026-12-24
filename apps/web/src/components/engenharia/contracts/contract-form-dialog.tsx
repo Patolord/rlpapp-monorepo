@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
   Dialog,
   DialogContent,
@@ -100,16 +101,16 @@ export function ContractFormDialog({
     api.contracts.get,
     open && contractId ? { contractId } : "skip"
   );
-  const customers = useQuery(
-    api.customers.list,
-    open ? { activeOnly: true } : "skip"
+  const customers = usePackedQuery(
+    api.customers.listOptions,
+    open ? {} : "skip"
   );
-  const contractors = useQuery(
+  const contractors = usePackedQuery(
     api.contractors.list,
     open ? { activeOnly: true } : "skip"
   );
-  const projects = useQuery(
-    api.projects.list,
+  const projects = usePackedQuery(
+    api.projects.listOptions,
     open && !lockedProjectId ? {} : "skip"
   );
 

@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { ArrowLeft, CheckCircle2, Clock, Gauge, Loader2 } from "lucide-react";
 
 import { AuthShell } from "@/components/auth-shell";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { BuildingPanel } from "@/components/engenharia/building-panel/building-panel";
 import type { ProjectHierarchy } from "@/components/engenharia/building-panel/hierarchy";
 import { Card, CardContent } from "@/components/ui/card";
@@ -24,7 +25,7 @@ function PortalProject() {
     projectId: projectId as ProjectHierarchy["_id"],
     now,
   });
-  const hierarchy = useQuery(api.portal.getProjectHierarchy, {
+  const hierarchy = usePackedQuery(api.portal.getProjectHierarchy, {
     projectId: projectId as ProjectHierarchy["_id"],
   }) as ProjectHierarchy | null | undefined;
 

@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 70 módulos, 582 funções públicas.
+// 70 módulos, 588 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -231,6 +231,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "customers:create": { kind: "permission", permission: "cadastros.write" },
   "customers:get": { kind: "anyPermission", permissions: ["cadastros.read","obras.read"] },
   "customers:list": { kind: "anyPermission", permissions: ["cadastros.read","obras.read"] },
+  "customers:listOptions": { kind: "anyPermission", permissions: ["cadastros.read","obras.read"] },
   "customers:removeContact": { kind: "permission", permission: "cadastros.write" },
   "customers:restore": { kind: "permission", permission: "cadastros.write" },
   "customers:restoreContact": { kind: "permission", permission: "cadastros.write" },
@@ -251,11 +252,13 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "environments:listByFloor": { kind: "permission", permission: "obras.read" },
   "environments:remove": { kind: "permission", permission: "obras.write" },
   "environments:update": { kind: "permission", permission: "obras.write" },
+  "equipment:counts": { kind: "staff" },
   "equipment:create": { kind: "authenticated" },
   "equipment:get": { kind: "authenticated" },
   "equipment:getForEngineering": { kind: "permission", permission: "obras.read" },
   "equipment:list": { kind: "staff" },
   "equipment:listAssignable": { kind: "permission", permission: "obras.read" },
+  "equipment:listPage": { kind: "staff" },
   "equipment:update": { kind: "authenticated" },
   "equipmentHistory:listForEquipment": { kind: "authenticated" },
   "equipmentHistory:record": { kind: "authenticated" },
@@ -444,9 +447,11 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projects:generateLayout": { kind: "permission", permission: "obras.write" },
   "projects:getAssignedTechnicians": { kind: "permission", permission: "obras.read" },
   "projects:getHierarchy": { kind: "permission", permission: "obras.read" },
+  "projects:getOutline": { kind: "permission", permission: "obras.read" },
   "projects:getOverview": { kind: "permission", permission: "obras.read" },
   "projects:list": { kind: "permission", permission: "obras.read" },
   "projects:listMapPins": { kind: "permission", permission: "obras.read" },
+  "projects:listOptions": { kind: "permission", permission: "obras.read" },
   "projects:listTeams": { kind: "permission", permission: "obras.read" },
   "projects:locateByAddress": { kind: "permission", permission: "obras.read" },
   "projects:remove": { kind: "permission", permission: "obras.gestao" },
@@ -635,6 +640,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "timeClock:adjustPunch": { kind: "permission", permission: "rh.ponto.write" },
   "timeClock:getDay": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getLiveStatus": { kind: "permission", permission: "rh.ponto.read" },
+  "timeClock:getLiveSummary": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getMonthIntegrity": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getMonthMissedCounts": { kind: "permission", permission: "rh.ponto.read" },
   "timeClock:getMonthStats": { kind: "permission", permission: "rh.ponto.read" },

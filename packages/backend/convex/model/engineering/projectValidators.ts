@@ -42,6 +42,13 @@ export const projectListItemValidator = v.object({
   towerCount: v.number(),
 });
 
+export const projectOptionValidator = v.object({
+  _id: v.id("projects"),
+  name: v.string(),
+  legacyNumber: v.union(v.number(), v.null()),
+  client: v.union(v.string(), v.null()),
+});
+
 export const projectResolutionValidator = v.object({
   _id: v.id("projects"),
   slug: v.string(),

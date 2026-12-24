@@ -22,6 +22,12 @@ export const customerValidator = v.object({
   updatedAt: v.union(v.number(), v.null()),
 });
 
+export const customerOptionValidator = v.object({
+  _id: v.id("customers"),
+  name: v.string(),
+  legalName: v.union(v.string(), v.null()),
+});
+
 export const customerContactValidator = v.object({
   _id: v.id("customerContacts"),
   customerId: v.id("customers"),

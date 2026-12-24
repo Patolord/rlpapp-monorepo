@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { folhaMutation, folhaQuery } from "./lib/rbac";
 import { employeePaymentMethod } from "./schema/hr";
 import {
@@ -41,10 +42,11 @@ export const getWorkspace = folhaQuery({
   args: {
     year: v.number(),
     paymentMonth: v.number(),
+    ...packedArg,
   },
-  returns: payrollWorkspaceValidator,
-  handler: async (ctx, args) => {
-    return await getPayrollWorkspace(ctx, args);
+  returns: packable(payrollWorkspaceValidator),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await getPayrollWorkspace(ctx, args));
   },
 });
 

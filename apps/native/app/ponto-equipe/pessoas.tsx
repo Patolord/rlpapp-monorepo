@@ -1,13 +1,14 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { LIVE_LOCATION_NOTICE } from "@rlpapp/shared/rh/liveLocation";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Users } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
 import { Chips, Divider, EmptyState, LoadingState, SearchField, Surface, Toggle, useToast } from "@/components/ui";
 import { formatDateKey, toBrtDateKey } from "@/lib/brt-date";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { getErrorMessage } from "@/lib/errors";
 import { colors, space } from "@/lib/theme";
 
@@ -32,7 +33,7 @@ function locationDescription(person: {
  */
 export default function PessoasPontoScreen() {
   const toast = useToast();
-  const people = useQuery(api.timeClock.listClockPeople, {});
+  const people = usePackedQuery(api.timeClock.listClockPeople, {});
   const setClocksIn = useMutation(api.timeClock.setClocksIn);
   const setSharesLocation = useMutation(api.timeClock.setSharesLocation);
   const [filter, setFilter] = useState<Filter>("todas");

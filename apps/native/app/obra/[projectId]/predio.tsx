@@ -27,6 +27,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors, radius, space, type } from "@/lib/theme";
 
 /** Prédio da obra: torres → andares → ambientes → equipamentos planejados. */
@@ -35,7 +36,7 @@ export default function PredioScreen() {
   const { projectId: raw, filtro } = useLocalSearchParams<{ projectId: string; filtro?: string }>();
   const projectId = raw as Id<"projects">;
 
-  const hierarchy = useQuery(api.projects.getHierarchy, { projectId });
+  const hierarchy = usePackedQuery(api.projects.getHierarchy, { projectId });
   const unassigned = useQuery(api.projectEquipment.listUnassigned, { projectId });
   const createTower = useMutation(api.towers.create);
   const updateTower = useMutation(api.towers.update);

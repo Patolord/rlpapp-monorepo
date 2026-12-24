@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { useNowEvery } from "@/hooks/use-now-every";
 import { LIVE_LOCATION_CLOCK_MS } from "@/lib/rh/live-location";
 import { formatDateKeyLong, todayDateKey, type LiveStatus } from "@/lib/rh/time-clock";
@@ -28,7 +29,7 @@ function normalize(value: string): string {
 export function TimeClockLiveView() {
   const now = useNowEvery(LIVE_LOCATION_CLOCK_MS);
   const today = todayDateKey(new Date(now));
-  const live = useQuery(api.timeClock.getLiveStatus, { date: today });
+  const live = usePackedQuery(api.timeClock.getLiveStatus, { date: today });
   // Só quem acompanha a equipe vê a localização em serviço; os demais ficam
   // com a posição da última marcação.
   const canSeeLive = useCan("rh.ponto.localizacao");

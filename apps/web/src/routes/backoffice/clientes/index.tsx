@@ -1,10 +1,10 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { CustomerCreateDialog } from "@/components/backoffice/clientes/customer-create-dialog";
 import { CustomerImportDialog } from "@/components/backoffice/clientes/customer-import-dialog";
 import { CustomersTable } from "@/components/backoffice/clientes/customers-table";
@@ -42,7 +42,7 @@ function ClientesPage() {
 }
 
 function ClientesContent() {
-  const customers = useQuery(api.customers.list, {
+  const customers = usePackedQuery(api.customers.list, {
     activeOnly: false,
     includeArchived: true,
   });

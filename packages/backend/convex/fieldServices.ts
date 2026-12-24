@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { authedMutation, authedQuery, servicosMutation, servicosQuery } from "./lib/rbac";
 import {
   archiveDiscipline,
@@ -192,17 +193,17 @@ export const disciplineSuggestions = servicosQuery({
 
 // Histórico de etapas da obra, da mais nova para a mais antiga.
 export const listOfficeStagesByProject = servicosQuery({
-  args: { projectId: v.id("projects"), limit: v.optional(v.number()) },
-  returns: v.array(v.object({ ...stageRowValidator.fields, createdByName: v.string() })),
-  handler: async (ctx, args) =>
-    await listOfficeStages(ctx, { projectId: args.projectId, limit: args.limit ?? 100 }),
+  args: { projectId: v.id("projects"), limit: v.optional(v.number()), ...packedArg },
+  returns: packable(v.array(v.object({ ...stageRowValidator.fields, createdByName: v.string() }))),
+  handler: async (ctx, { packed, ...args }) =>
+    packedOr(packed, await listOfficeStages(ctx, { projectId: args.projectId, limit: args.limit ?? 100 })),
 });
 
 // Etapas registradas em todas as obras desde `since`, da mais nova para a mais
 // antiga: o que a engenharia tem para conferir.
 export const listRecentStages = servicosQuery({
-  args: { since: v.number() },
-  returns: v.object({
+  args: { since: v.number(), ...packedArg },
+  returns: packable(v.object({
     stages: v.array(
       v.object({
         ...stageRowValidator.fields,
@@ -213,8 +214,8 @@ export const listRecentStages = servicosQuery({
     ),
     // Havia mais etapas no período do que o limite lido.
     truncated: v.boolean(),
-  }),
-  handler: async (ctx, args) => await listCompanyStages(ctx, args.since),
+  })),
+  handler: async (ctx, { packed, ...args }) => packedOr(packed, await listCompanyStages(ctx, args.since)),
 });
 
 export const createProjectDiscipline = servicosMutation({

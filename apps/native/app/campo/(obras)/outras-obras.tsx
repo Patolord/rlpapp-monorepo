@@ -1,5 +1,4 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { Building2 } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -8,6 +7,7 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 import { ObraListItem } from "@/components/campo/obra-list-item";
 import { EmptyState, LoadingState, SearchField } from "@/components/ui";
 import { colors, space, type } from "@/lib/theme";
+import { usePackedQuery } from "@/lib/use-packed-query";
 
 /**
  * Válvula de escape: o técnico foi deslocado para uma obra que não está na
@@ -16,7 +16,7 @@ import { colors, space, type } from "@/lib/theme";
  */
 export default function OutrasObrasScreen() {
   const router = useRouter();
-  const projects = useQuery(api.technicianPortal.listBrowsableProjects);
+  const projects = usePackedQuery(api.technicianPortal.listBrowsableProjects, {});
   const [search, setSearch] = useState("");
 
   const filtered = useMemo(() => {

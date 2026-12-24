@@ -1,12 +1,13 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { describeWorkSchedule, type WorkSchedule } from "@upcraft/ponto/pontoDay";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -44,7 +45,7 @@ export function SchedulePeople({
   active: boolean;
   canWrite: boolean;
 }) {
-  const people = useQuery(api.timeClock.listClockPeople, {});
+  const people = usePackedQuery(api.timeClock.listClockPeople, {});
   const assign = useMutation(api.timeClockSchedules.assign);
   const [search, setSearch] = useState("");
   const [onlyHere, setOnlyHere] = useState(false);

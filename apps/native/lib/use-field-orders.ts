@@ -26,7 +26,7 @@ export function useFieldAgenda() {
   return useCachedQuery(
     userId && serves ? `os-agenda:${userId}` : null,
     api.serviceOrdersField.agenda,
-    serves ? {} : "skip"
+    serves ? { packed: 1 } : "skip"
   );
 }
 
@@ -37,7 +37,7 @@ export function useFieldCatalog() {
   return useCachedQuery(
     userId && serves ? `os-catalogo:${userId}` : null,
     api.serviceOrdersField.catalog,
-    serves ? {} : "skip"
+    serves ? { packed: 1 } : "skip"
   );
 }
 

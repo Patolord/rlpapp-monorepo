@@ -8,6 +8,7 @@ import { ProjectsCard } from "@/components/dashboard/projects-card";
 import { WeeklySummaryCard } from "@/components/dashboard/weekly-summary-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { useNowEvery } from "@/hooks/use-now-every";
 import { formatCompactCurrency, sumMoney } from "@/lib/diretoria/money";
 import { dayRange } from "@/lib/mapa/visits";
@@ -51,11 +52,11 @@ export function DirectorHome() {
     api.dashboard.getDirectorOverview,
     canSeeObras ? { now: dayNow } : "skip"
   );
-  const live = useQuery(api.timeClock.getLiveStatus, canSeeTeam ? { date: today } : "skip");
+  const live = usePackedQuery(api.timeClock.getLiveStatus, canSeeTeam ? { date: today } : "skip");
   const liveLocations = useQuery(api.timeClockLocation.listLive, canSeeLive ? {} : "skip");
-  const medicoes = useQuery(api.medicoes.getOverview, canSeeMoney ? {} : "skip");
-  const visits = useQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
-  const pendingOrders = useQuery(api.serviceOrders.listPending, canSeeOrders ? {} : "skip");
+  const medicoes = usePackedQuery(api.medicoes.getOverview, canSeeMoney ? {} : "skip");
+  const visits = usePackedQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
+  const pendingOrders = usePackedQuery(api.serviceOrders.listPending, canSeeOrders ? {} : "skip");
   const purchases = useQuery(
     api.purchaseOrders.overview,
     canSeePurchases ? { now: dayNow } : "skip"
