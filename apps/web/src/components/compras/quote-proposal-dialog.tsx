@@ -75,8 +75,8 @@ export function QuoteProposalDialog({
   /** Recebe a semana da proposta ("aaaa-mm-dd"). */
   onCreated?: (week: string) => void;
 }) {
-  const materials = useQuery(api.materials.list, open ? { activeOnly: true } : "skip");
-  const suppliers = useQuery(api.suppliers.list, open ? { activeOnly: true } : "skip");
+  const materials = useQuery(api.materials.listOptions, open ? {} : "skip");
+  const suppliers = useQuery(api.suppliers.listOptions, open ? {} : "skip");
   const createProposal = useMutation(api.quoteProposals.create);
 
   const [form, setForm] = useState(() => ({

@@ -6,6 +6,7 @@ import { serviceStageOutcome } from "../../schema/fieldServices";
 import { assertTechnicianProjectAccess, isProjectArchived } from "../engineering/projects";
 import { forbidden } from "../../lib/accessErrors";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { deletePhoto, photoLinks } from "../kernel/photoThumbs";
 
 // Etapas de serviço: o que a equipe registra em campo. Um serviço é o par
 // disciplina + local, e a situação dele é a da última etapa registrada.
@@ -111,6 +112,7 @@ export const stageRowValidator = v.object({
   pendingNote: v.union(v.string(), v.null()),
   participants: v.array(v.object({ _id: v.id("users"), name: v.string() })),
   photoUrls: v.array(v.string()),
+  photoThumbUrls: v.optional(v.array(v.union(v.string(), v.null()))),
   createdByUserId: v.id("users"),
   createdAt: v.number(),
   reviewedAt: v.union(v.number(), v.null()),
@@ -140,7 +142,6 @@ export async function toStageRows(
     for (const userId of stage.participantIds) {
       participants.push({ _id: userId, name: await userName(ctx, names, userId) });
     }
-    const urls = await Promise.all(stage.photoIds.map((id) => ctx.storage.getUrl(id)));
     rows.push({
       _id: stage._id,
       disciplineId: stage.disciplineId,
@@ -151,7 +152,7 @@ export async function toStageRows(
       outcome: stage.outcome,
       pendingNote: stage.pendingNote ?? null,
       participants,
-      photoUrls: urls.filter((url): url is string => url !== null),
+      ...(await photoLinks(ctx, stage.photoIds)),
       createdByUserId: stage.createdByUserId,
       createdAt: stage.createdAt,
       reviewedAt: stage.reviewedAt ?? null,
@@ -251,7 +252,7 @@ export async function removeOwnStage(
     throw ruleViolation("A engenharia já conferiu esta etapa");
   }
   for (const photoId of stage.photoIds) {
-    await ctx.storage.delete(photoId);
+    await deletePhoto(ctx, photoId);
   }
   await ctx.db.delete("serviceStages", stageId);
   await logAudit(ctx, user, {

@@ -5,7 +5,7 @@ export function formatMaterialLabel(name: string, variantLabel?: string | null):
 }
 
 /** Quantidade com unidade ("12,5 m"). */
-export function formatQty(quantity: number, unit: string | null): string {
+export function formatQty(quantity: number, unit?: string | null): string {
   const formatted = quantity.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   return unit ? `${formatted} ${unit}` : formatted;
 }

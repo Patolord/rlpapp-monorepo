@@ -26,6 +26,7 @@ import { postInventoryDocument } from "./posting";
 import { canViewCentralInventory } from "./stockPolicy";
 import { forbidden } from "../../lib/accessErrors";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { deletePhoto, thumbUrlOf } from "../kernel/photoThumbs";
 
 /**
  * Cadastro em campo pelo celular: a pessoa lê o código ou digita o item, vê
@@ -87,6 +88,7 @@ export type CaptureCandidate = {
   quantityHere: number | null;
   physicalAddress: string | null;
   imageUrl: string | null;
+  imageThumbUrl?: string;
 };
 
 const MAX_TEXT = 200;
@@ -156,6 +158,7 @@ async function toCandidate(
     quantityHere: balance ? balance.quantity : null,
     physicalAddress: balance?.physicalAddress ?? null,
     imageUrl: material.imageId ? await ctx.storage.getUrl(material.imageId) : null,
+    imageThumbUrl: (await thumbUrlOf(ctx, material.imageId)) ?? undefined,
   };
 }
 
@@ -241,7 +244,7 @@ async function usablePhoto(
     return photoId;
   } catch {
     const metadata = await ctx.db.system.get("_storage", photoId);
-    if (metadata) await ctx.storage.delete(photoId);
+    if (metadata) await deletePhoto(ctx, photoId);
     return undefined;
   }
 }
@@ -615,6 +618,7 @@ export async function getCaptureReview(
           countedQuantity: capture.countedQuantity,
           offline: capture.offline,
           photoUrl: capture.photoId ? await ctx.storage.getUrl(capture.photoId) : null,
+          photoThumbUrl: (await thumbUrlOf(ctx, capture.photoId)) ?? undefined,
         };
       })
     ),

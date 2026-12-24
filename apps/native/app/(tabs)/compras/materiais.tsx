@@ -11,16 +11,18 @@ import { MaterialFormSheet } from "@/components/compras/material-form-sheet";
 import { Chips, EmptyState, IconButton, ListRow, LoadingState, Pill, ScreenHeader, SearchField, screenStyles } from "@/components/ui";
 import { formatMaterialLabel } from "@/lib/format";
 import { colors, space } from "@/lib/theme";
+import { useDebounced } from "@/lib/use-debounced";
 
 type Scope = "active" | "all";
 
 export default function MateriaisScreen() {
   const [search, setSearch] = useState("");
+  const term = useDebounced(search.trim(), 250);
   const [scope, setScope] = useState<Scope>("active");
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<Id<"materials"> | null>(null);
 
-  const materials = useQuery(api.materials.list, { search: search.trim() || undefined, activeOnly: scope === "active" });
+  const materials = useQuery(api.materials.listRows, { search: term || undefined, activeOnly: scope === "active" });
 
   return (
     <View style={{ flex: 1 }}>
@@ -57,7 +59,7 @@ export default function MateriaisScreen() {
             />
           }
           renderItem={({ item }) => {
-            const status = item.status ?? (item.active ? "active" : "archived");
+            const { status } = item;
             return (
               <ListRow
                 icon={<Package size={22} color={colors.primary} strokeWidth={1.8} />}

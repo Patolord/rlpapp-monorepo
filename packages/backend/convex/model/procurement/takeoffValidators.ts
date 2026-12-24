@@ -29,6 +29,80 @@ export const takeoffValidator = v.object({
   publishedByName: v.union(v.string(), v.null()),
 });
 
+/** Linha das listas de orçamentos: sem o resumo por aba (`budget`). */
+export const takeoffSummaryValidator = v.object({
+  _id: v.id("takeoffs"),
+  projectId: v.union(v.id("projects"), v.null()),
+  projectName: v.union(v.string(), v.null()),
+  projectSlug: v.union(v.string(), v.null()),
+  name: v.string(),
+  status: v.union(takeoffStatus, v.null()),
+  createdAt: v.number(),
+  updatedAt: v.union(v.number(), v.null()),
+  itemCount: v.number(),
+  source: v.union(takeoffSource, v.null()),
+  publishedAt: v.union(v.number(), v.null()),
+  publishedByName: v.union(v.string(), v.null()),
+});
+
+/**
+ * Takeoff com os itens enxutos: campo vazio não vem, e os textos repetidos
+ * (aba, seção, fornecedor) são posições em `labels`. O cliente remonta com
+ * `expandTakeoffItems`, que também calcula frescor, sugestão e avisos.
+ */
+export const takeoffLeanValidator = v.object({
+  takeoff: takeoffValidator,
+  labels: v.array(v.string()),
+  items: v.array(
+    v.object({
+      _id: v.id("takeoffItems"),
+      rawDescription: v.string(),
+      quantity: v.optional(v.number()),
+      unit: v.optional(v.string()),
+      materialId: v.optional(v.id("materials")),
+      materialName: v.optional(v.string()),
+      customDimensions: v.optional(materialDimensions),
+      customSpecification: v.optional(v.string()),
+      estimatedUnitPriceCents: v.optional(v.number()),
+      notes: v.optional(v.string()),
+      status: v.optional(takeoffItemStatus),
+      laborUnitPriceCents: v.optional(v.number()),
+      materialTotalCents: v.optional(v.number()),
+      laborTotalCents: v.optional(v.number()),
+      externalRemovedAt: v.optional(v.number()),
+      sheet: v.optional(v.number()),
+      section: v.optional(v.number()),
+      latestPrices: v.optional(
+        v.array(
+          v.object({
+            supplier: v.number(),
+            unitPriceCents: v.number(),
+            occurredAt: v.number(),
+          })
+        )
+      ),
+      quotes: v.optional(
+        v.array(
+          v.object({
+            _id: v.id("priceEvents"),
+            supplier: v.number(),
+            unitPriceCents: v.number(),
+            occurredAt: v.number(),
+            versusEstimate: v.optional(
+              v.object({
+                deltaCents: v.number(),
+                deltaPercent: v.union(v.number(), v.null()),
+                fromCents: v.number(),
+                fromAt: v.number(),
+              })
+            ),
+          })
+        )
+      ),
+    })
+  ),
+});
+
 export const takeoffItemValidator = v.object({
   _id: v.id("takeoffItems"),
   _creationTime: v.number(),

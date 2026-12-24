@@ -33,6 +33,10 @@ import {
   purchaseOrderReconciliationValidator,
 } from "./model/procurement/purchaseOrderQueries";
 import {
+  listPurchaseOrderRows,
+  purchaseOrderCompactListValidator,
+} from "./model/procurement/purchaseOrderRows";
+import {
   listPurchaseOrderProjectOptions,
   purchaseOrderProjectOptionValidator,
 } from "./model/procurement/purchaseOrderProjectOptions";
@@ -266,19 +270,30 @@ export const remove = ordensCompraMutation({
  * de data pedem `now` (ms). `complete: false`: a busca parou no limite de
  * leitura e pode haver outras OCs com esses filtros.
  */
+const listArgs = {
+  projectId: v.optional(v.id("projects")),
+  status: v.optional(purchaseOrderStatus),
+  supplierId: v.optional(v.id("suppliers")),
+  number: v.optional(v.string()),
+  view: v.optional(purchaseOrderListView),
+  now: v.optional(v.number()),
+  limit: v.optional(v.number()),
+};
+
 export const list = ordensCompraQuery({
-  args: {
-    projectId: v.optional(v.id("projects")),
-    status: v.optional(purchaseOrderStatus),
-    supplierId: v.optional(v.id("suppliers")),
-    number: v.optional(v.string()),
-    view: v.optional(purchaseOrderListView),
-    now: v.optional(v.number()),
-    limit: v.optional(v.number()),
-  },
+  args: listArgs,
   returns: purchaseOrderListValidator,
   handler: async (ctx, args) => {
     return await listPurchaseOrders(ctx, args);
+  },
+});
+
+/** `list` para as tabelas do app: só as colunas, com cada obra uma vez só. */
+export const listRows = ordensCompraQuery({
+  args: listArgs,
+  returns: purchaseOrderCompactListValidator,
+  handler: async (ctx, args) => {
+    return await listPurchaseOrderRows(ctx, args);
   },
 });
 

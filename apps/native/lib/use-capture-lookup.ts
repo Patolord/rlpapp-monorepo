@@ -18,6 +18,7 @@ export type CaptureCandidate = {
   quantityHere: number | null;
   physicalAddress: string | null;
   imageUrl: string | null;
+  imageThumbUrl?: string;
 };
 
 export type CaptureLookup = {

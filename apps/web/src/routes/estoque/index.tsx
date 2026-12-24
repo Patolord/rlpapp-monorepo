@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import {
   CheckCircle2,
   ClipboardList,
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/estoque/")({
   component: EstoquePage,
 });
 
+type Access = FunctionReturnType<typeof api.inventory.getAccess>;
 type Section = "central" | "movimentacoes" | "pedidos" | "aprovacoes" | "regras";
 
 function EstoquePage() {
@@ -39,13 +41,9 @@ function EstoquePage() {
 
 function EstoqueContent() {
   const access = useQuery(api.inventory.getAccess, {});
-  const materials = useQuery(api.inventory.listMaterialOptions, {});
   const approvals = useQuery(api.inventory.listPendingApprovals, {});
-  const rules = useQuery(api.inventory.listRules, {});
-  const projects = useQuery(api.inventory.listProjects, {});
-  const materialRequests = useQuery(api.inventoryRequests.listOfficeRequests, {});
   const centralBalances = usePaginatedQuery(
-    api.inventory.listBalances,
+    api.inventory.listBalanceRows,
     access?.canViewCentral ? {} : "skip",
     { initialNumItems: 100 }
   );
@@ -63,7 +61,7 @@ function EstoqueContent() {
     }
   }, [access, section]);
 
-  if (!access || !materials || !approvals || !rules || !projects || !materialRequests) {
+  if (!access || !approvals) {
     return (
       <div className="mx-auto max-w-7xl py-16 text-center text-sm text-muted-foreground">
         Carregando estoque...
@@ -169,44 +167,53 @@ function EstoqueContent() {
         </Card>
       )}
 
-      {section === "pedidos" && (
-        <div className="space-y-8">
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold">Aguardando envio</h2>
-            <ObraMaterialRequests
-              access={access}
-              projects={projects}
-              requests={materialRequests.filter(
-                (request) => request.status === "approved"
-              )}
-              emptyText="Nenhum pedido aprovado aguardando envio."
-            />
-          </section>
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold">Aguardando validação</h2>
-            <ObraMaterialRequests
-              access={access}
-              projects={projects}
-              requests={materialRequests.filter(
-                (request) => request.status === "pending"
-              )}
-              emptyText="Nenhum pedido pendente de engenharia."
-            />
-          </section>
-        </div>
-      )}
+      {section === "pedidos" && <ObraRequestsSection access={access} />}
 
       {section === "aprovacoes" && (
         <InventoryApprovals approvals={approvals} />
       )}
 
-      {section === "regras" && (
-        <InventoryRules
-          rules={rules}
-          materials={materials}
-          canConfigure={access.canConfigureRules}
-        />
-      )}
+      {section === "regras" && <RulesSection canConfigure={access.canConfigureRules} />}
     </div>
   );
+}
+
+function SectionLoading() {
+  return <p className="py-12 text-center text-sm text-muted-foreground">Carregando...</p>;
+}
+
+/** Pedidos das obras: a lista só é buscada com a aba aberta. */
+function ObraRequestsSection({ access }: { access: Access }) {
+  const projects = useQuery(api.inventory.listProjects, {});
+  const approved = useQuery(api.inventoryRequests.listOfficeRequests, { status: "approved" });
+  const pending = useQuery(api.inventoryRequests.listOfficeRequests, { status: "pending" });
+  if (!projects || !approved || !pending) return <SectionLoading />;
+  return (
+    <div className="space-y-8">
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Aguardando envio</h2>
+        <ObraMaterialRequests
+          access={access}
+          projects={projects}
+          requests={approved}
+          emptyText="Nenhum pedido aprovado aguardando envio."
+        />
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Aguardando validação</h2>
+        <ObraMaterialRequests
+          access={access}
+          projects={projects}
+          requests={pending}
+          emptyText="Nenhum pedido pendente de engenharia."
+        />
+      </section>
+    </div>
+  );
+}
+
+function RulesSection({ canConfigure }: { canConfigure: boolean }) {
+  const rules = useQuery(api.inventory.listRules, {});
+  if (!rules) return <SectionLoading />;
+  return <InventoryRules rules={rules} canConfigure={canConfigure} />;
 }

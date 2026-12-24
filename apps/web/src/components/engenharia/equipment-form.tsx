@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PhotoPicker } from "@/components/engenharia/photo-picker";
 import { EquipmentStatusSelect } from "@/components/engenharia/equipment-status-select";
+import { compressPhotos } from "@/lib/compress-photo";
 import { uploadPhotos } from "@/lib/upload-photos";
 import { useOnline } from "@/hooks/use-online";
 import { addPendingRecord, newPendingId } from "@/lib/offline-queue";
@@ -33,6 +34,7 @@ export function EquipmentForm({
 }: EquipmentFormProps) {
   const registerForQr = useMutation(api.qrCodes.registerForQr);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const online = useOnline();
 
   const [photos, setPhotos] = useState<File[]>([]);
@@ -51,7 +53,7 @@ export function EquipmentForm({
       qrToken,
       description: description.trim(),
       status,
-      photos,
+      photos: await compressPhotos(photos),
       projectId: project?._id,
       projectName: project?.name,
       createdAt: Date.now(),
@@ -71,7 +73,7 @@ export function EquipmentForm({
         return;
       }
 
-      const labelPhotoIds = await uploadPhotos(generateUploadUrl, photos);
+      const labelPhotoIds = await uploadPhotos(generateUploadUrl, photos, registerThumb);
       const equipmentId = await registerForQr({
         token: qrToken,
         description: description.trim(),

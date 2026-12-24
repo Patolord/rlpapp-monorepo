@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency } from "@rlpapp/shared";
+import { expandTakeoffItems } from "@rlpapp/shared/takeoff/takeoffItemRows";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "convex/react";
 import { Stack, useLocalSearchParams } from "expo-router";
@@ -14,8 +15,11 @@ import { formatShortDateTime, formatQty } from "@/lib/format";
 import { useNativeHeaderOptions } from "@/lib/native-header";
 import { colors, space, type } from "@/lib/theme";
 
-type Detail = NonNullable<FunctionReturnType<typeof api.takeoffs.get>>;
-type Item = Detail["items"][number];
+type LeanItem = NonNullable<FunctionReturnType<typeof api.takeoffs.getLean>>["items"][number];
+type Quote = NonNullable<LeanItem["quotes"]>[number];
+type Item = ReturnType<
+  typeof expandTakeoffItems<Id<"takeoffItems">, Id<"materials">, Id<"priceEvents">, NonNullable<LeanItem["customDimensions"]>, NonNullable<LeanItem["status"]>, NonNullable<Quote["versusEstimate"]>>
+>[number];
 
 function lineMaterial(item: Item): number {
   if (item.materialTotalCents !== null) return item.materialTotalCents;
@@ -31,7 +35,8 @@ export default function TakeoffScreen() {
   const header = useNativeHeaderOptions();
   const { takeoffId } = useLocalSearchParams<{ takeoffId: string }>();
   const [now] = useState(() => Date.now());
-  const data = useQuery(api.takeoffs.get, { takeoffId: takeoffId as Id<"takeoffs">, now });
+  const lean = useQuery(api.takeoffs.getLean, { takeoffId: takeoffId as Id<"takeoffs"> });
+  const data = useMemo(() => lean && { takeoff: lean.takeoff, items: expandTakeoffItems(lean, now) }, [lean, now]);
   const [sheet, setSheet] = useState<string>("todas");
   const [selected, setSelected] = useState<Item | null>(null);
 

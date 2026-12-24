@@ -1,3 +1,4 @@
+import { omitNulls } from "@rlpapp/shared/compactRow";
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -115,6 +116,36 @@ export async function listInventoryBalances(
           leadTimeDays: replenishment.leadTimeDays,
           updatedAt: balance.updatedAt,
         };
+      })
+    ),
+  };
+}
+
+/** `listInventoryBalances` em linhas enxutas. */
+export async function listInventoryBalanceRows(
+  ctx: QueryCtx,
+  user: Doc<"users">,
+  input: ListInventoryBalancesInput
+) {
+  const results = await listInventoryBalances(ctx, user, input);
+  return {
+    ...results,
+    page: results.page.map((row) =>
+      omitNulls({
+        _id: row._id,
+        materialName: row.materialName,
+        variantLabel: row.variantLabel,
+        materialSku: row.materialSku,
+        category: row.category,
+        unit: row.unit,
+        quantity: row.quantity,
+        physicalAddress: row.physicalAddress,
+        replenishmentState: row.replenishmentState,
+        suggestedOrderQuantity: row.suggestedOrderQuantity,
+        minimumQuantity: row.minimumQuantity,
+        reorderPoint: row.reorderPoint,
+        targetQuantity: row.targetQuantity,
+        leadTimeDays: row.leadTimeDays,
       })
     ),
   };

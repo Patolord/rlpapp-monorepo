@@ -179,6 +179,7 @@ import type * as model_inventory_validators from "../model/inventory/validators.
 import type * as model_inventory_workspace from "../model/inventory/workspace.js";
 import type * as model_kernel_bulkImport from "../model/kernel/bulkImport.js";
 import type * as model_kernel_externalRef from "../model/kernel/externalRef.js";
+import type * as model_kernel_photoThumbs from "../model/kernel/photoThumbs.js";
 import type * as model_kernel_taxId from "../model/kernel/taxId.js";
 import type * as model_kernel_text from "../model/kernel/text.js";
 import type * as model_kernel_timestamp from "../model/kernel/timestamp.js";
@@ -211,6 +212,7 @@ import type * as model_procurement_purchaseOrderMigration from "../model/procure
 import type * as model_procurement_purchaseOrderPdf from "../model/procurement/purchaseOrderPdf.js";
 import type * as model_procurement_purchaseOrderProjectOptions from "../model/procurement/purchaseOrderProjectOptions.js";
 import type * as model_procurement_purchaseOrderQueries from "../model/procurement/purchaseOrderQueries.js";
+import type * as model_procurement_purchaseOrderRows from "../model/procurement/purchaseOrderRows.js";
 import type * as model_procurement_purchaseOrderRules from "../model/procurement/purchaseOrderRules.js";
 import type * as model_procurement_purchaseOrderStatus from "../model/procurement/purchaseOrderStatus.js";
 import type * as model_procurement_purchaseOrderWeeklyCheck from "../model/procurement/purchaseOrderWeeklyCheck.js";
@@ -234,6 +236,7 @@ import type * as model_procurement_takeoffAgentReadingCalls from "../model/procu
 import type * as model_procurement_takeoffAgentReadingPictures from "../model/procurement/takeoffAgentReadingPictures.js";
 import type * as model_procurement_takeoffAgentReadingPrompt from "../model/procurement/takeoffAgentReadingPrompt.js";
 import type * as model_procurement_takeoffCatalog from "../model/procurement/takeoffCatalog.js";
+import type * as model_procurement_takeoffCatalogContent from "../model/procurement/takeoffCatalogContent.js";
 import type * as model_procurement_takeoffEstimate from "../model/procurement/takeoffEstimate.js";
 import type * as model_procurement_takeoffItems from "../model/procurement/takeoffItems.js";
 import type * as model_procurement_takeoffKits from "../model/procurement/takeoffKits.js";
@@ -270,12 +273,14 @@ import type * as model_whatsapp_directContacts from "../model/whatsapp/directCon
 import type * as model_whatsapp_links from "../model/whatsapp/links.js";
 import type * as model_whatsapp_match from "../model/whatsapp/match.js";
 import type * as model_whatsapp_metrics from "../model/whatsapp/metrics.js";
+import type * as model_whatsapp_request from "../model/whatsapp/request.js";
 import type * as model_whatsapp_scope from "../model/whatsapp/scope.js";
 import type * as model_whatsapp_templates from "../model/whatsapp/templates.js";
 import type * as model_whatsapp_validators from "../model/whatsapp/validators.js";
 import type * as notificationDigest from "../notificationDigest.js";
 import type * as notifications from "../notifications.js";
 import type * as payroll from "../payroll.js";
+import type * as photoThumbs from "../photoThumbs.js";
 import type * as portal from "../portal.js";
 import type * as priceEvents from "../priceEvents.js";
 import type * as projectDocumentUploads from "../projectDocumentUploads.js";
@@ -300,6 +305,7 @@ import type * as schema_hrClock from "../schema/hrClock.js";
 import type * as schema_identity from "../schema/identity.js";
 import type * as schema_inventory from "../schema/inventory.js";
 import type * as schema_notifications from "../schema/notifications.js";
+import type * as schema_photos from "../schema/photos.js";
 import type * as schema_procurement from "../schema/procurement.js";
 import type * as schema_serviceOrders from "../schema/serviceOrders.js";
 import type * as schema_whatsapp from "../schema/whatsapp.js";
@@ -519,6 +525,7 @@ declare const fullApi: ApiFromModules<{
   "model/inventory/workspace": typeof model_inventory_workspace;
   "model/kernel/bulkImport": typeof model_kernel_bulkImport;
   "model/kernel/externalRef": typeof model_kernel_externalRef;
+  "model/kernel/photoThumbs": typeof model_kernel_photoThumbs;
   "model/kernel/taxId": typeof model_kernel_taxId;
   "model/kernel/text": typeof model_kernel_text;
   "model/kernel/timestamp": typeof model_kernel_timestamp;
@@ -551,6 +558,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/purchaseOrderPdf": typeof model_procurement_purchaseOrderPdf;
   "model/procurement/purchaseOrderProjectOptions": typeof model_procurement_purchaseOrderProjectOptions;
   "model/procurement/purchaseOrderQueries": typeof model_procurement_purchaseOrderQueries;
+  "model/procurement/purchaseOrderRows": typeof model_procurement_purchaseOrderRows;
   "model/procurement/purchaseOrderRules": typeof model_procurement_purchaseOrderRules;
   "model/procurement/purchaseOrderStatus": typeof model_procurement_purchaseOrderStatus;
   "model/procurement/purchaseOrderWeeklyCheck": typeof model_procurement_purchaseOrderWeeklyCheck;
@@ -574,6 +582,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffAgentReadingPictures": typeof model_procurement_takeoffAgentReadingPictures;
   "model/procurement/takeoffAgentReadingPrompt": typeof model_procurement_takeoffAgentReadingPrompt;
   "model/procurement/takeoffCatalog": typeof model_procurement_takeoffCatalog;
+  "model/procurement/takeoffCatalogContent": typeof model_procurement_takeoffCatalogContent;
   "model/procurement/takeoffEstimate": typeof model_procurement_takeoffEstimate;
   "model/procurement/takeoffItems": typeof model_procurement_takeoffItems;
   "model/procurement/takeoffKits": typeof model_procurement_takeoffKits;
@@ -610,12 +619,14 @@ declare const fullApi: ApiFromModules<{
   "model/whatsapp/links": typeof model_whatsapp_links;
   "model/whatsapp/match": typeof model_whatsapp_match;
   "model/whatsapp/metrics": typeof model_whatsapp_metrics;
+  "model/whatsapp/request": typeof model_whatsapp_request;
   "model/whatsapp/scope": typeof model_whatsapp_scope;
   "model/whatsapp/templates": typeof model_whatsapp_templates;
   "model/whatsapp/validators": typeof model_whatsapp_validators;
   notificationDigest: typeof notificationDigest;
   notifications: typeof notifications;
   payroll: typeof payroll;
+  photoThumbs: typeof photoThumbs;
   portal: typeof portal;
   priceEvents: typeof priceEvents;
   projectDocumentUploads: typeof projectDocumentUploads;
@@ -640,6 +651,7 @@ declare const fullApi: ApiFromModules<{
   "schema/identity": typeof schema_identity;
   "schema/inventory": typeof schema_inventory;
   "schema/notifications": typeof schema_notifications;
+  "schema/photos": typeof schema_photos;
   "schema/procurement": typeof schema_procurement;
   "schema/serviceOrders": typeof schema_serviceOrders;
   "schema/whatsapp": typeof schema_whatsapp;

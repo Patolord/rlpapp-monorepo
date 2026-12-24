@@ -1,5 +1,6 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { QRCodeSVG } from "qrcode.react";
+
+import { openPrintWindow, type RenderMarkup } from "@/lib/print-window";
 
 type PrintQrCodesOptions = {
   tokens: readonly string[];
@@ -27,8 +28,8 @@ function QrPrintLabel({ token, baseUrl }: { token: string; baseUrl: string }) {
   );
 }
 
-function buildQrLabelsMarkup(tokens: readonly string[], baseUrl: string) {
-  return renderToStaticMarkup(
+function buildQrLabelsMarkup(render: RenderMarkup, tokens: readonly string[], baseUrl: string) {
+  return render(
     <div className="qr-grid">
       {tokens.map((token) => (
         <QrPrintLabel key={token} token={token} baseUrl={baseUrl} />
@@ -37,12 +38,11 @@ function buildQrLabelsMarkup(tokens: readonly string[], baseUrl: string) {
   );
 }
 
-function buildPrintDocument({
-  tokens,
-  baseUrl,
-  title = "Códigos QR - RLP Engenharia",
-}: PrintQrCodesOptions) {
-  const labelsMarkup = buildQrLabelsMarkup(tokens, baseUrl);
+function buildPrintDocument(
+  render: RenderMarkup,
+  { tokens, baseUrl, title = "Códigos QR - RLP Engenharia" }: PrintQrCodesOptions,
+) {
+  const labelsMarkup = buildQrLabelsMarkup(render, tokens, baseUrl);
 
   return `<!doctype html>
 <html lang="pt-BR">
@@ -136,10 +136,5 @@ function buildPrintDocument({
 export function printQrCodes(options: PrintQrCodesOptions) {
   if (options.tokens.length === 0) return;
 
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return;
-
-  printWindow.document.open();
-  printWindow.document.write(buildPrintDocument(options));
-  printWindow.document.close();
+  openPrintWindow((render) => buildPrintDocument(render, options));
 }

@@ -28,7 +28,9 @@ import {
 } from "./model/procurement/takeoffItems";
 import {
   createTakeoff,
+  getTakeoffLean,
   getTakeoffWithItems,
+  listTakeoffSummaries,
   listTakeoffs,
   publishTakeoffFromDesktop,
   removeDesktopTakeoffInApp,
@@ -36,6 +38,8 @@ import {
 } from "./model/procurement/takeoffs";
 import {
   takeoffItemValidator,
+  takeoffLeanValidator,
+  takeoffSummaryValidator,
   takeoffValidator,
 } from "./model/procurement/takeoffValidators";
 
@@ -63,6 +67,24 @@ export const get = engineeringOrPurchasingQuery({
   ),
   handler: async (ctx, args) => {
     return await getTakeoffWithItems(ctx, args);
+  },
+});
+
+/** `list` sem o resumo por aba de cada orçamento, que nenhuma lista mostra. */
+export const listSummaries = engineeringOrPurchasingQuery({
+  args: { projectId: v.optional(v.id("projects")) },
+  returns: v.array(takeoffSummaryValidator),
+  handler: async (ctx, args) => {
+    return await listTakeoffSummaries(ctx, args);
+  },
+});
+
+/** `get` para as telas: itens enxutos, remontados por `expandTakeoffItems`. */
+export const getLean = engineeringOrPurchasingQuery({
+  args: { takeoffId: v.id("takeoffs") },
+  returns: v.union(takeoffLeanValidator, v.null()),
+  handler: async (ctx, args) => {
+    return await getTakeoffLean(ctx, args.takeoffId);
   },
 });
 

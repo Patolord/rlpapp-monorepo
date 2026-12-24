@@ -172,6 +172,7 @@ export function MaterialFormDialog({
   const createMaterial = useMutation(api.materials.create);
   const updateMaterial = useMutation(api.materials.update);
   const generateUploadUrl = useMutation(api.materials.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const families = useQuery(api.materials.listFamilies, { activeOnly: true });
   const [form, setForm] = useState<MaterialFormValues>(EMPTY_MATERIAL_FORM);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -226,7 +227,7 @@ export function MaterialFormDialog({
     Id<"_storage"> | null | undefined
   > {
     if (imageFile) {
-      const [storageId] = await uploadPhotos(generateUploadUrl, [imageFile]);
+      const [storageId] = await uploadPhotos(generateUploadUrl, [imageFile], registerThumb);
       if (!storageId) throw new Error("Falha no upload da imagem");
       return storageId;
     }

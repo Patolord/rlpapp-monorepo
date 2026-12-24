@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { can } from "@rlpapp/shared/auth/permissions";
-import { usePaginatedQuery, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
 import {
   AlertTriangle,
@@ -122,7 +122,7 @@ export function EngineeringHome({ user, right }: { user: User; right?: React.Rea
   const readsStock = can(user, "estoque.read");
   const readsProjects = can(user, "obras.read");
   const approvals = useQuery(api.inventory.listPendingApprovals, readsStock ? {} : "skip");
-  const requests = useQuery(api.inventoryRequests.listOfficeRequests, readsStock ? { status: "pending" } : "skip");
+  const requests = useQuery(api.inventoryRequests.countOfficeRequests, readsStock ? { status: "pending" } : "skip");
   const equipment = useQuery(api.equipment.counts, readsProjects ? {} : "skip");
   const batches = useQuery(api.qrCodes.listBatchesWithoutProject, readsProjects ? {} : "skip");
   const projects = usePackedQuery(api.projects.list, readsProjects ? {} : "skip");
@@ -155,7 +155,7 @@ export function EngineeringHome({ user, right }: { user: User; right?: React.Rea
             icon={icon(Inbox)}
             title="Pedidos de material"
             subtitle="Pedidos das obras esperando aprovação"
-            count={requests?.length ?? 0}
+            count={requests ?? 0}
             onPress={() => router.push("/(tabs)/estoque/requisicoes" as Href)}
           />
         ) : null}
@@ -207,8 +207,8 @@ export function StockHome({ user, right }: { user: User; right?: React.ReactNode
   const router = useRouter();
   const readsStock = can(user, "estoque.read");
   const readsCentral = can(user, "estoque.central.read");
-  const approved = useQuery(api.inventoryRequests.listOfficeRequests, readsStock ? { status: "approved" } : "skip");
-  const waiting = usePaginatedQuery(api.inventory.listDocuments, readsStock ? { status: "pending_approval" } : "skip", { initialNumItems: 50 });
+  const approved = useQuery(api.inventoryRequests.countOfficeRequests, readsStock ? { status: "approved" } : "skip");
+  const waiting = useQuery(api.inventory.countPendingDocuments, readsStock ? {} : "skip");
   const health = useQuery(api.inventory.centralHealth, readsCentral ? {} : "skip");
 
   return (
@@ -220,7 +220,7 @@ export function StockHome({ user, right }: { user: User; right?: React.ReactNode
             icon={icon(Truck)}
             title="Pedidos para atender"
             subtitle="Aprovados pela engenharia, esperando envio"
-            count={approved?.length ?? 0}
+            count={approved ?? 0}
             onPress={() => router.push("/(tabs)/estoque/requisicoes" as Href)}
           />
         ) : null}
@@ -229,7 +229,7 @@ export function StockHome({ user, right }: { user: User; right?: React.ReactNode
             icon={icon(ShieldAlert, status.warning)}
             title="Esperando o engenheiro"
             subtitle="Envios com material incompatível"
-            count={waiting.results.length}
+            count={waiting ?? 0}
             onPress={() => router.push("/(tabs)/estoque/movimentacoes?filtro=aguardando" as Href)}
           />
         ) : null}

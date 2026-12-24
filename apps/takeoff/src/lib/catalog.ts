@@ -107,6 +107,11 @@ export interface CatalogStore {
   fetchedAt: string | null;
   /** `generatedAt` of the last company catalog received (ms epoch). */
   remoteGeneratedAt: number | null;
+  /**
+   * Version of the company catalog held here, sent on a refresh so an unchanged one is not
+   * downloaded again. Kept with the app version that read it: another one may read more fields.
+   */
+  remoteVersion: { app: string; catalog: string } | null;
   /** Materials purchasing merged into another: old catalog id → surviving id. */
   redirects: Record<string, string>;
   /** Material proposals not yet accepted by the server (retried on every refresh). */
@@ -256,6 +261,7 @@ export const emptyCatalogStore = (): CatalogStore => ({
   remote: [],
   fetchedAt: null,
   remoteGeneratedAt: null,
+  remoteVersion: null,
   redirects: {},
   outbox: [],
   kits: effectiveKits(kitDefaults(null), { kitOverrides: [], kitRemoved: [] }),

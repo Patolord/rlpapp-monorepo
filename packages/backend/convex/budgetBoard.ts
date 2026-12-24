@@ -9,6 +9,7 @@ import {
   requireUser,
 } from "./lib/rbac";
 import {
+  budgetBoardLeanValidator,
   budgetBoardValidator,
   budgetCardViewValidator,
   conversationCardArgs,
@@ -18,6 +19,7 @@ import {
   deleteCard,
   listAssignees as listBoardAssignees,
   listBoard,
+  listBoardLean,
   moveCard,
   updateCard,
 } from "./model/budgetBoard/cards";
@@ -44,6 +46,15 @@ export const list = quadroOrcamentosQuery({
   returns: budgetBoardValidator,
   handler: async (ctx) => {
     return await listBoard(ctx);
+  },
+});
+
+/** `list` enxuto, para a tela do quadro: baixa de novo a cada card movido. */
+export const board = quadroOrcamentosQuery({
+  args: {},
+  returns: budgetBoardLeanValidator,
+  handler: async (ctx) => {
+    return await listBoardLean(ctx);
   },
 });
 

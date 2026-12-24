@@ -3,8 +3,9 @@ import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { formatCurrency, formatDate, parseCurrencyToCents } from "@rlpapp/shared";
+import { expandPriceEventRow } from "@rlpapp/shared/compras/priceEventRows";
 import { toast } from "sonner";
 
 import { AuthShell } from "@/components/auth-shell";
@@ -58,12 +59,13 @@ function parseMm(value: string): number | undefined {
 
 function EventosPrecoContent() {
   const [now] = useState(() => Date.now());
-  const events = useQuery(api.priceEvents.list, { now, limit: 100 });
-  const materials = useQuery(api.materials.list, { activeOnly: true });
-  const suppliers = useQuery(api.suppliers.list, { activeOnly: true });
+  const rows = useQuery(api.priceEvents.listRows, { limit: 100 });
+  const events = useMemo(() => rows?.map((row) => expandPriceEventRow(row, now)), [rows, now]);
   const addPrice = useMutation(api.priceEvents.add);
 
   const [open, setOpen] = useState(false);
+  const materials = useQuery(api.materials.listOptions, open ? {} : "skip");
+  const suppliers = useQuery(api.suppliers.listOptions, open ? {} : "skip");
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     rawDescription: "",

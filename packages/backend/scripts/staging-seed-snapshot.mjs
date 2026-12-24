@@ -130,6 +130,8 @@ export const SKIPPED_TABLES = {
   clockLocationNotices: "dado pessoal de RH",
   // conferências do relógio do servidor de produção: o staging grava as dele (cron)
   clockServerTimeChecks: "registro do relógio de outro deployment",
+  // só aponta para arquivos do storage, que não são copiados
+  photoThumbs: "arquivos não copiados",
   // filas e sobras de execução, refeitas pelo próprio deployment
   addressLookupQueue: "fila de trabalho",
   takeoffAgentPassPages: "imagens temporárias",

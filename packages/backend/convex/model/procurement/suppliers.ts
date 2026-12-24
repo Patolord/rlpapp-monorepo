@@ -210,10 +210,9 @@ export function prepareSupplierFields(input: SupplierFieldsInput) {
   };
 }
 
-export async function listSuppliers(
-  ctx: QueryCtx,
-  input: { search?: string; activeOnly?: boolean }
-) {
+type ListSuppliersInput = { search?: string; activeOnly?: boolean };
+
+async function findSuppliers(ctx: QueryCtx, input: ListSuppliersInput) {
   let suppliers = await ctx.db.query("suppliers").order("desc").collect();
   if (input.activeOnly) {
     suppliers = suppliers.filter((s) => s.active);
@@ -231,7 +230,33 @@ export async function listSuppliers(
           s.taxIdNormalized.includes(digits))
     );
   }
-  return suppliers.map(toSupplierRow);
+  return suppliers;
+}
+
+export async function listSuppliers(ctx: QueryCtx, input: ListSuppliersInput) {
+  return (await findSuppliers(ctx, input)).map(toSupplierRow);
+}
+
+/** A mesma lista de `listSuppliers`, só com o que a tela mostra. */
+export async function listSupplierCompactRows(ctx: QueryCtx, input: ListSuppliersInput) {
+  return (await findSuppliers(ctx, input)).map((s) => ({
+    _id: s._id,
+    name: s.name,
+    categories: s.categories?.length ? s.categories : undefined,
+    notes: s.notes || undefined,
+    active: s.active,
+  }));
+}
+
+/** Fornecedores ativos para os seletores, os mais novos primeiro. */
+export async function listSupplierOptions(ctx: QueryCtx) {
+  return (await findSuppliers(ctx, { activeOnly: true })).map((s) => ({
+    _id: s._id,
+    name: s.name,
+    categories: s.categories?.length ? s.categories : undefined,
+    paymentTerms: s.paymentTerms || undefined,
+    defaultLeadTimeDays: s.defaultLeadTimeDays,
+  }));
 }
 
 export async function getSupplierWithContacts(

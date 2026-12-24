@@ -24,7 +24,7 @@ function parseMm(value: string): number | undefined {
 export function PriceEventFormSheet({ open, onClose, initialMaterial }: { open: boolean; onClose: () => void; initialMaterial?: PickedMaterial | null }) {
   const toast = useToast();
   const add = useMutation(api.priceEvents.add);
-  const suppliers = useQuery(api.suppliers.list, open ? { activeOnly: true } : "skip");
+  const suppliers = useQuery(api.suppliers.listOptions, open ? {} : "skip");
 
   const [material, setMaterial] = useState<PickedMaterial | null>(null);
   const [supplierId, setSupplierId] = useState<string | null>(null);

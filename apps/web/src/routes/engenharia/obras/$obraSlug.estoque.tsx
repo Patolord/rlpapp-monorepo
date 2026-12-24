@@ -61,12 +61,9 @@ function ObraEstoqueContent({
 
   const access = useQuery(api.inventory.getAccess, inventoryArgs);
   const projects = useQuery(api.inventory.listProjects, inventoryArgs);
-  const summaries = useQuery(
-    api.inventory.listProjectSummaries,
-    inventoryArgs
-  );
+  const summary = useQuery(api.inventory.projectSummary, projectInventoryArgs);
   const balances = usePaginatedQuery(
-    api.inventory.listBalances,
+    api.inventory.listBalanceRows,
     projectInventoryArgs,
     { initialNumItems: 100 }
   );
@@ -82,7 +79,6 @@ function ObraEstoqueContent({
 
   const [section, setSection] = useState<Section>("saldos");
 
-  const summary = summaries?.find((item) => item.projectId === projectId);
   const pendingRequestCount =
     materialRequests?.filter((request) => request.status === "pending").length ??
     0;
@@ -106,7 +102,7 @@ function ObraEstoqueContent({
     );
   }
 
-  if (!access || !projects || !summaries || materialRequests === undefined) {
+  if (!access || !projects || summary === undefined || materialRequests === undefined) {
     return (
       <div className="py-16 text-center text-sm text-muted-foreground">
         Carregando estoque da obra...

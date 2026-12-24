@@ -35,6 +35,22 @@ export const materialValidator = v.object({
   updatedAt: v.union(v.number(), v.null()),
 });
 
+/** Só o que um seletor de material mostra; campo vazio não vem. */
+export const materialOptionRowValidator = v.object({
+  _id: v.id("materials"),
+  name: v.string(),
+  variantLabel: v.optional(v.string()),
+  unit: v.optional(v.string()),
+});
+
+/** Linha enxuta da lista de materiais; campo vazio não vem. */
+export const materialCompactRowValidator = v.object({
+  ...materialOptionRowValidator.fields,
+  sku: v.optional(v.string()),
+  category: v.optional(v.string()),
+  status: materialStatus,
+});
+
 export const materialCatalogValidator = v.object({
   _id: v.id("materials"),
   _creationTime: v.number(),
@@ -59,6 +75,7 @@ export const materialCatalogValidator = v.object({
   ),
   imageId: v.union(v.id("_storage"), v.null()),
   imageUrl: v.union(v.string(), v.null()),
+  imageThumbUrl: v.optional(v.string()),
   // Mão de obra por unidade, em centavos, exportada ao RLP Takeoff.
   laborPriceCents: v.union(v.number(), v.null()),
   laborPriceUpdatedAt: v.union(v.number(), v.null()),

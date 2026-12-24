@@ -1,4 +1,5 @@
-import type { ObjectType } from "convex/values";
+import { omitNulls } from "@rlpapp/shared/compactRow";
+import type { Infer, ObjectType } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
@@ -14,6 +15,7 @@ import {
   type RemoveDesktopBudgetResult,
 } from "./desktopBudgetRemoval";
 import { toTakeoffItemView, type PriceLookupCache } from "./takeoffItems";
+import type { takeoffLeanValidator } from "./takeoffValidators";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
 /** Takeoffs: lista, detalhe com linhas, criação manual e envios do desktop. */
@@ -107,6 +109,88 @@ export async function getTakeoffWithItems(
     takeoff: await takeoffSummary(ctx, takeoff, itemsOut.length),
     items: itemsOut,
   };
+}
+
+/** `listTakeoffs` sem o que as listas não mostram (`budget`, `externalId`). */
+export async function listTakeoffSummaries(
+  ctx: QueryCtx,
+  input: { projectId?: Id<"projects"> }
+) {
+  return (await listTakeoffs(ctx, input)).map((t) => ({
+    _id: t._id,
+    projectId: t.projectId,
+    projectName: t.projectName,
+    projectSlug: t.projectSlug,
+    name: t.name,
+    status: t.status,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    itemCount: t.itemCount,
+    source: t.source,
+    publishedAt: t.publishedAt,
+    publishedByName: t.publishedByName,
+  }));
+}
+
+/** O takeoff das telas (`takeoffLeanValidator`); não depende da hora. */
+export async function getTakeoffLean(
+  ctx: QueryCtx,
+  takeoffId: Id<"takeoffs">
+): Promise<Infer<typeof takeoffLeanValidator> | null> {
+  const detail = await getTakeoffWithItems(ctx, { takeoffId, now: 0 });
+  if (!detail) return null;
+
+  const labels: string[] = [];
+  const positions = new Map<string, number>();
+  const labelOf = (text: string): number => {
+    let position = positions.get(text);
+    if (position === undefined) {
+      position = labels.push(text) - 1;
+      positions.set(text, position);
+    }
+    return position;
+  };
+
+  const items = detail.items.map((item) =>
+    omitNulls({
+      _id: item._id,
+      rawDescription: item.rawDescription,
+      quantity: item.quantity,
+      unit: item.unit,
+      materialId: item.materialId,
+      materialName: item.materialName,
+      customDimensions: item.customDimensions,
+      customSpecification: item.customSpecification,
+      estimatedUnitPriceCents: item.estimatedUnitPriceCents,
+      notes: item.notes,
+      status: item.status,
+      laborUnitPriceCents: item.laborUnitPriceCents,
+      materialTotalCents: item.materialTotalCents,
+      laborTotalCents: item.laborTotalCents,
+      externalRemovedAt: item.externalRemovedAt,
+      sheet: item.sheet === null ? null : labelOf(item.sheet),
+      section: item.section === null ? null : labelOf(item.section),
+      latestPrices:
+        item.latestPrices.length === 0
+          ? null
+          : item.latestPrices.map((price) => ({
+              supplier: labelOf(price.supplierName),
+              unitPriceCents: price.unitPriceCents,
+              occurredAt: price.occurredAt,
+            })),
+      quotes:
+        item.quotes.length === 0
+          ? null
+          : item.quotes.map((quote) => ({
+              _id: quote._id,
+              supplier: labelOf(quote.supplierName),
+              unitPriceCents: quote.unitPriceCents,
+              occurredAt: quote.occurredAt,
+              versusEstimate: quote.versusEstimate ?? undefined,
+            })),
+    })
+  );
+  return { takeoff: detail.takeoff, labels, items };
 }
 
 export async function createTakeoff(

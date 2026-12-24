@@ -14,6 +14,8 @@ import {
   addSupplierContact,
   createSupplier,
   getSupplierWithContacts,
+  listSupplierCompactRows,
+  listSupplierOptions,
   listSuppliers,
   removeSupplierContact,
   updateSupplier,
@@ -27,8 +29,10 @@ import {
   bulkSupplierItemValidator,
   contactValidator,
   personTypeValidator,
+  supplierCompactRowValidator,
   supplierFieldsValidator,
   supplierMaterialValidator,
+  supplierOptionValidator,
   supplierValidator,
 } from "./model/procurement/supplierValidators";
 
@@ -40,6 +44,27 @@ export const list = engineeringOrPurchasingQuery({
   returns: v.array(supplierValidator),
   handler: async (ctx, args) => {
     return await listSuppliers(ctx, args);
+  },
+});
+
+/** `list` só com os campos da lista; o cadastro completo vem de `get`. */
+export const listRows = engineeringOrPurchasingQuery({
+  args: {
+    search: v.optional(v.string()),
+    activeOnly: v.optional(v.boolean()),
+  },
+  returns: v.array(supplierCompactRowValidator),
+  handler: async (ctx, args) => {
+    return await listSupplierCompactRows(ctx, args);
+  },
+});
+
+/** Fornecedores ativos para os seletores. */
+export const listOptions = engineeringOrPurchasingQuery({
+  args: {},
+  returns: v.array(supplierOptionValidator),
+  handler: async (ctx) => {
+    return await listSupplierOptions(ctx);
   },
 });
 

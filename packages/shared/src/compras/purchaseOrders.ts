@@ -65,6 +65,14 @@ export function overdueDeliveryCutoff(now: number): number {
   return Math.floor((now + BRT_OFFSET_MS) / DAY_MS) * DAY_MS;
 }
 
+/**
+ * O `now` das consultas de OC, igual o dia todo: as filas de entrega só mudam
+ * na virada do dia em Brasília, e o mesmo argumento não baixa a lista de novo.
+ */
+export function purchaseOrderQueryNow(now: number): number {
+  return overdueDeliveryCutoff(now) - BRT_OFFSET_MS;
+}
+
 /** Autorizada, com a previsão de entrega vencida e ainda não entregue. */
 export function isPurchaseOrderDeliveryOverdue(
   order: { status: PurchaseOrderStatus; expectedDeliveryAt?: number | null },

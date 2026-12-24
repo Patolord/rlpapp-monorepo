@@ -15,14 +15,16 @@ import {
   requireUser,
 } from "./lib/rbac";
 import { appErrorData } from "@rlpapp/shared/errors";
+import { changedRows, markOf, marksOf, parseMarks } from "@rlpapp/shared/whatsapp/changes";
 import {
-  chatwootConfig,
   listInboxes,
   listMessages,
+  listMessagesSince,
   markConversationSeen,
   sendMessage,
   updateChatwootContact,
 } from "./model/whatsapp/client";
+import { chatwootConfig } from "./model/whatsapp/request";
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
 import { linkConversation, registerContact, unlinkConversation } from "./model/whatsapp/links";
 import {
@@ -30,8 +32,8 @@ import {
   markDirect,
   setContactDirect,
 } from "./model/whatsapp/directContacts";
-import { conversationMetrics } from "./model/whatsapp/metrics";
-import { scopedConversationPages } from "./model/whatsapp/conversations";
+import { conversationMetrics, conversationMetricsSince, noMetrics } from "./model/whatsapp/metrics";
+import { firstPageSince, scopedConversationPages } from "./model/whatsapp/conversations";
 import {
   type InboxScope,
   inboxScope,
@@ -51,8 +53,11 @@ import {
   conversationContextValidator,
   conversationStatusFilterValidator,
   inboxListResultValidator,
+  conversationChangesValidator,
   conversationListResultValidator,
+  messageChangesValidator,
   messagesResultValidator,
+  metricsChangesValidator,
   metricsResultValidator,
   projectOptionValidator,
   chatwootInboxValidator,
@@ -120,12 +125,14 @@ export const listAccountInboxes = atendimentosReadAction({
   },
 });
 
+const conversationListArgs = {
+  status: v.optional(conversationStatusFilterValidator),
+  search: v.optional(v.string()),
+  pages: v.optional(v.number()),
+};
+
 export const listAccountConversations = atendimentosReadAction({
-  args: {
-    status: v.optional(conversationStatusFilterValidator),
-    search: v.optional(v.string()),
-    pages: v.optional(v.number()),
-  },
+  args: conversationListArgs,
   returns: conversationListResultValidator,
   handler: async (ctx, args): Promise<Infer<typeof conversationListResultValidator>> => {
     const config = chatwootConfig();
@@ -157,6 +164,49 @@ export const listAccountConversations = atendimentosReadAction({
   },
 });
 
+/**
+ * A lista para o polling da tela. `known` são as marcas do que ela mostra
+ * (`marksOf`) e `tag`, a da resposta anterior. Devolve null quando nada mudou;
+ * senão, a lista na ordem, com só o id nas conversas que a tela já tem.
+ */
+export const pollConversations = atendimentosReadAction({
+  args: { ...conversationListArgs, known: v.string(), tag: v.optional(v.string()) },
+  returns: v.union(conversationChangesValidator, v.null()),
+  handler: async (
+    ctx,
+    { known, tag, ...args }
+  ): Promise<Infer<typeof conversationChangesValidator> | null> => {
+    if (!chatwootConfig().configured) {
+      const message = notConfiguredMessage();
+      return { configured: false, message, hasMore: false, conversations: [], tag: null };
+    }
+    try {
+      const scope = await scopeOf(ctx);
+      const [etag, knownDirect] = (tag ?? "").split(" ");
+      const directIds = await ctx.runQuery(internal.whatsapp.directContactIds, {});
+      const direct = markOf(directIds);
+      const page = await firstPageSince(scope, args, knownDirect === direct ? etag : undefined);
+      if (page === null) return null;
+      const { hasMore } = page.found;
+      const conversations = markDirect(page.found.conversations, directIds);
+      const nextTag = page.etag && `${page.etag} ${direct}`;
+      const message = scope.kind === "none" ? scope.message : null;
+      const same = message === null && marksOf(conversations, hasMore) === known;
+      if (same && (nextTag === null || nextTag === tag)) return null;
+      return {
+        configured: true,
+        message,
+        hasMore,
+        conversations: changedRows(conversations, known),
+        tag: nextTag,
+      };
+    } catch (error) {
+      const message = chatwootFailureMessage(error, "Não foi possível listar as conversas.");
+      return { configured: true, message, hasMore: false, conversations: [], tag: null };
+    }
+  },
+});
+
 export const listAccountMessages = atendimentosReadAction({
   args: { conversationId: v.number(), before: v.optional(v.number()) },
   returns: messagesResultValidator,
@@ -181,6 +231,34 @@ export const listAccountMessages = atendimentosReadAction({
         messages: [],
         hasOlder: false,
       };
+    }
+  },
+});
+
+/**
+ * As mensagens mais recentes para o polling da conversa aberta: só as novas ou
+ * mudadas (entrega, leitura, edição, exclusão) em relação às marcas `known`;
+ * null quando não há nenhuma.
+ */
+export const pollMessages = atendimentosReadAction({
+  args: { conversationId: v.number(), known: v.string(), tag: v.optional(v.string()) },
+  returns: v.union(messageChangesValidator, v.null()),
+  handler: async (ctx, args): Promise<Infer<typeof messageChangesValidator> | null> => {
+    const empty = { messages: [], hasOlder: false, tag: null };
+    if (!chatwootConfig().configured) {
+      return { configured: false, message: notConfiguredMessage(), ...empty };
+    }
+    try {
+      await requireConversationInScope(await scopeOf(ctx), args.conversationId);
+      const { page, etag } = await listMessagesSince(args.conversationId, args.tag);
+      if (page === null) return null;
+      const known = parseMarks(args.known);
+      const messages = page.messages.filter((row) => !known.has(markOf(row)));
+      if (messages.length === 0 && (etag === null || etag === args.tag)) return null;
+      return { configured: true, message: null, messages, hasOlder: page.hasOlder, tag: etag };
+    } catch (error) {
+      const message = chatwootFailureMessage(error, "Não foi possível carregar as mensagens.");
+      return { configured: true, message, ...empty };
     }
   },
 });
@@ -280,60 +358,45 @@ export const recordSent = internalMutation({
   },
 });
 
+type Metrics = Infer<typeof metricsResultValidator>;
+
+/** Lê os indicadores da linha de quem pede; sem linha ou com falha, os zerados com o motivo. */
+async function lineMetrics<T>(
+  ctx: ActionCtx,
+  read: (inboxId: number, directIds: number[]) => Promise<T>
+): Promise<{ read: T } | { failed: Metrics }> {
+  if (!chatwootConfig().configured) return { failed: noMetrics(false, notConfiguredMessage()) };
+  try {
+    const scope = await scopeOf(ctx);
+    if (scope.kind === "none") return { failed: noMetrics(true, scope.message) };
+    const directIds: number[] = await ctx.runQuery(internal.whatsapp.directContactIds, {});
+    return { read: await read(scope.inboxId, directIds) };
+  } catch (error) {
+    const message = chatwootFailureMessage(error, "Não foi possível carregar as métricas.");
+    return { failed: noMetrics(true, message) };
+  }
+}
+
 export const getMetrics = atendimentosReadAction({
   args: {},
   returns: metricsResultValidator,
-  handler: async (ctx): Promise<Infer<typeof metricsResultValidator>> => {
-    const config = chatwootConfig();
-    if (!config.configured) {
-      return {
-        configured: false,
-        message: notConfiguredMessage(),
-        openCount: 0,
-        waitingCount: 0,
-        pendingCount: 0,
-        byInbox: [],
-        partial: false,
-      };
-    }
-    try {
-      const scope = await scopeOf(ctx);
-      if (scope.kind === "none") {
-        return {
-          configured: true,
-          message: scope.message,
-          openCount: 0,
-          waitingCount: 0,
-          pendingCount: 0,
-          byInbox: [],
-          partial: false,
-        };
-      }
-      const { openCount, waitingCount, pendingCount, byInbox, partial } =
-        await conversationMetrics(
-          scope.inboxId,
-          await ctx.runQuery(internal.whatsapp.directContactIds, {})
-        );
-      return {
-        configured: true,
-        message: null,
-        openCount,
-        waitingCount,
-        pendingCount,
-        byInbox,
-        partial,
-      };
-    } catch (error) {
-      return {
-        configured: true,
-        message: chatwootFailureMessage(error, "Não foi possível carregar as métricas."),
-        openCount: 0,
-        waitingCount: 0,
-        pendingCount: 0,
-        byInbox: [],
-        partial: false,
-      };
-    }
+  handler: async (ctx): Promise<Metrics> => {
+    const result = await lineMetrics(ctx, conversationMetrics);
+    return "failed" in result ? result.failed : { configured: true, message: null, ...result.read };
+  },
+});
+
+/** Os indicadores para o polling da tela: null quando nada mudou desde a resposta de `tag`. */
+export const pollMetrics = atendimentosReadAction({
+  args: { tag: v.optional(v.string()) },
+  returns: v.union(metricsChangesValidator, v.null()),
+  handler: async (ctx, args): Promise<Infer<typeof metricsChangesValidator> | null> => {
+    const result = await lineMetrics(ctx, (inboxId, directIds) =>
+      conversationMetricsSince(inboxId, directIds, args.tag)
+    );
+    if ("failed" in result) return { ...result.failed, tag: null };
+    if (result.read === null) return null;
+    return { configured: true, message: null, ...result.read.metrics, tag: result.read.tag };
   },
 });
 

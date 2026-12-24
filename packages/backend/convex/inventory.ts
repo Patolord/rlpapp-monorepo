@@ -22,10 +22,13 @@ import { getCentralStockHealth } from "./model/inventory/stockPolicy";
 import {
   listInventoryDocuments,
   listPendingInventoryApprovals,
+  countPendingInventoryDocuments,
+  getProjectInventorySummary,
   listProjectInventorySummaries,
 } from "./model/inventory/queries";
 import { postInventoryDocumentForRequest } from "./model/inventory/requests";
 import {
+  listInventoryBalanceRows,
   listInventoryBalances,
   listInventoryEventsPage,
   listLegacyInventoryEvents,
@@ -33,6 +36,7 @@ import {
 } from "./model/inventory/stockLedger";
 import {
   compatibilityRuleRowValidator,
+  inventoryBalanceCompactRowValidator,
   inventoryBalanceRowValidator,
   inventoryDocumentRowValidator,
   inventoryEventRowValidator,
@@ -165,6 +169,25 @@ export const listBalances = inventoryQuery({
   },
 });
 
+/** `listBalances` para as tabelas do app, em linhas enxutas. */
+export const listBalanceRows = inventoryQuery({
+  args: {
+    projectId: v.optional(v.id("projects")),
+    paginationOpts: paginationOptsValidator,
+    search: v.optional(v.string()),
+  },
+  returns: v.object({
+    page: v.array(inventoryBalanceCompactRowValidator),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+    pageStatus: v.optional(v.union(v.string(), v.null())),
+    splitCursor: v.optional(v.union(v.string(), v.null())),
+  }),
+  handler: async (ctx, args) => {
+    return await listInventoryBalanceRows(ctx, ctx.user, args);
+  },
+});
+
 /** Contagens do topo do Estoque central: Crítico · Repor · OK · Sem política. */
 export const centralHealth = inventoryQuery({
   args: {},
@@ -179,21 +202,39 @@ export const centralHealth = inventoryQuery({
   },
 });
 
+const projectInventorySummaryValidator = v.object({
+  projectId: v.id("projects"),
+  projectName: v.string(),
+  responsibleId: v.union(v.id("users"), v.null()),
+  materialCount: v.number(),
+  transferCount: v.number(),
+  consumptionCount: v.number(),
+  returnCount: v.number(),
+});
+
 export const listProjectSummaries = inventoryQuery({
   args: {},
-  returns: v.array(
-    v.object({
-      projectId: v.id("projects"),
-      projectName: v.string(),
-      responsibleId: v.union(v.id("users"), v.null()),
-      materialCount: v.number(),
-      transferCount: v.number(),
-      consumptionCount: v.number(),
-      returnCount: v.number(),
-    })
-  ),
+  returns: v.array(projectInventorySummaryValidator),
   handler: async (ctx) => {
     return await listProjectInventorySummaries(ctx);
+  },
+});
+
+/** O resumo de estoque de uma obra (a tela da obra não precisa das outras). */
+export const projectSummary = inventoryQuery({
+  args: { projectId: v.id("projects") },
+  returns: v.union(projectInventorySummaryValidator, v.null()),
+  handler: async (ctx, args) => {
+    return await getProjectInventorySummary(ctx, args.projectId);
+  },
+});
+
+/** Quantas movimentações esperam o engenheiro (até 50), para o Início do app. */
+export const countPendingDocuments = inventoryQuery({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    return await countPendingInventoryDocuments(ctx, ctx.user);
   },
 });
 

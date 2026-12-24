@@ -7,6 +7,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { engineeringTables } from "../../schema/engineering";
 import { linkSlot, patchEquipmentDetails, setEquipmentStatus } from "./equipmentSlots";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { photoLinks } from "../kernel/photoThumbs";
 
 // Equipamento cadastrado em campo (`convex/equipment.ts`) e seus registros de
 // instalação/manutenção (`convex/maintenanceLogs.ts`).
@@ -45,6 +46,7 @@ export const assignableEquipmentValidator = v.object({
 export const equipmentLogValidator = v.object({
   ...maintenanceLogFields,
   photoUrls: v.array(v.string()),
+  photoThumbUrls: v.optional(v.array(v.union(v.string(), v.null()))),
 });
 
 export const myMaintenanceLogsValidator = paginationResultValidator(
@@ -53,6 +55,7 @@ export const myMaintenanceLogsValidator = paginationResultValidator(
     equipment: v.union(v.object({ description: v.optional(v.string()) }), v.null()),
     qrToken: v.union(v.string(), v.null()),
     photoUrls: v.array(v.string()),
+    photoThumbUrls: v.optional(v.array(v.union(v.string(), v.null()))),
   })
 );
 
@@ -137,10 +140,9 @@ export async function listEquipmentLogs(ctx: QueryCtx, equipmentId: Id<"equipmen
 
   return await Promise.all(
     logs.map(async (log) => {
-      const photoUrls = await Promise.all(log.photoIds.map((id) => ctx.storage.getUrl(id)));
       return {
         ...log,
-        photoUrls: photoUrls.filter((url): url is string => url !== null),
+        ...(await photoLinks(ctx, log.photoIds)),
       };
     })
   );
@@ -166,12 +168,11 @@ export async function listMyMaintenanceLogs(
         .withIndex("by_equipment", (q) => q.eq("equipmentId", log.equipmentId))
         .order("desc")
         .first();
-      const photoUrls = await Promise.all(log.photoIds.map((id) => ctx.storage.getUrl(id)));
       return {
         ...log,
         equipment: equipment ? { description: equipment.description } : null,
         qrToken: qrCode?.token ?? null,
-        photoUrls: photoUrls.filter((url): url is string => url !== null),
+        ...(await photoLinks(ctx, log.photoIds)),
       };
     })
   );

@@ -27,6 +27,24 @@ export const supplierValidator = v.object({
   updatedAt: v.union(v.number(), v.null()),
 });
 
+/** Só o que um seletor de fornecedor usa; campo vazio não vem. */
+export const supplierOptionValidator = v.object({
+  _id: v.id("suppliers"),
+  name: v.string(),
+  categories: v.optional(v.array(v.string())),
+  paymentTerms: v.optional(v.string()),
+  defaultLeadTimeDays: v.optional(v.number()),
+});
+
+/** Linha enxuta da lista de fornecedores; campo vazio não vem. */
+export const supplierCompactRowValidator = v.object({
+  _id: v.id("suppliers"),
+  name: v.string(),
+  categories: v.optional(v.array(v.string())),
+  notes: v.optional(v.string()),
+  active: v.boolean(),
+});
+
 export const contactValidator = v.object({
   _id: v.id("supplierContacts"),
   supplierId: v.id("suppliers"),

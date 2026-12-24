@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { MessageCircle } from "lucide-react";
 
-import { openCompanyWhatsApp } from "@/lib/whatsapp";
+import { companyWhatsAppUrl } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 
 type WhatsAppContactButtonProps = {
@@ -16,10 +16,11 @@ export function WhatsAppContactButton({
   children = "Falar no WhatsApp",
 }: WhatsAppContactButtonProps) {
   return (
-    <button
-      type="button"
+    <a
       aria-label="Falar no WhatsApp"
-      onClick={() => openCompanyWhatsApp(prefilledText)}
+      href={companyWhatsAppUrl(prefilledText)}
+      target="_blank"
+      rel="noopener noreferrer"
       className={cn(
         "inline-flex items-center gap-2 text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className,
@@ -27,6 +28,6 @@ export function WhatsAppContactButton({
     >
       <MessageCircle aria-hidden className="size-4" />
       {children}
-    </button>
+    </a>
   );
 }

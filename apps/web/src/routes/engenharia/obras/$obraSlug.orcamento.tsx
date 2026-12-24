@@ -22,6 +22,7 @@ import {
 import { TakeoffItemsCard } from "@/components/engenharia/orcamento/takeoff-items-card";
 import { ProjectShell } from "@/components/engenharia/project-shell";
 import { Button } from "@/components/ui/button";
+import { useTakeoffDetail } from "@/hooks/use-takeoff-detail";
 import { getErrorMessage } from "@/lib/errors";
 import { useObraProjectId } from "@/lib/engenharia/obra-context";
 import { PermissionGate } from "@/components/role-area-gate";
@@ -46,17 +47,13 @@ function OrcamentoPage() {
 }
 
 function OrcamentoContent({ projectId }: { projectId: Id<"projects"> }) {
-  const [now] = useState(() => Date.now());
   const currentUser = useQuery(api.users.getCurrentUser);
-  const takeoffs = useQuery(api.takeoffs.list, { projectId });
+  const takeoffs = useQuery(api.takeoffs.listSummaries, { projectId });
   const createTakeoff = useMutation(api.takeoffs.create);
   const addItem = useMutation(api.takeoffs.addItem);
 
   const [activeTakeoffId, setActiveTakeoffId] = useState<Id<"takeoffs"> | null>(null);
-  const takeoffDetail = useQuery(
-    api.takeoffs.get,
-    activeTakeoffId ? { takeoffId: activeTakeoffId, now } : "skip"
-  );
+  const takeoffDetail = useTakeoffDetail(activeTakeoffId);
 
   const [newLine, setNewLine] = useState<NewTakeoffLine>({
     rawDescription: "",

@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/table";
 import { useCan } from "@/hooks/use-can";
 import { useNow } from "@/hooks/use-now";
+import { usePriceCutoff } from "@/hooks/use-price-cutoff";
 import { formatWeekRange, toWeekParam } from "@/lib/quote-weeks";
 
 export const Route = createFileRoute("/compras/cotacoes/")({
@@ -37,11 +38,11 @@ function CotacoesPage() {
 }
 
 function CotacoesContent() {
-  const now = useNow();
+  const cutoff = usePriceCutoff(useNow());
   // Páginas de semanas: cada cursor é o `before` de uma página (undefined = a mais recente).
   const [cursors, setCursors] = useState<(number | undefined)[]>([undefined]);
   const before = cursors[cursors.length - 1];
-  const page = useStableQuery(api.quoteProposals.listWeeks, { now, limit: 20, before });
+  const page = useStableQuery(api.quoteProposals.listWeeks, { now: cutoff, limit: 20, before });
   const weeks = page?.weeks;
   const proposals = useQuery(api.quoteProposals.list, { limit: 20 });
   const canRecord = useCan("precos.write");
