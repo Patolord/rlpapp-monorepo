@@ -2,6 +2,7 @@ import { withoutCreator } from "./qrValidators";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { getBatchDestination } from "./qrBatches";
+import { thumbUrlOf } from "../kernel/photoThumbs";
 
 // Leituras de QR codes em contexto: a árvore completa de uma etiqueta
 // escaneada e as etiquetas de uma obra.
@@ -137,6 +138,7 @@ export async function listRegisteredEquipmentForProject(
     equipmentId: Id<"equipment">;
     description: string | null;
     photoUrl: string | null;
+    photoThumbUrl?: string;
     batchName: string | null;
     registeredAt: number;
   }[] = [];
@@ -153,6 +155,7 @@ export async function listRegisteredEquipmentForProject(
       equipmentId: equipment._id,
       description: equipment.description ?? null,
       photoUrl: photoId ? await ctx.storage.getUrl(photoId) : null,
+      photoThumbUrl: (await thumbUrlOf(ctx, photoId)) ?? undefined,
       batchName: qr.batchName ?? null,
       registeredAt: equipment.createdAt,
     });

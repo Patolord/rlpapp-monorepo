@@ -129,7 +129,7 @@ export function createMaterialsColumns(handlers: MaterialsColumnHandlers) {
           .join(" · ");
         return (
           <div className="flex max-w-80 items-start gap-2.5">
-            <MaterialImageThumb imageUrl={material.imageUrl} alt={title} />
+            <MaterialImageThumb imageUrl={material.imageUrl} imageThumbUrl={material.imageThumbUrl} alt={title} />
             <button
               type="button"
               className="group min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"

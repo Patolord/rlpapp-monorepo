@@ -203,7 +203,7 @@ export function MaterialsDataTable({
               urgencyRailClass(material.centralReplenishmentState)
             )}
           >
-            <MaterialImageThumb imageUrl={material.imageUrl} alt={title} />
+            <MaterialImageThumb imageUrl={material.imageUrl} imageThumbUrl={material.imageThumbUrl} alt={title} />
             <button
               type="button"
               className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"

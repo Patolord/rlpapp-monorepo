@@ -11,6 +11,7 @@ import { PhotoPicker } from "@/components/engenharia/photo-picker";
 import { EquipmentStatusSelect } from "@/components/engenharia/equipment-status-select";
 import { MaintenanceLogTypeSelect } from "@/components/engenharia/maintenance-log-type-select";
 import type { MaintenanceLogType } from "@rlpapp/shared/engenharia/equipment";
+import { compressPhotos } from "@/lib/compress-photo";
 import { uploadPhotos } from "@/lib/upload-photos";
 import { useOnline } from "@/hooks/use-online";
 import { addPendingRecord, newPendingId } from "@/lib/offline-queue";
@@ -52,6 +53,7 @@ export function MaintenanceForm({
 }: MaintenanceFormProps) {
   const createLog = useMutation(api.maintenanceLogs.create);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const online = useOnline();
 
   const [open, setOpen] = useState(false);
@@ -97,7 +99,7 @@ export function MaintenanceForm({
       tags: selectedTags,
       notes: notes.trim() || undefined,
       tests,
-      photos,
+      photos: await compressPhotos(photos),
       createdAt: Date.now(),
     });
     resetForm();
@@ -117,7 +119,7 @@ export function MaintenanceForm({
         return;
       }
 
-      const photoIds = await uploadPhotos(generateUploadUrl, photos);
+      const photoIds = await uploadPhotos(generateUploadUrl, photos, registerThumb);
       await createLog({
         equipmentId,
         type: type!,
