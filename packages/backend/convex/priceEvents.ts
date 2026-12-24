@@ -54,6 +54,22 @@ export const list = engineeringOrPurchasingQuery({
   },
 });
 
+/**
+ * Data do primeiro preço depois de `after`, ou null. As telas que cortam os
+ * preços em `now` só refazem as consultas quando essa hora chega.
+ */
+export const nextAt = engineeringOrPurchasingQuery({
+  args: { after: v.number() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, args) => {
+    const next = await ctx.db
+      .query("priceEvents")
+      .withIndex("by_occurred_at", (q) => q.gt("occurredAt", args.after))
+      .first();
+    return next?.occurredAt ?? null;
+  },
+});
+
 export const latestForMaterial = engineeringOrPurchasingQuery({
   args: {
     materialId: v.optional(v.id("materials")),

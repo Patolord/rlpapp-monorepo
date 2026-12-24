@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 70 módulos, 562 funções públicas.
+// 70 módulos, 567 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -397,6 +397,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "priceEvents:latestForMaterial": { kind: "permission", permission: "suprimentos.read" },
   "priceEvents:list": { kind: "permission", permission: "suprimentos.read" },
   "priceEvents:materialReference": { kind: "permission", permission: "suprimentos.read" },
+  "priceEvents:nextAt": { kind: "permission", permission: "suprimentos.read" },
   "priceEvents:reviewQueue": { kind: "permission", permission: "compras.read" },
   "priceEvents:setFamilyDefaultVariant": { kind: "permission", permission: "precos.write" },
   "priceEvents:suggestEstimate": { kind: "permission", permission: "suprimentos.read" },
@@ -700,6 +701,9 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "whatsapp:listInboxOptions": { kind: "permission", permission: "admin.manage" },
   "whatsapp:listMessageTemplates": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:markAccountConversationRead": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:pollConversations": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:pollMessages": { kind: "permission", permission: "atendimentos.read" },
+  "whatsapp:pollMetrics": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:registerCustomerContact": { kind: "permission", permission: "atendimentos.write" },
   "whatsapp:searchObras": { kind: "permission", permission: "atendimentos.read" },
   "whatsapp:sendAccountMessage": { kind: "permission", permission: "atendimentos.write" },
@@ -715,6 +719,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "whatsappCases:listMine": { kind: "permission", permission: "atendimentos.read" },
   "whatsappCases:ofConversation": { kind: "permission", permission: "atendimentos.read" },
   "whatsappCases:open": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappCases:pollOfConversation": { kind: "permission", permission: "atendimentos.read" },
   "whatsappCases:reopen": { kind: "permission", permission: "atendimentos.write" },
   "whatsappCases:transfer": { kind: "permission", permission: "atendimentos.write" },
   "whatsappCases:update": { kind: "permission", permission: "atendimentos.write" },

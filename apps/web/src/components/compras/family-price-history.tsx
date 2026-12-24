@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/table";
 import { useCan } from "@/hooks/use-can";
 import { useNow } from "@/hooks/use-now";
+import { usePriceCutoff } from "@/hooks/use-price-cutoff";
 import { getErrorMessage } from "@/lib/errors";
 import { formatPercent, formatSignedPercent, toWeekParam } from "@/lib/quote-weeks";
 import { cn } from "@/lib/utils";
@@ -66,9 +67,10 @@ const STATUS_NOTE: Record<ReferenceStats["status"], { label: string; dot: string
  */
 export function FamilyPriceHistory({ materialId }: { materialId: Id<"materials"> }) {
   const now = useNow();
+  const cutoff = usePriceCutoff(now);
   const history = useStableQuery(api.priceEvents.familyHistory, {
     materialId,
-    now,
+    now: cutoff,
     monthsBack: MONTHS_BACK,
   });
   const [selected, setSelected] = useState<Id<"materials"> | null>(null);
