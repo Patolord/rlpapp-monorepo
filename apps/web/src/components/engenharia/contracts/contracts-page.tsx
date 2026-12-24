@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency, formatDate } from "@rlpapp/shared";
@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/table";
 import { runWithToast } from "@/lib/errors";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { obraLinkSlug } from "@/lib/engenharia/obra-paths";
 
 const DIRECTION_LABELS: Record<ContractDirection, string> = {
@@ -75,7 +76,7 @@ export function ContractsPage({
     onAutoOpenCreateHandled?.();
   }, [autoOpenCreate, onAutoOpenCreateHandled]);
 
-  const contracts = useQuery(api.contracts.list, {
+  const contracts = usePackedQuery(api.contracts.list, {
     projectId: lockedProjectId,
     direction: directionFilter === "all" ? undefined : directionFilter,
     search: search.trim() || undefined,

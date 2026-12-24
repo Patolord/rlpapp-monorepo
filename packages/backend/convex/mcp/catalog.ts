@@ -86,6 +86,13 @@ export function parseValidator(read: (() => string) | undefined): ValidatorJson 
   }
 }
 
+/** Tira `packed` (resposta compacta, só para os apps) do que agentes veem. */
+function withoutPackedArg(validator: ValidatorJson | null): ValidatorJson | null {
+  if (validator?.type !== "object") return validator;
+  const { packed: _packed, ...fields } = validator.value;
+  return { type: "object", value: fields };
+}
+
 /** Assinatura compacta estilo TypeScript, legível por agentes. */
 export function signatureOf(validator: ValidatorJson): string {
   switch (validator.type) {
@@ -151,7 +158,7 @@ export function buildCatalog(user: Doc<"users">): CatalogEntry[] {
 
       const path = `${module}:${name}`;
       const access = ACCESS_HINTS[path] ?? { kind: "unknown" };
-      const argsValidator = parseValidator(fn.exportArgs);
+      const argsValidator = withoutPackedArg(parseValidator(fn.exportArgs));
       entries.push({
         path,
         module,

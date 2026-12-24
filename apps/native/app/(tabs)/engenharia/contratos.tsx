@@ -1,7 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency } from "@rlpapp/shared";
-import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { FileText, Plus } from "lucide-react-native";
 import { useState } from "react";
@@ -22,6 +21,7 @@ import {
   screenStyles,
 } from "@/components/ui";
 import { colors, space, type } from "@/lib/theme";
+import { usePackedQuery } from "@/lib/use-packed-query";
 
 type Filter = "all" | ContractDirection;
 
@@ -32,7 +32,7 @@ export default function ContratosScreen() {
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<Id<"contracts"> | null>(null);
 
-  const contracts = useQuery(api.contracts.list, {
+  const contracts = usePackedQuery(api.contracts.list, {
     search: search.trim() || undefined,
     direction: filter === "all" ? undefined : filter,
   });

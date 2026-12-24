@@ -7,6 +7,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { ClerkApiError, createClerkUser, deleteClerkUser } from "./lib/clerkBackendApi";
 import { ruleViolation } from "./lib/domainErrors";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import {
   funcionariosLoginAction,
   funcionariosLoginMutation,
@@ -78,10 +79,11 @@ export const list = funcionariosQuery({
     includeArchived: v.optional(v.boolean()),
     status: v.optional(employeeStatus),
     staffGroup: v.optional(employeeStaffGroup),
+    ...packedArg,
   },
-  returns: v.array(employeeValidator),
-  handler: async (ctx, args) => {
-    return await listEmployees(ctx, args);
+  returns: packable(v.array(employeeValidator)),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await listEmployees(ctx, args));
   },
 });
 

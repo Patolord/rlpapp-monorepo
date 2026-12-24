@@ -1,5 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
 import { Cpu, ScanLine } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -8,17 +8,25 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 import { StatusBadge } from "@/components/engenharia/status-badge";
 import { AppButton, Chips, EmptyState, LoadingState, MetricStrip, SearchField, Surface } from "@/components/ui";
 import { EQUIPMENT_STATUS_LABELS, type EquipmentStatus } from "@/lib/equipment-status";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { formatShortDateTime } from "@/lib/format";
 import { colors, space, type } from "@/lib/theme";
 
 type Filter = "todos" | EquipmentStatus;
 
+const PAGE = 40;
+
 /** Equipamentos cadastrados em campo (ficha G2), com status e busca. */
 export default function EquipamentosScreen() {
   const router = useRouter();
-  const list = useQuery(api.equipment.list);
   const [filter, setFilter] = useState<Filter>("todos");
   const [search, setSearch] = useState("");
+  const counts = useQuery(api.equipment.counts, {});
+  // Sem filtro a lista vem em páginas; busca e filtro precisam da lista toda.
+  const filtering = filter !== "todos" || search.trim() !== "";
+  const recent = usePaginatedQuery(api.equipment.listPage, {}, { initialNumItems: PAGE });
+  const all = usePackedQuery(api.equipment.list, filtering ? {} : "skip");
+  const list = filtering ? all : recent.results;
 
   const visible = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
@@ -27,8 +35,9 @@ export default function EquipamentosScreen() {
       .filter((e) => !term || [e.description, e.tag, e.location].some((v) => v?.toLocaleLowerCase("pt-BR").includes(term)));
   }, [list, filter, search]);
 
-  if (list === undefined) return <LoadingState message="Carregando equipamentos…" />;
-  const count = (s: EquipmentStatus) => list.filter((e) => e.status === s).length;
+  if (counts === undefined || (!filtering && recent.status === "LoadingFirstPage")) {
+    return <LoadingState message="Carregando equipamentos…" />;
+  }
 
   return (
     <FlatList
@@ -37,14 +46,18 @@ export default function EquipamentosScreen() {
       keyExtractor={(e) => e._id}
       contentContainerStyle={styles.list}
       keyboardShouldPersistTaps="handled"
+      onEndReachedThreshold={0.4}
+      onEndReached={() => {
+        if (!filtering && recent.status === "CanLoadMore") recent.loadMore(PAGE);
+      }}
       ListHeaderComponent={
         <View style={styles.header}>
           <MetricStrip
             items={[
-              { label: "Cadastrados", value: list.length },
-              { label: "Operacionais", value: count("operational") },
-              { label: "Atenção", value: count("warning") },
-              { label: "Erro", value: count("error") },
+              { label: "Cadastrados", value: counts.total },
+              { label: "Operacionais", value: counts.operational },
+              { label: "Atenção", value: counts.warning },
+              { label: "Erro", value: counts.error },
             ]}
           />
           <AppButton label="Escanear etiqueta" variant="secondary" block icon={<ScanLine size={18} color={colors.text} />} onPress={() => router.push("/scanner")} />
@@ -53,7 +66,7 @@ export default function EquipamentosScreen() {
             active={filter}
             onChange={setFilter}
             style={{ paddingHorizontal: 0 }}
-            items={[{ key: "todos", label: "Todos" }, ...(Object.keys(EQUIPMENT_STATUS_LABELS) as EquipmentStatus[]).map((s) => ({ key: s, label: EQUIPMENT_STATUS_LABELS[s], count: count(s) }))]}
+            items={[{ key: "todos", label: "Todos" }, ...(Object.keys(EQUIPMENT_STATUS_LABELS) as EquipmentStatus[]).map((s) => ({ key: s, label: EQUIPMENT_STATUS_LABELS[s], count: counts[s] }))]}
           />
         </View>
       }
@@ -70,7 +83,7 @@ export default function EquipamentosScreen() {
           </View>
         </Surface>
       )}
-      ListEmptyComponent={<EmptyState icon={<Cpu size={28} color={colors.primary} />} title={search || filter !== "todos" ? "Nada com estes filtros" : "Nenhum equipamento cadastrado"} description={search || filter !== "todos" ? undefined : "Os equipamentos cadastrados pelos técnicos em campo aparecem aqui."} />}
+      ListEmptyComponent={list === undefined ? <LoadingState message="Carregando equipamentos…" /> : <EmptyState icon={<Cpu size={28} color={colors.primary} />} title={search || filter !== "todos" ? "Nada com estes filtros" : "Nenhum equipamento cadastrado"} description={search || filter !== "todos" ? undefined : "Os equipamentos cadastrados pelos técnicos em campo aparecem aqui."} />}
     />
   );
 }

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { cadastrosLookupQuery, cadastrosMutation } from "./lib/rbac";
 import {
   addContractorContact,
@@ -22,10 +23,11 @@ export const list = cadastrosLookupQuery({
     search: v.optional(v.string()),
     activeOnly: v.optional(v.boolean()),
     includeArchived: v.optional(v.boolean()),
+    ...packedArg,
   },
-  returns: v.array(contractorValidator),
-  handler: async (ctx, args) => {
-    return await listContractors(ctx, args);
+  returns: packable(v.array(contractorValidator)),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await listContractors(ctx, args));
   },
 });
 

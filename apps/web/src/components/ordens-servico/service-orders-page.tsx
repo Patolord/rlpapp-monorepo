@@ -9,7 +9,6 @@ import {
 } from "@rlpapp/shared/manutencao/serviceOrders";
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { ChevronLeft, ChevronRight, ClipboardList, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -23,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
   monthOf,
   monthRange,
@@ -52,7 +52,7 @@ export function ServiceOrdersPage() {
   const canWrite = useCan("ordens.write");
 
   const range = useMemo(() => monthRange(month), [month]);
-  const period = useQuery(
+  const period = usePackedQuery(
     api.serviceOrders.list,
     view === "pending"
       ? "skip"
@@ -63,7 +63,7 @@ export function ServiceOrdersPage() {
           status: status === ALL ? undefined : status,
         }
   );
-  const pending = useQuery(api.serviceOrders.listPending, {});
+  const pending = usePackedQuery(api.serviceOrders.listPending, {});
 
   const source = view === "pending" ? pending : period?.orders;
   const orders = source ? searchServiceOrders(source, search) : undefined;

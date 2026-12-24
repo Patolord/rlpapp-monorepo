@@ -2,12 +2,13 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency } from "@rlpapp/shared";
 import { MetricCard, MetricStrip } from "@rlpapp/ui/web";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { PayrollAddEmployeeDialog } from "@/components/rh/payroll-add-employee-dialog";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
   PayrollAlimonyPanel,
   type AlimonyLine,
@@ -145,7 +146,7 @@ export function PayrollWorkspace() {
   const [addOpen, setAddOpen] = useState(false);
   const [loanLine, setLoanLine] = useState<Line | null>(null);
 
-  const workspace = useQuery(api.payroll.getWorkspace, {
+  const workspace = usePackedQuery(api.payroll.getWorkspace, {
     year,
     paymentMonth,
   });

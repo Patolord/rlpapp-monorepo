@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "convex/react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { Loader2, Search } from "lucide-react";
 
 import { ObraLinkRow } from "@/components/campo/obra-link-row";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
  * obra avisa que ele não está atribuído, mas não bloqueia.
  */
 export function OtherObrasList() {
-  const projects = useQuery(api.technicianPortal.listBrowsableProjects);
+  const projects = usePackedQuery(api.technicianPortal.listBrowsableProjects, {});
   const [search, setSearch] = useState("");
 
   const filtered = useMemo(() => {

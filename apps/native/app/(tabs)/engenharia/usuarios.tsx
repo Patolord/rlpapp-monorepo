@@ -9,6 +9,7 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, Banner, Chips, ChoiceChips, ConfirmDialog, EmptyState, Field, IconButton, ListRow, LoadingState, Pill, SearchField, Sheet, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors, space, type } from "@/lib/theme";
 
 type User = FunctionReturnType<typeof api.users.list>[number];
@@ -41,7 +42,7 @@ function RolesField({ roles, onChange, error }: { roles: Role[]; onChange: (role
 export default function UsuariosScreen() {
   const me = useQuery(api.users.getCurrentUser);
   const admin = can(me, "admin.manage");
-  const users = useQuery(api.users.list, admin ? {} : "skip");
+  const users = usePackedQuery(api.users.list, admin ? {} : "skip");
   const [filter, setFilter] = useState<Filter>("active");
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);

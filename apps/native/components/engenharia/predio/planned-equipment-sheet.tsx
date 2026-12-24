@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, Banner, ChoiceGroup, ConfirmDialog, Field, PickerField, Pill, SectionTitle, Sheet, Surface, useToast } from "@/components/ui";
 import { EQUIPMENT_STATUS_LABELS, EQUIPMENT_STATUS_TONE, type EquipmentStatus } from "@/lib/equipment-status";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { getErrorMessage } from "@/lib/errors";
 import { normalizeTypedToken } from "@/lib/qr-token";
 import { colors, radius, space, type } from "@/lib/theme";
@@ -221,7 +222,7 @@ function TagSheet({ open, itemId, onClose }: { open: boolean; itemId: Id<"projec
 /** Vincular um equipamento cadastrado em campo a este item (O9). */
 function LinkSheet({ open, itemId, onClose }: { open: boolean; itemId: Id<"projectEquipment">; onClose: () => void }) {
   const toast = useToast();
-  const assignable = useQuery(api.equipment.listAssignable, open ? {} : "skip");
+  const assignable = usePackedQuery(api.equipment.listAssignable, open ? {} : "skip");
   const link = useMutation(api.projectEquipment.linkEquipment);
   const [equipmentId, setEquipmentId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

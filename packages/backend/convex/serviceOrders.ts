@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import {
   ordensMutation,
   ordensOuCampoMutation,
@@ -36,16 +37,17 @@ export const list = ordensQuery({
     customerId: v.optional(v.id("customers")),
     type: v.optional(serviceOrderType),
     status: v.optional(serviceOrderStatus),
+    ...packedArg,
   },
-  returns: v.object({ orders: v.array(orderRowValidator), truncated: v.boolean() }),
-  handler: async (ctx, args) => await listOrders(ctx, args),
+  returns: packable(v.object({ orders: v.array(orderRowValidator), truncated: v.boolean() })),
+  handler: async (ctx, { packed, ...args }) => packedOr(packed, await listOrders(ctx, args)),
 });
 
 /** OS que terminaram com pendência ainda aberta. */
 export const listPending = ordensQuery({
-  args: {},
-  returns: v.array(orderRowValidator),
-  handler: async (ctx) => await listPendingOrders(ctx),
+  args: packedArg,
+  returns: packable(v.array(orderRowValidator)),
+  handler: async (ctx, { packed }) => packedOr(packed, await listPendingOrders(ctx)),
 });
 
 export const technicians = ordensQuery({

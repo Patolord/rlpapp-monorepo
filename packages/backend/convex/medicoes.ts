@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import {
   medicoesAprovarMutation,
   medicoesMutation,
@@ -208,8 +209,8 @@ export const removeMedicao = medicoesMutation({
 // ---------------------------------------------------------------------------
 
 export const getOverview = medicoesQuery({
-  args: {},
-  returns: v.array(
+  args: packedArg,
+  returns: packable(v.array(
     v.object({
       projectId: v.id("projects"),
       projectName: v.string(),
@@ -224,8 +225,8 @@ export const getOverview = medicoesQuery({
       pagoCents: v.number(),
       saldoCents: v.number(),
     })
-  ),
-  handler: async (ctx) => {
-    return await getMedicoesOverview(ctx);
+  )),
+  handler: async (ctx, { packed }) => {
+    return packedOr(packed, await getMedicoesOverview(ctx));
   },
 });

@@ -7,6 +7,7 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthShell } from "@/components/auth-shell";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { PendingBanner } from "@/components/campo/pending-records";
 import {
   GenerateQrBatchDialog,
@@ -58,7 +59,7 @@ function QrCodesContent({
   projectId: Id<"projects">;
   project: ProjectOverview;
 }) {
-  const rows = useQuery(api.qrCodes.listByProject, { projectId });
+  const rows = usePackedQuery(api.qrCodes.listByProject, { projectId });
   // null quando o usuário não tem engenharia.read: a aba de serviços fica oculta.
   const activityUsers = useQuery(api.technicianActivity.listActivityUsers);
   const removeQrCode = useMutation(api.qrCodes.remove);

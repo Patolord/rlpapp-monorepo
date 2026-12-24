@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { DisciplineFormDialog } from "@/components/engenharia/servicos/discipline-form-dialog";
 import { ServiceStagesTable } from "@/components/engenharia/servicos/service-stages-table";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { runWithToast } from "@/lib/errors";
 
 type OfficeDiscipline = FunctionReturnType<
@@ -40,7 +41,7 @@ export function ProjectServicesPanel({
     api.fieldServices.listOfficeDisciplinesByProject,
     { projectId }
   );
-  const stages = useQuery(api.fieldServices.listOfficeStagesByProject, {
+  const stages = usePackedQuery(api.fieldServices.listOfficeStagesByProject, {
     projectId,
     limit: STAGE_LIMIT,
   });

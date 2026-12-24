@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { Loader2, PackageOpen } from "lucide-react";
 
 import { StatusBadge } from "@/components/engenharia/status-badge";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
   Dialog,
   DialogContent,
@@ -21,7 +22,7 @@ export function LinkEquipmentDialog({
   itemId: Id<"projectEquipment"> | null;
   onClose: () => void;
 }) {
-  const assignable = useQuery(
+  const assignable = usePackedQuery(
     api.equipment.listAssignable,
     itemId ? {} : "skip"
   );

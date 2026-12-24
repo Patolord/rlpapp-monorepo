@@ -6,6 +6,7 @@ import { AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -20,7 +21,7 @@ type ProjectOption = { _id: Id<"projects">; name: string };
 
 export function BatchesWithoutProjectCard() {
   const batches = useQuery(api.qrCodes.listBatchesWithoutProject, {});
-  const projects = useQuery(api.projects.list, {});
+  const projects = usePackedQuery(api.projects.listOptions, batches?.length ? {} : "skip");
 
   if (!batches || batches.length === 0) return null;
 

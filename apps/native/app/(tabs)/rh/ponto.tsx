@@ -10,6 +10,7 @@ import { LIVE_STATUS, MONTH_NAMES, PUNCH_KIND } from "@/components/rh/labels";
 import { PontoDia } from "@/components/rh/ponto-dia";
 import { AppButton, Chips, EmptyState, IconButton, LoadingState, Pill, SectionTitle, StatTile, Surface } from "@/components/ui";
 import { colors, space, type } from "@/lib/theme";
+import { usePackedQuery } from "@/lib/use-packed-query";
 
 type Tab = "hoje" | "dia" | "mes";
 
@@ -36,7 +37,7 @@ export default function PontoScreen() {
     return () => clearInterval(id);
   }, []);
 
-  const live = useQuery(api.timeClock.getLiveStatus, tab === "hoje" ? { date: today } : "skip");
+  const live = usePackedQuery(api.timeClock.getLiveStatus, tab === "hoje" ? { date: today } : "skip");
   const month = useQuery(api.timeClock.getMonthStats, tab === "mes" ? { year: period.year, month: period.month } : "skip");
 
   return (

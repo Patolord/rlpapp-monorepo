@@ -13,13 +13,14 @@ import { ContractFormSheet } from "@/components/engenharia/contracts/contract-fo
 import { DIRECTION_SHORT, DIRECTION_TONE, KIND_LABELS } from "@/components/engenharia/contracts/labels";
 import { AppButton, EmptyState, LoadingState, MetricStrip, Pill, Surface } from "@/components/ui";
 import { useProfile } from "@/lib/profile";
+import { usePackedQuery } from "@/lib/use-packed-query";
 import { colors, space, type } from "@/lib/theme";
 
 /** Contratos da obra (ficha O12): o medido de cada um, detalhe, novo e editar com a obra travada. */
 export default function ObraContratosScreen() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
   const id = projectId as Id<"projects">;
-  const contracts = useQuery(api.contracts.list, { projectId: id });
+  const contracts = usePackedQuery(api.contracts.list, { projectId: id });
   const me = useProfile();
   const measured = useQuery(api.medicoes.listContracts, can(me?.user, "medicoes.read") ? { projectId: id } : "skip");
   const [creating, setCreating] = useState(false);

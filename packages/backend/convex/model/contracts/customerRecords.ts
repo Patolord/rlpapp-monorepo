@@ -5,6 +5,7 @@ import { diffFields, logAudit } from "../../lib/audit";
 
 import type {
   customerContactValidator,
+  customerOptionValidator,
   customerValidator,
 } from "./customerValidators";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
@@ -24,6 +25,7 @@ export type ListCustomersInput = {
   search?: string;
   activeOnly?: boolean;
   includeArchived?: boolean;
+  limit?: number;
 };
 
 export type GetCustomerInput = {
@@ -149,7 +151,18 @@ export async function listCustomers(
         (digits && c.taxIdNormalized?.includes(digits))
     );
   }
+  if (input.limit !== undefined) customers = customers.slice(0, Math.max(0, input.limit));
   return customers.map(toCustomerRow);
+}
+
+/** Os mesmos clientes de `listCustomers` com `activeOnly`, só com os nomes. */
+export async function listCustomerOptions(
+  ctx: QueryCtx
+): Promise<Infer<typeof customerOptionValidator>[]> {
+  const customers = await ctx.db.query("customers").order("desc").collect();
+  return customers
+    .filter((c) => c.active && !c.archivedAt)
+    .map((c) => ({ _id: c._id, name: c.name, legalName: c.legalName ?? null }));
 }
 
 export async function getCustomerWithContacts(

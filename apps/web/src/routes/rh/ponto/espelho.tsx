@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { getErrorMessage } from "@/lib/errors";
 import { downloadBlob } from "@/lib/project-documents";
 import { todayDateKey } from "@/lib/rh/time-clock";
@@ -61,7 +62,7 @@ function TimeSheetPage() {
   const month = mes ?? Number(today.slice(5, 7));
   const userId = pessoa as Id<"users"> | undefined;
 
-  const people = useQuery(api.timeClock.listClockPeople, {});
+  const people = usePackedQuery(api.timeClock.listClockPeople, {});
   const view = useQuery(
     api.timeClockSheet.getSheet,
     userId ? { userId, year, month, today } : "skip"

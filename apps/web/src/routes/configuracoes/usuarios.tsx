@@ -7,6 +7,7 @@ import { Search, UserPlus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { isPendingInvite, type User } from "@/components/configuracoes/usuarios/admin-user";
 import { DeactivateUserDialog } from "@/components/configuracoes/usuarios/deactivate-user-dialog";
 import { EditUserDialog } from "@/components/configuracoes/usuarios/edit-user-dialog";
@@ -40,7 +41,7 @@ function UsuariosContent() {
   const currentUser = useQuery(api.users.getCurrentUser);
   const isAdmin = can(currentUser, "admin.manage");
   // A lista completa (email, telefone, acessos) é só da administração.
-  const users = useQuery(api.users.list, isAdmin ? {} : "skip");
+  const users = usePackedQuery(api.users.list, isAdmin ? {} : "skip");
 
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [deactivatingUser, setDeactivatingUser] = useState<User | null>(null);

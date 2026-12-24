@@ -5,6 +5,7 @@ import { type Role, resolveRoles } from "../../lib/rbac";
 import { isProjectArchived, resolveCustomerLabel } from "./projects";
 import type {
   projectListItemValidator,
+  projectOptionValidator,
   projectOverviewValidator,
 } from "./projectValidators";
 
@@ -91,6 +92,21 @@ export async function listProjects(
       };
     })
   );
+}
+
+/** As mesmas obras de `listProjects`, só com o que um campo de escolha mostra. */
+export async function listProjectOptions(
+  ctx: QueryCtx
+): Promise<Infer<typeof projectOptionValidator>[]> {
+  const projects = await ctx.db.query("projects").order("desc").collect();
+  return projects
+    .filter((project) => !isProjectArchived(project))
+    .map((project) => ({
+      _id: project._id,
+      name: project.name,
+      legacyNumber: project.legacyNumber ?? null,
+      client: project.client ?? null,
+    }));
 }
 
 /** Visão completa de uma obra (árvore andares → aptos → itens). */

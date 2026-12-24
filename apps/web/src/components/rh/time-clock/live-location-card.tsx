@@ -6,10 +6,10 @@ import {
   LIVE_LOCATION_NOTICE_VERSION,
 } from "@rlpapp/shared/rh/liveLocation";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -38,7 +38,7 @@ function Rule({ title, children }: { title: string; children: ReactNode }) {
  * de cada pessoa fica na lista "Quem bate ponto".
  */
 export function LiveLocationCard() {
-  const people = useQuery(api.timeClock.listClockPeople, {});
+  const people = usePackedQuery(api.timeClock.listClockPeople, {});
   const [noticeOpen, setNoticeOpen] = useState(false);
 
   const sharing = (people ?? []).filter((person) => person.clocksIn && person.sharesLocation);

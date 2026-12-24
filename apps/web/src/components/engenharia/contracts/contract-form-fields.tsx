@@ -13,8 +13,8 @@ import {
 
 import type { ContractDirection, ContractKind } from "./contract-form-dialog";
 
-type ProjectOption = FunctionReturnType<typeof api.projects.list>[number];
-type CustomerOption = FunctionReturnType<typeof api.customers.list>[number];
+type ProjectOption = FunctionReturnType<typeof api.projects.listOptions>[number];
+type CustomerOption = FunctionReturnType<typeof api.customers.listOptions>[number];
 type ContractorOption = FunctionReturnType<typeof api.contractors.list>[number];
 type BaseContractOption = FunctionReturnType<
   typeof api.contracts.listBaseOptions
