@@ -1,7 +1,7 @@
 import { engineeringDeciders, notify } from "../notifications/notify";
 import type { PaginationOptions } from "convex/server";
 import { paginationResultValidator } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { engineeringTables } from "../../schema/engineering";
@@ -19,6 +19,14 @@ export const equipmentDocValidator = v.object({
   _id: v.id("equipment"),
   _creationTime: v.number(),
   ...engineeringTables.equipment.validator.fields,
+});
+
+export const equipmentCountsValidator = v.object({
+  total: v.number(),
+  installing: v.number(),
+  operational: v.number(),
+  warning: v.number(),
+  error: v.number(),
 });
 
 const maintenanceLogFields = {
@@ -79,6 +87,15 @@ export async function updateEquipment(
     await setEquipmentStatus(ctx, user, id, status);
   }
   return id;
+}
+
+export async function countEquipment(ctx: QueryCtx): Promise<Infer<typeof equipmentCountsValidator>> {
+  const counts = { total: 0, installing: 0, operational: 0, warning: 0, error: 0 };
+  for await (const equipment of ctx.db.query("equipment")) {
+    counts.total += 1;
+    counts[equipment.status] += 1;
+  }
+  return counts;
 }
 
 /** Equipamentos que ainda não foram alocados a nenhum item de obra. */

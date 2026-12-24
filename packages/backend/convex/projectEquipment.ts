@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import {
   authedMutation,
   authedQuery,
@@ -269,10 +270,10 @@ export const createFromRegisteredEquipment = obrasMutation({
 // (qr_operator) usa após cadastrar um equipamento no /q/$token para escolher
 // onde ele fica.
 export const listPendingSlots = authedQuery({
-  args: { projectId: v.id("projects") },
-  returns: v.array(pendingSlotValidator),
-  handler: async (ctx, args) => {
-    return await listPendingSlotsModel(ctx, args.projectId);
+  args: { projectId: v.id("projects"), ...packedArg },
+  returns: packable(v.array(pendingSlotValidator)),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await listPendingSlotsModel(ctx, args.projectId));
   },
 });
 

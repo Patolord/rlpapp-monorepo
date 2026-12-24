@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { authedQuery } from "./lib/rbac";
 import { hierarchyReturnValidator } from "./model/engineering/hierarchy";
 import {
@@ -11,8 +12,8 @@ import {
 // está listado (project.clientIds). Equipe interna enxerga todas.
 
 export const listMyProjects = authedQuery({
-  args: {},
-  returns: v.array(
+  args: packedArg,
+  returns: packable(v.array(
     v.object({
       _id: v.id("projects"),
       name: v.string(),
@@ -24,15 +25,15 @@ export const listMyProjects = authedQuery({
       installed: v.number(),
       pct: v.number(),
     })
-  ),
-  handler: async (ctx) => await listPortalProjects(ctx, ctx.user),
+  )),
+  handler: async (ctx, { packed }) => packedOr(packed, await listPortalProjects(ctx, ctx.user)),
 });
 
 export const getProjectHierarchy = authedQuery({
-  args: { projectId: v.id("projects") },
-  returns: hierarchyReturnValidator,
-  handler: async (ctx, args) =>
-    await getPortalProjectHierarchy(ctx, ctx.user, args.projectId),
+  args: { projectId: v.id("projects"), ...packedArg },
+  returns: packable(hierarchyReturnValidator),
+  handler: async (ctx, { packed, ...args }) =>
+    packedOr(packed, await getPortalProjectHierarchy(ctx, ctx.user, args.projectId)),
 });
 
 export const getProjectSummary = authedQuery({

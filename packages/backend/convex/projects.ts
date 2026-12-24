@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import {
   obrasGestaoMutation,
   obrasLeituraMutation,
@@ -8,7 +9,12 @@ import {
   requirePermission,
 } from "./lib/rbac";
 import { projectStatus } from "./schema/engineering";
-import { buildProjectHierarchy, hierarchyReturnValidator } from "./model/engineering/hierarchy";
+import {
+  buildProjectHierarchy,
+  buildProjectOutline,
+  hierarchyReturnValidator,
+  projectOutlineValidator,
+} from "./model/engineering/hierarchy";
 import { generateProjectLayout } from "./model/engineering/projectLayout";
 import {
   archiveProject,
@@ -25,6 +31,7 @@ import { createProjectWithOptionalContract } from "./model/contracts/projectCont
 import {
   getProjectOverview,
   listAssignedTechnicians,
+  listProjectOptions,
   listProjects,
 } from "./model/engineering/projectOverview";
 import {
@@ -41,6 +48,7 @@ import {
   floorsValidator,
   layoutGenerationResultValidator,
   projectListItemValidator,
+  projectOptionValidator,
   projectOverviewValidator,
   projectResolutionValidator,
   projectWithLinkedContractValidator,
@@ -51,21 +59,29 @@ import {
 export const list = obrasQuery({
   args: {
     includeArchived: v.optional(v.boolean()),
+    ...packedArg,
   },
-  returns: v.array(projectListItemValidator),
-  handler: async (ctx, args) => {
-    return await listProjects(ctx, args);
+  returns: packable(v.array(projectListItemValidator)),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await listProjects(ctx, args));
   },
+});
+
+/** Obras não arquivadas, só com nome, número e cliente, para campos de escolha. */
+export const listOptions = obrasQuery({
+  args: packedArg,
+  returns: packable(v.array(projectOptionValidator)),
+  handler: async (ctx, { packed }) => packedOr(packed, await listProjectOptions(ctx)),
 });
 
 // --- Obras no mapa ---
 
 /** Todas as obras ativas com a posição no mapa (ou por que ainda não têm). */
 export const listMapPins = obrasQuery({
-  args: {},
-  returns: v.array(projectMapPinValidator),
-  handler: async (ctx) => {
-    return await listProjectMapPins(ctx);
+  args: packedArg,
+  returns: packable(v.array(projectMapPinValidator)),
+  handler: async (ctx, { packed }) => {
+    return packedOr(packed, await listProjectMapPins(ctx));
   },
 });
 
@@ -318,9 +334,9 @@ export const getAssignedTechnicians = obrasQuery({
 
 /** As equipes das obras em andamento e os técnicos sem obra. */
 export const listTeams = obrasQuery({
-  args: {},
-  returns: projectTeamsValidator,
-  handler: async (ctx) => await listProjectTeams(ctx),
+  args: packedArg,
+  returns: packable(projectTeamsValidator),
+  handler: async (ctx, { packed }) => packedOr(packed, await listProjectTeams(ctx)),
 });
 
 /** Compatibilidade: arquiva em vez de excluir permanentemente. */
@@ -354,9 +370,16 @@ export const generateLayout = obrasMutation({
 });
 
 export const getHierarchy = obrasQuery({
-  args: { projectId: v.id("projects") },
-  returns: hierarchyReturnValidator,
-  handler: async (ctx, args) => {
-    return await buildProjectHierarchy(ctx, args.projectId);
+  args: { projectId: v.id("projects"), ...packedArg },
+  returns: packable(hierarchyReturnValidator),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await buildProjectHierarchy(ctx, args.projectId));
   },
+});
+
+/** Torres, andares e ambientes com a contagem de equipamentos, sem os itens. */
+export const getOutline = obrasQuery({
+  args: { projectId: v.id("projects") },
+  returns: projectOutlineValidator,
+  handler: async (ctx, args) => await buildProjectOutline(ctx, args.projectId),
 });

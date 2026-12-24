@@ -1,6 +1,7 @@
 import { equipmentStatusValidator } from "./schema/engineering";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { authedQuery } from "./lib/rbac";
 import { assertTechnicianProjectAccess } from "./model/engineering/projects";
 import {
@@ -111,10 +112,10 @@ export const getFieldProject = authedQuery({
 // equipamento por obra, mesmo sem estar atribuído como técnico. Isso não concede
 // permissões administrativas sobre a obra ou sobre os lotes.
 export const listBrowsableProjects = authedQuery({
-  args: {},
-  returns: v.array(browsableProjectValidator),
-  handler: async (ctx) => {
-    return await listBrowsableFieldProjects(ctx);
+  args: packedArg,
+  returns: packable(v.array(browsableProjectValidator)),
+  handler: async (ctx, { packed }) => {
+    return packedOr(packed, await listBrowsableFieldProjects(ctx));
   },
 });
 

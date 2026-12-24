@@ -19,6 +19,7 @@
     "./manutencao/pmoc": "./src/manutencao/pmoc.ts",
     "./manutencao/serviceOrders": "./src/manutencao/serviceOrders.ts",
     "./errors": "./src/errors.ts",
+    "./packedValue": "./src/packedValue.ts",
     "./estoque/movements": "./src/estoque/movements.ts",
     "./estoque/requests": "./src/estoque/requests.ts",
     "./rh/staffGroups": "./src/rh/staffGroups.ts",

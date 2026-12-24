@@ -53,6 +53,7 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_clerkBackendApi from "../lib/clerkBackendApi.js";
 import type * as lib_derivedTable from "../lib/derivedTable.js";
 import type * as lib_domainErrors from "../lib/domainErrors.js";
+import type * as lib_packedResult from "../lib/packedResult.js";
 import type * as lib_rbac from "../lib/rbac.js";
 import type * as lib_takeoffAuth from "../lib/takeoffAuth.js";
 import type * as maintenanceLogs from "../maintenanceLogs.js";
@@ -392,6 +393,7 @@ declare const fullApi: ApiFromModules<{
   "lib/clerkBackendApi": typeof lib_clerkBackendApi;
   "lib/derivedTable": typeof lib_derivedTable;
   "lib/domainErrors": typeof lib_domainErrors;
+  "lib/packedResult": typeof lib_packedResult;
   "lib/rbac": typeof lib_rbac;
   "lib/takeoffAuth": typeof lib_takeoffAuth;
   maintenanceLogs: typeof maintenanceLogs;

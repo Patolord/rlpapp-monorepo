@@ -1,6 +1,6 @@
 import type { QueryCtx } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { equipKindValidator, equipmentStatusValidator } from "../../schema/engineering";
 
 /**
@@ -264,3 +264,57 @@ export const hierarchyReturnValidator = v.union(
   }),
   v.null()
 );
+
+export const projectOutlineValidator = v.union(
+  v.object({
+    systems: v.array(v.object({ name: v.string(), type: v.union(v.string(), v.null()) })),
+    towers: v.array(
+      v.object({
+        name: v.string(),
+        floors: v.array(
+          v.object({
+            number: v.number(),
+            label: v.string(),
+            environments: v.array(
+              v.object({
+                name: v.string(),
+                colSpan: v.union(v.number(), v.null()),
+                rowSpan: v.union(v.number(), v.null()),
+                equipmentCount: v.number(),
+              })
+            ),
+          })
+        ),
+      })
+    ),
+  }),
+  v.null()
+);
+
+/**
+ * O resumo da árvore que as telas da obra passam ao assistente de IA. Sem os
+ * itens, não muda (nem é reenviado) quando só o andamento de um item muda.
+ */
+export async function buildProjectOutline(
+  ctx: QueryCtx,
+  projectId: Id<"projects">
+): Promise<Infer<typeof projectOutlineValidator>> {
+  const hierarchy = await buildProjectHierarchy(ctx, projectId);
+  if (!hierarchy) return null;
+  return {
+    systems: hierarchy.systems.map(({ name, type }) => ({ name, type })),
+    towers: hierarchy.towers.map((tower) => ({
+      name: tower.name,
+      floors: tower.floors.map((floor) => ({
+        number: floor.number,
+        label: floor.label,
+        environments: floor.environments.map((env) => ({
+          name: env.name,
+          colSpan: env.colSpan,
+          rowSpan: env.rowSpan,
+          equipmentCount: env.equipment.length,
+        })),
+      })),
+    })),
+  };
+}

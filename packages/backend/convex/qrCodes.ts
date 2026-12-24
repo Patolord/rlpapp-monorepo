@@ -1,6 +1,7 @@
 import { internalMutation, internalQuery, query } from "./_generated/server";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { authedMutation, obrasMutation, obrasQuery } from "./lib/rbac";
 import { equipmentStatusValidator } from "./schema/engineering";
 import {
@@ -289,10 +290,10 @@ export const listRegisteredForProject = obrasQuery({
 // Lista todos os QR codes atribuídos a uma obra, com a localização
 // (torre/andar/ambiente) e os dados do item planejado vinculado.
 export const listByProject = obrasQuery({
-  args: { projectId: v.id("projects") },
-  returns: v.array(projectQrRowValidator),
-  handler: async (ctx, args) => {
-    return await listQrCodesByProject(ctx, args.projectId);
+  args: { projectId: v.id("projects"), ...packedArg },
+  returns: packable(v.array(projectQrRowValidator)),
+  handler: async (ctx, { packed, ...args }) => {
+    return packedOr(packed, await listQrCodesByProject(ctx, args.projectId));
   },
 });
 

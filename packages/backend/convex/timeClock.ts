@@ -25,6 +25,7 @@ import { timeClockDeclarableRole, timeClockWorkSchedule } from "@upcraft/ponto/v
 import { v } from "convex/values";
 import { components } from "./_generated/api";
 import { internalQuery } from "./_generated/server";
+import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { obrasEmServicoQuery, pontoMutation, pontoQuery } from "./lib/rbac";
 import { inServiceValidator, listPeopleInService } from "./model/hr/inService";
 import {
@@ -52,13 +53,13 @@ import { projectGeofence } from "./schema/engineering";
  * está em andamento: aí só conta como faltando o que já devia ter acontecido.
  */
 export const getDay = pontoQuery({
-  args: { date: v.string(), today: v.optional(v.string()) },
-  returns: timeClockDayValidator,
-  handler: async (ctx, args) =>
-    await ctx.runQuery(components.ponto.presence.getDay, {
+  args: { date: v.string(), today: v.optional(v.string()), ...packedArg },
+  returns: packable(timeClockDayValidator),
+  handler: async (ctx, { packed, ...args }) =>
+    packedOr(packed, await ctx.runQuery(components.ponto.presence.getDay, {
       ...args,
       worksites: await geofencedWorksites(ctx),
-    }),
+    })),
 });
 
 /**
@@ -76,13 +77,26 @@ export const listInService = obrasEmServicoQuery({
  * marcação do dia. O cliente informa a data civil (Brasília) de hoje.
  */
 export const getLiveStatus = pontoQuery({
-  args: { date: v.string() },
-  returns: timeClockLiveStatusValidator,
-  handler: async (ctx, args) =>
-    await ctx.runQuery(components.ponto.presence.getLiveStatus, {
+  args: { date: v.string(), ...packedArg },
+  returns: packable(timeClockLiveStatusValidator),
+  handler: async (ctx, { packed, ...args }) =>
+    packedOr(packed, await ctx.runQuery(components.ponto.presence.getLiveStatus, {
       ...args,
       worksites: await geofencedWorksites(ctx),
-    }),
+    })),
+});
+
+/** Só os totais de `getLiveStatus`, para quem não mostra as pessoas. */
+export const getLiveSummary = pontoQuery({
+  args: { date: v.string() },
+  returns: timeClockLiveStatusValidator.fields.summary,
+  handler: async (ctx, args) => {
+    const live = await ctx.runQuery(components.ponto.presence.getLiveStatus, {
+      ...args,
+      worksites: await geofencedWorksites(ctx),
+    });
+    return live.summary;
+  },
 });
 
 export const getMonthStats = pontoQuery({
@@ -213,8 +227,8 @@ export const adjustPunch = pontoMutation({
 
 /** Obras ativas e a cerca do ponto de cada uma (sem cerca: `geofence` nulo). */
 export const listWorksites = pontoQuery({
-  args: {},
-  returns: v.array(
+  args: packedArg,
+  returns: packable(v.array(
     v.object({
       projectId: v.id("projects"),
       name: v.string(),
@@ -222,8 +236,8 @@ export const listWorksites = pontoQuery({
       status: v.union(v.string(), v.null()),
       geofence: v.union(projectGeofence, v.null()),
     })
-  ),
-  handler: async (ctx) => await listTimeClockWorksites(ctx),
+  )),
+  handler: async (ctx, { packed }) => packedOr(packed, await listTimeClockWorksites(ctx)),
 });
 
 /** Define (ou remove, com `geofence: null`) a cerca do ponto de uma obra. */
@@ -245,8 +259,8 @@ export const setProjectGeofence = pontoMutation({
 
 /** Usuários ativos e se cada um bate ponto pelo app. */
 export const listClockPeople = pontoQuery({
-  args: {},
-  returns: v.array(
+  args: packedArg,
+  returns: packable(v.array(
     v.object({
       userId: v.id("users"),
       name: v.string(),
@@ -265,8 +279,8 @@ export const listClockPeople = pontoQuery({
       /** Quando deu ciência do aviso atual de localização em serviço. */
       locationNoticeAt: v.union(v.number(), v.null()),
     })
-  ),
-  handler: async (ctx) => await listTimeClockPeople(ctx),
+  )),
+  handler: async (ctx, { packed }) => packedOr(packed, await listTimeClockPeople(ctx)),
 });
 
 /**
