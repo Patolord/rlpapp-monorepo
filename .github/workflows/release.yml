@@ -1,0 +1,120 @@
+name: Release
+
+# Publica em produção o que está no staging (README → Releases). Sem gatilho automático: roda só por
+# Actions → Release → Run workflow. O branch `production` é o Production Branch da Vercel; movê-lo
+# publica o web e o backend. A tag e a release do GitHub só nascem depois que a produção está no ar.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Só conferir e listar o que entraria, sem publicar"
+        type: boolean
+        default: false
+      mobile:
+        description: "Depois do web no ar, gerar o app e enviar às lojas"
+        type: choice
+        options: [nenhum, all, android, ios]
+        default: nenhum
+
+permissions:
+  contents: write
+  checks: read
+  deployments: read
+  statuses: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Web e backend
+    runs-on: avrea-ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Antes de publicar: sem o token, o web sairia e o app não.
+      - name: Conferir o token da Expo
+        if: inputs.mobile != 'nenhum'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Falta o secret EXPO_TOKEN (expo.dev → Access tokens) para enviar o app às lojas."
+            exit 1
+          fi
+
+      - name: Conferir o que está no staging
+        id: check
+        run: node .github/scripts/release.mjs check
+
+      - name: Publicar em produção
+        if: ${{ !inputs.dry_run }}
+        env:
+          SHA: ${{ steps.check.outputs.sha }}
+        run: |
+          # Repetindo a mesma release (depois de um Redeploy na Vercel), vale o deployment que já existe.
+          since=""
+          if [ "$(git rev-parse -q --verify origin/production || true)" != "$SHA" ]; then
+            since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          fi
+          git push origin "$SHA:refs/heads/production"
+          node .github/scripts/release.mjs wait "$SHA" "$since"
+
+      - name: Criar a tag e a release
+        if: ${{ !inputs.dry_run }}
+        env:
+          SHA: ${{ steps.check.outputs.sha }}
+          TAG: ${{ steps.check.outputs.tag }}
+          PREVIOUS: ${{ steps.check.outputs.previous }}
+        run: |
+          args=(-f tag_name="$TAG" -f target_commitish="$SHA" -f name="$TAG")
+          if [ -n "$PREVIOUS" ]; then
+            notes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
+              -f target_commitish="$SHA" -f previous_tag_name="$PREVIOUS" --jq .body)"
+          else
+            notes="Primeira release pelo fluxo de staging e produção."
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases" "${args[@]}" -f body="$notes" --jq .html_url \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+  mobile:
+    name: App nas lojas
+    needs: release
+    if: ${{ !inputs.dry_run && inputs.mobile != 'nenhum' }}
+    runs-on: avrea-ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build e envio pela EAS
+        working-directory: apps/native
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PLATFORM: ${{ inputs.mobile }}
+        run: |
+          npx -y eas-cli@latest workflow:run .eas/workflows/production-release.yml \
+            --non-interactive -F "platform=$PLATFORM"

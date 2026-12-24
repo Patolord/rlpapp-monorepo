@@ -1,0 +1,32 @@
+name: Staging
+
+# Leva o commit para o branch `staging`; a Vercel builda esse branch e publica o web e o backend em
+# staging.rlpeng.com.br (README → Staging).
+#   push no master    → staging igual ao master
+#   Run workflow      → staging com o branch escolhido, até o próximo merge no master
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    name: Atualizar o staging
+    runs-on: avrea-ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # --force: o branch é só de deploy, e o que estava lá pode ser um branch que não entrou no master.
+      - name: Atualizar o branch staging
+        run: git push --force origin "$GITHUB_SHA:refs/heads/staging"

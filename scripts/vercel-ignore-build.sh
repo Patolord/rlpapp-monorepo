@@ -23,6 +23,9 @@
 #     a regra de produção, não a de preview. O que importa é o que mudou desde o último deployment
 #     do staging; o que já está no master não deixa de pedir build, porque o staging pode estar
 #     atrás dele. Sem a base (primeiro deploy, force push), builda sempre.
+#   - `master` e `production` fora do ambiente Production: nunca buildam. Quem publica o master é o
+#     branch `staging`, e um preview deles criaria um deployment à toa no Convex.
+#   - Branch `production` em Production (release): builda sempre.
 #
 # Simular localmente (dentro de apps/<app>, com o commit desejado em HEAD):
 #   VERCEL_ENV=preview VERCEL_GIT_PREVIOUS_SHA=<sha> bash ../../scripts/vercel-ignore-build.sh; echo $?
@@ -41,6 +44,17 @@ fi
 
 prev="${VERCEL_GIT_PREVIOUS_SHA:-}"
 env="${VERCEL_ENV:-preview}"
+
+case "$env:${VERCEL_GIT_COMMIT_REF:-}" in
+  production:production)
+    echo "vercel-ignore-build: release; buildando."
+    exit 1
+    ;;
+  preview:master | preview:production)
+    echo "vercel-ignore-build: ${VERCEL_GIT_COMMIT_REF} não tem preview; pulando o build."
+    exit 0
+    ;;
+esac
 
 # Ambientes com deployment fixo (banco próprio no Convex, publicado pelo build do web): produção e
 # o branch de staging. Neles só o último deployment do próprio ambiente serve de base.
