@@ -1,7 +1,8 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import { expandPriceEventRow } from "@rlpapp/shared/compras/priceEventRows";
 import { useQuery } from "convex/react";
 import { Plus, Receipt } from "lucide-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FlatList, View } from "react-native";
 
 import { PriceEventFormSheet } from "@/components/compras/price-event-form-sheet";
@@ -12,7 +13,8 @@ import { colors } from "@/lib/theme";
 export default function EventosPrecoScreen() {
   const [now] = useState(() => Date.now());
   const [creating, setCreating] = useState(false);
-  const events = useQuery(api.priceEvents.list, { now, limit: 100 });
+  const rows = useQuery(api.priceEvents.listRows, { limit: 100 });
+  const events = useMemo(() => rows?.map((row) => expandPriceEventRow(row, now)), [rows, now]);
 
   return (
     <View style={{ flex: 1 }}>

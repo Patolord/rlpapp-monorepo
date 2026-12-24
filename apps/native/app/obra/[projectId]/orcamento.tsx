@@ -14,7 +14,7 @@ import { colors, radius, space, type } from "@/lib/theme";
 export default function OrcamentoScreen() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
   const router = useRouter();
-  const takeoffs = useQuery(api.takeoffs.list, { projectId: projectId as Id<"projects"> });
+  const takeoffs = useQuery(api.takeoffs.listSummaries, { projectId: projectId as Id<"projects"> });
 
   if (takeoffs === undefined) return <LoadingState message="Carregando orçamento…" />;
 

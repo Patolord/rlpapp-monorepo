@@ -11,8 +11,7 @@ import { opensScreen } from "@/lib/screen-access";
 // responsável e abrem pelo Início dele (decisão 40).
 export default function EstoqueLayout() {
   const me = useProfile();
-  const approved = useQuery(api.inventoryRequests.listOfficeRequests, { status: "approved" });
-  const toFulfill = approved?.length ?? 0;
+  const toFulfill = useQuery(api.inventoryRequests.countOfficeRequests, { status: "approved" }) ?? 0;
 
   return (
     <AreaTabs title="Estoque">

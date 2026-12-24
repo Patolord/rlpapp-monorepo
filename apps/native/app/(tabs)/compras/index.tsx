@@ -20,7 +20,7 @@ export default function ComprasPainelScreen() {
   const consult = consultsPurchasing(me?.user);
   const [now] = useState(() => Date.now());
   const stats = useQuery(api.priceEvents.dashboardStats, { now });
-  const takeoffs = useQuery(api.takeoffs.list, {});
+  const takeoffs = useQuery(api.takeoffs.listSummaries, {});
   const icon = (Icon: typeof Tag, color: string = colors.primary) => <Icon size={20} color={color} strokeWidth={2} />;
 
   return (

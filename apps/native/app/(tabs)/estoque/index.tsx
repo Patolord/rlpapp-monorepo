@@ -15,7 +15,7 @@ import { useProfile } from "@/lib/profile";
 import { opensScreen } from "@/lib/screen-access";
 import { colors, space, type } from "@/lib/theme";
 
-type Balance = FunctionReturnType<typeof api.inventory.listBalances>["page"][number];
+type Balance = FunctionReturnType<typeof api.inventory.listBalanceRows>["page"][number];
 type Filter = "todos" | ReplenishmentState;
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -38,7 +38,7 @@ export default function EstoqueCentralScreen() {
   const [search, setSearch] = useState("");
   const term = useDebounced(search.trim(), 300);
   const { results, status, loadMore } = usePaginatedQuery(
-    api.inventory.listBalances,
+    api.inventory.listBalanceRows,
     canView ? { search: term || undefined } : "skip",
     { initialNumItems: 60 }
   );
@@ -211,10 +211,10 @@ function BalanceSheet({
           ) : (
             <KeyValueList
               items={[
-                { label: "Mínimo", value: balance.minimumQuantity !== null ? formatQty(balance.minimumQuantity, unit) : null },
-                { label: "Ponto de reposição", value: balance.reorderPoint !== null ? formatQty(balance.reorderPoint, unit) : null },
-                { label: "Alvo", value: balance.targetQuantity !== null ? formatQty(balance.targetQuantity, unit) : null },
-                { label: "Prazo de entrega", value: balance.leadTimeDays !== null ? `${balance.leadTimeDays} dias` : null },
+                { label: "Mínimo", value: balance.minimumQuantity !== undefined ? formatQty(balance.minimumQuantity, unit) : null },
+                { label: "Ponto de reposição", value: balance.reorderPoint !== undefined ? formatQty(balance.reorderPoint, unit) : null },
+                { label: "Alvo", value: balance.targetQuantity !== undefined ? formatQty(balance.targetQuantity, unit) : null },
+                { label: "Prazo de entrega", value: balance.leadTimeDays !== undefined ? `${balance.leadTimeDays} dias` : null },
                 { label: "Sugestão de compra", value: balance.suggestedOrderQuantity ? formatQty(balance.suggestedOrderQuantity, unit) : null },
               ]}
             />
