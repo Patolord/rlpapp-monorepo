@@ -117,6 +117,9 @@ com secrets. Vercel, Convex Dashboard e EAS têm cópias próprias.
   infraestrutura (auth, rbac, auditoria, erros, cripto). Arquivos públicos não importam uns aos
   outros, e cada domínio de `model/` só importa os domínios de que depende (mapa de contextos em
   `CONTEXT.md`, `DOMAIN_DEPENDENCIES` no ESLint do backend; os dois barram).
+- Fato gravado em mais de um campo ou registro (status e datas, vaga e equipamento real) tem um
+  arquivo só que grava a tabela e calcula o resto (`lib/derivedTable.ts`); o ESLint do backend barra
+  `ctx.db.insert/patch/replace` em outro lugar (`RECORD_WRITERS`). Ver `convex/README.md`.
 - Recusa que o usuário pode causar sai como `notFound` / `alreadyExists` / `ruleViolation`
   (`lib/domainErrors.ts`) ou `unauthenticated` / `forbidden` (`lib/accessErrors.ts`), com a
   mensagem em pt-BR: `Error` comum vira "Server Error" em produção (o ESLint barra). Nos apps,

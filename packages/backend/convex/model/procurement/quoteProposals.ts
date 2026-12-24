@@ -20,6 +20,7 @@ import {
   type ExternalRef,
   type ExternalRefInput,
 } from "../kernel/externalRef";
+import { priceEventRecords } from "./priceEventRecord";
 
 /**
  * Propostas de fornecedor: o que um fornecedor mandou de uma vez (data,
@@ -357,7 +358,7 @@ export async function updateQuoteProposal(
       .withIndex("by_quote_proposal", (q) =>
         q.eq("quoteProposalId", proposal._id)
       )) {
-      await ctx.db.patch("priceEvents", event._id, {
+      await priceEventRecords.patch(ctx, event, {
         ...(headerChanged
           ? { supplierId, supplierNameRaw, occurredAt: receivedAt, validUntil }
           : {}),
@@ -398,7 +399,7 @@ export async function linkPriceEventsToProposal(
   }
   const supplierKey = proposalSupplierKey(proposal);
 
-  const toLink: Id<"priceEvents">[] = [];
+  const toLink: Doc<"priceEvents">[] = [];
   for (const eventId of new Set(input.priceEventIds)) {
     const event = await ctx.db.get("priceEvents", eventId);
     if (!event) throw notFound(`Preço ${eventId} não encontrado`);
@@ -408,7 +409,7 @@ export async function linkPriceEventsToProposal(
         `O preço ${eventId} é de outro fornecedor que o da proposta`
       );
     }
-    toLink.push(eventId);
+    toLink.push(event);
   }
   const current = await proposalLineCount(ctx, proposal._id);
   if (current + toLink.length > MAX_PROPOSAL_LINES) {
@@ -417,8 +418,8 @@ export async function linkPriceEventsToProposal(
     );
   }
 
-  for (const eventId of toLink) {
-    await ctx.db.patch("priceEvents", eventId, {
+  for (const event of toLink) {
+    await priceEventRecords.patch(ctx, event, {
       quoteProposalId: proposal._id,
       supplierId: proposal.supplierId,
       supplierNameRaw: proposal.supplierNameRaw,

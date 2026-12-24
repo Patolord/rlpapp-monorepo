@@ -40,19 +40,20 @@ export function suggestedUnitPriceCents(
   return Math.round(unitPriceCents * (1 + markup / 100));
 }
 
-/** Regras para marcar evento como precisando revisão. */
-export function computeNeedsReview(params: {
+type PriceEventLinks = {
   materialId?: string;
   supplierId?: string;
   supplierNameRaw?: string;
   unit?: string;
-  rawDescription?: string;
-}): boolean {
-  if (!params.materialId) return true;
-  if (!params.supplierId && !params.supplierNameRaw?.trim()) return true;
-  if (!params.unit?.trim()) return true;
-  if (!params.rawDescription?.trim() && !params.materialId) return true;
-  return false;
+};
+
+/** O que falta para o preço servir de referência, como a pessoa lê. */
+export function missingPriceEventData(params: PriceEventLinks): string[] {
+  const missing: string[] = [];
+  if (!params.materialId) missing.push("o material");
+  if (!params.supplierId && !params.supplierNameRaw?.trim()) missing.push("o fornecedor");
+  if (!params.unit?.trim()) missing.push("a unidade");
+  return missing;
 }
 
 export function formatBrlFromCents(cents: number): string {

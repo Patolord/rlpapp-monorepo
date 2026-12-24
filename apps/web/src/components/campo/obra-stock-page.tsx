@@ -1,10 +1,12 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { requestItemProgressLabel } from "@rlpapp/shared/estoque/requests";
 import { useMutation, useQuery } from "convex/react";
 import { Loader2, PackagePlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { InventoryRequestBadge } from "@/components/estoque/inventory-request-badge";
 import { RequestMaterialSheet } from "@/components/campo/request-material-sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,17 +21,6 @@ import {
 } from "@/components/ui/dialog";
 import { getErrorMessage } from "@/lib/errors";
 import { formatMaterialLabel } from "@/lib/material-import";
-
-const REQUEST_STATUS: Record<
-  string,
-  { label: string; variant: "warning" | "default" | "destructive" | "secondary" | "success" }
-> = {
-  pending: { label: "Pendente", variant: "warning" },
-  approved: { label: "Aprovado", variant: "default" },
-  rejected: { label: "Recusado", variant: "destructive" },
-  cancelled: { label: "Cancelado", variant: "secondary" },
-  fulfilled: { label: "Enviado", variant: "success" },
-};
 
 type RequestLine = {
   materialId: Id<"materials">;
@@ -179,10 +170,6 @@ export function CampoObraStockPage({
           <p className="text-sm text-muted-foreground">Nenhum pedido ainda.</p>
         ) : (
           requests.map((request) => {
-            const status = REQUEST_STATUS[request.status] ?? {
-              label: request.status,
-              variant: "secondary" as const,
-            };
             return (
               <Card key={request._id}>
                 <CardContent className="space-y-2">
@@ -190,12 +177,18 @@ export function CampoObraStockPage({
                     <p className="text-xs text-muted-foreground">
                       {new Date(request.createdAt).toLocaleString("pt-BR")}
                     </p>
-                    <Badge variant={status.variant}>{status.label}</Badge>
+                    <InventoryRequestBadge request={request} />
                   </div>
                   {request.items.map((item) => (
                     <p key={item._id} className="text-sm">
                       {formatQty(item.quantity, item.unit)}{" "}
                       {formatMaterialLabel(item.materialName, item.variantLabel)}
+                      {requestItemProgressLabel(item) ? (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {requestItemProgressLabel(item)}
+                        </span>
+                      ) : null}
                     </p>
                   ))}
                   {request.status === "rejected" && request.reviewNotes ? (

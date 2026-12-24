@@ -3,6 +3,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { diffFields, logAudit } from "../../lib/audit";
 import type { materialStatus } from "../../schema/procurement";
+import { materialRecords } from "./materialRecord";
 import {
   allocateNextSku,
   assertUniqueBarcode,
@@ -182,7 +183,7 @@ export async function createMaterialInternal(
   });
   await assertUniqueIdentity(ctx, identityKey);
 
-  const materialId = await ctx.db.insert("materials", {
+  const materialId = await materialRecords.insert(ctx, {
     name: family.name,
     familyId: family._id,
     variantLabel,
@@ -215,7 +216,6 @@ export async function createMaterialInternal(
     laborPriceCents: args.laborPriceCents,
     laborPriceUpdatedAt:
       args.laborPriceCents !== undefined ? now : undefined,
-    active: true,
     status: args.status ?? "active",
     createdAt: now,
     updatedAt: now,
@@ -264,7 +264,8 @@ export async function updateMaterial(
   validateUnitsPerPurchaseUnit(args.unitsPerPurchaseUnit);
   validateLaborPriceCents(args.laborPriceCents);
 
-  const updates: Record<string, unknown> = { updatedAt: Date.now() };
+  const now = Date.now();
+  const updates: Parameters<typeof materialRecords.patch>[2] = { updatedAt: now };
   let familyId = args.familyId ?? material.familyId;
   if (args.name !== undefined) {
     const name = args.name.trim();
@@ -333,19 +334,18 @@ export async function updateMaterial(
   if (args.dimensions !== undefined) {
     updates.dimensions = sanitizeDimensions(args.dimensions ?? undefined);
   }
-  if (args.active !== undefined) {
-    updates.active = args.active;
-    if (args.status === undefined) {
-      updates.status = args.active ? "active" : "archived";
-    }
+  // `status` manda; só `active` equivale a ativar ou arquivar.
+  if (args.status !== undefined) {
+    updates.status = args.status;
+  } else if (args.active !== undefined) {
+    updates.status = args.active ? "active" : "archived";
   }
-  if (args.status !== undefined) updates.status = args.status;
   if (args.laborPriceCents !== undefined) {
     const laborPriceCents = args.laborPriceCents ?? undefined;
     if (laborPriceCents !== material.laborPriceCents) {
       updates.laborPriceCents = laborPriceCents;
       updates.laborPriceUpdatedAt =
-        laborPriceCents === undefined ? undefined : updates.updatedAt;
+        laborPriceCents === undefined ? undefined : now;
     }
   }
   if (args.imageId !== undefined) {
@@ -356,7 +356,7 @@ export async function updateMaterial(
     );
   }
 
-  const next = { ...material, ...updates } as Doc<"materials">;
+  const next = { ...material, ...updates };
   if (!familyId) {
     throw ruleViolation(
       "Material sem família — defina a família antes de atualizar"
@@ -385,8 +385,7 @@ export async function updateMaterial(
     spec: next.spec,
   });
 
-  await ctx.db.patch("materials", args.materialId, updates);
-  const afterDoc = await ctx.db.get("materials", args.materialId);
+  const afterDoc = await materialRecords.patch(ctx, material, updates);
   const after = afterDoc
     ? {
         name: afterDoc.name,

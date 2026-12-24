@@ -6,6 +6,7 @@ import { getBatchDestination, type QrBatchDestination } from "./qrBatches";
 import { isProjectArchived } from "./projects";
 import { forbidden } from "../../lib/accessErrors";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
+import { insertEquipment } from "./equipmentSlots";
 
 // Etiquetas QR individuais: consulta por token, busca, criação/remoção e
 // vínculo com o equipamento real cadastrado em campo.
@@ -389,7 +390,7 @@ export async function registerEquipmentForQr(
     throw ruleViolation("É obrigatório anexar pelo menos uma foto da etiqueta");
   }
 
-  const equipmentId = await ctx.db.insert("equipment", {
+  const equipmentId = await insertEquipment(ctx, {
     description: args.description.trim(),
     labelPhotoIds: args.labelPhotoIds,
     status: args.status ?? "installing",

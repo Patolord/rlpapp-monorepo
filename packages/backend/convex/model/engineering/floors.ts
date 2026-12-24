@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { deleteSystemsIfOrphaned } from "./systems";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { deleteSlot } from "./equipmentSlots";
 
 export function defaultFloorLabel(n: number): string {
   return n === 0 ? "Térreo" : `${n}º Andar`;
@@ -141,12 +142,7 @@ async function cascadeDeleteFloor(
       .collect();
     for (const item of items) {
       if (item.systemId) affectedSystemIds.add(item.systemId);
-      if (item.linkedEquipmentId) {
-        await ctx.db.patch("equipment", item.linkedEquipmentId, {
-          projectEquipmentId: undefined,
-        });
-      }
-      await ctx.db.delete("projectEquipment", item._id);
+      await deleteSlot(ctx, item);
     }
     await ctx.db.delete("environments", env._id);
   }

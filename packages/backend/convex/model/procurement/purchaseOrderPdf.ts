@@ -4,6 +4,7 @@ import { logAudit } from "../../lib/audit";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
 import { assertValidPdfUpload } from "../engineering/documents";
 import { cleanSharePointUrl } from "./purchaseOrderRules";
+import { patchPurchaseOrderDetails } from "./purchaseOrderStatus";
 
 /**
  * O PDF de uma OC: um arquivo no storage ou o link do SharePoint. Um mesmo
@@ -76,7 +77,7 @@ export async function setPurchaseOrderPdf(
 ): Promise<void> {
   const order = await ctx.db.get("purchaseOrders", input.purchaseOrderId);
   if (!order) throw notFound("OC não encontrada");
-  const patch: Partial<Doc<"purchaseOrders">> = {
+  const patch: Parameters<typeof patchPurchaseOrderDetails>[2] = {
     updatedAt: Date.now(),
     updatedByUserId: user._id,
   };
@@ -91,7 +92,7 @@ export async function setPurchaseOrderPdf(
   if (input.sharePointUrl !== undefined) {
     patch.pdfSharePointUrl = cleanSharePointUrl(input.sharePointUrl);
   }
-  await ctx.db.patch("purchaseOrders", order._id, patch);
+  await patchPurchaseOrderDetails(ctx, order._id, patch);
   if (input.storageId !== undefined && order.pdfFileId !== input.storageId) {
     await releasePurchaseOrderPdf(ctx, order.pdfFileId);
   }

@@ -1,6 +1,13 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
+import {
+  insertEquipment,
+  insertSlot,
+  linkSlot,
+  patchSlotDetails,
+  setSlotStatus,
+} from "../engineering/equipmentSlots";
 import { findOrCreateSystemInProject } from "../engineering/systems";
 import {
   norm,
@@ -106,15 +113,12 @@ export async function applyAssignQr(
   }
 
   // Cria o equipamento real (placeholder) e vincula QR ↔ item planejado.
-  const equipmentId = await ctx.db.insert("equipment", {
+  const equipmentId = await insertEquipment(ctx, {
     description: `${target.system} · ${target.ambiente}`.trim(),
     status: target.status,
     createdAt: Date.now(),
-    projectEquipmentId: target._id,
   });
-  await ctx.db.patch("projectEquipment", target._id, {
-    linkedEquipmentId: equipmentId,
-  });
+  await linkSlot(ctx, user, target._id, equipmentId);
   await ctx.db.patch("qrCodes", qr._id, {
     equipmentId,
     projectId: target.projectId,
@@ -144,7 +148,7 @@ export async function applyAddEquipment(
     state.projectId,
     intent.system
   );
-  await ctx.db.insert("projectEquipment", {
+  await insertSlot(ctx, {
     projectId: state.projectId,
     environmentId: resolved.envId,
     towerId: resolved.towerId,
@@ -167,6 +171,7 @@ export async function applyAddEquipment(
 
 export async function applyUpdateEquipment(
   ctx: MutationCtx,
+  user: Doc<"users">,
   state: ApplyIntentsState,
   intent: AiIntentOf<"update_equipment">
 ) {
@@ -179,17 +184,19 @@ export async function applyUpdateEquipment(
     );
     return;
   }
-  const updates: Record<string, unknown> = {};
+  const updates: Parameters<typeof patchSlotDetails>[2] = {};
   if (intent.deadline !== undefined) updates.deadline = intent.deadline;
   if (intent.modelo !== undefined) updates.modelo = intent.modelo;
   if (intent.capacidade !== undefined) updates.capacidade = intent.capacidade;
-  if (intent.status !== undefined) updates.status = intent.status;
-  if (Object.keys(updates).length === 0) {
+  if (Object.keys(updates).length === 0 && intent.status === undefined) {
     state.summary.push("Nenhuma alteração especificada");
     return;
   }
   for (const eq of candidates) {
-    await ctx.db.patch("projectEquipment", eq._id, updates);
+    await patchSlotDetails(ctx, eq._id, updates);
+    if (intent.status !== undefined) {
+      await setSlotStatus(ctx, user, eq, intent.status);
+    }
   }
   state.summary.push(
     `${candidates.length} equipamento(s) atualizado(s) em "${intent.environmentName}"`
@@ -220,7 +227,7 @@ export async function applySetFloorDeadline(
   );
   let updated = 0;
   for (const eq of matching) {
-    await ctx.db.patch("projectEquipment", eq._id, {
+    await patchSlotDetails(ctx, eq._id, {
       deadline: intent.deadline,
     });
     updated++;

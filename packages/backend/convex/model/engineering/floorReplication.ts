@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logAudit, logEquipmentHistory } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { insertSlot } from "./equipmentSlots";
 
 // Replica um andar típico para outros andares da mesma obra: copia os
 // ambientes (com layout da matriz), cria NOVOS sistemas para cada sistema
@@ -191,7 +192,7 @@ export async function replicateFloor(
         const system = item.systemId
           ? systemCopy.get(item.systemId)
           : undefined;
-        const newItemId = await ctx.db.insert("projectEquipment", {
+        const newItemId = await insertSlot(ctx, {
           projectId: target.projectId,
           environmentId: copy.envId,
           towerId: target.towerId,

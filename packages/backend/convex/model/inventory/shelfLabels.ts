@@ -1,6 +1,7 @@
 import type { PaginationOptions } from "convex/server";
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { materialStatusOf } from "../procurement/materialRecord";
 import { findInventoryLocation } from "./locations";
 import { canViewCentralInventory } from "./stockPolicy";
 import { ruleViolation } from "../../lib/domainErrors";
@@ -28,7 +29,7 @@ export async function listShelfLabelsPage(
   const rows = await Promise.all(
     result.page.map(async (balance) => {
       const material = await ctx.db.get("materials", balance.materialId);
-      if (!material || !material.active || material.status === "archived") return null;
+      if (!material || materialStatusOf(material) === "archived") return null;
       return {
         balanceId: balance._id,
         materialId: material._id,

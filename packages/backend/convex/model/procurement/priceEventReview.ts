@@ -9,7 +9,8 @@ import type {
 import { sanitizeDimensions, type MaterialDimensions } from "./catalog";
 import { enrichPriceEvent } from "./priceEvents";
 import { assertProposalRoom, proposalSupplierKey } from "./quoteProposalRules";
-import { computeNeedsReview } from "./pricing";
+import { missingPriceEventData } from "./pricing";
+import { priceEventRecords } from "./priceEventRecord";
 import { promoteTakeoffItem } from "./takeoffPromotion";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
@@ -107,16 +108,10 @@ export async function addPriceEvent(
     validUntil = proposal.validUntil;
   }
 
-  const needsReview = computeNeedsReview({
-    materialId,
-    supplierId,
-    supplierNameRaw,
-    unit,
-    rawDescription,
-  });
+  const missing = missingPriceEventData({ materialId, supplierId, supplierNameRaw, unit });
 
   const now = Date.now();
-  const eventId = await ctx.db.insert("priceEvents", {
+  const eventId = await priceEventRecords.insert(ctx, {
     rawDescription,
     materialId,
     supplierId,
@@ -133,8 +128,7 @@ export async function addPriceEvent(
     dimensions,
     notes: input.notes?.trim() || undefined,
     quoteProposalId: input.quoteProposalId,
-    reviewStatus: needsReview ? "unreviewed" : "reviewed",
-    needsReview,
+    reviewStatus: missing.length > 0 ? "unreviewed" : "reviewed",
     createdAt: now,
     createdByUserId: user._id,
   });
@@ -186,23 +180,24 @@ export async function updatePriceEventReview(
   const supplierId = input.supplierId ?? event.supplierId;
   const unit = input.unit ?? event.unit;
 
-  const needsReview =
-    input.reviewStatus === "ignored" || input.reviewStatus === "duplicate"
-      ? false
-      : computeNeedsReview({
-          materialId,
-          supplierId,
-          supplierNameRaw: event.supplierNameRaw,
-          unit,
-          rawDescription: event.rawDescription,
-        });
-
-  await ctx.db.patch("priceEvents", input.eventId, {
+  // "Revisado" sai da fila; preço incompleto não chega a ser revisado, senão
+  // ficaria marcado e na fila ao mesmo tempo.
+  const missing = missingPriceEventData({
+    materialId,
+    supplierId,
+    supplierNameRaw: event.supplierNameRaw,
+    unit,
+  });
+  if (input.reviewStatus === "reviewed" && missing.length > 0) {
+    throw ruleViolation(
+      `Para marcar como revisado, informe ${missing.join(", ").replace(/, ([^,]*)$/, " e $1")}. Se este preço não serve, use "Ignorar"`
+    );
+  }
+  await priceEventRecords.patch(ctx, event, {
     reviewStatus: input.reviewStatus,
     materialId,
     supplierId,
     unit: unit?.trim() || undefined,
-    needsReview,
   });
 
   await logAudit(ctx, user, {

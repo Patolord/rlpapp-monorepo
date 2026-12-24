@@ -7,6 +7,7 @@ import {
   type InventoryAuthorization,
   type InventoryLineInput,
 } from "./documents";
+import { settleRequestAfterReversal } from "./requestRecord";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
 /**
@@ -301,6 +302,7 @@ export async function reverseInventoryDocument(
     recordId: original._id,
     details: reason,
   });
+  await settleRequestAfterReversal(ctx, user, original);
   return reversalId;
 }
 

@@ -1,6 +1,7 @@
 import { capitalizeFirst } from "@rlpapp/shared/usernames";
+import type { PaginationOptions } from "convex/server";
 import { v } from "convex/values";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { adminMutation, adminQuery } from "./lib/rbac";
 import { findOrCreateSystemInProject } from "./model/engineering/systems";
@@ -17,6 +18,11 @@ import {
 } from "./model/procurement/purchaseOrderMigration";
 import { components } from "./_generated/api";
 import { mutatePonto } from "./model/hr/ponto";
+import { medicaoRecords } from "./model/contracts/medicaoRecord";
+import { slotDisagreesWithEquipment } from "./model/engineering/equipmentSlots";
+import { employeeRecords } from "./model/hr/employeeRecord";
+import { materialRecords } from "./model/procurement/materialRecord";
+import { priceEventRecords } from "./model/procurement/priceEventRecord";
 
 /**
  * Backfill idempotente: cria, para cada obra que ainda não tem torres, uma
@@ -1126,5 +1132,71 @@ export const migrateQuoteProposalsToPurchaseOrders = adminMutation({
       deleteSource: args.deleteSource ?? false,
       cursor: args.cursor ?? null,
     });
+  },
+});
+
+const CONTRADICTION_CHECKS = {
+  medicoes: async (ctx: QueryCtx, page: PaginationOptions) => {
+    const rows = await ctx.db.query("medicoes").paginate(page);
+    return { ...rows, page: rows.page.map((row) => contradiction(row, medicaoRecords.contradictions(row))) };
+  },
+  employees: async (ctx: QueryCtx, page: PaginationOptions) => {
+    const rows = await ctx.db.query("employees").paginate(page);
+    return { ...rows, page: rows.page.map((row) => contradiction(row, employeeRecords.contradictions(row))) };
+  },
+  materials: async (ctx: QueryCtx, page: PaginationOptions) => {
+    const rows = await ctx.db.query("materials").paginate(page);
+    return { ...rows, page: rows.page.map((row) => contradiction(row, materialRecords.contradictions(row))) };
+  },
+  priceEvents: async (ctx: QueryCtx, page: PaginationOptions) => {
+    const rows = await ctx.db.query("priceEvents").paginate(page);
+    return { ...rows, page: rows.page.map((row) => contradiction(row, priceEventRecords.contradictions(row))) };
+  },
+  projectEquipment: async (ctx: QueryCtx, page: PaginationOptions) => {
+    const rows = await ctx.db.query("projectEquipment").paginate(page);
+    const checked = rows.page.map(async (row) => ({
+      id: row._id,
+      fields: (await slotDisagreesWithEquipment(ctx, row)) ? ["status"] : [],
+    }));
+    return { ...rows, page: await Promise.all(checked) };
+  },
+};
+
+function contradiction(row: { _id: string }, wrong: object) {
+  return { id: row._id, fields: Object.keys(wrong) };
+}
+
+/**
+ * Só leitura: os registros gravados em contradição antes de `derivedTable`
+ * (status e campos repetidos em desacordo), pelas mesmas regras que valem na
+ * gravação. Cada um se acerta sozinho na próxima vez que alguém o edita.
+ *
+ * Lê 500 registros por chamada: enquanto `isDone` vier false, chame de novo
+ * com `cursor` = `continueCursor`.
+ *
+ *   npx convex run --prod migrations:findContradictions '{"table":"medicoes"}'
+ */
+export const findContradictions = internalQuery({
+  args: {
+    table: v.union(
+      v.literal("medicoes"),
+      v.literal("employees"),
+      v.literal("materials"),
+      v.literal("priceEvents"),
+      v.literal("projectEquipment")
+    ),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.object({
+    found: v.array(v.object({ id: v.string(), fields: v.array(v.string()) })),
+    continueCursor: v.string(),
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const { page, continueCursor, isDone } = await CONTRADICTION_CHECKS[args.table](ctx, {
+      numItems: 500,
+      cursor: args.cursor ?? null,
+    });
+    return { found: page.filter(({ fields }) => fields.length > 0), continueCursor, isDone };
   },
 });

@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { remainingToSend } from "@rlpapp/shared/estoque/requests";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation, useQuery } from "convex/react";
 import { Plus, Trash2 } from "lucide-react";
@@ -201,15 +202,17 @@ export function InventoryMovementForm({
     setType("transfer");
     setProjectId(request.projectId);
     setLines(
-      request.items.map((item) =>
-        lineFromPrefill({
-          materialId: item.materialId,
-          name: item.materialName,
-          variantLabel: item.variantLabel,
-          unit: item.unit,
-          quantity: item.quantity,
-        })
-      )
+      request.items
+        .filter((item) => remainingToSend(item) > 0)
+        .map((item) =>
+          lineFromPrefill({
+            materialId: item.materialId,
+            name: item.materialName,
+            variantLabel: item.variantLabel,
+            unit: item.unit,
+            quantity: remainingToSend(item),
+          })
+        )
     );
   }
 

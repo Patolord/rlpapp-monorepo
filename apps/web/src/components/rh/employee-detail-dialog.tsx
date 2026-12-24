@@ -78,7 +78,9 @@ export function EmployeeCreateDialog({
   const loginForm: LoginForm = loginTouched
     ? login
     : { ...emptyLoginForm(form.name, hasCpf), password: login.password };
-  const creatingLogin = canCreateLogin && withLogin;
+  // Quem já entra desligado tem a ficha arquivada, que não aceita login.
+  const canHaveLogin = canCreateLogin && form.status !== "terminated";
+  const creatingLogin = canHaveLogin && withLogin;
 
   async function handleCreate() {
     if (!form.name.trim()) {
@@ -129,7 +131,7 @@ export function EmployeeCreateDialog({
           <DialogTitle>Novo funcionário</DialogTitle>
         </DialogHeader>
         <EmployeeFields form={form} setForm={setForm} />
-        {canCreateLogin ? (
+        {canHaveLogin ? (
           <div className="grid gap-3">
             <label className="flex items-center gap-2 text-sm font-medium">
               <Checkbox
@@ -191,7 +193,11 @@ export function EmployeeDetailDialog({
     setSubmitting(true);
     try {
       await updateEmployee({ employeeId: employee._id, ...updatePayload(form) });
-      toast.success("Funcionário atualizado");
+      toast.success(
+        form.status === "terminated"
+          ? "Funcionário desligado: ficha arquivada e sem marcação de ponto"
+          : "Funcionário atualizado"
+      );
       setEditing(false);
     } catch (error) {
       toast.error(getErrorMessage(error, "Erro ao atualizar funcionário"));

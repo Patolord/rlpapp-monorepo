@@ -7,7 +7,7 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { MaterialPickerField, type PickedMaterial } from "@/components/compras/material-picker";
 import { PriceEventRow, type PriceEvent } from "@/components/compras/price-event-row";
-import { AppButton, EmptyState, LoadingState, PickerField, ScreenHeader, Sheet, screenStyles, useToast } from "@/components/ui";
+import { AppButton, EmptyState, Field, LoadingState, PickerField, ScreenHeader, Sheet, screenStyles, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { colors, space, type } from "@/lib/theme";
 
@@ -21,16 +21,22 @@ export default function FilaRevisaoScreen() {
   const [material, setMaterial] = useState<PickedMaterial | null>(null);
   const [supplierId, setSupplierId] = useState<string | null>(null);
   const suppliers = useQuery(api.suppliers.list, reviewing ? { activeOnly: true } : "skip");
+  const [unit, setUnit] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // O toast fica atrás da folha: o erro da revisão aparece dentro dela.
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
-  async function setStatus(event: PriceEvent, reviewStatus: "reviewed" | "ignored" | "duplicate", extra?: { materialId?: Id<"materials">; supplierId?: Id<"suppliers"> }) {
+  async function setStatus(event: PriceEvent, reviewStatus: "reviewed" | "ignored" | "duplicate", extra?: { materialId?: Id<"materials">; supplierId?: Id<"suppliers">; unit?: string }) {
     setBusyId(event._id);
+    setReviewError(null);
     try {
       await updateReview({ eventId: event._id, reviewStatus, ...extra });
       toast.success(reviewStatus === "reviewed" ? "Preço revisado" : reviewStatus === "ignored" ? "Preço ignorado" : "Marcado como duplicado");
       setReviewing(null);
     } catch (error) {
-      toast.error(getErrorMessage(error, "Não foi possível atualizar"));
+      const message = getErrorMessage(error, "Não foi possível atualizar");
+      if (reviewing) setReviewError(message);
+      else toast.error(message);
     } finally {
       setBusyId(null);
     }
@@ -38,8 +44,10 @@ export default function FilaRevisaoScreen() {
 
   function openReview(event: PriceEvent) {
     setReviewing(event);
+    setReviewError(null);
     setMaterial(event.materialId && event.materialName ? { materialId: event.materialId, name: event.materialName, variantLabel: null, unit: event.unit } : null);
     setSupplierId(event.supplierId ?? null);
+    setUnit(event.unit ?? "");
   }
 
   return (
@@ -72,10 +80,10 @@ export default function FilaRevisaoScreen() {
         title="Revisar preço"
         subtitle={reviewing?.rawDescription ?? reviewing?.materialName ?? undefined}
         maxHeight={0.8}
-        footer={<AppButton label="Confirmar revisão" loading={busyId === reviewing?._id} onPress={() => reviewing && void setStatus(reviewing, "reviewed", { materialId: material?.materialId, supplierId: (supplierId as Id<"suppliers"> | null) ?? undefined })} />}
+        footer={<AppButton label="Confirmar revisão" loading={busyId === reviewing?._id} onPress={() => reviewing && void setStatus(reviewing, "reviewed", { materialId: material?.materialId, supplierId: (supplierId as Id<"suppliers"> | null) ?? undefined, unit: unit.trim() === (reviewing.unit ?? "") ? undefined : unit.trim() || undefined })} />}
       >
         <Text style={[type.bodySm, { color: colors.textSecondary }]}>
-          Vincule o material e o fornecedor corretos antes de confirmar. Campos vazios mantêm o que já estava no evento.
+          Preço revisado precisa de material, fornecedor e unidade. Campos vazios mantêm o que já estava no preço.
         </Text>
         <MaterialPickerField value={material} onChange={setMaterial} />
         <PickerField
@@ -89,6 +97,12 @@ export default function FilaRevisaoScreen() {
           clearable
           placeholder={reviewing?.supplierName ?? "Selecionar"}
         />
+        <Field label="Unidade" value={unit} onChangeText={setUnit} placeholder="m, un..." autoCapitalize="none" autoCorrect={false} />
+        {reviewError ? (
+          <Text accessibilityRole="alert" style={[type.bodySm, { color: colors.danger }]}>
+            {reviewError}
+          </Text>
+        ) : null}
       </Sheet>
     </View>
   );

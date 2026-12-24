@@ -32,7 +32,9 @@ export const RH_TOOLS: readonly ToolSpec[] = [
     name: "update_employee",
     function: "employees:update",
     title: "Update employee",
-    description: "Change employee fields. Pass null to clear nullable fields.",
+    description:
+      'Change employee fields. Pass null to clear nullable fields. status "terminated" is the same as archive_employee: the record is archived and the login loses clock-in.',
+    destructive: true,
     idempotent: true,
   },
   {

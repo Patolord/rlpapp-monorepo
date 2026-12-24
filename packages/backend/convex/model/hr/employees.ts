@@ -2,6 +2,7 @@ import { diffFields, logAudit } from "../../lib/audit";
 
 import { assertNonNegativeCents } from "./payroll";
 import { pushEmployeeToPonto } from "./employeePonto";
+import { employeeRecords } from "./employeeRecord";
 import { loginOf } from "./ponto";
 import { setUserClocksIn } from "./timeClockSettings";
 import {
@@ -258,7 +259,8 @@ export async function listEmployees(
         .collect()
     : await ctx.db.query("employees").order("desc").collect();
 
-  if (!input.includeArchived) {
+  // Desligado é ficha arquivada: quem filtra por esse status quer vê-las.
+  if (!input.includeArchived && input.status !== "terminated") {
     employees = employees.filter((row) => !row.archivedAt);
   }
   if (input.staffGroup) {
@@ -316,7 +318,7 @@ export async function createEmployee(
   const staffGroup = input.staffGroup ?? DEFAULT_STAFF_GROUP;
   const defaults = STAFF_GROUP_PAYROLL_DEFAULTS[staffGroup];
   const now = Date.now();
-  const employeeId = await ctx.db.insert("employees", {
+  const employeeId = await employeeRecords.insert(ctx, {
     code,
     name,
     nameNormalized: normalizeText(name),
@@ -397,7 +399,7 @@ export async function updateEmployee(
   }
 
   const before = employeeSnapshot(employee);
-  const updates: Partial<Doc<"employees">> = {
+  const updates: Parameters<typeof employeeRecords.patch>[2] = {
     updatedAt: Date.now(),
     updatedByUserId: user._id,
   };
@@ -438,7 +440,9 @@ export async function updateEmployee(
   if (input.notes !== undefined) {
     updates.notes = input.notes?.trim() || undefined;
   }
-  if (input.status !== undefined) updates.status = input.status;
+  // Desligar é o mesmo que arquivar (no fim): sai também a marcação de ponto.
+  const terminates = input.status === "terminated";
+  if (input.status !== undefined && !terminates) updates.status = input.status;
   if (input.paymentMethod !== undefined) {
     updates.paymentMethod = input.paymentMethod;
   }
@@ -479,14 +483,13 @@ export async function updateEmployee(
     excludeId: input.employeeId,
   });
 
-  await ctx.db.patch("employees", input.employeeId, updates);
-  const after = await ctx.db.get("employees", input.employeeId);
+  const after = await employeeRecords.patch(ctx, employee, updates);
   await logAudit(ctx, user, {
     action: "update",
     tableName: "employees",
     recordId: input.employeeId,
     entityLabel: nextName,
-    changes: diffFields(before, employeeSnapshot(after!), [
+    changes: diffFields(before, employeeSnapshot(after), [
       "code",
       "name",
       "cpf",
@@ -511,21 +514,24 @@ export async function updateEmployee(
       "employmentType",
     ]),
     snapshotBefore: before,
-    snapshotAfter: after ? employeeSnapshot(after) : undefined,
+    snapshotAfter: employeeSnapshot(after),
   });
   // O ponto do login acompanha a ficha (o componente recusa tirar o CPF de
   // quem bate ponto, e a edição inteira volta atrás).
   if (
-    after &&
-    (after.cpf !== employee.cpf ||
-      after.hiredAt !== employee.hiredAt ||
-      after.jobTitle !== employee.jobTitle)
+    after.cpf !== employee.cpf ||
+    after.hiredAt !== employee.hiredAt ||
+    after.jobTitle !== employee.jobTitle
   ) {
     await pushEmployeeToPonto(ctx, user, after);
   }
+  if (terminates) await archiveEmployee(ctx, user, input.employeeId);
 }
 
-/** Arquiva (desliga) o funcionário; idempotente se já arquivado. */
+/**
+ * Arquiva (desliga) o funcionário; idempotente se já arquivado. É o único
+ * caminho para "Desligado": a edição da ficha com esse status passa por aqui.
+ */
 export async function archiveEmployee(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -543,10 +549,8 @@ export async function archiveEmployee(
 
   const now = Date.now();
   const before = employeeSnapshot(employee);
-  await ctx.db.patch("employees", employeeId, {
+  const after = await employeeRecords.patch(ctx, employee, {
     status: "terminated",
-    archivedAt: now,
-    archivedByUserId: user._id,
     updatedAt: now,
     updatedByUserId: user._id,
   });
@@ -556,7 +560,7 @@ export async function archiveEmployee(
     recordId: employeeId,
     entityLabel: employee.name,
     snapshotBefore: before,
-    snapshotAfter: { ...before, status: "terminated", archivedAt: now },
+    snapshotAfter: employeeSnapshot(after),
   });
 }
 
@@ -572,10 +576,8 @@ export async function restoreEmployee(
 
   const now = Date.now();
   const before = employeeSnapshot(employee);
-  await ctx.db.patch("employees", employeeId, {
+  const after = await employeeRecords.patch(ctx, employee, {
     status: "active",
-    archivedAt: undefined,
-    archivedByUserId: undefined,
     updatedAt: now,
     updatedByUserId: user._id,
   });
@@ -585,6 +587,6 @@ export async function restoreEmployee(
     recordId: employeeId,
     entityLabel: employee.name,
     snapshotBefore: before,
-    snapshotAfter: { ...before, status: "active", archivedAt: undefined },
+    snapshotAfter: employeeSnapshot(after),
   });
 }

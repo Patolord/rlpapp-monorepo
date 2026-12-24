@@ -414,15 +414,18 @@ project, numbered within the contract. Not a takeoff marking.
 Its billing ("Faturamento", `medicaoBillingFields`) is editable in any status:
 the invoice (`invoiceNumber` "NF", `invoiceIssuedAt`, `dueDate` "Vencimento"),
 what was deducted (`retentionCents` "Retenção", `directBillingCents`
-"Faturamento direto": material the supplier bills straight to the customer)
-and what came in (`receivedAt`, `receivedCents`).
+"Faturamento direto": material the supplier bills straight to the customer).
+What came in (`receivedAt`, `receivedCents`) goes on an `aprovada` medição and
+makes it `paga`; undoing `paga` clears it. The status is computed from
+`approvedAt`, `paidAt` and the receipt (`medicaoRecords`).
 Avoid: measurement (in code); invoice for the medição itself.
 
 ## Procurement
 
 ### Material
 UI: "Material". Code: `materials` (`sku` "SKU", e.g. MAT-000123; `status`:
-`draft`, `active`, `archived`; `mergedIntoId` after a merge).
+`draft`, `active`, `archived`, and `active` computed from it; `mergedIntoId`
+after a merge).
 A catalog item independent of how much stock exists at any location.
 SKU numbers come from `materialSkuCounters`.
 
@@ -653,8 +656,11 @@ an attribute; a movement breaking one needs approval.
 UI: "Pedido de material", "Pedidos de obra". Code: `inventoryRequests`,
 `inventoryRequestItems`; `status`: `pending`, `approved`, `rejected`,
 `cancelled`, `fulfilled` ("Enviado").
-A project's request for materials from the central warehouse, fulfilled by a
-transfer movement.
+A project's request for materials from the central warehouse, fulfilled by one
+or more transfer movements (`inventoryDocuments.fulfillsRequestId`). Until
+everything is sent it stays `approved` and the UI says "Enviado em parte";
+reversing a transfer reopens it. "Encerrar pedido" (`closedAt`) ends it with
+what was already sent, and the UI says "Encerrado com falta".
 Avoid: purchase order.
 
 ## HR

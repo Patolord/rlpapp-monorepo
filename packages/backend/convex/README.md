@@ -216,6 +216,17 @@ and see `tests/takeoffAgentPass.test.ts` for why writes to `process` are interce
   (ESLint `no-restricted-syntax`). Code that catches an error and reads its
   text uses `errorMessage(error, fallback)`, not `error.message` (a
   ConvexError's `message` is its JSON).
+- A fact stored in more than one field or record has one writer. Callers state
+  the fact; the writer computes the rest, and the types do not accept the
+  computed fields. `lib/derivedTable.ts` does it for one row (a medição's
+  `status` from its approval and payment, a material's `active` from its
+  `status`, an employee's `archivedAt`, a price's `needsReview`);
+  `equipmentSlots.ts` for a planned slot and the real equipment in it;
+  `requestRecord.ts` for a request and its transfers; `purchaseOrderStatus.ts`
+  for an order and the data that proves each step. ESLint (`RECORD_WRITERS`)
+  refuses `ctx.db.insert/patch/replace` of those tables anywhere else. A new
+  table with a repeated fact goes there too. `migrations:findContradictions`
+  (read-only) lists rows written before this.
 - Keep authentication, authorization, and auditing focused in `lib/`; keep
   business rules in their owning model domain.
 - A file past ~600 lines usually holds more than one capability; split it

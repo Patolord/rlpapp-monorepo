@@ -19,6 +19,7 @@ import { normalizeText } from "../kernel/text";
 import { clearPontoPersonData, linkedEmployee, pushEmployeeToPonto } from "./employeePonto";
 import { loginOf } from "./ponto";
 import { setUserClocksIn } from "./timeClockSettings";
+import { employeeRecords } from "./employeeRecord";
 
 export type EmployeeLoginView = {
   user: {
@@ -153,7 +154,7 @@ export async function linkEmployeeUser(
     );
   }
 
-  await ctx.db.patch("employees", employee._id, {
+  await employeeRecords.patch(ctx, employee, {
     userId: input.userId ?? undefined,
     updatedAt: Date.now(),
     updatedByUserId: actor._id,

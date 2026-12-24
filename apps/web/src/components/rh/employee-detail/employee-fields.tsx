@@ -163,6 +163,11 @@ export function EmployeeFields({
                   <SelectItem value="terminated">Desligado</SelectItem>
                 </SelectContent>
               </Select>
+              {form.status === "terminated" ? (
+                <p className="text-xs text-muted-foreground">
+                  Ao salvar, a ficha é arquivada e o login deixa de bater ponto.
+                </p>
+              ) : null}
             </div>
           </div>
           <div className="space-y-2">

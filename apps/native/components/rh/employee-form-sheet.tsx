@@ -92,7 +92,7 @@ export function EmployeeFormSheet({ open, onClose, employee, onSaved }: { open: 
       if (employee) {
         await update({ employeeId: employee._id, ...common, code: code.trim() || null, cpf: cpf.trim() || null, hiredAt: hired });
         id = employee._id;
-        toast.success("Funcionário atualizado");
+        toast.success(status === "terminated" ? "Funcionário desligado: ficha arquivada e sem marcação de ponto" : "Funcionário atualizado");
       } else {
         id = await create({ ...common, code: code.trim() || undefined, cpf: cpf.trim() || undefined, hiredAt: hired ?? undefined });
         toast.success("Funcionário cadastrado");
@@ -124,6 +124,7 @@ export function EmployeeFormSheet({ open, onClose, employee, onSaved }: { open: 
         value={status}
         onChange={(next) => next && setStatus(next)}
         options={(Object.keys(EMPLOYEE_STATUS) as EmployeeStatus[]).map((s) => ({ value: s, label: EMPLOYEE_STATUS[s].label }))}
+        helper={status === "terminated" ? "Ao salvar, a ficha é arquivada e o login deixa de bater ponto." : undefined}
       />
 
       <Text style={[type.eyebrow, { color: colors.textSecondary, marginTop: space.sm }]}>Pagamento</Text>

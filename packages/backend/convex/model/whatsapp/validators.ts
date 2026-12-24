@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { projectStatus } from "../../schema/engineering";
+import { inventoryRequestStatus } from "../../schema/inventory";
 export const chatwootInboxValidator = v.object({
   id: v.number(),
   name: v.string(),
@@ -179,7 +180,13 @@ export const quoteSummaryValidator = v.object({
 
 export const requestSummaryValidator = v.object({
   _id: v.id("inventoryRequests"),
-  status: v.string(),
+  status: inventoryRequestStatus,
+  /** O que a tela mostra: também "Enviado em parte", que não é gravado. */
+  displayStatus: v.union(
+    inventoryRequestStatus,
+    v.literal("partially_sent"),
+    v.literal("closed_short")
+  ),
   createdAt: v.number(),
   notes: v.union(v.string(), v.null()),
 });

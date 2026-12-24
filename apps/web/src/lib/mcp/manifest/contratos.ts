@@ -101,7 +101,7 @@ export const CONTRATOS_TOOLS: readonly ToolSpec[] = [
     function: "medicoes:setBilling",
     title: "Set measurement billing",
     description:
-      "Record the invoice and the receipt of a measurement, in any status: invoiceNumber, invoiceIssuedAt, dueDate, retentionCents, directBillingCents (material billed by the supplier straight to the customer), receivedAt and receivedCents. Only provided fields change; null clears one. It does not change the status: use set_measurement_status to mark it paid.",
+      "Record the invoice (in any status) and the receipt of a measurement: invoiceNumber, invoiceIssuedAt, dueDate, retentionCents, directBillingCents (material billed by the supplier straight to the customer), receivedAt and receivedCents. Only provided fields change; null clears one. A receipt needs an approved measurement and marks it paid, which requires the approval permission; it is refused on a draft.",
     idempotent: true,
   },
   {
@@ -115,7 +115,8 @@ export const CONTRATOS_TOOLS: readonly ToolSpec[] = [
     name: "set_measurement_status",
     function: "medicoes:setMedicaoStatus",
     title: "Set measurement status",
-    description: "Move a measurement through its workflow (e.g. draft → approved → paid).",
+    description:
+      "Move a measurement through its workflow (e.g. draft → approved → paid). Going back from paid to approved clears the recorded receipt.",
     idempotent: true,
   },
   {

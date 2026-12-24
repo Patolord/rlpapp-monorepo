@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { materialStatusOf } from "./materialRecord";
 import { normalizeUnit } from "./catalog";
 import { describeMaterial } from "./materialLookup";
 import { materialStatus } from "../../schema/procurement";
@@ -101,14 +102,6 @@ export type TakeoffCatalogItem = {
   reference: TakeoffPriceReference | null;
 };
 
-/** Legacy rows have no status; `active` decides. */
-export function catalogStatus(
-  material: Pick<Doc<"materials">, "active" | "status">
-): "draft" | "active" | "archived" {
-  if (!material.active) return "archived";
-  return material.status === "draft" ? "draft" : "active";
-}
-
 /** The slice of a price event the catalog exposes. */
 export type CurrentPrice = Pick<
   Doc<"priceEvents">,
@@ -145,7 +138,7 @@ export function toTakeoffCatalogItem(
     // Placeholder: materials carry no discipline (HVAC, pressurisation, ...)
     // yet. It becomes a real field in a later schema change.
     system: null,
-    status: catalogStatus(material),
+    status: materialStatusOf(material),
     mergedInto: material.mergedIntoId ?? null,
     reference,
   };

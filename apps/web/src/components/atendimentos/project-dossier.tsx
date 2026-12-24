@@ -1,8 +1,8 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
+import { INVENTORY_REQUEST_STATUS_LABELS } from "@rlpapp/shared/estoque/requests";
 import { formatCurrency, formatDate } from "@rlpapp/shared";
 import {
   CONTRACT_DIRECTION_LABELS,
-  INVENTORY_REQUEST_STATUS_LABELS,
   MEDICAO_STATUS_LABELS,
   TAKEOFF_STATUS_LABELS,
 } from "@rlpapp/shared/whatsapp/labels";
@@ -99,7 +99,7 @@ export function ProjectDossier({ history }: { history: NonNullable<Context["hist
         items={
           history.requests?.map((request) => ({
             id: request._id,
-            title: INVENTORY_REQUEST_STATUS_LABELS[request.status] ?? request.status,
+            title: INVENTORY_REQUEST_STATUS_LABELS[request.displayStatus],
             meta: formatDate(request.createdAt),
           })) ?? null
         }

@@ -3,6 +3,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { finalTemplateValidator } from "./projectValidators";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { deleteSlot, insertSlot } from "./equipmentSlots";
 
 // Gerador por padrão (estilo aba "Aptos"): cria, para cada andar selecionado,
 // os apartamentos (finais) e a lista padrão de equipamentos por sistema.
@@ -41,12 +42,7 @@ async function deleteUnitsOnFloors(
       .withIndex("by_unit", (q) => q.eq("unitId", unit._id))
       .collect();
     for (const item of unitItems) {
-      if (item.linkedEquipmentId) {
-        await ctx.db.patch("equipment", item.linkedEquipmentId, {
-          projectEquipmentId: undefined,
-        });
-      }
-      await ctx.db.delete("projectEquipment", item._id);
+      await deleteSlot(ctx, item);
     }
     await ctx.db.delete("projectUnits", unit._id);
   }
@@ -87,7 +83,7 @@ export async function generateProjectLayout(
 
       for (const system of template.systems) {
         // Uma condensadora por sistema.
-        await ctx.db.insert("projectEquipment", {
+        await insertSlot(ctx, {
           projectId: args.projectId,
           unitId,
           system: system.name,
@@ -101,7 +97,7 @@ export async function generateProjectLayout(
 
         const evapCount = Math.max(0, Math.floor(system.evaporadoras));
         for (let e = 0; e < evapCount; e++) {
-          await ctx.db.insert("projectEquipment", {
+          await insertSlot(ctx, {
             projectId: args.projectId,
             unitId,
             system: system.name,

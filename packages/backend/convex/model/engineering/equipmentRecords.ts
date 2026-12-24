@@ -5,7 +5,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { engineeringTables } from "../../schema/engineering";
-import { syncQrProjectId } from "./qrProjectLinks";
+import { linkSlot, patchEquipmentDetails, setEquipmentStatus } from "./equipmentSlots";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
 // Equipamento cadastrado em campo (`convex/equipment.ts`) e seus registros de
@@ -59,28 +59,25 @@ export type UpdateEquipmentInput = {
   projectEquipmentId?: Id<"projectEquipment">;
 };
 
-/** Atualiza só os campos informados e mantém o QR em sincronia com o vínculo. */
+/** Atualiza só os campos informados; status e vínculo mudam também a vaga da obra. */
 export async function updateEquipment(
   ctx: MutationCtx,
+  user: Doc<"users">,
   input: UpdateEquipmentInput
 ): Promise<Id<"equipment">> {
-  const { id, ...updates } = input;
-  const equipment = await ctx.db.get("equipment", id);
-  if (!equipment) throw notFound("Equipment not found");
+  const { id, description, status, projectEquipmentId } = input;
+  if (!(await ctx.db.get("equipment", id))) throw notFound("Equipment not found");
 
-  const filtered: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(updates)) {
-    if (value !== undefined) filtered[key] = value;
+  if (description !== undefined) await patchEquipmentDetails(ctx, id, { description });
+  if (projectEquipmentId !== undefined) {
+    const slot = await ctx.db.get("projectEquipment", projectEquipmentId);
+    if (slot?.linkedEquipmentId && slot.linkedEquipmentId !== id) {
+      throw ruleViolation("Esta vaga já tem um equipamento vinculado");
+    }
+    await linkSlot(ctx, user, projectEquipmentId, id, { status });
+  } else if (status !== undefined) {
+    await setEquipmentStatus(ctx, user, id, status);
   }
-
-  await ctx.db.patch("equipment", id, filtered);
-
-  // Mantém qrCodes.projectId (denormalizado) em sincronia com o vínculo.
-  if (input.projectEquipmentId !== undefined) {
-    const planned = await ctx.db.get("projectEquipment", input.projectEquipmentId);
-    await syncQrProjectId(ctx, id, planned?.projectId);
-  }
-
   return id;
 }
 
@@ -175,7 +172,7 @@ export type CreateMaintenanceLogInput = {
   photoIds: Id<"_storage">[];
 };
 
-/** Grava o registro em nome do usuário e leva o status ao equipamento. */
+/** Grava o registro em nome do usuário e leva o status ao equipamento e à vaga da obra. */
 export async function createMaintenanceLog(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -188,9 +185,7 @@ export async function createMaintenanceLog(
   // Responsável vinculado ao usuário logado (não aceita texto livre).
   const technicianName = user.name;
 
-  await ctx.db.patch("equipment", input.equipmentId, {
-    status: input.status,
-  });
+  await setEquipmentStatus(ctx, user, input.equipmentId, input.status);
 
   const logId = await ctx.db.insert("maintenanceLogs", {
     equipmentId: input.equipmentId,

@@ -136,7 +136,8 @@ export const upsertMedicao = medicoesMutation({
 
 /**
  * Nota fiscal, vencimento, retenção, faturamento direto e recebimento de uma
- * medição, em qualquer status. `null` limpa o campo; omitir mantém.
+ * medição. `null` limpa o campo; omitir mantém. Só o recebimento depende do
+ * status: pede a medição aprovada e a marca como paga (`medicoes.aprovar`).
  */
 export const setBilling = medicoesMutation({
   args: {

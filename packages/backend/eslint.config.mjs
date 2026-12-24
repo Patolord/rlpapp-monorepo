@@ -29,6 +29,42 @@ export const DOMAIN_DEPENDENCIES = {
   whatsapp: ["engineering", "contracts", "procurement", "inventory", "serviceOrders", "notifications"],
 };
 
+// Tabelas com fato repetido em mais de um campo ou registro, e o único arquivo
+// que as grava: quem escreve informa o fato, e o arquivo calcula o resto. Sem
+// isso, cada fluxo novo é uma chance de gravar só metade da mudança.
+export const RECORD_WRITERS = {
+  equipment: "model/engineering/equipmentSlots",
+  projectEquipment: "model/engineering/equipmentSlots",
+  medicoes: "model/contracts/medicaoRecord",
+  employees: "model/hr/employeeRecord",
+  materials: "model/procurement/materialRecord",
+  priceEvents: "model/procurement/priceEventRecord",
+  purchaseOrders: "model/procurement/purchaseOrderStatus",
+  inventoryRequests: "model/inventory/requestRecord",
+};
+
+const TYPED_ERRORS = [
+  {
+    selector: "NewExpression[callee.name='Error']",
+    message:
+      "Use notFound / alreadyExists / ruleViolation (lib/domainErrors) ou unauthenticated / forbidden (lib/accessErrors): `Error` comum vira \"Server Error\" em produção. Defeito interno que o usuário não resolve: eslint-disable-next-line com o motivo.",
+  },
+  {
+    selector: "NewExpression[callee.name='ConvexError'] > Literal:first-child",
+    message:
+      "ConvexError com texto solto não tem código: use os construtores de lib/domainErrors.",
+  },
+];
+
+/** Recusa a gravação direta das tabelas de RECORD_WRITERS, menos as de `file`. */
+const singleWriter = (file) =>
+  Object.entries(RECORD_WRITERS)
+    .filter(([, writer]) => writer !== file)
+    .map(([table, writer]) => ({
+      selector: `CallExpression[callee.object.property.name='db'][callee.property.name=/^(insert|patch|replace)$/][arguments.0.value='${table}']`,
+      message: `Grave ${table} por ${writer}.ts: é ele que mantém os campos repetidos de acordo.`,
+    }));
+
 export default [
   { ignores: ["convex/_generated/**", "node_modules/**"] },
   {
@@ -144,19 +180,13 @@ export default [
     files: ["convex/*.ts", "convex/model/**/*.ts", "convex/lib/*.ts"],
     ignores: ["convex/migrations.ts", "convex/lib/apiCrypto.ts", "convex/lib/agentTokens.ts"],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "NewExpression[callee.name='Error']",
-          message:
-            "Use notFound / alreadyExists / ruleViolation (lib/domainErrors) ou unauthenticated / forbidden (lib/accessErrors): `Error` comum vira \"Server Error\" em produção. Defeito interno que o usuário não resolve: eslint-disable-next-line com o motivo.",
-        },
-        {
-          selector: "NewExpression[callee.name='ConvexError'] > Literal:first-child",
-          message:
-            "ConvexError com texto solto não tem código: use os construtores de lib/domainErrors.",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...TYPED_ERRORS, ...singleWriter()],
     },
   },
+  ...[...new Set(Object.values(RECORD_WRITERS))].map((file) => ({
+    files: [`convex/${file}.ts`],
+    rules: {
+      "no-restricted-syntax": ["error", ...TYPED_ERRORS, ...singleWriter(file)],
+    },
+  })),
 ];

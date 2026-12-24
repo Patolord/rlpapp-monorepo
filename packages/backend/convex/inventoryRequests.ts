@@ -18,6 +18,7 @@ import {
 } from "./model/inventory/requests";
 import {
   cancelInventoryRequest,
+  closePartiallySentRequest,
   createInventoryRequest,
   listMaterialPickerSuggestions,
   reviewInventoryRequest,
@@ -39,6 +40,8 @@ const requestItemValidator = v.object({
   variantLabel: v.union(v.string(), v.null()),
   unit: v.union(v.string(), v.null()),
   quantity: v.number(),
+  // Já enviado por transferências concluídas e não estornadas.
+  sentQuantity: v.number(),
   reason: inventoryRequestReason,
   markedDepleted: v.boolean(),
 });
@@ -218,6 +221,10 @@ export const reviewRequest = materialRequestsMutation({
   },
 });
 
+/**
+ * Liga ao pedido uma transferência concluída. O pedido só vira "Enviado"
+ * quando tudo o que foi pedido saiu; até lá continua aprovado.
+ */
 export const markFulfilled = inventoryMutation({
   args: {
     requestId: v.id("inventoryRequests"),
@@ -226,6 +233,16 @@ export const markFulfilled = inventoryMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await fulfillInventoryRequest(ctx, ctx.user, args);
+    return null;
+  },
+});
+
+/** Encerra um pedido enviado em parte cujo restante não vai mais sair. */
+export const closePartiallySent = inventoryMutation({
+  args: { requestId: v.id("inventoryRequests") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await closePartiallySentRequest(ctx, ctx.user, args.requestId);
     return null;
   },
 });

@@ -168,7 +168,7 @@ export const upsert = obrasMutation({
   },
   returns: v.id("projectEquipment"),
   handler: async (ctx, args) => {
-    return await upsertUnitEquipment(ctx, args);
+    return await upsertUnitEquipment(ctx, ctx.user, args);
   },
 });
 
@@ -235,7 +235,7 @@ export const linkEquipment = obrasMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await linkEquipmentToPlannedItem(ctx, args);
+    await linkEquipmentToPlannedItem(ctx, ctx.user, args);
     return null;
   },
 });
@@ -294,7 +294,7 @@ export const unlinkEquipment = obrasMutation({
   args: { itemId: v.id("projectEquipment") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await unlinkEquipmentFromPlannedItem(ctx, args.itemId);
+    await unlinkEquipmentFromPlannedItem(ctx, ctx.user, args.itemId);
     return null;
   },
 });

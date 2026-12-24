@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
+import { materialRecords, materialStatusOf } from "./materialRecord";
 import { buildMaterialSearchText } from "./catalog";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { errorMessage } from "@rlpapp/shared/errors";
@@ -62,10 +63,10 @@ export async function loadMergePair(
   ]);
   if (!source) throw notFound("Material de origem não encontrado");
   if (!target) throw notFound("Material canônico não encontrado");
-  if (!target.active || target.status === "archived") {
+  if (materialStatusOf(target) === "archived") {
     throw ruleViolation("O material que permanece não pode estar arquivado");
   }
-  if (!source.active || source.status === "archived") {
+  if (materialStatusOf(source) === "archived") {
     throw ruleViolation("Material de origem já foi mesclado ou arquivado");
   }
   if (
@@ -186,6 +187,33 @@ async function repointMaterialId(
     .collect();
   for (const row of rows) {
     await ctx.db.patch(table, row._id, { materialId: targetId });
+  }
+}
+
+/** Pedidos de material seguem o mesclado; os dois no mesmo pedido viram um item só. */
+async function mergeRequestItems(
+  ctx: MutationCtx,
+  sourceId: Id<"materials">,
+  targetId: Id<"materials">
+): Promise<void> {
+  const items = await ctx.db
+    .query("inventoryRequestItems")
+    .withIndex("by_material", (q) => q.eq("materialId", sourceId))
+    .collect();
+  for (const item of items) {
+    const siblings = await ctx.db
+      .query("inventoryRequestItems")
+      .withIndex("by_request", (q) => q.eq("requestId", item.requestId))
+      .collect();
+    const same = siblings.find((sibling) => sibling.materialId === targetId);
+    if (same) {
+      await ctx.db.patch("inventoryRequestItems", same._id, {
+        quantity: same.quantity + item.quantity,
+      });
+      await ctx.db.delete("inventoryRequestItems", item._id);
+    } else {
+      await ctx.db.patch("inventoryRequestItems", item._id, { materialId: targetId });
+    }
   }
 }
 
@@ -458,6 +486,7 @@ export async function executeMaterialMerge(
   await repointMaterialId(ctx, "priceEvents", sourceId, targetId);
   await repointMaterialId(ctx, "materialImportRows", sourceId, targetId);
   await repointMaterialId(ctx, "materialCaptures", sourceId, targetId);
+  await mergeRequestItems(ctx, sourceId, targetId);
   await mergeSupplierOfferings(ctx, sourceId, targetId);
   await mergeAliases(ctx, source, targetId, now);
   await mergeCompatibility(ctx, sourceId, targetId, now);
@@ -466,7 +495,7 @@ export async function executeMaterialMerge(
     .filter((value): value is string => Boolean(value?.trim()))
     .map((value) => normalizeText(value))
     .join(" ");
-  await ctx.db.patch("materials", targetId, {
+  await materialRecords.patch(ctx, target, {
     searchText: [
       buildMaterialSearchText({
         name: target.name,
@@ -486,8 +515,7 @@ export async function executeMaterialMerge(
     updatedAt: now,
   });
 
-  await ctx.db.patch("materials", sourceId, {
-    active: false,
+  await materialRecords.patch(ctx, source, {
     status: "archived",
     mergedIntoId: targetId,
     identityKey: `merged:${sourceId}`,

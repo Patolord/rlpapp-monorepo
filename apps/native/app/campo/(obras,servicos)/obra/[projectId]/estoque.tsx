@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { inventoryRequestDisplayStatus, requestItemProgressLabel } from "@rlpapp/shared/estoque/requests";
 import { useMutation, useQuery } from "convex/react";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { Package, PackagePlus, ShieldAlert } from "lucide-react-native";
@@ -7,6 +8,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { obraTitle, useFieldObra } from "@/components/campo/obra";
+import { REQUEST_STATUS } from "@/components/estoque/labels";
 import { RequestMaterialSheet, type DraftLine } from "@/components/campo/request-material-sheet";
 import {
   AppButton,
@@ -22,14 +24,6 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatShortDateTime, formatMaterialLabel, formatQty } from "@/lib/format";
 import { colors, space, type, type Tone } from "@/lib/theme";
 import { useOnline } from "@/lib/use-online";
-
-const REQUEST_STATUS: Record<string, { label: string; tone: Tone }> = {
-  pending: { label: "Pendente", tone: "warning" },
-  approved: { label: "Aprovado", tone: "info" },
-  rejected: { label: "Recusado", tone: "danger" },
-  cancelled: { label: "Cancelado", tone: "neutral" },
-  fulfilled: { label: "Enviado", tone: "success" },
-};
 
 function stockVisual(quantity: number, sentQuantity: number): { label: string; tone: Tone } {
   if (quantity <= 0) return { label: "Zerado", tone: "danger" };
@@ -196,7 +190,7 @@ export default function CampoObraEstoqueScreen() {
             <Text style={[type.bodySm, { color: colors.textSecondary, paddingHorizontal: 4 }]}>Nenhum pedido ainda.</Text>
           ) : (
             requests.map((request) => {
-              const status = REQUEST_STATUS[request.status] ?? { label: request.status, tone: "neutral" as Tone };
+              const status = REQUEST_STATUS[inventoryRequestDisplayStatus(request)];
               const mine = request.requestedByUserId === currentUser?._id;
               return (
                 <Surface key={request._id} style={{ gap: space.sm }}>
@@ -207,6 +201,7 @@ export default function CampoObraEstoqueScreen() {
                   {request.items.map((item) => (
                     <Text key={item._id} style={[type.bodySm, { color: colors.text }]}>
                       {formatQty(item.quantity, item.unit)} {formatMaterialLabel(item.materialName, item.variantLabel)}
+                      {requestItemProgressLabel(item) ? <Text style={{ color: colors.textMuted }}> · {requestItemProgressLabel(item)}</Text> : null}
                     </Text>
                   ))}
                   {request.status === "rejected" && request.reviewNotes ? (

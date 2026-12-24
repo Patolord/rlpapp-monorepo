@@ -3,6 +3,7 @@ import { DESKTOP_BUDGET_CURRENCY, DESKTOP_BUDGET_MAX_LINES, type DesktopBudgetEr
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { takeoffBudgetMeta } from "../../schema/procurement";
+import { priceEventRecords } from "./priceEventRecord";
 
 /**
  * Publicação de orçamentos do app desktop de takeoff (apps/takeoff).
@@ -547,6 +548,6 @@ async function moveLineQuotes(
       continue;
     }
     if (event.projectId !== previousProject.get(event.takeoffItemId)) continue;
-    await ctx.db.patch("priceEvents", event._id, { projectId });
+    await priceEventRecords.patch(ctx, event, { projectId });
   }
 }

@@ -519,3 +519,132 @@ describe("pedidos de material da obra", () => {
     );
   });
 });
+
+describe("envio em partes e estorno", () => {
+  async function approvedRequest() {
+    const seeded = await seedFieldInventory();
+    const { ids, tech, engineer, warehouse, purchasing } = seeded;
+    const requestId = await tech.mutation(api.inventoryRequests.createRequest, {
+      projectId: ids.projectId,
+      items: [
+        { materialId: ids.tapeId, quantity: 8, reason: "replenishment" },
+        { materialId: ids.copperId, quantity: 5, reason: "replenishment" },
+      ],
+    });
+    await engineer.mutation(api.inventoryRequests.reviewRequest, {
+      requestId,
+      decision: "approve",
+      reason: "Ok",
+    });
+    const send = async (materialId: Id<"materials">, quantity: number) => {
+      const documentId = await sendToObra(
+        purchasing,
+        warehouse,
+        ids.projectId,
+        materialId,
+        quantity
+      );
+      await warehouse.mutation(api.inventoryRequests.markFulfilled, { requestId, documentId });
+      return documentId;
+    };
+    const read = async () => {
+      const request = (await warehouse.query(api.inventoryRequests.getRequest, { requestId }))!;
+      return { status: request.status, sent: request.items.map((item) => item.sentQuantity) };
+    };
+    return { ...seeded, requestId, send, read };
+  }
+
+  test("o pedido só vira enviado quando tudo saiu", async () => {
+    const { ids, send, read } = await approvedRequest();
+    await send(ids.tapeId, 1);
+    expect(await read()).toEqual({ status: "approved", sent: [1, 0] });
+    await send(ids.tapeId, 7);
+    expect(await read()).toEqual({ status: "approved", sent: [8, 0] });
+    await send(ids.copperId, 5);
+    expect(await read()).toEqual({ status: "fulfilled", sent: [8, 5] });
+  });
+
+  test("estornar uma transferência reabre o pedido e desconta o enviado", async () => {
+    const { ids, warehouse, send, read } = await approvedRequest();
+    await send(ids.tapeId, 8);
+    const documentId = await send(ids.copperId, 5);
+    await warehouse.mutation(api.inventory.reverseDocument, { documentId, reason: "Obra errada" });
+    expect(await read()).toEqual({ status: "approved", sent: [8, 0] });
+    await send(ids.copperId, 5);
+    expect(await read()).toEqual({ status: "fulfilled", sent: [8, 5] });
+  });
+
+  test("estornar o estorno devolve o envio ao pedido", async () => {
+    const { ids, warehouse, send, read } = await approvedRequest();
+    await send(ids.tapeId, 8);
+    const documentId = await send(ids.copperId, 5);
+    const reversalId = await warehouse.mutation(api.inventory.reverseDocument, {
+      documentId,
+      reason: "Obra errada",
+    });
+    expect(await read()).toEqual({ status: "approved", sent: [8, 0] });
+    await warehouse.mutation(api.inventory.reverseDocument, {
+      documentId: reversalId,
+      reason: "Era a obra certa",
+    });
+    expect(await read()).toEqual({ status: "fulfilled", sent: [8, 5] });
+  });
+
+  test("mesclar materiais mantém o que o pedido já recebeu", async () => {
+    const { t, ids, purchasing, send, read } = await approvedRequest();
+    await t.run(async (ctx) => {
+      const { unit } = (await ctx.db.get("materials", ids.copperId))!;
+      await ctx.db.patch("materials", ids.tapeId, { unit });
+    });
+    await send(ids.tapeId, 8);
+    await purchasing.mutation(api.materials.merge, {
+      sourceId: ids.tapeId,
+      targetId: ids.copperId,
+    });
+    // Os dois itens do pedido viram um só: 13 pedidos, 8 enviados.
+    expect(await read()).toEqual({ status: "approved", sent: [8] });
+    await send(ids.copperId, 5);
+    expect(await read()).toEqual({ status: "fulfilled", sent: [13] });
+  });
+
+  test("estorno também reabre pedido enviado antes de a transferência guardar o pedido", async () => {
+    const { t, ids, requestId, purchasing, warehouse, read } = await approvedRequest();
+    const documentId = await sendToObra(purchasing, warehouse, ids.projectId, ids.tapeId, 1);
+    await t.run((ctx) =>
+      ctx.db.patch("inventoryRequests", requestId, {
+        status: "fulfilled",
+        fulfilledByDocumentId: documentId,
+      })
+    );
+    expect(await read()).toEqual({ status: "fulfilled", sent: [1, 0] });
+    await warehouse.mutation(api.inventory.reverseDocument, { documentId, reason: "Engano" });
+    expect(await read()).toEqual({ status: "approved", sent: [0, 0] });
+  });
+
+  test("encerrar o que não vai mais sair, só depois de um envio parcial", async () => {
+    const { ids, requestId, warehouse, send, read } = await approvedRequest();
+    await expect(
+      warehouse.mutation(api.inventoryRequests.closePartiallySent, { requestId })
+    ).rejects.toThrow("já saiu em parte");
+    await send(ids.tapeId, 8);
+    await warehouse.mutation(api.inventoryRequests.closePartiallySent, { requestId });
+    expect(await read()).toEqual({ status: "fulfilled", sent: [8, 0] });
+  });
+
+  test("uma transferência não atende dois pedidos", async () => {
+    const { ids, tech, engineer, warehouse, send } = await approvedRequest();
+    const documentId = await send(ids.tapeId, 8);
+    const otherId = await tech.mutation(api.inventoryRequests.createRequest, {
+      projectId: ids.projectId,
+      items: [{ materialId: ids.tapeId, quantity: 8, reason: "new" }],
+    });
+    await engineer.mutation(api.inventoryRequests.reviewRequest, {
+      requestId: otherId,
+      decision: "approve",
+      reason: "Ok",
+    });
+    await expect(
+      warehouse.mutation(api.inventoryRequests.markFulfilled, { requestId: otherId, documentId })
+    ).rejects.toThrow("já atende outro pedido");
+  });
+});

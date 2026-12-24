@@ -9,6 +9,7 @@ import {
 import { hasPermission } from "../../lib/rbac";
 import { notify, plural } from "../notifications/notify";
 import { findInventoryLocation } from "./locations";
+import { addShipment, loadRequestProgress, requestOfDocument } from "./requestRecord";
 import { createAndPostConsumption, postInventoryDocument } from "./posting";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
@@ -72,16 +73,6 @@ export async function consumeRemainingOnObra(
   return { documentId, quantity: balance.quantity };
 }
 
-export async function loadRequestItems(
-  ctx: QueryCtx | MutationCtx,
-  requestId: Id<"inventoryRequests">
-): Promise<Doc<"inventoryRequestItems">[]> {
-  return await ctx.db
-    .query("inventoryRequestItems")
-    .withIndex("by_request", (q) => q.eq("requestId", requestId))
-    .collect();
-}
-
 export async function enrichRequest(
   ctx: QueryCtx,
   request: Doc<"inventoryRequests">
@@ -92,7 +83,7 @@ export async function enrichRequest(
     request.reviewedByUserId
       ? ctx.db.get("users", request.reviewedByUserId)
       : null,
-    loadRequestItems(ctx, request._id),
+    loadRequestProgress(ctx, request),
   ]);
 
   const enrichedItems = await Promise.all(
@@ -105,6 +96,7 @@ export async function enrichRequest(
         variantLabel: material?.variantLabel ?? null,
         unit: item.unit ?? material?.unit ?? null,
         quantity: item.quantity,
+        sentQuantity: item.sentQuantity,
         reason: item.reason,
         markedDepleted: item.markedDepleted,
       };
@@ -188,6 +180,11 @@ export async function listEnrichedRequests(
   return await Promise.all(requests.map((request) => enrichRequest(ctx, request)));
 }
 
+/**
+ * Liga ao pedido aprovado uma transferência concluída para a mesma obra. Com
+ * tudo enviado o pedido vira "Enviado"; se ainda falta algo, continua aprovado
+ * (a tela mostra "Enviado em parte") e recebe as próximas transferências.
+ */
 export async function fulfillInventoryRequest(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -201,17 +198,21 @@ export async function fulfillInventoryRequest(
   }
   const request = await ctx.db.get("inventoryRequests", input.requestId);
   if (!request) throw notFound("Pedido não encontrado");
+  const document = await ctx.db.get("inventoryDocuments", input.documentId);
+  if (!document) throw notFound("Movimentação não encontrada");
+  const linkedRequest = await requestOfDocument(ctx, document);
+  if (linkedRequest?._id === request._id && document.status === "posted") {
+    return;
+  }
   if (request.status === "fulfilled") {
-    if (request.fulfilledByDocumentId === input.documentId) {
-      return;
-    }
-    throw ruleViolation("Este pedido já foi enviado com outra movimentação");
+    throw ruleViolation("Este pedido já foi concluído");
   }
   if (request.status !== "approved") {
     throw ruleViolation("Só é possível enviar pedidos já aprovados");
   }
-  const document = await ctx.db.get("inventoryDocuments", input.documentId);
-  if (!document) throw notFound("Movimentação não encontrada");
+  if (linkedRequest && linkedRequest._id !== request._id) {
+    throw ruleViolation("Esta transferência já atende outro pedido");
+  }
   if (document.type !== "transfer") {
     throw ruleViolation("Vincule uma transferência para a obra");
   }
@@ -223,7 +224,7 @@ export async function fulfillInventoryRequest(
   }
 
   const [requestItems, documentItems] = await Promise.all([
-    loadRequestItems(ctx, input.requestId),
+    loadRequestProgress(ctx, request),
     ctx.db
       .query("inventoryDocumentItems")
       .withIndex("by_document", (q) => q.eq("documentId", input.documentId))
@@ -241,15 +242,12 @@ export async function fulfillInventoryRequest(
     );
   }
 
-  await ctx.db.patch("inventoryRequests", input.requestId, {
-    status: "fulfilled",
-    fulfilledByDocumentId: input.documentId,
-    updatedAt: Date.now(),
-  });
+  const complete = (await addShipment(ctx, request, document)) === "fulfilled";
   await logAudit(ctx, user, {
     action: "fulfill",
     tableName: "inventoryRequests",
     recordId: input.requestId,
+    details: complete ? undefined : "Envio parcial",
   });
 
   // N4: material a caminho, para quem pediu.
@@ -262,8 +260,9 @@ export async function fulfillInventoryRequest(
       kind: "N4",
       category: "pedidos",
       title: `Material a caminho · ${projectName}`,
-      body:
-        requestItems.length === 1
+      body: !complete
+        ? "Parte do seu pedido saiu do estoque. O restante continua em aberto."
+        : requestItems.length === 1
           ? "O item do seu pedido saiu do estoque."
           : `Os ${plural(requestItems.length, "item", "itens")} do seu pedido saíram do estoque.`,
       target: "estoque_obra",
@@ -275,8 +274,8 @@ export async function fulfillInventoryRequest(
 }
 
 /**
- * Conclui uma movimentação; com `requestId`, também marca o pedido de
- * material como enviado por ela (idempotente se a movimentação já foi
+ * Conclui uma movimentação; com `requestId`, também a liga ao pedido de
+ * material que ela atende (idempotente se a movimentação já foi
  * concluída).
  */
 export async function postInventoryDocumentForRequest(

@@ -179,21 +179,6 @@ export async function resolvePurchaseOrderProject(
   return await requireOpenProject(ctx, matches[0]!._id);
 }
 
-/**
- * Status inicial de uma OC lançada sem status: o mais avançado que os dados
- * provam (NF → faturada; entrega → entregue; autorização → autorizada).
- */
-export function inferPurchaseOrderStatus(fields: {
-  invoiceNumber?: string;
-  deliveredAt?: number;
-  authorizedAt?: number;
-}): PurchaseOrderStatus {
-  if (fields.invoiceNumber) return "invoiced";
-  if (fields.deliveredAt !== undefined) return "delivered";
-  if (fields.authorizedAt !== undefined) return "authorized";
-  return "awaiting_authorization";
-}
-
 /** O que cada status exige dos dados da OC. */
 export function assertStatusFields(
   status: PurchaseOrderStatus,

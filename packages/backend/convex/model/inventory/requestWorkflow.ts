@@ -12,9 +12,15 @@ import {
   MAX_INVENTORY_REQUEST_LINES,
   canReviewMaterialRequests,
   consumeRemainingOnObra,
-  loadRequestItems,
   requireAssignedProject,
 } from "./requests";
+import {
+  decideRequest,
+  insertRequest,
+  loadRequestItems,
+  loadRequestProgress,
+  settleRequest,
+} from "./requestRecord";
 import { forbidden } from "../../lib/accessErrors";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { normalizeText } from "../kernel/text";
@@ -249,9 +255,8 @@ export async function createInventoryRequest(
 
   const now = Date.now();
   const notes = input.notes?.trim();
-  const requestId = await ctx.db.insert("inventoryRequests", {
+  const requestId = await insertRequest(ctx, {
     projectId: input.projectId,
-    status: "pending",
     requestedByUserId: user._id,
     notes: notes || undefined,
     createdAt: now,
@@ -315,14 +320,39 @@ export async function cancelInventoryRequest(
   if (request.status !== "pending") {
     throw ruleViolation("Somente pedidos pendentes podem ser cancelados");
   }
-  await ctx.db.patch("inventoryRequests", requestId, {
-    status: "cancelled",
-    updatedAt: Date.now(),
-  });
+  await decideRequest(ctx, request, "cancelled");
   await logAudit(ctx, user, {
     action: "cancel",
     tableName: "inventoryRequests",
     recordId: requestId,
+  });
+}
+
+/**
+ * Encerra um pedido aprovado que saiu só em parte, quando o restante não vai
+ * mais ser enviado. Um estorno depois disso reabre o pedido.
+ */
+export async function closePartiallySentRequest(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  requestId: Id<"inventoryRequests">
+): Promise<void> {
+  const request = await ctx.db.get("inventoryRequests", requestId);
+  if (!request) throw notFound("Pedido não encontrado");
+  if (request.status === "fulfilled") return;
+  const items = await loadRequestProgress(ctx, request);
+  if (
+    request.status !== "approved" ||
+    !items.some((item) => item.sentQuantity > 0)
+  ) {
+    throw ruleViolation("Só dá para encerrar um pedido aprovado que já saiu em parte");
+  }
+  await settleRequest(ctx, request, { closed: true });
+  await logAudit(ctx, user, {
+    action: "close",
+    tableName: "inventoryRequests",
+    recordId: requestId,
+    details: "Encerrado com envio parcial",
   });
 }
 
@@ -348,14 +378,10 @@ export async function reviewInventoryRequest(
     throw ruleViolation("Este pedido não está pendente");
   }
 
-  const now = Date.now();
-  const status = input.decision === "approve" ? "approved" : "rejected";
-  await ctx.db.patch("inventoryRequests", input.requestId, {
-    status,
+  await decideRequest(ctx, request, input.decision === "approve" ? "approved" : "rejected", {
     reviewedByUserId: user._id,
-    reviewedAt: now,
+    reviewedAt: Date.now(),
     reviewNotes: reason,
-    updatedAt: now,
   });
   await logAudit(ctx, user, {
     action: input.decision,

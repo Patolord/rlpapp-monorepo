@@ -3,6 +3,7 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import type { materialStatus } from "../../schema/procurement";
+import { materialStatusOf } from "../procurement/materialRecord";
 import { findInventoryLocation } from "./locations";
 import {
   canViewCentralInventory,
@@ -78,8 +79,7 @@ function matchesCatalogStatus(
   status: "draft" | "active" | "archived" | undefined
 ): boolean {
   if (!status) return true;
-  const effective = material.status ?? (material.active ? "active" : "archived");
-  return effective === status;
+  return materialStatusOf(material) === status;
 }
 
 async function buildCatalogRow(

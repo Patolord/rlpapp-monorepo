@@ -1,4 +1,5 @@
 import { INVENTORY_DOCUMENT_STATUS_LABELS } from "@rlpapp/shared/estoque/movements";
+import { INVENTORY_REQUEST_STATUS_LABELS, type InventoryRequestDisplayStatus } from "@rlpapp/shared/estoque/requests";
 
 import type { Tone } from "@/lib/theme";
 
@@ -24,12 +25,16 @@ export const DOCUMENT_STATUS: Record<string, { label: string; tone: Tone }> = {
   reversed: { label: L.reversed, tone: "neutral" },
 };
 
-export const REQUEST_STATUS: Record<string, { label: string; tone: Tone }> = {
-  pending: { label: "Pendente", tone: "warning" },
-  approved: { label: "Aprovado", tone: "info" },
-  rejected: { label: "Recusado", tone: "danger" },
-  cancelled: { label: "Cancelado", tone: "neutral" },
-  fulfilled: { label: "Enviado", tone: "success" },
+const R = INVENTORY_REQUEST_STATUS_LABELS;
+
+export const REQUEST_STATUS: Record<InventoryRequestDisplayStatus, { label: string; tone: Tone }> = {
+  pending: { label: R.pending, tone: "warning" },
+  approved: { label: R.approved, tone: "info" },
+  partially_sent: { label: R.partially_sent, tone: "warning" },
+  rejected: { label: R.rejected, tone: "danger" },
+  cancelled: { label: R.cancelled, tone: "neutral" },
+  fulfilled: { label: R.fulfilled, tone: "success" },
+  closed_short: { label: R.closed_short, tone: "neutral" },
 };
 
 export const NEEDS_PROJECT: Record<MovementType, boolean> = {

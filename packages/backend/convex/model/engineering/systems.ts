@@ -2,6 +2,7 @@ import { logAudit, logEquipmentHistory } from "../../lib/audit";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { alreadyExists, notFound, ruleViolation } from "../../lib/domainErrors";
+import { insertSlot, patchSlotDetails } from "./equipmentSlots";
 
 // Sistemas de climatização escopados a UMA obra (ex: "VRF 1", "Split").
 // Um sistema agrupa equipamentos que podem estar em ambientes diferentes da
@@ -299,7 +300,7 @@ export async function createSystemsWithPlannedEquipment(
       const qty = Math.max(0, Math.floor(line.qty));
       const env = envById.get(line.environmentId)!;
       for (let i = 0; i < qty; i++) {
-        const itemId = await ctx.db.insert("projectEquipment", {
+        const itemId = await insertSlot(ctx, {
           projectId: input.projectId,
           environmentId: env._id,
           towerId: env.towerId,
@@ -381,7 +382,7 @@ export async function updateProjectSystem(
       .withIndex("by_system", (q) => q.eq("systemId", input.systemId))
       .collect();
     for (const item of items) {
-      await ctx.db.patch("projectEquipment", item._id, {
+      await patchSlotDetails(ctx, item._id, {
         system: updates.name,
       });
     }

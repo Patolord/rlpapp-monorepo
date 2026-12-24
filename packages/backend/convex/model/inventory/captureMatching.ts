@@ -1,3 +1,4 @@
+import { materialStatusOf } from "../procurement/materialRecord";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import {
@@ -209,7 +210,7 @@ export async function findSimilarMaterials(
   const push = (material: Doc<"materials">) => {
     if (results.length >= limit) return;
     if (material._id === options.excludeMaterialId) return;
-    if (!material.active || material.status === "archived") return;
+    if (materialStatusOf(material) === "archived") return;
     if (seen.has(material._id)) return;
     seen.add(material._id);
     results.push(material);

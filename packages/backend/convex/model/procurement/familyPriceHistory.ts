@@ -5,6 +5,7 @@ import {
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
+import { materialStatusOf } from "./materialRecord";
 import {
   isComparableUnit,
   materialEventsBetween,
@@ -63,11 +64,6 @@ export type FamilyVariant = {
   /** A janela de 6 meses não foi lida inteira (com ou sem referência calculada). */
   referenceTruncated: boolean;
 };
-
-function variantStatus(material: Doc<"materials">): FamilyVariant["status"] {
-  if (!material.active) return "archived";
-  return material.status === "draft" ? "draft" : "active";
-}
 
 /**
  * Família (pelo id ou pelo material), variantes, cotações dos últimos
@@ -184,7 +180,7 @@ export async function getFamilyPriceHistory(
       attributes: material.technicalAttributes ?? [],
       unit: material.unit ?? null,
       sku: material.sku ?? null,
-      status: variantStatus(material),
+      status: materialStatusOf(material),
       isDefault: material._id === defaultMaterialId,
       reference: references.get(material._id)?.reference ?? null,
       referenceTruncated: references.get(material._id)?.truncated ?? false,

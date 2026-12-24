@@ -91,7 +91,16 @@ export const ESTOQUE_TOOLS: readonly ToolSpec[] = [
     name: "mark_inventory_request_fulfilled",
     function: "inventoryRequests:markFulfilled",
     title: "Mark material request fulfilled",
-    description: "Link an approved request to the movement document that fulfilled it.",
+    description:
+      "Link an approved request to a posted transfer. The request becomes fulfilled only when everything was sent; until then it stays approved, each line shows sentQuantity, and more transfers can be linked. Reversing a transfer reopens the request.",
+    idempotent: true,
+  },
+  {
+    name: "close_inventory_request",
+    function: "inventoryRequests:closePartiallySent",
+    title: "Close partially sent request",
+    description:
+      "Mark a partially sent request as fulfilled when the rest will not be sent. sentQuantity on each line still shows what actually went out.",
     idempotent: true,
   },
 ];

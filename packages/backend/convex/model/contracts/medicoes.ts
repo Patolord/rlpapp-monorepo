@@ -1,5 +1,7 @@
 import { activeAdmins, notify } from "../notifications/notify";
+import { forbidden } from "../../lib/accessErrors";
 import { diffFields, logAudit } from "../../lib/audit";
+import { hasPermission } from "../../lib/rbac";
 import { resolveCustomerLabel } from "../engineering/projects";
 import {
   assertContractEligibleForMeasurement,
@@ -22,10 +24,13 @@ import {
   medicaoBillingPatch,
   type MedicaoBillingInput,
 } from "./medicaoBilling";
+import { medicaoRecords } from "./medicaoRecord";
 
 // Medições de contratos de venda ao cliente: listagens por obra, criação,
 // edição em rascunho, fluxo de status (rascunho → aprovada → paga) e a visão
 // consolidada de todas as obras.
+
+type MedicaoChange = Parameters<typeof medicaoRecords.patch>[2];
 
 function sumCents(medicoes: Doc<"medicoes">[]): {
   medidoCents: number;
@@ -202,6 +207,11 @@ export async function createContractMedicao(
 
   const billing = medicaoBillingPatch(input);
   assertCoherentBilling(billing);
+  if (billing.receivedAt !== undefined || billing.receivedCents !== undefined) {
+    throw ruleViolation(
+      "A medição nova entra em rascunho: registre o recebimento depois de aprová-la"
+    );
+  }
   const externalRef = readExternalRef(input);
   if (externalRef) await assertExternalRefFree(ctx, externalRef);
 
@@ -209,7 +219,7 @@ export async function createContractMedicao(
   const sequence =
     existing.reduce((max, m) => Math.max(max, m.sequence), 0) + 1;
 
-  const medicaoId = await ctx.db.insert("medicoes", {
+  const medicaoId = await medicaoRecords.insert(ctx, {
     projectId,
     contractId: input.contractId,
     sequence,
@@ -217,7 +227,6 @@ export async function createContractMedicao(
     basis: input.basis,
     percent,
     amountCents,
-    status: "rascunho",
     referenceDate: input.referenceDate,
     ...billing,
     ...externalRef,
@@ -265,7 +274,7 @@ export async function updateDraftMedicao(
   if (!contract) throw notFound("Contrato não encontrado");
 
   const basis = input.basis ?? medicao.basis;
-  const patch: Partial<Doc<"medicoes">> = { basis };
+  const patch: MedicaoChange = { basis };
 
   if (basis === "valor_fixo") {
     const amountCents = input.amountCents ?? medicao.amountCents;
@@ -288,7 +297,7 @@ export async function updateDraftMedicao(
     patch.referenceDate = input.referenceDate;
   }
 
-  await ctx.db.patch("medicoes", input.medicaoId, patch);
+  await medicaoRecords.patch(ctx, medicao, patch);
 
   await logAudit(ctx, user, {
     action: "update",
@@ -311,9 +320,28 @@ const BILLING_AUDIT_FIELDS = [
 ] as const;
 
 /**
- * Nota fiscal, vencimento, retenção e recebimento de uma medição, em qualquer
- * status. Também é por aqui que uma medição já lançada ganha a referência
- * externa que uma automação passa a reconhecer.
+ * Uma medição aprovada com recebimento está paga (medicaoRecord.ts). Por isso
+ * o recebimento só entra depois da aprovação, e registrá-lo pede a permissão
+ * de quem aprova.
+ */
+function assertMayReceive(user: Doc<"users">, medicao: Doc<"medicoes">): void {
+  if (medicao.status === "rascunho") {
+    throw ruleViolation(
+      `A medição nº ${medicao.sequence} ainda está em rascunho: aprove-a antes de registrar o recebimento`
+    );
+  }
+  if (medicao.status === "aprovada" && !hasPermission(user, "medicoes.aprovar")) {
+    throw forbidden(
+      `Registrar o recebimento marca a medição nº ${medicao.sequence} como paga. Peça a quem tem a permissão de aprovar medições.`,
+      "medicoes.aprovar"
+    );
+  }
+}
+
+/**
+ * Nota fiscal, vencimento, retenção e recebimento de uma medição. Também é por
+ * aqui que uma medição já lançada ganha a referência externa que uma automação
+ * passa a reconhecer.
  */
 export async function setMedicaoBilling(
   ctx: MutationCtx,
@@ -323,7 +351,7 @@ export async function setMedicaoBilling(
   const medicao = await ctx.db.get("medicoes", input.medicaoId);
   if (!medicao) throw notFound("Medição não encontrada");
 
-  const patch: Partial<Doc<"medicoes">> = medicaoBillingPatch(input);
+  const patch: MedicaoChange = medicaoBillingPatch(input);
   assertCoherentBilling({ ...medicao, ...patch });
   const externalRef = readExternalRef(input);
   if (externalRef) {
@@ -331,22 +359,24 @@ export async function setMedicaoBilling(
     Object.assign(patch, externalRef);
   }
 
-  const changes = diffFields(
-    medicao,
-    { ...medicao, ...patch },
-    [...BILLING_AUDIT_FIELDS]
-  );
-  if (changes.length === 0) return;
+  const next = { ...medicao, ...patch };
+  if (diffFields(medicao, next, [...BILLING_AUDIT_FIELDS]).length === 0) return;
+  // Só o que esta escrita traz de novo: repetir uma carga não é receber de novo.
+  const receives =
+    (next.receivedAt !== undefined && next.receivedAt !== medicao.receivedAt) ||
+    (next.receivedCents !== undefined && next.receivedCents !== medicao.receivedCents);
+  if (receives) assertMayReceive(user, medicao);
 
-  await ctx.db.patch("medicoes", input.medicaoId, patch);
+  const after = await medicaoRecords.patch(ctx, medicao, patch);
   await logAudit(ctx, user, {
     action: "update",
     tableName: "medicoes",
     recordId: input.medicaoId,
     details: `Medição nº ${medicao.sequence}: faturamento atualizado`,
     source: externalRef ? externalRefLabel(externalRef) : undefined,
-    changes,
+    changes: diffFields(medicao, after, ["status", ...BILLING_AUDIT_FIELDS]),
   });
+  await notifyMedicaoAdvance(ctx, user, medicao, after);
 }
 
 /**
@@ -435,42 +465,51 @@ export async function changeMedicaoStatus(
   }
 
   const now = Date.now();
-  const patch: Partial<Doc<"medicoes">> = { status: input.status };
-  if (input.status === "aprovada" && to > from) patch.approvedAt = now;
-  if (input.status === "paga") patch.paidAt = now;
-  if (input.status === "rascunho") patch.approvedAt = undefined;
-  if (input.status === "aprovada" && to < from) patch.paidAt = undefined;
-
-  await ctx.db.patch("medicoes", input.medicaoId, patch);
+  // Voltar desfaz o que o passo registrou: o pagamento leva junto o recebimento.
+  const unpaid = { paidAt: undefined, receivedAt: undefined, receivedCents: undefined };
+  const change: Record<Doc<"medicoes">["status"], MedicaoChange> = {
+    rascunho: { ...unpaid, approvedAt: undefined },
+    aprovada: to > from ? { approvedAt: now } : unpaid,
+    paga: { paidAt: now },
+  };
+  const after = await medicaoRecords.patch(ctx, medicao, change[input.status]);
 
   await logAudit(ctx, user, {
     action: "status_change",
     tableName: "medicoes",
     recordId: input.medicaoId,
-    details: `Medição nº ${medicao.sequence}: ${medicao.status} → ${input.status}`,
+    details: `Medição nº ${medicao.sequence}: ${medicao.status} → ${after.status}`,
+    changes: diffFields(medicao, after, ["status", "receivedAt", "receivedCents"]),
   });
+  await notifyMedicaoAdvance(ctx, user, medicao, after);
+}
 
-  // N16: só no sino da diretoria, sem push.
-  if (to > from && (input.status === "aprovada" || input.status === "paga")) {
-    const project = await ctx.db.get("projects", medicao.projectId);
-    const projectName = project?.name ?? "obra";
-    const verb = input.status === "aprovada" ? "aprovada" : "marcada como paga";
-    await notify(
-      ctx,
-      await activeAdmins(ctx),
-      {
-        kind: "N16",
-        category: "medicoes",
-        title: `Medição ${verb}`,
-        body: `Medição ${medicao.sequence} da obra ${projectName} ${verb} por ${user.name}.`,
-        target: "medicao",
-        params: { medicaoId: input.medicaoId, projectId: medicao.projectId },
-        projectId: medicao.projectId,
-        push: false,
-      },
-      { actorId: user._id }
-    );
-  }
+/** N16: medição aprovada ou paga, só no sino da diretoria, sem push. */
+async function notifyMedicaoAdvance(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  before: Doc<"medicoes">,
+  after: Doc<"medicoes">
+): Promise<void> {
+  if (STATUS_ORDER[after.status] <= STATUS_ORDER[before.status]) return;
+  const project = await ctx.db.get("projects", after.projectId);
+  const projectName = project?.name ?? "obra";
+  const verb = after.status === "aprovada" ? "aprovada" : "marcada como paga";
+  await notify(
+    ctx,
+    await activeAdmins(ctx),
+    {
+      kind: "N16",
+      category: "medicoes",
+      title: `Medição ${verb}`,
+      body: `Medição ${after.sequence} da obra ${projectName} ${verb} por ${user.name}.`,
+      target: "medicao",
+      params: { medicaoId: after._id, projectId: after.projectId },
+      projectId: after.projectId,
+      push: false,
+    },
+    { actorId: user._id }
+  );
 }
 
 /** Totais de contratos e medições por obra (visão global). */

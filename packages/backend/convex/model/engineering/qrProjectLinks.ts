@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { logEquipmentHistory } from "../../lib/audit";
+import { insertEquipment, linkSlot } from "./equipmentSlots";
 import { getBatchDestination } from "./qrBatches";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 
@@ -21,22 +22,16 @@ function generateToken(): string {
   return token;
 }
 
-// Mantém qrCodes.projectId (denormalizado) em sincronia com o vínculo
-// equipamento ↔ item planejado. `projectId: undefined` limpa o campo.
-export async function syncQrProjectId(
+/** Equipamento real de uma etiqueta que ninguém cadastrou em campo ainda. */
+async function insertPlaceholder(
   ctx: MutationCtx,
-  equipmentId: Id<"equipment">,
-  projectId: Id<"projects"> | undefined
-): Promise<void> {
-  const qrCodes = await ctx.db
-    .query("qrCodes")
-    .withIndex("by_equipment", (q) => q.eq("equipmentId", equipmentId))
-    .collect();
-  for (const qr of qrCodes) {
-    if (qr.projectId !== projectId) {
-      await ctx.db.patch("qrCodes", qr._id, { projectId });
-    }
-  }
+  item: Doc<"projectEquipment">
+): Promise<Id<"equipment">> {
+  return await insertEquipment(ctx, {
+    description: `${item.system} · ${item.ambiente}`.trim(),
+    status: item.status,
+    createdAt: Date.now(),
+  });
 }
 
 /**
@@ -70,19 +65,10 @@ export async function generateQrForItem(
   }
 
   // Cria o equipamento real (placeholder vinculado ao planejamento).
-  const equipmentId = item.linkedEquipmentId
-    ? item.linkedEquipmentId
-    : await ctx.db.insert("equipment", {
-        description: `${item.system} · ${item.ambiente}`.trim(),
-        status: item.status,
-        createdAt: Date.now(),
-        projectEquipmentId: item._id,
-      });
-
-  if (!item.linkedEquipmentId) {
-    await ctx.db.patch("projectEquipment", item._id, {
-      linkedEquipmentId: equipmentId,
-    });
+  let equipmentId = item.linkedEquipmentId;
+  if (!equipmentId) {
+    equipmentId = await insertPlaceholder(ctx, item);
+    await linkSlot(ctx, user, item._id, equipmentId);
   }
 
   // Gera um token único.
@@ -127,8 +113,9 @@ export async function generateQrForProjectEquipment(
 // do cadastro rápido. Aceita dois estados de etiqueta:
 //   - QR livre: cria o equipamento real placeholder;
 //   - QR já cadastrado pelo técnico (equipment sem item planejado): reaproveita
-//     o cadastro existente (descrição/fotos preservadas) e apenas vincula.
-// Não altera o status do planejamento (etiqueta colada não significa instalado).
+//     o cadastro existente (descrição/fotos preservadas), e o item planejado
+//     assume o status que o técnico registrou.
+// Etiqueta livre não altera o status (etiqueta colada não significa instalado).
 export async function linkQrTokenToProjectEquipment(
   ctx: MutationCtx,
   user: Doc<"users">,
@@ -168,31 +155,13 @@ export async function linkQrTokenToProjectEquipment(
     if (!equipment) {
       throw ruleViolation(`QR "${token}" aponta para um equipamento inexistente`);
     }
-    if (
-      equipment.projectEquipmentId &&
-      equipment.projectEquipmentId !== item._id
-    ) {
-      throw ruleViolation(
-        `QR "${token}" já está vinculado a outro item da obra`
-      );
-    }
     equipmentId = equipment._id;
-    await ctx.db.patch("equipment", equipmentId, {
-      projectEquipmentId: item._id,
-    });
   } else {
     // Etiqueta livre: cria o equipamento real placeholder.
-    equipmentId = await ctx.db.insert("equipment", {
-      description: `${item.system} · ${item.ambiente}`.trim(),
-      status: item.status,
-      createdAt: Date.now(),
-      projectEquipmentId: item._id,
-    });
+    equipmentId = await insertPlaceholder(ctx, item);
   }
 
-  await ctx.db.patch("projectEquipment", item._id, {
-    linkedEquipmentId: equipmentId,
-  });
+  await linkSlot(ctx, user, item._id, equipmentId);
   await ctx.db.patch("qrCodes", qrCode._id, {
     equipmentId,
     projectId: item.projectId,
