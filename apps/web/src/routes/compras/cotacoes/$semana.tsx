@@ -1,5 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 
@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 import { useCan } from "@/hooks/use-can";
 import { useNow } from "@/hooks/use-now";
 import { formatWeekRange, fromWeekParam, shiftWeekParam } from "@/lib/quote-weeks";
+
+// Pela id, e não por `Route`: importar `Route` prende esta tela ao arquivo de entrada, que muda a cada deploy.
+const route = getRouteApi("/compras/cotacoes/$semana");
 
 export const Route = createFileRoute("/compras/cotacoes/$semana")({
   component: SemanaPage,
@@ -25,7 +28,7 @@ function SemanaPage() {
 }
 
 function SemanaContent() {
-  const { semana } = Route.useParams();
+  const { semana } = route.useParams();
   const weekStart = fromWeekParam(semana);
   const now = useNow();
   const week = useStableQuery(api.quoteProposals.week, weekStart === null ? "skip" : { weekStart, now });

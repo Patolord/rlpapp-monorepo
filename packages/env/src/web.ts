@@ -1,14 +1,29 @@
-import { createEnv } from "@t3-oss/env-core";
-import { z } from "zod";
+import { createEnv, type StandardSchemaV1 } from "@t3-oss/env-core";
+
+// Este módulo vai para o navegador: sem zod, que pesaria em todas as páginas só
+// para conferir três textos.
+function textVar(message: string, isValid: (value: string) => boolean): StandardSchemaV1<string, string> {
+  return {
+    "~standard": {
+      version: 1,
+      vendor: "rlpapp",
+      validate: (value) =>
+        typeof value === "string" && isValid(value) ? { value } : { issues: [{ message }] },
+    },
+  };
+}
+
+const url = textVar("URL inválida ou ausente", (value) => URL.canParse(value));
+const requiredText = textVar("Valor obrigatório ausente", (value) => value.length > 0);
 
 export const env = createEnv({
   clientPrefix: "VITE_",
   client: {
-    VITE_CONVEX_URL: z.url(),
-    VITE_CLERK_PUBLISHABLE_KEY: z.string().min(1),
+    VITE_CONVEX_URL: url,
+    VITE_CLERK_PUBLISHABLE_KEY: requiredText,
   },
   server: {
-    CLERK_SECRET_KEY: z.string().min(1),
+    CLERK_SECRET_KEY: requiredText,
   },
   runtimeEnv: {
     // Client vars from Vite
