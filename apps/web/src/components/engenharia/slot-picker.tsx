@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import {
   Building2,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,7 @@ export function SlotPickerStep({
   equipmentId: Id<"equipment">;
   onDone: () => void;
 }) {
-  const slots = useQuery(api.projectEquipment.listPendingSlots, {
+  const slots = usePackedQuery(api.projectEquipment.listPendingSlots, {
     projectId,
   }) as PendingSlot[] | undefined;
   const claimSlot = useMutation(api.projectEquipment.claimSlot);

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { useQuery } from "convex/react";
 import {
   AlertTriangle,
   Boxes,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
   Collapsible,
   CollapsibleContent,
@@ -138,7 +138,7 @@ export function SystemsPanel({
   now: number;
   actions?: BuildingMatrixActions;
 }) {
-  const hierarchy = useQuery(api.projects.getHierarchy, {
+  const hierarchy = usePackedQuery(api.projects.getHierarchy, {
     projectId,
   }) as ProjectHierarchy | null | undefined;
   const [newSystemOpen, setNewSystemOpen] = useState(false);

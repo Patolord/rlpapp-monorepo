@@ -3,7 +3,6 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import type { ProjectHierarchy } from "@/components/engenharia/building-panel/hierarchy";
 import {
   ArrowLeft,
   BarChart3,
@@ -73,9 +72,12 @@ export function ProjectShell({
   });
   const now = Date.now();
 
-  const hierarchy = useQuery(api.projects.getHierarchy, {
-    projectId: projectId as Id<"projects">,
-  }) as ProjectHierarchy | null | undefined;
+  // Só para o contexto do assistente de IA.
+  const canUseAssistant = useCan("assistente.use");
+  const outline = useQuery(
+    api.projects.getOutline,
+    canUseAssistant ? { projectId: projectId as Id<"projects"> } : "skip"
+  );
 
   const aiContext = useMemo(() => {
     if (!project) return "";
@@ -86,16 +88,16 @@ export function ProjectShell({
       `Equipamentos previstos: ${project.totalItems}, instalados: ${project.installedItems}`,
     ];
 
-    if (hierarchy && hierarchy.towers.length > 0) {
-      if (hierarchy.systems.length > 0) {
+    if (outline && outline.towers.length > 0) {
+      if (outline.systems.length > 0) {
         parts.push(
-          `Sistemas existentes: ${hierarchy.systems
+          `Sistemas existentes: ${outline.systems
             .map((s) => `"${s.name}"${s.type ? ` (${s.type})` : ""}`)
             .join(", ")}`
         );
       }
       parts.push("--- Hierarquia atual ---");
-      for (const tower of hierarchy.towers) {
+      for (const tower of outline.towers) {
         parts.push(`Torre: "${tower.name}"`);
         for (const floor of tower.floors) {
           const envNames = floor.environments
@@ -104,7 +106,7 @@ export function ProjectShell({
               if (e.colSpan && e.colSpan > 1)
                 size.push(`${e.colSpan} colunas`);
               if (e.rowSpan && e.rowSpan > 1) size.push(`${e.rowSpan} andares`);
-              return `"${e.name}" (${e.equipment.length} equip.${
+              return `"${e.name}" (${e.equipmentCount} equip.${
                 size.length ? `, ${size.join(", ")}` : ""
               })`;
             })
@@ -123,7 +125,7 @@ export function ProjectShell({
     }
 
     return parts.filter(Boolean).join("\n");
-  }, [project, hierarchy]);
+  }, [project, outline]);
 
   if (project === undefined) {
     return (

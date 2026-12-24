@@ -1,7 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { PageHeader } from "@rlpapp/ui/web";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { useMemo } from "react";
 
 import { cardCls } from "@/components/dashboard/dashboard-card";
@@ -9,6 +8,7 @@ import { AssignTechniciansDialog } from "@/components/engenharia/assign-technici
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
   useCrewInService,
   type CrewInService,
@@ -175,10 +175,10 @@ export function EquipesPage() {
   const canSeeOrders = useCan("ordens.read");
   const canSeeStages = useCan("servicos.read");
 
-  const obras = useQuery(api.projects.list, {});
-  const teams = useQuery(api.projects.listTeams, {});
-  const visits = useQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
-  const recent = useQuery(
+  const obras = usePackedQuery(api.projects.list, {});
+  const teams = usePackedQuery(api.projects.listTeams, {});
+  const visits = usePackedQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
+  const recent = usePackedQuery(
     api.fieldServices.listRecentStages,
     canSeeStages ? { since: dayNow - RECENT_STAGES_MS } : "skip"
   );

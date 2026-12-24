@@ -2,11 +2,11 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatDisplayName } from "@rlpapp/shared";
 import { SCREENS, SCREEN_AREAS, getScreen, type ScreenKey } from "@rlpapp/shared/auth/screens";
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
-import { useQuery } from "convex/react";
 import { LayoutList, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { ScreenPeopleDialog } from "@/components/configuracoes/telas/screen-people-dialog";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
   ScreensTable,
   type ScreenRow,
@@ -34,7 +34,7 @@ function normalize(text: string): string {
 
 /** Configurações → Telas e acessos: que telas existem e quem abre cada uma. */
 export function ScreensPage() {
-  const users = useQuery(api.users.list, {});
+  const users = usePackedQuery(api.users.list, {});
   const [personId, setPersonId] = useState<string>(EVERYONE);
   const [search, setSearch] = useState("");
   const [openKey, setOpenKey] = useState<ScreenKey | null>(null);

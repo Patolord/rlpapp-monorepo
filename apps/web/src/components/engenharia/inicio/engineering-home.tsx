@@ -9,6 +9,7 @@ import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { ProjectFormDialog } from "@/components/engenharia/project-form-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { useCrewInService } from "@/hooks/use-crew-in-service";
 import { useDayNow } from "@/hooks/use-day-now";
 import { useNowEvery } from "@/hooks/use-now-every";
@@ -39,15 +40,15 @@ export function EngineeringHome() {
   const canApproveMedicoes = useCan("medicoes.aprovar");
 
   const currentUser = useQuery(api.users.getCurrentUser);
-  const obras = useQuery(api.projects.list, {});
-  const teams = useQuery(api.projects.listTeams, {});
-  const visits = useQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
-  const pendingOrders = useQuery(api.serviceOrders.listPending, canSeeOrders ? {} : "skip");
-  const recent = useQuery(
+  const obras = usePackedQuery(api.projects.list, {});
+  const teams = usePackedQuery(api.projects.listTeams, {});
+  const visits = usePackedQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
+  const pendingOrders = usePackedQuery(api.serviceOrders.listPending, canSeeOrders ? {} : "skip");
+  const recent = usePackedQuery(
     api.fieldServices.listRecentStages,
     canSeeStages ? { since: dayNow - RECENT_STAGES_MS } : "skip"
   );
-  const medicoes = useQuery(api.medicoes.getOverview, canApproveMedicoes ? {} : "skip");
+  const medicoes = usePackedQuery(api.medicoes.getOverview, canApproveMedicoes ? {} : "skip");
   const crew = useCrewInService(today);
 
   const rows = useMemo(

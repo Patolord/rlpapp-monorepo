@@ -5,7 +5,6 @@ import {
   type StaffGroup,
 } from "@rlpapp/shared/rh/staffGroups";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
 import {
@@ -16,6 +15,7 @@ import {
 } from "@rlpapp/shared/rh/employeeDocuments";
 
 import { AuthShell } from "@/components/auth-shell";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
   EmployeeCreateDialog,
   EmployeeDetailDialog,
@@ -56,7 +56,7 @@ function FuncionariosContent() {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
   const [typeFilter, setTypeFilter] = useState<EmploymentType | "all">("all");
-  const allEmployees = useQuery(api.employees.list, {
+  const allEmployees = usePackedQuery(api.employees.list, {
     includeArchived,
     search: search.trim() || undefined,
   });

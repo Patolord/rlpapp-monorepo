@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency } from "@rlpapp/shared";
@@ -56,14 +57,14 @@ export function ProjectFormDialog({
     api.projects.createWithOptionalContract
   );
   const updateProject = useMutation(api.projects.update);
-  const customers = useQuery(api.customers.list, { activeOnly: true });
   const isEdit = Boolean(project);
+  const [open, setOpen] = useState(false);
+  const customers = usePackedQuery(api.customers.listOptions, open ? {} : "skip");
   const currentCustomerMissing =
     customers !== undefined &&
     Boolean(project?.customerId) &&
     !customers.some((customer) => customer._id === project?.customerId);
 
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState(project?.name ?? "");
   const [legacyNumber, setLegacyNumber] = useState(
     project?.legacyNumber?.toString() ?? ""
@@ -83,6 +84,10 @@ export function ProjectFormDialog({
   );
 
   const customerItems = Object.fromEntries([
+    // Enquanto a lista carrega, o campo já mostra o cliente atual.
+    ...(customers === undefined && project?.customerId
+      ? [[project.customerId, project.customerName ?? ""] as const]
+      : []),
     ...(currentCustomerMissing && project?.customerId
       ? [
           [

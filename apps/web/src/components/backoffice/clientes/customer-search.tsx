@@ -1,10 +1,12 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { useQuery } from "convex/react";
 import { Search } from "lucide-react";
 import { useState } from "react";
 
 import { Input } from "@/components/ui/input";
+import { usePackedQuery } from "@/hooks/use-packed-query";
+
+const MAX_RESULTS = 20;
 
 export function CustomerSearch({
   onSelect,
@@ -19,7 +21,7 @@ export function CustomerSearch({
   const search = freeText?.value ?? draft;
   const setSearch = freeText?.onChange ?? setDraft;
   const ready = search.trim().length >= 2;
-  const results = useQuery(api.customers.list, ready ? { search, activeOnly: true } : "skip");
+  const results = usePackedQuery(api.customers.list, ready ? { search, activeOnly: true, limit: MAX_RESULTS } : "skip");
 
   return (
     <div className="space-y-1">
@@ -47,7 +49,7 @@ export function CustomerSearch({
       ) : null}
       {results?.length ? (
         <ul className="max-h-44 overflow-auto">
-          {results.slice(0, 20).map((customer) => (
+          {results.map((customer) => (
             <li key={customer._id}>
               <button
                 type="button"

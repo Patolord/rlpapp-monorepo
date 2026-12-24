@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import type { MapPosition } from "@/components/leaflet/osm-map";
 import { useCan } from "@/hooks/use-can";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { useNowEvery } from "@/hooks/use-now-every";
 import { lookupsToRequest, type ObraPin } from "@/lib/mapa/obra-pins";
 import { dayRange, visitPins } from "@/lib/mapa/visits";
@@ -29,8 +30,8 @@ export function MapaPage() {
   const now = useNowEvery(LIVE_LOCATION_CLOCK_MS);
   const today = todayDateKey(new Date(now));
 
-  const pins = useQuery(api.projects.listMapPins);
-  const live = useQuery(api.timeClock.getLiveStatus, canSeeCrew ? { date: today } : "skip");
+  const pins = usePackedQuery(api.projects.listMapPins, {});
+  const live = usePackedQuery(api.timeClock.getLiveStatus, canSeeCrew ? { date: today } : "skip");
   const liveLocations = useQuery(api.timeClockLocation.listLive, canSeeLive ? {} : "skip");
   // Até as posições em tempo real chegarem, todos ficam na última marcação.
   const people = useMemo(
@@ -38,7 +39,7 @@ export function MapaPage() {
     [live, liveLocations]
   );
   const canSeeOrders = useCan("ordens.read");
-  const orders = useQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
+  const orders = usePackedQuery(api.serviceOrders.list, canSeeOrders ? dayRange(today) : "skip");
   const visits = useMemo(() => (orders ? visitPins(orders.orders) : undefined), [orders]);
   const setLocation = useMutation(api.projects.setLocation);
   const updateProject = useMutation(api.projects.update);

@@ -1,11 +1,12 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthShell } from "@/components/auth-shell";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { ContractorDetailDialog } from "@/components/engenharia/contractor-detail-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,7 @@ function EmpreiteirosPage() {
 }
 
 function EmpreiteirosContent() {
-  const contractors = useQuery(api.contractors.list, { activeOnly: false });
+  const contractors = usePackedQuery(api.contractors.list, { activeOnly: false });
   const createContractor = useMutation(api.contractors.create);
   const updateContractor = useMutation(api.contractors.update);
   const archiveContractor = useMutation(api.contractors.archive);

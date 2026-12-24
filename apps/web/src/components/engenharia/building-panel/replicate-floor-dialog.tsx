@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { ChevronRight, CopyPlus, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { usePackedQuery } from "@/hooks/use-packed-query";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -59,7 +60,7 @@ export function ReplicateFloorDialog({
 }) {
   const replicate = useMutation(api.floors.replicate);
   // Mesma query reativa da matriz (compartilha o cache do Convex).
-  const hierarchy = useQuery(
+  const hierarchy = usePackedQuery(
     api.projects.getHierarchy,
     sourceFloorId ? { projectId } : "skip"
   ) as ProjectHierarchy | null | undefined;
