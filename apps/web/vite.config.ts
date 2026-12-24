@@ -12,6 +12,38 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
+// Divisão do JS do navegador em poucos arquivos: cada pedido custa ~2 KB só de cabeçalhos, e o que
+// vem de node_modules fica separado do nosso código para um deploy não obrigar a baixá-lo de novo.
+const isLib = (id: string) => /[\\/]node_modules[\\/]/.test(id);
+// Estes importam o roteador do app (módulos virtuais); agrupá-los arrastaria o app para o vendor.
+const isStartRuntime = (id: string) => /@tanstack[\\/](?:react-)?start/.test(id);
+const isVendor = (id: string) => isLib(id) && !isStartRuntime(id);
+const isIcon = (id: string) => /lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]/.test(id);
+const isApp = (id: string) => !isLib(id) && !id.includes("\0") && !/routes[\\/]|routeTree\.gen|[\\/]src[\\/](?:router|start)\.tsx?/.test(id);
+const isPublicForm = (id: string) =>
+  /packages[\\/]ui[\\/]src|shared[\\/]src[\\/]usernames|components[\\/]ui[\\/](?:input|label|card)\.tsx|@base-ui[\\/]react[\\/]esm[\\/](?:input|field)[\\/]|icons[\\/]triangle-alert/.test(id);
+const isFieldShell = (id: string) =>
+  /shared[\\/]src[\\/](?:auth|whatsapp[\\/]labels)|components[\\/](?:campo[\\/]field-page-shell|ui[\\/]badge)|src[\\/]lib[\\/](?:areas|screen-at-path|engenharia[\\/]obra-paths)\.ts/.test(id);
+// Entre quantas telas um módulo precisa ser dividido para ir ao arquivo comum a todas.
+const COMMON_SHARE_COUNT = 12;
+const clientChunkGroups = [
+  // O que toda página carrega (`$initial`: estático a partir da entrada).
+  { name: "react", test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/, tags: ["$initial" as const], priority: 70 },
+  { name: "vendor", test: (id: string) => isVendor(id) && !isIcon(id), tags: ["$initial" as const], priority: 60 },
+  { name: "base", test: isApp, tags: ["$initial" as const], priority: 50 },
+  // O pouco que login e convite usam, para eles não baixarem o `ui` inteiro.
+  { name: "form", test: isPublicForm, minShareCount: 2, priority: 45 },
+  // O mesmo para as telas de campo, usadas no celular da obra.
+  { name: "field", test: isFieldShell, minShareCount: 2, priority: 44 },
+  { name: "icons", test: isIcon, minShareCount: 2, priority: 40 },
+  // O que a maioria das telas usa.
+  { name: "ui-vendor", test: isVendor, minShareCount: COMMON_SHARE_COUNT, priority: 30 },
+  { name: "ui", test: isApp, minShareCount: COMMON_SHARE_COUNT, priority: 20 },
+  // O resto é agrupado pelo conjunto exato de telas que usa: ninguém baixa biblioteca de outra tela.
+  { name: "lib", test: isVendor, minShareCount: 2, entriesAware: true, priority: 10 },
+  { name: "shared", test: isApp, minShareCount: 2, entriesAware: true, priority: 5 }
+];
+
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
   // Secrets come from Doppler (`doppler run`); do not load .env files.
@@ -148,6 +180,19 @@ export default defineConfig({
   },
   worker: {
     format: "es"
+  },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            // Os grupos por conjunto de telas nascem com os nomes delas concatenados.
+            chunkFileNames: (chunk) => `assets/${chunk.name.split("~")[0]}-[hash].js`,
+            codeSplitting: { groups: clientChunkGroups }
+          }
+        }
+      }
+    }
   },
   optimizeDeps: {
     include: ["convex", "convex/react", "convex/react-clerk"]

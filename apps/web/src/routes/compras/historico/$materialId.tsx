@@ -1,6 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
@@ -10,6 +10,9 @@ import { FamilyPriceHistory } from "@/components/compras/family-price-history";
 import { QuoteProposalDialog } from "@/components/compras/quote-proposal-dialog";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/hooks/use-can";
+
+// Pela id, e não por `Route`: importar `Route` prende esta tela ao arquivo de entrada, que muda a cada deploy.
+const route = getRouteApi("/compras/historico/$materialId");
 
 export const Route = createFileRoute("/compras/historico/$materialId")({
   component: HistoricoPage,
@@ -24,7 +27,7 @@ function HistoricoPage() {
 }
 
 function HistoricoContent() {
-  const { materialId } = Route.useParams();
+  const { materialId } = route.useParams();
   const id = materialId as Id<"materials">;
   const material = useQuery(api.materials.get, { materialId: id });
   const family = useQuery(
