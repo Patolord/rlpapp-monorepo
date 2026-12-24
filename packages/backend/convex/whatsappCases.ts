@@ -38,12 +38,12 @@ import {
 } from "./model/whatsapp/cases";
 import {
   type ChatwootConversation,
-  chatwootConfig,
   emailTranscript,
   getConversation,
   listContactConversations,
   sendMessage,
 } from "./model/whatsapp/client";
+import { chatwootConfig } from "./model/whatsapp/request";
 import { scopeAllowsInbox, scopedConversation, scopeOf } from "./model/whatsapp/scope";
 import { serviceOrderType } from "./schema/serviceOrders";
 import { whatsappCaseStatus } from "./schema/whatsapp";

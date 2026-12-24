@@ -1,4 +1,5 @@
 import { markOf } from "@rlpapp/shared/whatsapp/changes";
+import type { Infer } from "convex/values";
 import type { ChatwootConversation } from "./client";
 import {
   CHATWOOT_CONVERSATIONS_PAGE_SIZE,
@@ -8,6 +9,7 @@ import {
   listConversationsSince,
   listInboxes,
 } from "./client";
+import type { metricsResultValidator } from "./validators";
 
 // As métricas varrem no máximo MAX_PAGES páginas de conversas abertas para
 // contar quem aguarda retorno.
@@ -94,3 +96,17 @@ export async function conversationMetrics(
     partial: open.partial,
   };
 }
+
+/** Indicadores zerados, com o motivo. */
+export const noMetrics = (
+  configured: boolean,
+  message: string
+): Infer<typeof metricsResultValidator> => ({
+  configured,
+  message,
+  openCount: 0,
+  waitingCount: 0,
+  pendingCount: 0,
+  byInbox: [],
+  partial: false,
+});

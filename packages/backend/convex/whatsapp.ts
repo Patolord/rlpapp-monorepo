@@ -17,7 +17,6 @@ import {
 import { appErrorData } from "@rlpapp/shared/errors";
 import { changedRows, markOf, marksOf, parseMarks } from "@rlpapp/shared/whatsapp/changes";
 import {
-  chatwootConfig,
   listInboxes,
   listMessages,
   listMessagesSince,
@@ -25,6 +24,7 @@ import {
   sendMessage,
   updateChatwootContact,
 } from "./model/whatsapp/client";
+import { chatwootConfig } from "./model/whatsapp/request";
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
 import { linkConversation, registerContact, unlinkConversation } from "./model/whatsapp/links";
 import {
@@ -32,7 +32,7 @@ import {
   markDirect,
   setContactDirect,
 } from "./model/whatsapp/directContacts";
-import { conversationMetrics, conversationMetricsSince } from "./model/whatsapp/metrics";
+import { conversationMetrics, conversationMetricsSince, noMetrics } from "./model/whatsapp/metrics";
 import { firstPageSince, scopedConversationPages } from "./model/whatsapp/conversations";
 import {
   type InboxScope,
@@ -359,16 +359,6 @@ export const recordSent = internalMutation({
 });
 
 type Metrics = Infer<typeof metricsResultValidator>;
-
-const noMetrics = (configured: boolean, message: string): Metrics => ({
-  configured,
-  message,
-  openCount: 0,
-  waitingCount: 0,
-  pendingCount: 0,
-  byInbox: [],
-  partial: false,
-});
 
 /** Lê os indicadores da linha de quem pede; sem linha ou com falha, os zerados com o motivo. */
 async function lineMetrics<T>(
