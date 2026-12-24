@@ -34,7 +34,7 @@ function TakeoffsSupportPage() {
 }
 
 function TakeoffsSupportContent() {
-  const takeoffs = useQuery(api.takeoffs.list, {});
+  const takeoffs = useQuery(api.takeoffs.listSummaries, {});
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">

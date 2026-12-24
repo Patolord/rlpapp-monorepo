@@ -13,10 +13,11 @@ export function useNow(): number {
   const [now, setNow] = useState(() => minuteCutoff(Date.now()));
   useEffect(() => {
     const refresh = () => setNow(minuteCutoff(Date.now()));
+    // Aba escondida não refaz as consultas: ela se atualiza ao voltar.
     const onVisibility = () => {
       if (document.visibilityState === "visible") refresh();
     };
-    const timer = window.setInterval(refresh, 60 * 1000);
+    const timer = window.setInterval(onVisibility, 60 * 1000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {

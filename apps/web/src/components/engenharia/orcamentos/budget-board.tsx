@@ -74,9 +74,9 @@ export function BudgetBoard({
   onCreate: (stage: BudgetStage) => void;
 }) {
   const move = useMutation(api.budgetBoard.move).withOptimisticUpdate((store, args) => {
-    const board = store.getQuery(api.budgetBoard.list, {});
+    const board = store.getQuery(api.budgetBoard.board, {});
     if (!board) return;
-    store.setQuery(api.budgetBoard.list, {}, {
+    store.setQuery(api.budgetBoard.board, {}, {
       ...board,
       cards: applyMove(board.cards, args.cardId, args.stage, args.index),
     });
