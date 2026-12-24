@@ -3,10 +3,13 @@ import { ClerkProvider, useAuth } from "@clerk/tanstack-react-start";
 import { auth } from "@clerk/tanstack-react-start/server";
 import { env } from "@rlpapp/env/web";
 import {
+  Asset,
   HeadContent,
   Scripts,
   createRootRouteWithContext,
+  useMatches,
   useRouteContext,
+  useTags,
 } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { type ConvexReactClient, useConvexAuth, useMutation } from "convex/react";
@@ -28,7 +31,9 @@ import { PwaRegister } from "@/components/pwa-register";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { type AuthSnapshot, type LoadedClerk, resolveClientAuth } from "@/lib/auth-snapshot";
+import { isStaticDocument } from "@/lib/static-document";
 import appCss from "../index.css?url";
+import publicPagesCss from "../public-pages.css?url";
 
 const fetchClerkAuth = createServerFn({ method: "GET" }).handler(
   async (): Promise<AuthSnapshot> => {
@@ -47,7 +52,7 @@ export interface RouterAppContext {
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       {
         charSet: "utf-8",
@@ -93,7 +98,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
     links: [
       {
         rel: "stylesheet",
-        href: appCss,
+        href: isStaticDocument(matches) ? publicPagesCss : appCss,
       },
       {
         rel: "icon",
@@ -155,8 +160,28 @@ function EnsureUser() {
   return null;
 }
 
+/** <head> sem os modulepreload dos scripts que esta página não carrega. */
+function StaticHead() {
+  return useTags()
+    .filter((tag) => tag.tag !== "link" || tag.attrs?.rel !== "modulepreload")
+    .map((tag) => <Asset {...tag} key={JSON.stringify(tag)} />);
+}
+
 function RootDocument({ children }: { children: React.ReactNode }) {
   const context = useRouteContext({ from: Route.id });
+  const isStatic = useMatches({ select: isStaticDocument });
+
+  if (isStatic) {
+    return (
+      <html lang="pt-BR">
+        <head>
+          <StaticHead />
+        </head>
+        <body>{children}</body>
+      </html>
+    );
+  }
+
   return (
     <html lang="pt-BR">
       <head>

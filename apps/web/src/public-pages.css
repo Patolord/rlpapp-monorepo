@@ -1,0 +1,9 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap");
+/* CSS das páginas públicas sem script (semScripts): só as classes que elas usam. */
+@import "tailwindcss" source(none);
+@import "./theme.css";
+
+@source "./routes/politica-privacidade.tsx";
+@source "./routes/suporte.tsx";
+@source "./routes/excluir-conta.tsx";
+@source "./components/whatsapp-contact-button.tsx";

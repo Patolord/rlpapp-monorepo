@@ -1,4 +1,4 @@
-/* Tokens e estilos de base. */
+/* Tokens e estilos de base, comuns ao app (index.css) e às páginas públicas (public-pages.css). */
 
 @custom-variant dark (&:is(.dark *));
 
