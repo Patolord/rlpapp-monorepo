@@ -12,9 +12,22 @@ import { CheckCircleIcon, PencilLineIcon } from "@/lib/icons";
 /** O servidor aceita até 40 mil caracteres; uma assinatura comum usa uns 3 mil. */
 const MAX_PATH = 39_000;
 
+/** Só a área riscada: o quadro é bem maior que a assinatura, que sumiria reduzida. */
+function strokeViewBox({ path, width, height }: Pick<VisitSignature, "path" | "width" | "height">): string {
+  const numbers = (path.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+  const xs = numbers.filter((_, i) => i % 2 === 0);
+  const ys = numbers.filter((_, i) => i % 2 === 1);
+  if (ys.length === 0) return `0 0 ${width} ${height}`;
+  const min = (values: number[]) => values.reduce((a, b) => Math.min(a, b));
+  const max = (values: number[]) => values.reduce((a, b) => Math.max(a, b));
+  const pad = 8;
+  const [left, top] = [min(xs) - pad, min(ys) - pad];
+  return `${left} ${top} ${max(xs) + pad - left} ${max(ys) + pad - top}`;
+}
+
 export function SignatureImage({ signature, height = 96 }: { signature: Pick<VisitSignature, "path" | "width" | "height">; height?: number }) {
   return (
-    <Svg width="100%" height={height} viewBox={`0 0 ${signature.width} ${signature.height}`}>
+    <Svg width="100%" height={height} viewBox={strokeViewBox(signature)}>
       <Path d={signature.path} stroke={colors.text} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </Svg>
   );

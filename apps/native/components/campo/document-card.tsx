@@ -140,7 +140,8 @@ export function DocumentCard({
           />
         ) : (
           <AppButton
-            label="Salvar offline"
+            label="Baixar"
+            accessibilityLabel={`Baixar ${document.name} para abrir sem internet`}
             variant="secondary"
             size="sm"
             icon={<DownloadSimpleIcon size={22} color={colors.primary} weight="fill" />}

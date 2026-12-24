@@ -71,7 +71,7 @@ export function IconBox({
   size = 54,
   solid,
   onSurface,
-  weight = "fill",
+  weight = solidWeight(Icon),
 }: {
   icon: FieldIcon;
   tone?: Tone;
@@ -312,7 +312,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   tileTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.sm },
-  tileLabel: { ...type.subtitle, color: colors.text },
+  // Vai até perto da borda: "Equipamentos" cabe inteiro num celular comum.
+  tileLabel: { ...type.subtitle, fontSize: 19, marginRight: -10, color: colors.text },
   tileBadge: { flexShrink: 1, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: colors.primary },
   tileBadgeText: { fontSize: 15, lineHeight: 19, fontFamily: fonts.heavy, color: colors.onPrimary },
   row: {

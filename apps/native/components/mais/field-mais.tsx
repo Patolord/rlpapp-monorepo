@@ -20,7 +20,7 @@ import type { CurrentUser, Profile } from "@/lib/profile";
 import { areaPath, consultsPurchasing, otherAreas } from "@/lib/screen-access";
 import { useFieldArea } from "@/lib/use-field-area";
 import { useOnline } from "@/lib/use-online";
-import { usePendingCount } from "@/lib/use-pending-records";
+import { usePendingCount, usePendingPunches } from "@/lib/use-pending-records";
 
 const AREA_ICON: Record<FieldArea, FieldIcon> = { obra: BuildingsIcon, manutencao: CalendarCheckIcon };
 /** Ordem dos dois blocos, que não muda com a área em que a pessoa está. */
@@ -31,7 +31,8 @@ export function FieldMais({ user, profile }: { user: CurrentUser; profile: Profi
   const router = useRouter();
   const field = useFieldArea();
   const online = useOnline();
-  const pending = usePendingCount(user.clerkId);
+  const punches = usePendingPunches(user.clerkId)?.length ?? 0;
+  const pending = usePendingCount(user.clerkId) + punches;
   const go = (path: string) => () => router.push(path as Href);
 
   return (

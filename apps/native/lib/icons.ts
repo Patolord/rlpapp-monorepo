@@ -3,6 +3,7 @@
 import { DotsThreeIcon } from "phosphor-react-native/src/icons/DotsThree";
 import { MagnifyingGlassIcon } from "phosphor-react-native/src/icons/MagnifyingGlass";
 import { PlusIcon } from "phosphor-react-native/src/icons/Plus";
+import { SnowflakeIcon } from "phosphor-react-native/src/icons/Snowflake";
 
 export { ArrowLeftIcon } from "phosphor-react-native/src/icons/ArrowLeft";
 export { BellIcon } from "phosphor-react-native/src/icons/Bell";
@@ -31,7 +32,6 @@ export { PlayIcon } from "phosphor-react-native/src/icons/Play";
 export { QrCodeIcon } from "phosphor-react-native/src/icons/QrCode";
 export { SignInIcon } from "phosphor-react-native/src/icons/SignIn";
 export { SignOutIcon } from "phosphor-react-native/src/icons/SignOut";
-export { SnowflakeIcon } from "phosphor-react-native/src/icons/Snowflake";
 export { UserIcon } from "phosphor-react-native/src/icons/User";
 export { UsersThreeIcon } from "phosphor-react-native/src/icons/UsersThree";
 export { WarningIcon } from "phosphor-react-native/src/icons/Warning";
@@ -49,10 +49,10 @@ export { PaperPlaneRightIcon } from "phosphor-react-native/src/icons/PaperPlaneR
 export { ChatCircleDotsIcon } from "phosphor-react-native/src/icons/ChatCircleDots";
 export { FlashlightIcon } from "phosphor-react-native/src/icons/Flashlight";
 
-export { DotsThreeIcon, MagnifyingGlassIcon, PlusIcon };
+export { DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, SnowflakeIcon };
 
-// O preenchido destes vira um quadrado cheio: em destaque, ficam só mais grossos.
-const LINE_ICONS: ReadonlySet<unknown> = new Set([DotsThreeIcon, MagnifyingGlassIcon, PlusIcon]);
+// O preenchido destes vira uma mancha cheia: em destaque, ficam só mais grossos.
+const LINE_ICONS: ReadonlySet<unknown> = new Set([DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, SnowflakeIcon]);
 
 /** Peso de um ícone em destaque: preenchido, ou grosso quando ele é só traço. */
 export function solidWeight(icon: unknown): "fill" | "bold" {

@@ -17,7 +17,7 @@ import { useOnline } from "@/lib/use-online";
 type Outcome = "continues" | "concluded";
 
 const OUTCOME_OPTIONS: ChoiceOption<Outcome>[] = [
-  { value: "continues", label: "Continua depois" },
+  { value: "continues", label: "Continua" },
   { value: "concluded", label: "Concluído" },
 ];
 
