@@ -13,12 +13,6 @@ import { requestOfflineSync } from "@/components/offline-sync";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
   listPendingRecords,
   QUEUE_CHANGED_EVENT,
   removePendingRecord,
@@ -69,33 +63,6 @@ export function PendingBanner() {
       </div>
       <ChevronRight className="size-4 shrink-0" />
     </Link>
-  );
-}
-
-export function PendingRecordsCard({
-  records,
-  online,
-}: {
-  records: PendingRecord[];
-  online: boolean;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center justify-between text-base">
-          <span className="flex items-center gap-2">
-            <CloudUpload className="size-5 text-muted-foreground" />
-            Pendentes
-          </span>
-          {records.length > 0 && (
-            <Badge variant="secondary">{records.length}</Badge>
-          )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <PendingRecordsList records={records} online={online} />
-      </CardContent>
-    </Card>
   );
 }
 

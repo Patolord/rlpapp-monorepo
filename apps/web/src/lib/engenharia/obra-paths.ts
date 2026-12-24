@@ -12,12 +12,6 @@ export function obraDetailParams(slug: string): ObraSlugParams {
   return { obraSlug: slug };
 }
 
-export function obraSubRouteParams(
-  slug: string
-): ObraSlugParams {
-  return obraDetailParams(slug);
-}
-
 /** Slug para links; usa slug do backend ou _id como fallback. */
 export function obraLinkSlug(project: {
   slug?: string | null;

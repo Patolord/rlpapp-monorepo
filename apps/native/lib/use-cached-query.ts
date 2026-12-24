@@ -73,8 +73,3 @@ export function cacheTimeLabel(ts: number): string {
     ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
-
-/** Apaga a cópia local de uma chave (obra arquivada, acesso revogado). */
-export async function forgetCachedQuery(cacheKey: string): Promise<void> {
-  await AsyncStorage.removeItem(`cq:${cacheKey}`).catch(() => undefined);
-}
