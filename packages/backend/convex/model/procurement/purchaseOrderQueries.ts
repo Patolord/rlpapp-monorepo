@@ -1,7 +1,9 @@
 import { v, type Infer } from "convex/values";
 import { DAY_MS, weekStartOf } from "@rlpapp/shared/compras/priceReference";
 import {
+  isPurchaseOrderDeliveryOverdue,
   normalizePurchaseOrderNumber,
+  overdueDeliveryCutoff,
   PURCHASE_ORDER_STATUSES,
   type PurchaseOrderStatus,
 } from "@rlpapp/shared/compras/purchaseOrders";
@@ -164,15 +166,6 @@ function isWithoutInvoice(order: Doc<"purchaseOrders">): boolean {
   return order.status === "delivered" && !order.invoiceNumber;
 }
 
-/** Autorizada, com previsão de entrega já vencida e ainda não entregue. */
-function isOverdueDelivery(order: Doc<"purchaseOrders">, now: number): boolean {
-  return (
-    order.status === "authorized" &&
-    order.expectedDeliveryAt !== undefined &&
-    order.expectedDeliveryAt < now
-  );
-}
-
 function currentWeek(now: number): { start: number; end: number } {
   const start = weekStartOf(now);
   return { start, end: start + 7 * DAY_MS };
@@ -206,9 +199,9 @@ function baseQuery(
     case "overdue_delivery": {
       // Só as autorizadas com previsão vencida, das mais atrasadas para as
       // menos: as autorizadas com entrega futura não gastam o limite da busca.
-      const now = args.now ?? 0;
+      const cutoff = overdueDeliveryCutoff(args.now ?? 0);
       return orders.withIndex("by_status_and_expectedDeliveryAt", (q) =>
-        q.eq("status", "authorized").gte("expectedDeliveryAt", 0).lt("expectedDeliveryAt", now)
+        q.eq("status", "authorized").gte("expectedDeliveryAt", 0).lt("expectedDeliveryAt", cutoff)
       );
     }
     case "deliveries_week": {
@@ -245,7 +238,7 @@ function matchesFilters(order: Doc<"purchaseOrders">, args: ListPurchaseOrdersAr
     case "without_invoice":
       return isWithoutInvoice(order);
     case "overdue_delivery":
-      return isOverdueDelivery(order, args.now ?? 0);
+      return isPurchaseOrderDeliveryOverdue(order, args.now ?? 0);
     case "deliveries_week": {
       const week = currentWeek(args.now ?? 0);
       return (
@@ -550,7 +543,9 @@ export async function purchaseOrderReconciliation(
     if (order.status === "awaiting_authorization" && order.issuedAt < args.now - staleMs) {
       await push(lists.awaitingAuthorization, order);
     }
-    if (isOverdueDelivery(order, args.now)) await push(lists.overdueDeliveries, order);
+    if (isPurchaseOrderDeliveryOverdue(order, args.now)) {
+      await push(lists.overdueDeliveries, order);
+    }
     if (isWithoutInvoice(order) && (order.deliveredAt ?? order.issuedAt) < args.now - staleMs) {
       await push(lists.deliveredWithoutInvoice, order);
     }

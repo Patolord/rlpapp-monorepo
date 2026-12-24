@@ -874,6 +874,26 @@ describe("purchaseOrders: terceira revisão", () => {
     expect((await buyer.query(api.purchaseOrders.overview, { now })).overdueDeliveries).toBe(1);
   });
 
+  test("a entrega só atrasa no dia seguinte ao previsto, na fila, na contagem e na conferência", async () => {
+    const { buyer } = await seed();
+    await buyer.mutation(api.purchaseOrders.upsert, {
+      ...baseOrder,
+      authorizedAt: brt(2026, 3, 11),
+      expectedDeliveryAt: Date.parse("2026-05-04T12:00:00Z"),
+    });
+    const overdueAt = async (label: string) => {
+      const now = Date.parse(label);
+      const list = await buyer.query(api.purchaseOrders.list, { view: "overdue_delivery", now });
+      const overview = await buyer.query(api.purchaseOrders.overview, { now });
+      const check = await buyer.query(api.purchaseOrders.reconciliation, { now });
+      return [list.orders.length, overview.overdueDeliveries, check.overdueDeliveries.length];
+    };
+
+    expect(await overdueAt("2026-05-04T09:30:00-03:00")).toEqual([0, 0, 0]);
+    expect(await overdueAt("2026-05-04T23:30:00-03:00")).toEqual([0, 0, 0]);
+    expect(await overdueAt("2026-05-05T00:30:00-03:00")).toEqual([1, 1, 1]);
+  });
+
   test("uma OC aceita até 20 substitutas, e a reemitida é achada entre elas", async () => {
     const { buyer } = await seed();
     const original = await buyer.mutation(api.purchaseOrders.upsert, baseOrder);
