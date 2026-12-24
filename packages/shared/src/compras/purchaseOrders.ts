@@ -53,6 +53,30 @@ export function canTransitionPurchaseOrder(
   return PURCHASE_ORDER_STATUS_TRANSITIONS[from].includes(to);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Brasília sem horário de verão (desde 2019): UTC-3 o ano todo. */
+const BRT_OFFSET_MS = -3 * 60 * 60 * 1000;
+
+/**
+ * Previsões de entrega antes deste instante já venceram. A previsão é um dia sem
+ * hora, gravado ao meio-dia UTC: a OC só atrasa no dia seguinte, em Brasília.
+ */
+export function overdueDeliveryCutoff(now: number): number {
+  return Math.floor((now + BRT_OFFSET_MS) / DAY_MS) * DAY_MS;
+}
+
+/** Autorizada, com a previsão de entrega vencida e ainda não entregue. */
+export function isPurchaseOrderDeliveryOverdue(
+  order: { status: PurchaseOrderStatus; expectedDeliveryAt?: number | null },
+  now: number
+): boolean {
+  return (
+    order.status === "authorized" &&
+    order.expectedDeliveryAt != null &&
+    order.expectedDeliveryAt < overdueDeliveryCutoff(now)
+  );
+}
+
 export const PURCHASE_ORDER_BILLINGS = ["direct", "rlp"] as const;
 export type PurchaseOrderBilling = (typeof PURCHASE_ORDER_BILLINGS)[number];
 
@@ -104,9 +128,6 @@ export function parsePurchaseOrderNumber(
 export function formatPurchaseOrderNumber(year: number, sequence: number): string {
   return `${String(year % 100).padStart(2, "0")}.${String(sequence).padStart(5, "0")}CO`;
 }
-
-/** Brasília sem horário de verão (desde 2019): UTC-3 o ano todo. */
-const BRT_OFFSET_MS = -3 * 60 * 60 * 1000;
 
 /** Ano civil, em Brasília, do instante `at`. */
 export function brasiliaYearOf(at: number): number {
