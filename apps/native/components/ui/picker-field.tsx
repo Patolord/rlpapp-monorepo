@@ -2,7 +2,8 @@ import { Check, ChevronDown } from "lucide-react-native";
 import React from "react";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { colors, control, radius, shadow, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 import { SearchField } from "./field";
 import { Sheet } from "./sheet";
@@ -50,6 +51,8 @@ export function PickerField<V extends string>({
   emptyText?: string;
   containerStyle?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const selected = options.find((option) => option.value === value) ?? null;
@@ -176,6 +179,8 @@ export function SegmentedField<V extends string>({
   disabled?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[{ gap: space.sm }, containerStyle]}>
       <Text style={[type.label, { color: colors.label, marginLeft: 4 }]}>{label}</Text>
@@ -205,7 +210,7 @@ export function SegmentedField<V extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, control, face, shadow }) => ({
   wrap: { gap: 6 },
   field: {
     height: control.height,
@@ -217,9 +222,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
     ...shadow.xs,
   },
-  label: { fontSize: 14, lineHeight: 20, fontWeight: "500", color: colors.text },
+  label: { ...face.fieldLabel, color: colors.text },
   icon: { width: 32, alignItems: "flex-start", justifyContent: "center" },
-  value: { flex: 1, fontSize: 16 },
+  value: { flex: 1, ...face.input },
   option: {
     flexDirection: "row",
     alignItems: "center",
@@ -243,4 +248,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: space.sm,
   },
-});
+}));

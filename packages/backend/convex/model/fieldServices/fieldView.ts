@@ -183,6 +183,7 @@ export async function listFieldTeam(
       // Técnico líder é quem enxerga todas as obras no campo.
       leader: hasPermission(technician, "campo.todas_obras"),
       isMe: technician._id === user._id,
+      phone: technician.phone ?? null,
     });
   }
   members.sort((a, b) => Number(b.leader) - Number(a.leader) || a.name.localeCompare(b.name, "pt-BR"));
@@ -190,7 +191,11 @@ export async function listFieldTeam(
   const responsible = project.responsibleId
     ? await ctx.db.get("users", project.responsibleId)
     : null;
-  return { members, responsibleName: responsible?.name ?? null };
+  return {
+    members,
+    responsibleName: responsible?.name ?? null,
+    responsiblePhone: responsible?.phone ?? null,
+  };
 }
 
 /** As etapas em que o usuário participou (ou que registrou) nesta obra. */

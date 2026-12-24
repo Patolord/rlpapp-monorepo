@@ -2,7 +2,6 @@ import { Search, X } from "lucide-react-native";
 import React from "react";
 import {
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -11,7 +10,8 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { colors, control, radius, shadow, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
 // Field: text input with the label floating on the border, a leading icon and
@@ -46,6 +46,8 @@ export function Field({
   editable = true,
   ...props
 }: FieldProps) {
+  const { colors, control, type } = useTheme();
+  const styles = useStyles();
   const [focused, setFocused] = React.useState(false);
   const borderColor = error ? colors.destructive : focused ? colors.focus : colors.controlBorder;
   const height = size === "lg" ? control.heightLg : control.height;
@@ -102,6 +104,8 @@ export function SearchField({
   containerStyle,
   ...props
 }: TextInputProps & { value: string; onChangeText: (v: string) => void; containerStyle?: StyleProp<ViewStyle> }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [focused, setFocused] = React.useState(false);
   return (
     <View
@@ -141,14 +145,12 @@ export function SearchField({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, face, shadow }) => ({
   wrap: {
     gap: 6,
   },
   label: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "500",
+    ...face.fieldLabel,
     color: colors.text,
   },
   field: {
@@ -166,7 +168,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: "100%",
-    fontSize: 16,
+    ...face.input,
     paddingVertical: 0,
   },
   trailing: {
@@ -186,7 +188,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     height: "100%",
-    fontSize: 16,
+    ...face.input,
     paddingVertical: 0,
   },
-});
+}));

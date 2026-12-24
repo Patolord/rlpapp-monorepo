@@ -3,7 +3,8 @@ import { Text, View } from "react-native";
 
 import { AppButton, Sheet } from "@/components/ui";
 import { formatDateKey, toBrtDateKey } from "@/lib/brt-date";
-import { colors, space, type } from "@/lib/theme";
+import { useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 /**
  * Aviso de localização em serviço (o texto é o de `LIVE_LOCATION_NOTICE`, o
@@ -27,6 +28,7 @@ export function LocationNoticeSheet({
   /** O toast fica atrás do Sheet: o erro da ciência aparece aqui. */
   error?: string | null;
 }) {
+  const { colors, type } = useTheme();
   return (
     <Sheet
       open={open}

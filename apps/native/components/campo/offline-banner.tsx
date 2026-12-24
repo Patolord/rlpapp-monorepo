@@ -1,8 +1,8 @@
-import { WifiOff } from "lucide-react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 
 import { Banner } from "@/components/ui";
-import { tone } from "@/lib/theme";
+import { tone } from "@/lib/field-theme";
+import { WifiSlashIcon } from "@/lib/icons";
 import { useOnline } from "@/lib/use-online";
 
 /** Aviso fixo quando o aparelho está sem conexão. */
@@ -12,7 +12,7 @@ export function OfflineBanner({ detail, style }: { detail?: string; style?: Styl
   return (
     <Banner
       tone="warning"
-      icon={<WifiOff size={20} color={tone.warning.fg} strokeWidth={2} />}
+      icon={<WifiSlashIcon size={20} color={tone.warning.fg} weight="fill" />}
       title="Sem conexão"
       detail={detail}
       style={style}

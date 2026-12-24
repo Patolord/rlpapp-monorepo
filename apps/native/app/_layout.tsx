@@ -5,6 +5,9 @@ import {
   Inter_500Medium,
   Inter_600SemiBold,
 } from "@expo-google-fonts/inter";
+import { Manrope_600SemiBold } from "@expo-google-fonts/manrope/600SemiBold";
+import { Manrope_700Bold } from "@expo-google-fonts/manrope/700Bold";
+import { Manrope_800ExtraBold } from "@expo-google-fonts/manrope/800ExtraBold";
 import { env } from "@rlpapp/env/native";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { ConvexReactClient, useConvexAuth, useMutation } from "convex/react";
@@ -89,6 +92,10 @@ export default function Layout() {
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
+    // Letra das áreas do técnico (`lib/field-theme.ts`).
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
   });
 
   useEffect(() => {

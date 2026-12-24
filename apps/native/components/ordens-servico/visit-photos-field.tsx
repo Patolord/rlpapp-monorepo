@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { PhotoPicker } from "@/components/engenharia/photo-picker";
 import { replacePhotos, visitPhotoUri, type VisitPhoto } from "@/lib/service-visits";
-import { colors, type } from "@/lib/theme";
+import { colors, type } from "@/lib/field-theme";
 
 /** Fotos da visita, copiadas para o aparelho na hora em que são tiradas. */
 export function VisitPhotosField({

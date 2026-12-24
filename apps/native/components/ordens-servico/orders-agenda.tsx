@@ -1,20 +1,32 @@
 import { useAuth } from "@clerk/expo";
-import { formatServiceOrderNumber, SERVICE_ORDER_OUTCOME_LABELS, SERVICE_ORDER_TYPE_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
+import { SERVICE_ORDER_OUTCOME_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
 import { useRouter, type Href } from "expo-router";
-import { CalendarCheck, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BigAction, BigRow, StatusPill } from "@/components/campo/field-ui";
+import { BigRow, GroupTitle, StatusPill, type RowState } from "@/components/campo/field-ui";
 import { OfflineBanner } from "@/components/campo/offline-banner";
-import { EmptyState, LoadingState, SectionTitle } from "@/components/ui";
-import { dayLabel, groupAgenda, hourLabel, OUTCOME_TONE } from "@/lib/service-order-agenda";
-import type { OpenServiceOrder, ServiceVisit } from "@/lib/service-visits";
-import { colors, space, type } from "@/lib/theme";
+import { EmptyState, IconButton, LoadingState } from "@/components/ui";
+import { colors, fieldContent, space, type, type Tone } from "@/lib/field-theme";
+import { CalendarCheckIcon, PlusIcon } from "@/lib/icons";
+import { groupAgenda, groupByDay, hourLabel, OUTCOME_TONE, whenLabel } from "@/lib/service-order-agenda";
+import type { OpenServiceOrder } from "@/lib/service-visits";
 import { cacheTimeLabel } from "@/lib/use-cached-query";
 import { useFieldAgenda } from "@/lib/use-field-orders";
 import { useServiceVisits } from "@/lib/use-service-visits";
+
+/** Botão do topo da agenda: visita que não estava marcada. */
+export function NewOrderButton() {
+  const router = useRouter();
+  return (
+    <IconButton
+      label="Abrir OS no local"
+      icon={<PlusIcon size={26} color={colors.text} weight="bold" />}
+      onPress={() => router.push("/os/nova" as Href)}
+    />
+  );
+}
 
 /** Agenda do técnico: o que está em atendimento, o que está marcado e o que ele concluiu há pouco. */
 export function OrdersAgenda() {
@@ -35,17 +47,16 @@ export function OrdersAgenda() {
     active.length + groups.started.length + groups.late.length + groups.today.length + groups.upcoming.length === 0;
 
   const openOrder = (order: { _id: string }) => router.push(`/os/${order._id}` as Href);
-  const orderRow = (order: OpenServiceOrder) => (
-    <BigRow
-      key={order._id}
-      title={order.customerName}
-      subtitle={`${dayLabel(order.date)} · ${SERVICE_ORDER_TYPE_LABELS[order.type]}`}
-      onPress={() => openOrder(order)}
-    />
+  const openVisit = (visit: { clientId: string }) => router.push(`/os/visita/${visit.clientId}` as Href);
+  const orderRow = (order: OpenServiceOrder, when: string, state: RowState = "plain") => (
+    <BigRow key={order._id} state={state} when={when} title={order.customerName} onPress={() => openOrder(order)} />
   );
 
   return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}>
+    <ScrollView
+      contentContainerStyle={[fieldContent, { paddingBottom: insets.bottom + space.xxl }]}
+      showsVerticalScrollIndicator={false}
+    >
       <OfflineBanner
         detail={
           fromCache && cachedAt
@@ -55,36 +66,41 @@ export function OrdersAgenda() {
       />
 
       {active.length > 0 ? (
-        <Group title="Em atendimento">
+        <Group title="Em atendimento" tone="info">
           {active.map((visit) => (
             <BigRow
               key={visit.clientId}
-              highlight
+              state="active"
+              when={hourLabel(visit.checkIn.at)}
               title={visit.customerName}
-              subtitle={visitSubtitle(visit)}
-              onPress={() => router.push(`/os/visita/${visit.clientId}` as Href)}
+              onPress={() => openVisit(visit)}
             />
           ))}
         </Group>
       ) : null}
 
-      <BigAction
-        label="Abrir OS no local"
-        hint="Visita que não estava marcada"
-        size="md"
-        variant={active.length > 0 ? "secondary" : "primary"}
-        icon={<Plus size={24} color={active.length > 0 ? colors.text : colors.onPrimary} />}
-        onPress={() => router.push("/os/nova" as Href)}
-      />
-
-      {groups.started.length > 0 ? <Group title="Iniciadas em outro aparelho">{groups.started.map(orderRow)}</Group> : null}
-      {groups.late.length > 0 ? <Group title="Atrasadas">{groups.late.map(orderRow)}</Group> : null}
-      {groups.today.length > 0 ? <Group title="Hoje">{groups.today.map(orderRow)}</Group> : null}
-      {groups.upcoming.length > 0 ? <Group title="Próximas">{groups.upcoming.map(orderRow)}</Group> : null}
+      {groups.started.length > 0 ? (
+        <Group title="Iniciadas em outro aparelho" tone="info">
+          {groups.started.map((order) => orderRow(order, whenLabel(order.date, now)))}
+        </Group>
+      ) : null}
+      {groups.late.length > 0 ? (
+        <Group title="Atrasadas" tone="danger">
+          {groups.late.map((order) => orderRow(order, whenLabel(order.date, now), "late"))}
+        </Group>
+      ) : null}
+      {groups.today.length > 0 ? (
+        <Group title="Hoje">{groups.today.map((order) => orderRow(order, hourLabel(order.date)))}</Group>
+      ) : null}
+      {groupByDay(groups.upcoming, now).map(({ label, orders }) => (
+        <Group key={label} title={label}>
+          {orders.map((order) => orderRow(order, hourLabel(order.date)))}
+        </Group>
+      ))}
 
       {nothingOpen ? (
         <EmptyState
-          icon={<CalendarCheck size={26} color={colors.primary} />}
+          icon={<CalendarCheckIcon size={26} color={colors.primary} weight="fill" />}
           title={agenda ? "Nenhuma visita marcada" : "Agenda ainda não carregada"}
           description={
             agenda
@@ -95,34 +111,39 @@ export function OrdersAgenda() {
       ) : null}
 
       {waiting.length > 0 ? (
-        <Group title="Esperando o envio">
+        <Group title="Esperando o envio" tone="warning">
           {waiting.map((visit) => (
             <BigRow
               key={visit.clientId}
+              when={whenLabel(visit.checkIn.at, now)}
               title={visit.customerName}
-              subtitle={visit.error ?? visitSubtitle(visit)}
+              subtitle={visit.error}
               trailing={<StatusPill label={visit.error ? "Com erro" : "Na fila"} tone={visit.error ? "danger" : "warning"} />}
-              onPress={() => router.push(`/os/visita/${visit.clientId}` as Href)}
+              onPress={() => openVisit(visit)}
             />
           ))}
         </Group>
       ) : null}
 
       {recent.length > 0 ? (
-        <Group title="Concluídas">
-          {recent.map((order) => (
-            <BigRow
-              key={order._id}
-              title={order.customerName}
-              subtitle={`${formatServiceOrderNumber(order.number)} · ${dayLabel(order.date)}`}
-              trailing={
-                order.outcome ? (
-                  <StatusPill label={SERVICE_ORDER_OUTCOME_LABELS[order.outcome]} tone={OUTCOME_TONE[order.outcome]} />
-                ) : undefined
-              }
-              onPress={() => openOrder(order)}
-            />
-          ))}
+        <Group title="Concluídas" tone="success">
+          {recent.map((order) => {
+            const pending = order.outcome !== null && order.outcome !== "done" ? order.outcome : null;
+            return (
+              <BigRow
+                key={order._id}
+                state={pending ? "plain" : "done"}
+                when={whenLabel(order.date, now)}
+                title={order.customerName}
+                trailing={
+                  pending ? (
+                    <StatusPill label={SERVICE_ORDER_OUTCOME_LABELS[pending]} tone={OUTCOME_TONE[pending]} />
+                  ) : undefined
+                }
+                onPress={() => openOrder(order)}
+              />
+            );
+          })}
         </Group>
       ) : null}
       {fromCache && cachedAt ? <Text style={styles.stamp}>Agenda de {cacheTimeLabel(cachedAt)}</Text> : null}
@@ -130,22 +151,16 @@ export function OrdersAgenda() {
   );
 }
 
-function visitSubtitle(visit: ServiceVisit): string {
-  return `${SERVICE_ORDER_TYPE_LABELS[visit.type]} · chegada ${hourLabel(visit.checkIn.at)}`;
-}
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Group({ title, tone, children }: { title: string; tone?: Tone; children: React.ReactNode }) {
   return (
     <View style={styles.group}>
-      <SectionTitle title={title} style={styles.groupTitle} />
+      <GroupTitle title={title} tone={tone} />
       {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.screen, gap: space.lg },
   group: { gap: space.sm },
-  groupTitle: { paddingHorizontal: 2, paddingTop: 0, paddingBottom: 0 },
   stamp: { ...type.caption, color: colors.textSecondaryOnBg, textAlign: "center" },
 });

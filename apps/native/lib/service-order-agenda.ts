@@ -17,6 +17,8 @@ export const OUTCOME_TONE: Record<ServiceOrderOutcome, Tone> = {
   return_needed: "warning",
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function dayStart(at: number): number {
   return new Date(at).setHours(0, 0, 0, 0);
 }
@@ -102,4 +104,32 @@ export function dateTimeLabel(at: number): string {
 
 export function hourLabel(at: number): string {
   return new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+const capitalize = (label: string) => label.charAt(0).toUpperCase() + label.slice(1);
+
+/** Dia curto, sem o ponto da abreviação: "Seg". */
+function weekdayLabel(at: number): string {
+  return capitalize(new Date(at).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""));
+}
+
+/** O que a linha da agenda diz antes do cliente: a hora, se for hoje; o dia da semana; ou a data. */
+export function whenLabel(at: number, now: number): string {
+  const days = Math.round(Math.abs(dayStart(at) - dayStart(now)) / DAY_MS);
+  if (days === 0) return hourLabel(at);
+  return days < 7 ? weekdayLabel(at) : new Date(at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
+/** As próximas visitas separadas por dia: "Amanhã", "Sex., 25/12". Recebe a lista já em ordem. */
+export function groupByDay<Order extends { date: number }>(
+  orders: readonly Order[],
+  now: number
+): { label: string; orders: Order[] }[] {
+  const days = new Map<number, Order[]>();
+  for (const order of orders) {
+    const day = dayStart(order.date);
+    days.set(day, [...(days.get(day) ?? []), order]);
+  }
+  const tomorrow = new Date(dayStart(now)).setDate(new Date(now).getDate() + 1);
+  return [...days].map(([day, list]) => ({ label: day === tomorrow ? "Amanhã" : capitalize(dayLabel(day)), orders: list }));
 }

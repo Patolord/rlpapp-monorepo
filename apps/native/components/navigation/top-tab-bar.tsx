@@ -9,12 +9,13 @@ import { colors, space } from "@/lib/theme";
 // azul, roláveis na horizontal, com número opcional (tabBarBadge).
 // Rotas com href: null não aparecem.
 // ---------------------------------------------------------------------------
-type HiddenAware = { href?: unknown; tabBarItemStyle?: unknown };
+export type HiddenAware = { href?: unknown; tabBarItemStyle?: unknown };
 
 /** Props que o Tabs do expo-router passa para um tabBar próprio. */
 export type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>>[0];
 
-function isHidden(options: HiddenAware): boolean {
+/** `href: null` no expo-router: a rota existe, mas sem aba. */
+export function isHidden(options: HiddenAware): boolean {
   if (options.href === null) return true;
   const style = StyleSheet.flatten(options.tabBarItemStyle as never) as { display?: string } | undefined;
   return style?.display === "none";

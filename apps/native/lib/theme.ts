@@ -102,6 +102,9 @@ export const control = {
   icon: 44,
   /** Altura mínima de linha de lista. */
   row: 56,
+  /** Contorno do cartão e do botão só de ícone. */
+  outline: 1,
+  chip: 36,
 } as const;
 
 /** Famílias do pacote `@expo-google-fonts/inter` (um arquivo por peso). */
@@ -159,3 +162,30 @@ export const tone: Record<Tone, { bg: string; fg: string; dot: string }> = {
   warning: { bg: colors.warningSoft, fg: colors.warning, dot: status.warning },
   danger: { bg: colors.dangerSoft, fg: colors.danger, dot: status.danger },
 };
+
+/** Peso do texto que não sai de `type`. No campo o peso vem no arquivo da fonte. */
+export const face = {
+  input: { fontSize: 16 },
+  fieldLabel: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
+  medium: { fontWeight: "500" },
+  strong: { fontWeight: "600" },
+  badge: { fontWeight: "700" },
+  chip: { fontSize: 14, fontWeight: "500" },
+  button: { fontFamily: fonts.medium, fontSize: 16, letterSpacing: -0.1 },
+  buttonSm: { fontFamily: fonts.medium, fontSize: 14, letterSpacing: -0.1 },
+} as const satisfies Record<string, TextStyle>;
+
+type Tokens<T, V> = Readonly<Record<keyof T, V>>;
+
+/** O que muda entre o visual do escritório e o do técnico (`lib/look.tsx`). */
+export type Theme = {
+  colors: Tokens<typeof colors, string>;
+  radius: Tokens<typeof radius, number>;
+  control: Tokens<typeof control, number>;
+  type: Tokens<typeof type, TextStyle>;
+  face: Tokens<typeof face, TextStyle>;
+  shadow: Tokens<typeof shadow, ViewStyle>;
+  tone: Record<Tone, { bg: string; fg: string; dot: string }>;
+};
+
+export const officeTheme: Theme = { colors, radius, control, type, face, shadow, tone };

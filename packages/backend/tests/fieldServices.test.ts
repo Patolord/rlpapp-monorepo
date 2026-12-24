@@ -317,6 +317,20 @@ describe("serviços de campo: etapas", () => {
 });
 
 describe("serviços de campo: equipe", () => {
+  test("traz o telefone de quem tem, para ligar da obra", async () => {
+    const t = setup();
+    const { asHelper, lead, projectId } = await seed(t);
+    const engineer = await userIdByClerk(t, "svc-eng");
+    await t.run(async (ctx) => {
+      await ctx.db.patch(lead, { phone: "11 90000-0001" });
+      await ctx.db.patch(engineer, { phone: "11 90000-0002" });
+      await ctx.db.patch(projectId, { responsibleId: engineer });
+    });
+    const team = await asHelper.query(api.fieldServices.listTeam, { projectId });
+    expect(team.members.map((m) => m.phone)).toEqual(["11 90000-0001", null]);
+    expect(team).toMatchObject({ responsibleName: "Eng", responsiblePhone: "11 90000-0002" });
+  });
+
   test("lista a equipe da obra com o líder primeiro", async () => {
     const t = setup();
     const { asHelper, asOutsider, projectId } = await seed(t);
@@ -325,7 +339,7 @@ describe("serviços de campo: equipe", () => {
       ["Líder", true, false],
       ["Ajudante", false, true],
     ]);
-    expect(team.responsibleName).toBeNull();
+    expect(team).toMatchObject({ responsibleName: null, responsiblePhone: null });
     await expect(asOutsider.query(api.fieldServices.listTeam, { projectId })).rejects.toThrow(
       /Acesso negado/
     );

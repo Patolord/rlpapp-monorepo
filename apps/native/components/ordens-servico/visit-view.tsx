@@ -1,15 +1,15 @@
 import { useAuth } from "@clerk/expo";
-import { useRouter, type Href } from "expo-router";
-import { CheckCircle2, CloudUpload } from "lucide-react-native";
+import { Stack, useRouter, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { VisitForm } from "@/components/ordens-servico/visit-form";
 import { AppButton, Banner, EmptyState, LoadingState } from "@/components/ui";
+import { CheckCircleIcon, CloudArrowUpIcon } from "@/lib/icons";
 import { isVisitSending } from "@/lib/service-visit-sync";
+import { colors, fieldContent } from "@/lib/field-theme";
 import { defaultFormFor } from "@/lib/service-visit-form";
 import { reopenVisit, requestVisitSync, updateVisit } from "@/lib/service-visits";
-import { colors, space, tone } from "@/lib/theme";
 import { useFieldCatalog } from "@/lib/use-field-orders";
 import { useOnline } from "@/lib/use-online";
 import { useServiceVisit } from "@/lib/use-service-visits";
@@ -36,7 +36,7 @@ export function VisitView({ clientId }: { clientId: string }) {
       <View style={styles.content}>
         <EmptyState
           tone="success"
-          icon={<CheckCircle2 size={26} color={colors.success} />}
+          icon={<CheckCircleIcon size={28} color={colors.success} weight="fill" />}
           title="Visita enviada"
           description="O escritório já recebeu esta visita. Ela aparece em Concluídas."
           actionLabel="Voltar"
@@ -54,9 +54,11 @@ export function VisitView({ clientId }: { clientId: string }) {
 
   return (
     <View style={styles.content}>
+      {/* O preenchimento troca o topo no check-out; aqui ele volta ao normal. */}
+      <Stack.Screen options={{ title: visit.customerName, headerLeft: undefined, gestureEnabled: true }} />
       <Banner
         tone={visit.error ? "danger" : online ? "info" : "warning"}
-        icon={<CloudUpload size={18} color={visit.error ? tone.danger.fg : online ? tone.info.fg : tone.warning.fg} />}
+        icon={<CloudArrowUpIcon size={26} color={visit.error ? colors.danger : online ? colors.primary : colors.warning} weight="fill" />}
         title={visit.error ? "A visita não foi aceita" : online ? "Enviando a visita" : "Visita salva no aparelho"}
         detail={visit.error ?? (online ? "Leva alguns instantes, conforme o número de fotos." : "Envia sozinha quando o sinal voltar.")}
       />
@@ -68,5 +70,5 @@ export function VisitView({ clientId }: { clientId: string }) {
 }
 
 const styles = StyleSheet.create({
-  content: { flex: 1, padding: space.screen, gap: space.lg },
+  content: { flex: 1, ...fieldContent },
 });

@@ -1,13 +1,13 @@
-import { PenLine } from "lucide-react-native";
 import { useState } from "react";
-import { Modal, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
-import { AppButton, Field, Surface } from "@/components/ui";
+import { AppButton, Field } from "@/components/ui";
 import type { VisitSignature } from "@/lib/service-visits";
-import { colors, radius, space, type } from "@/lib/theme";
+import { colors, radius, space, type } from "@/lib/field-theme";
+import { CheckCircleIcon, PencilLineIcon } from "@/lib/icons";
 
 /** O servidor aceita até 40 mil caracteres; uma assinatura comum usa uns 3 mil. */
 const MAX_PATH = 39_000;
@@ -35,21 +35,29 @@ export function SignatureField({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <View style={styles.wrap}>
-      <Text style={styles.label}>{label}</Text>
-      {signature ? (
-        <Surface style={styles.preview}>
-          <SignatureImage signature={signature} />
-          {signature.name ? <Text style={styles.name}>{signature.name}</Text> : null}
-        </Surface>
-      ) : null}
-      <AppButton
-        label={signature ? "Assinar de novo" : "Assinar"}
-        variant="secondary"
-        block
-        icon={<PenLine size={18} color={colors.text} />}
+    <>
+      <Pressable
         onPress={() => setOpen(true)}
-      />
+        accessibilityRole="button"
+        accessibilityLabel={signature ? `${label}, assinada. Assinar de novo` : `${label}. Assinar`}
+        style={({ pressed }) => [styles.box, signature && styles.boxDone, pressed && { backgroundColor: colors.surfacePressed }]}
+      >
+        <View style={styles.boxTop}>
+          <Text style={styles.label}>{label}</Text>
+          {signature ? <CheckCircleIcon size={28} color={colors.success} weight="fill" /> : null}
+        </View>
+        {signature ? (
+          <>
+            <SignatureImage signature={signature} />
+            {signature.name ? <Text style={styles.name}>{signature.name}</Text> : null}
+          </>
+        ) : (
+          <View style={styles.sign}>
+            <PencilLineIcon size={24} color={colors.primary} weight="fill" />
+            <Text style={[type.heading, { color: colors.primary }]}>Assinar</Text>
+          </View>
+        )}
+      </Pressable>
       {open ? (
         <SignaturePad
           title={label}
@@ -62,7 +70,7 @@ export function SignatureField({
           }}
         />
       ) : null}
-    </View>
+    </>
   );
 }
 
@@ -161,17 +169,20 @@ function SignaturePad({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: space.sm },
-  label: { ...type.label, color: colors.text },
-  preview: { gap: space.xs, paddingVertical: space.sm },
+  box: { gap: space.sm, minHeight: 116, padding: 18, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 3, borderColor: colors.primary },
+  // Assinada, deixa de pedir atenção.
+  boxDone: { borderColor: colors.surface },
+  boxTop: { minHeight: 28, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  label: { ...type.subtitle, flex: 1, color: colors.text },
+  sign: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   name: { ...type.bodySm, color: colors.textSecondary, textAlign: "center" },
   modal: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: space.screen, gap: space.lg },
   pad: {
     flex: 1,
     minHeight: 160,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.controlBorder,
+    borderRadius: radius.lg,
+    borderWidth: 3,
+    borderColor: colors.primary,
     backgroundColor: colors.surface,
     overflow: "hidden",
   },

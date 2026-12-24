@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, CloudUpload, RotateCw, Trash2, Wrench } from "lucide-react-native";
 import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { StatusBadge } from "@/components/engenharia/status-badge";
@@ -13,7 +13,8 @@ import { removePendingRecord, requestOfflineSync, type PendingRecord } from "@/l
 import { removePendingPunch, requestPunchSync, type PendingPunch } from "@/lib/punch-queue";
 import { isVisitSending } from "@/lib/service-visit-sync";
 import { removeVisit, requestVisitSync, visitPhotos, type ServiceVisit } from "@/lib/service-visits";
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 import { useOnline } from "@/lib/use-online";
 import { usePendingPunches, usePendingRecords } from "@/lib/use-pending-records";
 import { useServiceVisits } from "@/lib/use-service-visits";
@@ -35,6 +36,8 @@ function when(ts: number): string {
 
 /** Pendentes (ficha C11): o que foi salvo no aparelho e ainda não subiu. */
 export function PendingRecordsView() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
@@ -157,6 +160,8 @@ function recordTitle(record: PendingRecord): string {
 }
 
 function CardActions({ error, online, onRetry, onDiscard }: { error?: string; online: boolean; onRetry: () => void; onDiscard: () => void }) {
+  const { colors, type, face } = useTheme();
+  const styles = useStyles();
   return (
     <>
       {error ? (
@@ -169,12 +174,12 @@ function CardActions({ error, online, onRetry, onDiscard }: { error?: string; on
         {error ? (
           <Pressable accessibilityRole="button" disabled={!online} onPress={onRetry} style={styles.action} hitSlop={6}>
             <RotateCw size={16} color={online ? colors.primary : colors.controlDisabledText} />
-            <Text style={[type.label, { color: online ? colors.primary : colors.controlDisabledText, fontWeight: "600" }]}>Tentar de novo</Text>
+            <Text style={[type.label, { color: online ? colors.primary : colors.controlDisabledText, ...face.strong }]}>Tentar de novo</Text>
           </Pressable>
         ) : null}
         <Pressable accessibilityRole="button" onPress={onDiscard} style={styles.action} hitSlop={6}>
           <Trash2 size={16} color={colors.destructive} />
-          <Text style={[type.label, { color: colors.destructive, fontWeight: "600" }]}>Descartar</Text>
+          <Text style={[type.label, { color: colors.destructive, ...face.strong }]}>Descartar</Text>
         </Pressable>
       </View>
     </>
@@ -182,6 +187,8 @@ function CardActions({ error, online, onRetry, onDiscard }: { error?: string; on
 }
 
 function RecordCard({ record, online, onRetry, onDiscard }: { record: PendingRecord; online: boolean; onRetry: () => void; onDiscard: () => void }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const projectName = record.kind === "equipment" ? record.projectName : undefined;
   const meta = [
     `Etiqueta ${record.qrToken}`,
@@ -219,6 +226,8 @@ function VisitCard({
   onRetry: () => void;
   onDiscard: () => void;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const photos = visitPhotos(visit).length;
   const meta = [
     SERVICE_ORDER_TYPE_LABELS[visit.type],
@@ -243,6 +252,8 @@ function VisitCard({
 }
 
 function PunchCard({ punch, online, onRetry, onDiscard }: { punch: PendingPunch; online: boolean; onRetry: () => void; onDiscard: () => void }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const meta = [when(punch.capturedAt), punch.photoUri ? "com foto" : null, punch.latitude !== undefined ? "com localização" : null].filter(Boolean);
   return (
     <Surface style={styles.card}>
@@ -258,7 +269,7 @@ function PunchCard({ punch, online, onRetry, onDiscard }: { punch: PendingPunch;
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, type }) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: space.screen, gap: space.lg },
   group: { gap: space.sm },
@@ -270,4 +281,4 @@ const styles = StyleSheet.create({
   error: { flexDirection: "row", gap: space.sm, alignItems: "flex-start", backgroundColor: colors.dangerSoft, borderRadius: radius.sm, padding: space.md },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: space.xl, paddingTop: space.xs },
   action: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 32 },
-});
+}));

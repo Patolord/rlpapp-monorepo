@@ -3,7 +3,7 @@ import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { Building2, CloudOff, QrCode, SearchX, Tag } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EquipmentForm } from "@/components/engenharia/equipment-form";
@@ -13,7 +13,8 @@ import { StatusBadge } from "@/components/engenharia/status-badge";
 import { Banner, EmptyState, LoadingState, SectionTitle, Surface } from "@/components/ui";
 import type { EquipmentStatus } from "@/lib/equipment-status";
 import { cacheEquipment, getCachedEquipment, type CachedEquipment } from "@/lib/offline-queue";
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 import { useOnline } from "@/lib/use-online";
 
 export interface FieldProjectRef {
@@ -36,6 +37,7 @@ interface EquipmentTokenViewProps {
  * que ficou salvo no aparelho.
  */
 export function EquipmentTokenView({ token, project }: EquipmentTokenViewProps) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.screen}>
@@ -50,6 +52,8 @@ export function EquipmentTokenView({ token, project }: EquipmentTokenViewProps) 
 }
 
 function Content({ token, project }: { token: string; project: FieldProjectRef | null }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const online = useOnline();
   const data = useQuery(api.qrCodes.getByToken, { token });
   const currentUser = useQuery(api.users.getCurrentUser);
@@ -110,6 +114,8 @@ function Content({ token, project }: { token: string; project: FieldProjectRef |
 }
 
 function FreeTagHeader({ token }: { token: string }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.freeHead}>
       <View style={styles.freeIcon}>
@@ -124,6 +130,7 @@ function FreeTagHeader({ token }: { token: string }) {
 }
 
 function OtherObraNotice({ name }: { name: string }) {
+  const { colors } = useTheme();
   return (
     <Banner
       tone="info"
@@ -135,6 +142,8 @@ function OtherObraNotice({ name }: { name: string }) {
 }
 
 function OfflineContent({ token, project }: { token: string; project: FieldProjectRef | null }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const [cached, setCached] = useState<CachedEquipment | null | undefined>(undefined);
 
   useEffect(() => {
@@ -192,6 +201,8 @@ function EquipmentCard({
   projectName: string | null;
   lastService?: string | null;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   return (
     <Surface style={styles.card}>
       <View style={styles.cardHead}>
@@ -226,6 +237,8 @@ function EquipmentDetail({
   currentUserName?: string;
   otherProjectName: string | null;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const logs = useQuery(api.maintenanceLogs.listByEquipment, { equipmentId });
   const last = logs?.[0];
   const lastService = last ? new Date(last.createdAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }) : null;
@@ -251,7 +264,7 @@ function EquipmentDetail({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, type }) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: space.screen, gap: space.lg },
   stack: { gap: space.lg },
@@ -263,4 +276,4 @@ const styles = StyleSheet.create({
   meta: { gap: 2, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: space.md },
   metaText: { ...type.bodySm, color: colors.textSecondary },
   history: { gap: space.sm },
-});
+}));

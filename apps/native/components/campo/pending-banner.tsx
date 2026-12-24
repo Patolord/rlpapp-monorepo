@@ -1,19 +1,22 @@
 import { useAuth } from "@clerk/expo";
-import { ChevronRight, CloudUpload, WifiOff } from "lucide-react-native";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, Text } from "react-native";
 
-import { colors, radius, space } from "@/lib/theme";
+import { CaretRightIcon, CloudArrowUpIcon, WifiSlashIcon } from "@/lib/icons";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 import { useOnline } from "@/lib/use-online";
 import { usePendingCount } from "@/lib/use-pending-records";
 
 /** Aviso de registros feitos sem internet ainda não enviados: uma linha só. */
 export function PendingBanner({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { userId } = useAuth();
   const count = usePendingCount(userId);
   const online = useOnline();
   if (count === 0) return null;
 
-  const Icon = online ? CloudUpload : WifiOff;
+  const Icon = online ? CloudArrowUpIcon : WifiSlashIcon;
   return (
     <Pressable
       onPress={onPress}
@@ -21,14 +24,14 @@ export function PendingBanner({ onPress }: { onPress: () => void }) {
       accessibilityHint={online ? "Aguardando envio" : "Aguardando conexão"}
       style={({ pressed }) => [styles.banner, pressed && { opacity: 0.85 }]}
     >
-      <Icon size={26} color={colors.warning} strokeWidth={2.2} />
+      <Icon size={28} color={colors.warning} weight="fill" />
       <Text style={styles.text}>{count} para enviar</Text>
-      <ChevronRight size={24} color={colors.warning} strokeWidth={2.4} />
+      <CaretRightIcon size={22} color={colors.warning} weight="bold" />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, face }) => ({
   banner: {
     minHeight: 64,
     flexDirection: "row",
@@ -38,5 +41,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.warningSoft,
   },
-  text: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "700", color: colors.text },
-});
+  text: { flex: 1, fontSize: 18, lineHeight: 24, ...face.badge, color: colors.text },
+}));

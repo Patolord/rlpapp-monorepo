@@ -7,8 +7,7 @@ import {
   SERVICE_ORDER_STATUS_LABELS,
   SERVICE_ORDER_TYPE_LABELS,
 } from "@rlpapp/shared/manutencao/serviceOrders";
-import { useRouter, type Href } from "expo-router";
-import { FileQuestion, MapPin, MessageCircle, Navigation } from "lucide-react-native";
+import { Stack, useRouter, type Href } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -17,7 +16,8 @@ import { OrderResult } from "@/components/ordens-servico/order-result";
 import { AppButton, Banner, EmptyState, KeyValueList, LoadingState, StatusBadge, Surface } from "@/components/ui";
 import { mapsSearchUrl, openUrl } from "@/lib/links";
 import { dateTimeLabel, dayLabel, isSameVisit, ORDER_STATUS_TONE } from "@/lib/service-order-agenda";
-import { colors, space, type } from "@/lib/theme";
+import { colors, fieldContent, space, type } from "@/lib/field-theme";
+import { ChatCircleDotsIcon, FileTextIcon, MapPinIcon, NavigationArrowIcon } from "@/lib/icons";
 import { useCachedQuery } from "@/lib/use-cached-query";
 import { useFieldAgenda, useStartVisit } from "@/lib/use-field-orders";
 import { useServiceVisits } from "@/lib/use-service-visits";
@@ -41,7 +41,7 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
     if (detail === undefined && !cacheChecked) return <LoadingState />;
     return (
       <EmptyState
-        icon={<FileQuestion size={26} color={colors.primary} />}
+        icon={<FileTextIcon size={26} color={colors.primary} weight="fill" />}
         title={detail === null ? "Esta ordem de serviço não está mais disponível" : "Sem conexão para abrir esta OS"}
         description={detail === null ? "Ela pode ter sido passada para outra pessoa." : "Conecte à internet e tente de novo."}
         style={styles.empty}
@@ -54,6 +54,7 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}>
+      <Stack.Screen options={{ title: formatServiceOrderNumber(order.number) }} />
       <OfflineBanner />
       <Surface style={styles.head}>
         <Text style={[type.heading, { color: colors.text }]}>{order.customerName}</Text>
@@ -102,7 +103,7 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
           loadingLabel={open.clientId ? "Abrindo…" : "Marcando a localização…"}
           loading={starting}
           block
-          icon={<MapPin size={18} color={colors.onPrimary} />}
+          icon={<MapPinIcon size={22} color={colors.onPrimary} weight="fill" />}
           onPress={() => void startOrder(open)}
         />
       ) : null}
@@ -111,7 +112,7 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
           label="Como chegar"
           variant="secondary"
           block
-          icon={<Navigation size={18} color={colors.text} />}
+          icon={<NavigationArrowIcon size={22} color={colors.primary} weight="fill" />}
           onPress={() => openUrl(mapsSearchUrl(address))}
         />
       ) : null}
@@ -119,7 +120,7 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
         label="Conversa da OS"
         variant="secondary"
         block
-        icon={<MessageCircle size={18} color={colors.text} />}
+        icon={<ChatCircleDotsIcon size={22} color={colors.primary} weight="fill" />}
         onPress={() => router.push(`/os/${orderId}/conversa` as Href)}
       />
 
@@ -129,7 +130,7 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.screen, gap: space.lg },
+  content: { ...fieldContent, gap: space.lg },
   empty: { margin: space.screen },
   head: { gap: space.xs },
   meta: { ...type.bodySm, color: colors.textSecondary },

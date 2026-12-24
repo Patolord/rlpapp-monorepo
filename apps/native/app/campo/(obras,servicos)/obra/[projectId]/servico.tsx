@@ -2,11 +2,10 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import { Stack, useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { ClipboardList, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { StatusPill } from "@/components/campo/field-ui";
+import { BigAction, FootBar, StatusPill } from "@/components/campo/field-ui";
 import { useFieldObra } from "@/components/campo/obra";
 import { ObraUnavailable, OfflineState } from "@/components/campo/obra-states";
 import { OfflineBanner } from "@/components/campo/offline-banner";
@@ -23,12 +22,12 @@ import {
   LoadingState,
   SectionTitle,
   Surface,
-  screenStyles,
   useToast,
 } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { formatQty } from "@/lib/format";
-import { colors, space, type } from "@/lib/theme";
+import { colors, fieldContent, space, type } from "@/lib/field-theme";
+import { CameraIcon, ClipboardTextIcon } from "@/lib/icons";
 import { useOnline } from "@/lib/use-online";
 
 /** Um serviço (disciplina + local): situação, etapas registradas e materiais previstos. */
@@ -96,7 +95,7 @@ export default function CampoObraServicoScreen() {
       <View style={styles.centered}>
         <EmptyState
           tone="neutral"
-          icon={<ClipboardList size={30} color={colors.textSecondary} strokeWidth={1.8} />}
+          icon={<ClipboardTextIcon size={30} color={colors.textSecondary} weight="fill" />}
           title="Serviço não encontrado"
           description="A disciplina foi removida desta obra pela engenharia."
           actionLabel="Voltar"
@@ -111,7 +110,7 @@ export default function CampoObraServicoScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: service.location ?? service.disciplineName }} />
-      <ScrollView contentContainerStyle={[screenStyles.content, styles.content]} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={fieldContent} showsVerticalScrollIndicator={false}>
         <OfflineBanner detail="As etapas podem estar desatualizadas." />
 
         <View style={styles.header}>
@@ -126,19 +125,10 @@ export default function CampoObraServicoScreen() {
           <Banner tone="warning" title="Aguardando para continuar" detail={service.pendingNote ?? undefined} />
         ) : null}
 
-        {service.fieldTeam ? (
-          <AppButton
-            label="Registrar etapa"
-            size="lg"
-            icon={<Plus size={22} color={colors.onPrimary} strokeWidth={2.2} />}
-            onPress={() => setSheetOpen(true)}
-          />
-        ) : null}
-
         <SectionTitle title="Etapas" style={styles.section} />
         {service.stages.length === 0 ? (
           <EmptyState
-            icon={<ClipboardList size={30} color={colors.primary} strokeWidth={1.8} />}
+            icon={<ClipboardTextIcon size={30} color={colors.primary} weight="fill" />}
             title="Nenhuma etapa registrada"
           />
         ) : (
@@ -199,6 +189,11 @@ export default function CampoObraServicoScreen() {
       </ScrollView>
 
       {service.fieldTeam ? (
+        <FootBar>
+          <BigAction label="Registrar etapa" icon={CameraIcon} onPress={() => setSheetOpen(true)} />
+        </FootBar>
+      ) : null}
+      {service.fieldTeam ? (
         <RegisterStageSheet
           open={sheetOpen}
           onClose={() => setSheetOpen(false)}
@@ -224,7 +219,6 @@ export default function CampoObraServicoScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingTop: space.lg },
   centered: { flex: 1, justifyContent: "center", paddingHorizontal: space.screen },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
   discipline: { flex: 1, minWidth: 0, color: colors.textSecondaryOnBg },

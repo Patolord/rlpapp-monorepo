@@ -1,17 +1,17 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { FileText, ShieldAlert } from "lucide-react-native";
 import { useEffect, useMemo } from "react";
 import { FlatList, Text, View } from "react-native";
 
 import { DocumentCard, type FieldDocument } from "@/components/campo/document-card";
-import { obraTitle, useFieldObra } from "@/components/campo/obra";
+import { useFieldObra } from "@/components/campo/obra";
 import { OfflineBanner } from "@/components/campo/offline-banner";
-import { EmptyState, LoadingState, screenStyles } from "@/components/ui";
+import { EmptyState, LoadingState } from "@/components/ui";
 import { forgetProject, pruneOfflineDocuments, useOfflineDocuments } from "@/lib/field-documents";
 import { plural } from "@/lib/format";
-import { colors, space, type } from "@/lib/theme";
+import { colors, fieldContent, space, type } from "@/lib/field-theme";
+import { FileTextIcon, WarningIcon } from "@/lib/icons";
 import { useCachedQuery } from "@/lib/use-cached-query";
 import { useOnline } from "@/lib/use-online";
 
@@ -70,7 +70,7 @@ export default function CampoObraDocumentosScreen() {
       <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: space.screen }}>
         <EmptyState
           tone="neutral"
-          icon={<ShieldAlert size={30} color={colors.textSecondary} strokeWidth={1.8} />}
+          icon={<WarningIcon size={30} color={colors.textSecondary} weight="fill" />}
           title="Obra não encontrada"
           description="Esta obra não existe mais ou foi arquivada."
           actionLabel="Voltar para minhas obras"
@@ -85,8 +85,8 @@ export default function CampoObraDocumentosScreen() {
       <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: space.screen }}>
         <EmptyState
           tone="warning"
-          icon={<ShieldAlert size={30} color={colors.warning} strokeWidth={1.8} />}
-          title="Sem acesso aos documentos"
+          icon={<WarningIcon size={30} color={colors.warning} weight="fill" />}
+          title="Sem acesso aos projetos"
           description="Os PDFs desta obra só ficam disponíveis para técnicos atribuídos a ela. Peça à engenharia para liberar."
         />
       </View>
@@ -112,26 +112,21 @@ export default function CampoObraDocumentosScreen() {
       : undefined);
 
   if (list === undefined) {
-    return <LoadingState message="Carregando documentos..." />;
+    return <LoadingState message="Carregando projetos..." />;
   }
 
   return (
     <FlatList
       data={list}
       keyExtractor={(item) => item._id}
-      contentContainerStyle={[screenStyles.content, { paddingTop: space.lg }]}
+      contentContainerStyle={fieldContent}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
           <OfflineBanner detail="Só os PDFs salvos neste aparelho podem ser abertos." />
-          {obra ? (
-            <Text style={[type.bodySm, { color: colors.textSecondary }]} numberOfLines={2}>
-              {obraTitle(obra)}
-            </Text>
-          ) : null}
           {list.length > 0 ? (
             <Text style={[type.caption, { color: colors.textMuted }]}>
-              {plural(list.length, "documento")}
+              {plural(list.length, "arquivo")}
               {savedCount > 0 ? ` · ${savedCount} salvo${savedCount === 1 ? "" : "s"} neste aparelho` : ""}
               {fromCache || offlineOnly ? " · lista salva neste aparelho" : ""}
             </Text>
@@ -140,12 +135,12 @@ export default function CampoObraDocumentosScreen() {
       }
       ListEmptyComponent={
         <EmptyState
-          icon={<FileText size={30} color={colors.primary} strokeWidth={1.8} />}
-          title={offlineOnly ? "Nada salvo neste aparelho" : "Nenhum documento"}
+          icon={<FileTextIcon size={30} color={colors.primary} weight="fill" />}
+          title={offlineOnly ? "Nada salvo neste aparelho" : "Nenhum projeto"}
           description={
             offlineOnly
-              ? "Sem conexão e nenhum documento desta obra foi salvo offline."
-              : "Nenhum documento liberado para você nesta obra."
+              ? "Sem conexão e nenhum projeto desta obra foi salvo offline."
+              : "Nenhum projeto liberado para você nesta obra."
           }
         />
       }

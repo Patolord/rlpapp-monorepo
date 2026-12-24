@@ -3,7 +3,6 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useMutation } from "convex/react";
-import { SendHorizontal } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -13,7 +12,8 @@ import { OfflineBanner } from "@/components/campo/offline-banner";
 import { EmptyState, IconButton, LoadingState, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { dateTimeLabel } from "@/lib/service-order-agenda";
-import { colors, radius, space, type } from "@/lib/theme";
+import { colors, radius, space, type } from "@/lib/field-theme";
+import { PaperPlaneRightIcon } from "@/lib/icons";
 import { useCachedQuery } from "@/lib/use-cached-query";
 import { useOnline } from "@/lib/use-online";
 
@@ -93,7 +93,7 @@ export function OrderChat({ orderId }: { orderId: Id<"serviceOrders"> }) {
           size={48}
           disabled={!canSend}
           onPress={() => void handleSend()}
-          icon={<SendHorizontal size={20} color={colors.onPrimary} />}
+          icon={<PaperPlaneRightIcon size={20} color={colors.onPrimary} weight="fill" />}
         />
       </View>
     </KeyboardAvoidingView>

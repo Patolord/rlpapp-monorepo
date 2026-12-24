@@ -8,7 +8,7 @@ import { useMutation, useQuery } from "convex/react";
 import Constants from "expo-constants";
 import { MapPin } from "lucide-react-native";
 import { useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 
 import { LocationNoticeSheet } from "@/components/ponto/location-notice-sheet";
 import { LocationSharingBoundary } from "@/components/ponto/location-sharing-boundary";
@@ -21,7 +21,8 @@ import {
   type LocalOffReason,
   type LocationSharingOffReason,
 } from "@/lib/location-sharing";
-import { colors, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 import { useLocationSharingState } from "@/lib/use-location-sharing";
 import { useOnline } from "@/lib/use-online";
 
@@ -72,6 +73,8 @@ export function LocationSharingCard({ inService }: { inService: boolean }) {
 }
 
 function Card({ inService }: { inService: boolean }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const toast = useToast();
   const online = useOnline();
   const state = useLocationSharingState();
@@ -182,7 +185,7 @@ function Card({ inService }: { inService: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   card: { gap: space.md },
   header: { flexDirection: "row", alignItems: "center", gap: space.sm },
   icon: {
@@ -193,4 +196,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

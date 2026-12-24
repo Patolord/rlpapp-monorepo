@@ -2,14 +2,14 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { usePaginatedQuery } from "convex/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { QrCode, Search } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, TextInput, View } from "react-native";
 
 import { EmptyState, LoadingState } from "@/components/ui";
 import { BigRow, StatusPill } from "@/components/campo/field-ui";
 import { EQUIPMENT_STATUS_LABELS, EQUIPMENT_STATUS_TONE as STATUS_TONE } from "@/lib/equipment-status";
-import { colors, radius, space } from "@/lib/theme";
+import { colors, fieldContent, fonts, radius, space } from "@/lib/field-theme";
+import { MagnifyingGlassIcon, QrCodeIcon } from "@/lib/icons";
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -41,7 +41,7 @@ export default function ObraEtiquetasScreen() {
     <View style={styles.screen}>
       <View style={styles.searchWrap}>
         <View style={styles.search}>
-          <Search size={24} color={colors.icon} strokeWidth={2.2} />
+          <MagnifyingGlassIcon size={24} color={colors.icon} weight="bold" />
           <TextInput
             style={styles.searchInput}
             placeholder="Buscar"
@@ -89,7 +89,7 @@ export default function ObraEtiquetasScreen() {
           )}
           ListEmptyComponent={
             <EmptyState
-              icon={<QrCode size={28} color={colors.primary} />}
+              icon={<QrCodeIcon size={28} color={colors.primary} weight="fill" />}
               title={debouncedSearch ? "Nada com essa busca" : "Nenhuma etiqueta nesta obra"}
               description={debouncedSearch ? "Confira o código ou o nome e tente de novo." : "Quando a engenharia enviar etiquetas para a obra, elas aparecem aqui."}
             />
@@ -105,7 +105,7 @@ export default function ObraEtiquetasScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  searchWrap: { paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.sm },
+  searchWrap: { paddingHorizontal: space.screen, paddingBottom: space.md },
   search: {
     height: 60,
     flexDirection: "row",
@@ -113,10 +113,8 @@ const styles = StyleSheet.create({
     gap: space.md,
     paddingHorizontal: space.lg,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  searchInput: { flex: 1, fontSize: 18, fontWeight: "500", color: colors.text },
-  list: { padding: space.lg, paddingTop: space.sm, paddingBottom: 48, gap: space.md },
+  searchInput: { flex: 1, fontSize: 18, fontFamily: fonts.bold, color: colors.text },
+  list: fieldContent,
 });

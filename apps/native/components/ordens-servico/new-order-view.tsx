@@ -4,7 +4,6 @@ import {
   type ServiceOrderType,
 } from "@rlpapp/shared/manutencao/serviceOrders";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { MapPin } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -12,7 +11,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { AppButton, ChoiceGroup, Field, PickerField, useToast } from "@/components/ui";
-import { colors, space, type } from "@/lib/theme";
+import { colors, fieldContent, space, type } from "@/lib/field-theme";
+import { MapPinIcon } from "@/lib/icons";
 import { useFieldCatalog, useStartVisit } from "@/lib/use-field-orders";
 
 /** OS aberta pelo técnico no cliente: tipo, cliente e check-in. */
@@ -87,7 +87,7 @@ export function NewOrderView() {
         loadingLabel="Marcando a localização…"
         block
         loading={starting}
-        icon={<MapPin size={18} color={colors.onPrimary} />}
+        icon={<MapPinIcon size={22} color={colors.onPrimary} weight="fill" />}
         onPress={handleStart}
       />
       <Text style={styles.note}>O check-in guarda a hora e o local de chegada.</Text>
@@ -96,6 +96,6 @@ export function NewOrderView() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.screen, gap: space.xl },
+  content: { ...fieldContent, gap: space.xl },
   note: { ...type.bodySm, color: colors.textSecondaryOnBg, textAlign: "center" },
 });

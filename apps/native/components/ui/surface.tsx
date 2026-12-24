@@ -9,7 +9,8 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { colors, control, radius, shadow, space, tone as toneColors, type, type Tone } from "@/lib/theme";
+import { themedStyles, useLook, useTheme } from "@/lib/look";
+import { space, type Tone } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
 // Surface: o cartão do design system (branco, borda, raio 12, shadow-xs).
@@ -28,6 +29,8 @@ export function Surface({
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   if (onPress) {
     return (
       <Pressable
@@ -75,6 +78,8 @@ export function ListRow({
   chevron?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type, tone: toneColors } = useTheme();
+  const styles = useStyles();
   const t = toneColors[iconTone];
   return (
     <Surface onPress={onPress} style={[styles.row, style]} padded={false}>
@@ -127,6 +132,8 @@ export function StatTile({
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type, tone: toneColors } = useTheme();
+  const styles = useStyles();
   const tc = toneColors[t];
   return (
     <Surface onPress={onPress} style={[styles.stat, style]}>
@@ -166,11 +173,15 @@ export function Pill({
   dot?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type, tone: toneColors } = useTheme();
+  const styles = useStyles();
   const tc = toneColors[t];
+  // No campo a pílula é cheia, na cor do status: o contorno fino some no sol.
+  const field = useLook() === "field";
   return (
-    <View style={[styles.pill, style]} accessibilityLabel={label}>
-      {icon ? icon : dot ? <View style={[styles.pillDot, { backgroundColor: tc.dot }]} /> : null}
-      <Text style={[type.caption, { color: colors.text }]} numberOfLines={1}>
+    <View style={[styles.pill, field && [styles.pillField, { backgroundColor: tc.bg }], style]} accessibilityLabel={label}>
+      {icon ? icon : dot && !field ? <View style={[styles.pillDot, { backgroundColor: tc.dot }]} /> : null}
+      <Text style={[type.caption, { color: field ? tc.fg : colors.text }]} numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -184,14 +195,15 @@ export const StatusBadge = Pill;
 // Divider: hairline between stacked rows inside one Surface.
 // ---------------------------------------------------------------------------
 export function Divider({ inset = 0 }: { inset?: number }) {
+  const styles = useStyles();
   return <View style={[styles.divider, { marginLeft: inset }]} />;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, control, face, shadow }) => ({
   surface: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: control.outline,
     borderColor: colors.border,
     ...shadow.xs,
   },
@@ -244,7 +256,7 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 24,
     lineHeight: 28,
-    fontWeight: "600",
+    ...face.strong,
     letterSpacing: -0.3,
   },
   pill: {
@@ -260,6 +272,11 @@ const styles = StyleSheet.create({
     paddingRight: 10,
     paddingVertical: 3,
   },
+  pillField: {
+    borderWidth: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
   pillDot: {
     width: 6,
     height: 6,
@@ -269,4 +286,4 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.divider,
   },
-});
+}));

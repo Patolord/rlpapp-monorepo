@@ -7,7 +7,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { SignatureImage } from "@/components/ordens-servico/signature-field";
 import { KeyValueList, SectionTitle, Surface } from "@/components/ui";
-import { colors, radius, space, type } from "@/lib/theme";
+import { colors, radius, space, type } from "@/lib/field-theme";
 
 type OrderDetail = NonNullable<FunctionReturnType<typeof api.serviceOrders.get>>;
 

@@ -10,6 +10,13 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useState } from "react";
 
+/** Por quantos dias um documento liberado aparece como novo. */
+const NEW_DOCUMENT_DAYS = 7;
+
+export function isNewDocument(document: { createdAt: number }, now: number): boolean {
+  return now - document.createdAt < NEW_DOCUMENT_DAYS * 24 * 60 * 60 * 1000;
+}
+
 // --- Endpoint -----------------------------------------------------------------
 
 /** `*.convex.cloud` → `*.convex.site` (HTTP actions); dev local usa a porta seguinte. */

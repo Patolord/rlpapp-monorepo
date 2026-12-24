@@ -3,7 +3,6 @@ import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { ChevronRight, History } from "lucide-react-native";
 import { useMemo } from "react";
 import { ActivityIndicator, SectionList, StyleSheet, Text, View } from "react-native";
 
@@ -12,7 +11,8 @@ import { useFieldObra } from "@/components/campo/obra";
 import { PendingBanner } from "@/components/campo/pending-banner";
 import { StatusBadge } from "@/components/engenharia/status-badge";
 import { EmptyState, LoadingState, Pill, Surface } from "@/components/ui";
-import { colors, space, type } from "@/lib/theme";
+import { colors, space, type } from "@/lib/field-theme";
+import { CaretRightIcon, ClockCounterClockwiseIcon } from "@/lib/icons";
 
 type Item = FunctionReturnType<typeof api.technicianActivity.listMineForProject>["page"][number];
 
@@ -105,7 +105,7 @@ export default function ObraRegistrosScreen() {
               ) : null}
             </View>
             {item.status ? <StatusBadge status={item.status} /> : null}
-            {token ? <ChevronRight size={18} color={colors.icon} /> : null}
+            {token ? <CaretRightIcon size={18} color={colors.icon} weight="bold" /> : null}
           </View>
         );
         if (!token) return <Surface style={styles.card}>{content}</Surface>;
@@ -125,7 +125,7 @@ export default function ObraRegistrosScreen() {
         // Com etapas de serviço no topo, a tela não está vazia.
         hasStages ? null : (
           <EmptyState
-            icon={<History size={28} color={colors.primary} />}
+            icon={<ClockCounterClockwiseIcon size={28} color={colors.primary} weight="fill" />}
             title="Nada registrado nesta obra"
             description="Os cadastros e serviços que você enviar aqui aparecem nesta lista."
           />

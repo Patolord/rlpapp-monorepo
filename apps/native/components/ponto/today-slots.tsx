@@ -10,7 +10,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Surface } from "@/components/ui";
 import { colors, radius, space, type } from "@/lib/theme";
 
-const SHORT_LABEL: Record<PunchSlot, string> = {
+/** Nome curto de cada marcação, que cabe num quadro ou numa linha. */
+export const SHORT_LABEL: Record<PunchSlot, string> = {
   entrada: "Entrada",
   almoco_saida: "Almoço",
   almoco_retorno: "Volta",

@@ -1,13 +1,13 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
-import { Building2 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { ObraListItem } from "@/components/campo/obra-list-item";
 import { EmptyState, LoadingState, SearchField } from "@/components/ui";
-import { colors, space, type } from "@/lib/theme";
+import { colors, space, type } from "@/lib/field-theme";
+import { BuildingsIcon } from "@/lib/icons";
 
 /**
  * Válvula de escape: o técnico foi deslocado para uma obra que não está na
@@ -70,7 +70,7 @@ export default function OutrasObrasScreen() {
           )}
           ListEmptyComponent={
             <EmptyState
-              icon={<Building2 size={28} color={colors.primary} />}
+              icon={<BuildingsIcon size={28} color={colors.primary} weight="fill" />}
               title={search.trim() ? "Nenhuma obra encontrada" : "Nenhuma obra com etiquetas"}
               description={
                 search.trim()

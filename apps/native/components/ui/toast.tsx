@@ -48,7 +48,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <View pointerEvents="none" style={[styles.host, { bottom: insets.bottom + 72 }]}>
+      <View pointerEvents="none" style={[styles.host, { bottom: insets.bottom + 96 }]}>
         {items.map((item) => (
           <Animated.View
             key={item.id}

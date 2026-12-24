@@ -1,8 +1,9 @@
 import { Check } from "lucide-react-native";
 import React from "react";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { colors, radius, space, tone as toneColors, type, type Tone } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space, type Tone } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
 // Escolhas em botões (formulários de campo): única (`ChoiceGroup`) ou várias
@@ -29,6 +30,8 @@ export function ChoiceGroup<V extends string>({
   error?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, tone: toneColors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.wrap, style]} accessibilityRole="radiogroup" accessibilityLabel={label}>
       <Text style={styles.label}>{label}</Text>
@@ -77,6 +80,8 @@ export function ChoiceChips<V extends string>({
   error?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   function toggle(v: V) {
     onChange(values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
   }
@@ -105,7 +110,7 @@ export function ChoiceChips<V extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, type, face }) => ({
   wrap: { gap: 6 },
   label: { ...type.label, color: colors.text },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
@@ -126,7 +131,7 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.surfacePressed },
   dot: { width: 8, height: 8, borderRadius: 4 },
   optionText: { ...type.body, color: colors.text, flex: 1 },
-  optionTextSelected: { fontWeight: "600" },
+  optionTextSelected: { ...face.strong },
   error: { ...type.bodySm, color: colors.destructive },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   chip: {
@@ -141,4 +146,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-});
+}));

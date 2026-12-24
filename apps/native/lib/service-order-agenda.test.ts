@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { planDay } from "./service-order-agenda";
+import { groupByDay, planDay, whenLabel } from "./service-order-agenda";
 import type { OpenServiceOrder, ServiceVisit } from "./service-visits";
 
 const NOW = new Date(2026, 11, 22, 10, 0).getTime();
@@ -45,5 +45,22 @@ describe("planDay", () => {
     ]);
     expect(ids(day.done)).toEqual(["a"]);
     expect(day.waiting.map((item) => item.clientId)).toEqual(["v2"]);
+  });
+});
+
+describe("rótulos da agenda", () => {
+  // 22/12/2026 é uma terça-feira.
+  test("hoje mostra a hora; dias próximos, o dia da semana; os demais, a data", () => {
+    expect(whenLabel(NOW + 3 * HOUR, NOW)).toBe("13:00");
+    expect(whenLabel(NOW - DAY, NOW)).toBe("Seg");
+    expect(whenLabel(NOW + 2 * DAY, NOW)).toBe("Qui");
+    expect(whenLabel(NOW - 7 * DAY, NOW)).toBe("15/12");
+  });
+
+  test("as próximas ficam separadas por dia, e o primeiro é Amanhã", () => {
+    const days = groupByDay([order("a", NOW + DAY), order("b", NOW + DAY + HOUR), order("c", NOW + 3 * DAY)], NOW);
+    expect(days.map((day) => ids(day.orders))).toEqual([["a", "b"], ["c"]]);
+    expect(days[0].label).toBe("Amanhã");
+    expect(days[1].label).toContain("25/12");
   });
 });

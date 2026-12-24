@@ -8,11 +8,12 @@ import {
 } from "@upcraft/ponto/punchReceipt";
 import { useAction, useQuery } from "convex/react";
 import { useState } from "react";
-import { Platform, Share, StyleSheet, Text, View } from "react-native";
+import { Platform, Share, Text, View } from "react-native";
 
 import { AppButton, LoadingState, Sheet, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
-import { colors, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 import { sharePunchReceiptPdf } from "@/lib/time-sheet-pdf";
 
 /**
@@ -21,6 +22,8 @@ import { sharePunchReceiptPdf } from "@/lib/time-sheet-pdf";
  * ainda falta para ele sair completo.
  */
 export function ComprovanteRows({ data }: { data: PunchReceiptData }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const missing = punchReceiptMissing(data);
   return (
     <View style={{ gap: space.sm }}>
@@ -86,6 +89,7 @@ export function ComprovanteSheet({
   punchId: string | null;
   onClose: () => void;
 }) {
+  const styles = useStyles();
   const data = useQuery(api.timeClockPunch.myReceipt, punchId ? { punchId } : "skip");
   return (
     <Sheet
@@ -116,7 +120,7 @@ export function ComprovanteSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, type }) => ({
   row: { gap: 1 },
   footer: { flexDirection: "row", gap: space.sm },
   footerButton: { flex: 1 },
@@ -125,4 +129,4 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
   },
-});
+}));

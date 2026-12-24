@@ -1,14 +1,15 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
-import { CheckCircle2, CloudDownload, ExternalLink, FileText, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { IconBox } from "@/components/campo/field-ui";
 import { AppButton, Pill, Surface, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import {
   getOfflineDocument,
+  isNewDocument,
   offlineFile,
   openPdf,
   registerOfflineDocument,
@@ -18,7 +19,8 @@ import {
   type CachedDocumentMeta,
 } from "@/lib/field-documents";
 import { formatFileSize } from "@rlpapp/shared/formatters";
-import { colors, space, type } from "@/lib/theme";
+import { colors, space, type } from "@/lib/field-theme";
+import { CheckCircleIcon, DownloadSimpleIcon, MapTrifoldIcon, FolderOpenIcon, TrashIcon } from "@/lib/icons";
 
 export type FieldDocument = FunctionReturnType<typeof api.projectDocuments.listForTechnician>[number];
 
@@ -96,18 +98,17 @@ export function DocumentCard({
   return (
     <Surface style={{ gap: space.md }}>
       <View style={styles.top}>
-        <View style={styles.icon}>
-          <FileText size={22} color={colors.primary} strokeWidth={1.8} />
-        </View>
+        <IconBox icon={MapTrifoldIcon} size={50} />
         <View style={{ flex: 1, gap: 4 }}>
-          <Text style={[type.bodyStrong, { color: colors.text }]}>{document.name}</Text>
+          <Text style={[type.heading, { color: colors.text }]}>{document.name}</Text>
           {document.description ? (
             <Text style={[type.bodySm, { color: colors.textSecondary }]}>{document.description}</Text>
           ) : null}
           <View style={styles.meta}>
             <Text style={[type.caption, { color: colors.textMuted }]}>{formatFileSize(document.sizeBytes)}</Text>
+            {isNewDocument(document, Date.now()) ? <Pill label="Novo" tone="info" /> : null}
             {isSaved ? (
-              <Pill label="Salvo offline" tone="success" icon={<CheckCircle2 size={12} color={colors.success} />} />
+              <Pill label="Salvo offline" tone="success" icon={<CheckCircleIcon size={12} color={colors.success} weight="fill" />} />
             ) : !online ? (
               <Pill label="Precisa de conexão" tone="neutral" />
             ) : null}
@@ -119,7 +120,7 @@ export function DocumentCard({
         <AppButton
           label="Abrir"
           size="sm"
-          icon={<ExternalLink size={18} color={colors.onPrimary} strokeWidth={2} />}
+          icon={<FolderOpenIcon size={22} color={colors.onPrimary} weight="fill" />}
           trailing={null}
           disabled={!canOpen || busy !== null}
           loading={busy === "open"}
@@ -131,7 +132,7 @@ export function DocumentCard({
             label="Remover"
             variant="secondary"
             size="sm"
-            icon={<Trash2 size={18} color={colors.text} strokeWidth={2} />}
+            icon={<TrashIcon size={22} color={colors.primary} weight="fill" />}
             disabled={busy !== null}
             loading={busy === "remove"}
             onPress={handleRemove}
@@ -142,7 +143,7 @@ export function DocumentCard({
             label="Salvar offline"
             variant="secondary"
             size="sm"
-            icon={<CloudDownload size={18} color={colors.text} strokeWidth={2} />}
+            icon={<DownloadSimpleIcon size={22} color={colors.primary} weight="fill" />}
             disabled={!canSave || busy !== null}
             loading={busy === "save"}
             onPress={handleSave}
@@ -156,14 +157,6 @@ export function DocumentCard({
 
 const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
-  icon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primarySoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   meta: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.sm, marginTop: 2 },
   actions: { flexDirection: "row", gap: space.md },
 });
