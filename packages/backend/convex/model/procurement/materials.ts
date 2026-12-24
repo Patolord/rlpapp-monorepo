@@ -26,6 +26,7 @@ import {
   type MaterialDimensionsInput,
 } from "./materialIdentity";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
+import { deletePhoto } from "../kernel/photoThumbs";
 
 type TechnicalAttributeInput = { key: string; value: string };
 
@@ -114,7 +115,7 @@ async function replaceMaterialImage(
   if (next === undefined) return previous;
   if (next) await assertAllowedMaterialImage(ctx, next);
   if (previous && previous !== next) {
-    await ctx.storage.delete(previous);
+    await deletePhoto(ctx, previous);
   }
   return next ?? undefined;
 }

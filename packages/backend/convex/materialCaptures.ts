@@ -51,6 +51,7 @@ const candidateValidator = v.object({
   quantityHere: v.union(v.number(), v.null()),
   physicalAddress: v.union(v.string(), v.null()),
   imageUrl: v.union(v.string(), v.null()),
+  imageThumbUrl: v.optional(v.string()),
 });
 
 /** O item lido ou digitado já existe? Traz o certo e os parecidos. */
@@ -183,6 +184,7 @@ export const reviewForMaterial = engineeringOrPurchasingQuery({
           countedQuantity: v.number(),
           offline: v.boolean(),
           photoUrl: v.union(v.string(), v.null()),
+          photoThumbUrl: v.optional(v.string()),
         })
       ),
       similar: v.array(

@@ -59,6 +59,7 @@ export const materialCatalogValidator = v.object({
   ),
   imageId: v.union(v.id("_storage"), v.null()),
   imageUrl: v.union(v.string(), v.null()),
+  imageThumbUrl: v.optional(v.string()),
   // Mão de obra por unidade, em centavos, exportada ao RLP Takeoff.
   laborPriceCents: v.union(v.number(), v.null()),
   laborPriceUpdatedAt: v.union(v.number(), v.null()),
