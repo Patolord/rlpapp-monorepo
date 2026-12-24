@@ -42,7 +42,7 @@ export function CandidateRow({
     <Surface onPress={onPress} style={highlight ? styles.highlight : undefined} accessibilityLabel={`${label}. ${actionLabel}`}>
       <View style={styles.row}>
         {candidate.imageUrl ? (
-          <Image source={{ uri: candidate.imageUrl }} style={styles.thumb} contentFit="cover" />
+          <Image source={{ uri: candidate.imageThumbUrl ?? candidate.imageUrl }} style={styles.thumb} contentFit="cover" />
         ) : (
           <View style={[styles.thumb, styles.thumbEmpty]}>
             <Package size={20} color={colors.icon} />

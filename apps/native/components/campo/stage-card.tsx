@@ -52,7 +52,7 @@ export function StageCard({
           {stage.photoUrls.map((url, index) => (
             <Image
               key={`${index}:${url}`}
-              source={{ uri: url }}
+              source={{ uri: stage.photoThumbUrls?.[index] ?? url }}
               style={styles.thumb}
               contentFit="cover"
               accessibilityLabel={`Foto ${index + 1} da etapa`}

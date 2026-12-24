@@ -58,6 +58,7 @@ export function OfflineSync() {
   const registerForQr = useMutation(api.qrCodes.registerForQr);
   const createLog = useMutation(api.maintenanceLogs.create);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const registerPunch = useMutation(api.timeClockPunch.register);
   const generatePunchUploadUrl = useMutation(api.timeClockPunch.generatePhotoUploadUrl);
   const captureMaterial = useMutation(api.materialCaptures.capture);
@@ -80,7 +81,7 @@ export function OfflineSync() {
       if (!photoId && capture.photoUri) {
         if (capturePhotoExists(capture.photoUri)) {
           try {
-            [photoId] = await uploadPhotos(generateCaptureUploadUrl, [capture.photoUri]);
+            [photoId] = await uploadPhotos(generateCaptureUploadUrl, [capture.photoUri], { registerThumb });
             await updatePendingCapture(capture.clientId, { photoStorageId: photoId });
           } catch (err) {
             // Sem sinal: tenta de novo depois. Com sinal, a foto não lê ou não
@@ -110,7 +111,7 @@ export function OfflineSync() {
         capturedAt: capture.capturedAt,
       });
     },
-    [captureMaterial, generateCaptureUploadUrl]
+    [captureMaterial, generateCaptureUploadUrl, registerThumb]
   );
 
   /**
@@ -121,7 +122,7 @@ export function OfflineSync() {
     async (punch: PendingPunch) => {
       let photoStorageId = punch.photoStorageId as Id<"_storage"> | undefined;
       if (!photoStorageId && punch.photoUri) {
-        [photoStorageId] = await uploadPhotos(generatePunchUploadUrl, [punch.photoUri]);
+        [photoStorageId] = await uploadPhotos(generatePunchUploadUrl, [punch.photoUri], { original: true });
         await setPendingPunchPhotoStorageId(punch.clientPunchId, photoStorageId);
       }
       const receipt = await registerPunch({
@@ -174,7 +175,8 @@ export function OfflineSync() {
         }
         const labelPhotoIds = await uploadPhotos(
           generateUploadUrl,
-          record.photos
+          record.photos,
+          { registerThumb }
         );
         await registerForQr({
           token: record.qrToken,
@@ -193,7 +195,7 @@ export function OfflineSync() {
           `QR ${record.qrToken} ainda não tem equipamento cadastrado`
         );
       }
-      const photoIds = await uploadPhotos(generateUploadUrl, record.photos);
+      const photoIds = await uploadPhotos(generateUploadUrl, record.photos, { registerThumb });
       await createLog({
         equipmentId: data.equipment._id,
         type: record.logType,
@@ -204,7 +206,7 @@ export function OfflineSync() {
         photoIds,
       });
     },
-    [convex, registerForQr, createLog, generateUploadUrl]
+    [convex, registerForQr, createLog, generateUploadUrl, registerThumb]
   );
 
   const runSync = useCallback(async (): Promise<void> => {

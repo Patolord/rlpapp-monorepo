@@ -32,6 +32,7 @@ interface EquipmentFormProps {
 export function EquipmentForm({ qrToken, project, onSuccess }: EquipmentFormProps) {
   const registerForQr = useMutation(api.qrCodes.registerForQr);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
+  const registerThumb = useMutation(api.photoThumbs.register);
   const online = useOnline();
   const toast = useToast();
 
@@ -72,7 +73,7 @@ export function EquipmentForm({ qrToken, project, onSuccess }: EquipmentFormProp
         await queueOffline();
         return;
       }
-      const labelPhotoIds = await uploadPhotos(generateUploadUrl, photos);
+      const labelPhotoIds = await uploadPhotos(generateUploadUrl, photos, { registerThumb });
       const equipmentId = await registerForQr({
         token: qrToken,
         description: description.trim(),
