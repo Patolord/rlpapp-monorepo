@@ -252,6 +252,8 @@ import type * as model_procurement_takeoffWorkspaces from "../model/procurement/
 import type * as model_procurement_takeoffs from "../model/procurement/takeoffs.js";
 import type * as model_serviceOrders_attention from "../model/serviceOrders/attention.js";
 import type * as model_serviceOrders_customerHistory from "../model/serviceOrders/customerHistory.js";
+import type * as model_serviceOrders_customerReport from "../model/serviceOrders/customerReport.js";
+import type * as model_serviceOrders_dayRoutes from "../model/serviceOrders/dayRoutes.js";
 import type * as model_serviceOrders_field from "../model/serviceOrders/field.js";
 import type * as model_serviceOrders_forms from "../model/serviceOrders/forms.js";
 import type * as model_serviceOrders_input from "../model/serviceOrders/input.js";
@@ -259,6 +261,7 @@ import type * as model_serviceOrders_messages from "../model/serviceOrders/messa
 import type * as model_serviceOrders_notices from "../model/serviceOrders/notices.js";
 import type * as model_serviceOrders_office from "../model/serviceOrders/office.js";
 import type * as model_serviceOrders_orders from "../model/serviceOrders/orders.js";
+import type * as model_serviceOrders_places from "../model/serviceOrders/places.js";
 import type * as model_serviceOrders_plans from "../model/serviceOrders/plans.js";
 import type * as model_serviceOrders_recurringVisits from "../model/serviceOrders/recurringVisits.js";
 import type * as model_serviceOrders_routines from "../model/serviceOrders/routines.js";
@@ -348,6 +351,8 @@ import type * as timeClockSigning from "../timeClockSigning.js";
 import type * as towers from "../towers.js";
 import type * as userAdmin from "../userAdmin.js";
 import type * as users from "../users.js";
+import type * as visitReports from "../visitReports.js";
+import type * as visitRoutes from "../visitRoutes.js";
 import type * as whatsapp from "../whatsapp.js";
 import type * as whatsappCases from "../whatsappCases.js";
 
@@ -602,6 +607,8 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffs": typeof model_procurement_takeoffs;
   "model/serviceOrders/attention": typeof model_serviceOrders_attention;
   "model/serviceOrders/customerHistory": typeof model_serviceOrders_customerHistory;
+  "model/serviceOrders/customerReport": typeof model_serviceOrders_customerReport;
+  "model/serviceOrders/dayRoutes": typeof model_serviceOrders_dayRoutes;
   "model/serviceOrders/field": typeof model_serviceOrders_field;
   "model/serviceOrders/forms": typeof model_serviceOrders_forms;
   "model/serviceOrders/input": typeof model_serviceOrders_input;
@@ -609,6 +616,7 @@ declare const fullApi: ApiFromModules<{
   "model/serviceOrders/notices": typeof model_serviceOrders_notices;
   "model/serviceOrders/office": typeof model_serviceOrders_office;
   "model/serviceOrders/orders": typeof model_serviceOrders_orders;
+  "model/serviceOrders/places": typeof model_serviceOrders_places;
   "model/serviceOrders/plans": typeof model_serviceOrders_plans;
   "model/serviceOrders/recurringVisits": typeof model_serviceOrders_recurringVisits;
   "model/serviceOrders/routines": typeof model_serviceOrders_routines;
@@ -698,6 +706,8 @@ declare const fullApi: ApiFromModules<{
   towers: typeof towers;
   userAdmin: typeof userAdmin;
   users: typeof users;
+  visitReports: typeof visitReports;
+  visitRoutes: typeof visitRoutes;
   whatsapp: typeof whatsapp;
   whatsappCases: typeof whatsappCases;
 }>;

@@ -9,7 +9,7 @@ import { OfflineBanner } from "@/components/campo/offline-banner";
 import { EmptyState, IconButton, LoadingState } from "@/components/ui";
 import { colors, fieldContent, space, type, type Tone } from "@/lib/field-theme";
 import { CalendarCheckIcon, PlusIcon } from "@/lib/icons";
-import { durationLabel, groupAgenda, groupByDay, hourLabel, OUTCOME_TONE, whenLabel } from "@/lib/service-order-agenda";
+import { durationLabel, groupByDay, groupAgenda, hourLabel, inRoute, lastSpot, OUTCOME_TONE, whenLabel } from "@/lib/service-order-agenda";
 import type { OpenServiceOrder } from "@/lib/service-visits";
 import { cacheTimeLabel } from "@/lib/use-cached-query";
 import { useFieldAgenda } from "@/lib/use-field-orders";
@@ -41,8 +41,9 @@ export function OrdersAgenda() {
 
   const active = visits.filter((visit) => !visit.finishedAt);
   const waiting = visits.filter((visit) => visit.finishedAt);
-  const groups = groupAgenda(agenda?.open ?? [], visits, now);
   const recent = agenda?.recent ?? [];
+  const spot = lastSpot([...recent, ...visits].map((visit) => visit.checkIn), now);
+  const groups = groupAgenda(agenda?.open ?? [], visits, now, spot);
   // Fica à parte até o escritório resolver: é o que ainda pede uma volta ao cliente.
   const pendingOrders = recent.filter((order) => order.pendingOpen);
   const finished = recent.filter((order) => !order.pendingOpen);
@@ -54,6 +55,10 @@ export function OrdersAgenda() {
   const orderRow = (order: OpenServiceOrder, when: string, state: RowState = "plain") => (
     <BigRow key={order._id} state={state} when={when} title={order.customerName} onPress={() => openOrder(order)} />
   );
+
+  // Na ordem da rota; a hora só aparece quando foi combinada com o cliente.
+  const dayRow = (order: OpenServiceOrder) =>
+    orderRow(order, order.fixedTime === false ? "" : hourLabel(order.date));
 
   return (
     <ScrollView
@@ -94,11 +99,11 @@ export function OrdersAgenda() {
         </Group>
       ) : null}
       {groups.today.length > 0 ? (
-        <Group title="Hoje">{groups.today.map((order) => orderRow(order, hourLabel(order.date)))}</Group>
+        <Group title="Hoje">{groups.today.map(dayRow)}</Group>
       ) : null}
       {groupByDay(groups.upcoming, now).map(({ label, orders }) => (
         <Group key={label} title={label}>
-          {orders.map((order) => orderRow(order, hourLabel(order.date)))}
+          {inRoute(orders).map(dayRow)}
         </Group>
       ))}
 

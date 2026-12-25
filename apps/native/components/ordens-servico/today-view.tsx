@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/expo";
+import { mapsRouteUrl } from "@rlpapp/shared/manutencao/route";
 import { SERVICE_ORDER_TYPE_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
 import { useRouter, type Href } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -13,7 +14,7 @@ import { colors, fieldContent, fonts, radius, space, type } from "@/lib/field-th
 import { plural } from "@/lib/format";
 import { CaretRightIcon, NavigationArrowIcon, PlusIcon, WarningIcon } from "@/lib/icons";
 import { mapsSearchUrl, openUrl } from "@/lib/links";
-import { dayLabel, durationLabel, hourLabel, planDay, whenLabel } from "@/lib/service-order-agenda";
+import { dayLabel, durationLabel, hourLabel, planDay, turnLabel, whenLabel } from "@/lib/service-order-agenda";
 import { checkedEquipment } from "@/lib/service-visit-form";
 import type { OpenServiceOrder, ServiceVisit } from "@/lib/service-visits";
 import { cacheTimeLabel } from "@/lib/use-cached-query";
@@ -34,6 +35,9 @@ export function TodayView() {
   const day = loading ? null : planDay(agenda ?? { open: [], recent: [] }, visits, now);
   const pendingOrders = agenda?.recent.filter((order) => order.pendingOpen) ?? [];
   const newVisit = () => router.push("/os/nova" as Href);
+  // O que falta hoje, na ordem da rota, para abrir o trajeto inteiro no mapa.
+  const stops = day ? [day.next, ...day.rest].filter((order) => order && day.turns.has(order._id) && order.address) : [];
+  const dayRoute = stops.length > 1 ? mapsRouteUrl(stops as OpenServiceOrder[]) : null;
   // Sem nada marcado nem em andamento, abrir a visita ao chegar é a ação da tela.
   const free = day !== null && day.active.length === 0 && day.next === null;
   const openVisit = (clientId: string) => router.push(`/os/visita/${clientId}` as Href);
@@ -49,6 +53,7 @@ export function TodayView() {
         {day && day.active.length > 0 ? null : day?.next ? (
           <NextCustomer
             order={day.next}
+            turn={day.turns.get(day.next._id)}
             now={now}
             starting={starting}
             onOpen={() => openOrder(day.next!._id)}
@@ -68,6 +73,15 @@ export function TodayView() {
           </DeepCard>
         )}
 
+        {dayRoute ? (
+          <BigAction
+            size="md"
+            variant="soft"
+            icon={NavigationArrowIcon}
+            label={`Rota do dia · ${stops.length} paradas`}
+            onPress={() => openUrl(dayRoute)}
+          />
+        ) : null}
         {day === null || free ? null : (
           <View style={styles.pair}>
             {day.late.length > 0 ? (
@@ -119,7 +133,7 @@ export function TodayView() {
         {day?.rest.map((order) => (
           <BigRow
             key={order._id}
-            when={whenLabel(order.date, now)}
+            when={turnLabel(order, day.turns.get(order._id) ?? 1, now)}
             title={order.customerName}
             onPress={() => openOrder(order._id)}
           />
@@ -163,12 +177,15 @@ function ActiveVisit({ visit, now, onContinue }: { visit: ServiceVisit; now: num
 
 function NextCustomer({
   order,
+  turn,
   now,
   starting,
   onOpen,
   onCheckIn,
 }: {
   order: OpenServiceOrder;
+  /** A vez dela hoje; ausente quando é de outro dia. */
+  turn?: number;
   now: number;
   starting: boolean;
   onOpen: () => void;
@@ -186,7 +203,9 @@ function NextCustomer({
         style={({ pressed }) => [styles.next, pressed && { opacity: 0.85 }]}
       >
         <View style={styles.nextTop}>
-          <Text style={styles.nextHour}>{whenLabel(order.date, now)}</Text>
+          <Text style={styles.nextHour}>
+            {turn ? turnLabel(order, turn, now) : whenLabel(order.date, now)}
+          </Text>
           <View style={styles.tag}>
             <Text style={styles.tagText}>{SERVICE_ORDER_TYPE_LABELS[order.type]}</Text>
           </View>

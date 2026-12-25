@@ -32,12 +32,13 @@ import {
 } from "@/lib/engenharia/service-orders";
 import { cn } from "@/lib/utils";
 
+import { DayRouteView } from "./day-route-view";
 import { ServiceOrderFormDialog } from "./service-order-form-dialog";
 import { ServiceOrdersCalendar } from "./service-orders-calendar";
 import { ServiceOrdersTable } from "./service-orders-table";
 import { TechnicianSelect } from "./technician-select";
 
-type View = "list" | "calendar" | "pending";
+type View = "list" | "calendar" | "route" | "reports" | "pending";
 
 const ALL = "all";
 
@@ -54,24 +55,31 @@ export function ServiceOrdersPage() {
   const range = useMemo(() => monthRange(month), [month]);
   const period = usePackedQuery(
     api.serviceOrders.list,
-    view === "pending"
+    view === "pending" || view === "route"
       ? "skip"
       : {
           ...range,
           technicianId: technicianId ?? undefined,
           type: type === ALL ? undefined : type,
-          status: status === ALL ? undefined : status,
+          status: view === "reports" ? "completed" : status === ALL ? undefined : status,
         }
   );
   const pending = usePackedQuery(api.serviceOrders.listPending, {});
 
-  const source = view === "pending" ? pending : period?.orders;
+  const source =
+    view === "pending"
+      ? pending
+      : view === "reports"
+        ? period?.orders.filter((order) => order.reportSentAt === null)
+        : period?.orders;
   const orders = source ? searchServiceOrders(source, search) : undefined;
   const filtered = search.trim() !== "" || technicianId !== null || type !== ALL || status !== ALL;
 
   const views: Array<{ value: View; label: string }> = [
     { value: "list", label: "Lista" },
     { value: "calendar", label: "Calendário" },
+    { value: "route", label: "Rota do dia" },
+    { value: "reports", label: "Relatórios a enviar" },
     { value: "pending", label: pending ? `Pendências (${pending.length})` : "Pendências" },
   ];
 
@@ -123,7 +131,7 @@ export function ServiceOrdersPage() {
             </button>
           ))}
         </div>
-        {view === "pending" ? null : (
+        {view === "pending" || view === "route" ? null : (
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
@@ -146,93 +154,105 @@ export function ServiceOrdersPage() {
         )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar cliente, número ou texto"
-            aria-label="Buscar ordem de serviço"
-            className="pl-8"
-          />
-        </div>
-        {view === "pending" ? null : (
-          <>
-            <TechnicianSelect
-              id="os-filter-technician"
-              value={technicianId}
-              emptyLabel="Todos os técnicos"
-              onChange={setTechnicianId}
-            />
-            <Select
-              value={type}
-              onValueChange={(value) => setType(value as ServiceOrderType | typeof ALL)}
-            >
-              <SelectTrigger aria-label="Tipo">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Todos os tipos</SelectItem>
-                {SERVICE_ORDER_TYPES.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {SERVICE_ORDER_TYPE_LABELS[option]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={status}
-              onValueChange={(value) => setStatus(value as ServiceOrderStatus | typeof ALL)}
-            >
-              <SelectTrigger aria-label="Situação">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Todas as situações</SelectItem>
-                {(Object.keys(SERVICE_ORDER_STATUS_LABELS) as ServiceOrderStatus[]).map(
-                  (option) => (
-                    <SelectItem key={option} value={option}>
-                      {SERVICE_ORDER_STATUS_LABELS[option]}
-                    </SelectItem>
-                  )
-                )}
-              </SelectContent>
-            </Select>
-          </>
-        )}
-      </div>
-
-      {period?.truncated && view !== "pending" ? (
-        <p className="text-sm text-amber-700">
-          Este mês tem mais ordens de serviço do que a tela mostra. Filtre para ver as demais.
-        </p>
-      ) : null}
-
-      {orders === undefined ? (
-        <LoadingState />
-      ) : view === "calendar" ? (
-        <ServiceOrdersCalendar month={month} orders={orders} />
-      ) : orders.length > 0 ? (
-        <ServiceOrdersTable orders={orders} showPending={view === "pending"} />
+      {view === "route" ? (
+        <DayRouteView />
       ) : (
-        <div className="rounded-xl border bg-card">
-          <EmptyState
-            icon={<ClipboardList />}
-            title={
-              view === "pending"
-                ? "Nenhuma pendência aberta"
-                : filtered
-                  ? "Nenhuma OS com esses filtros"
-                  : "Nenhuma OS neste mês"
-            }
-            description={
-              view === "pending"
-                ? "Aparecem aqui as visitas que terminaram com algo a resolver."
-                : "Abra uma OS aqui ou deixe o técnico abrir pelo app ao chegar no cliente."
-            }
-          />
-        </div>
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Buscar cliente, número ou texto"
+                aria-label="Buscar ordem de serviço"
+                className="pl-8"
+              />
+            </div>
+            {view === "pending" ? null : (
+              <>
+                <TechnicianSelect
+                  id="os-filter-technician"
+                  value={technicianId}
+                  emptyLabel="Todos os técnicos"
+                  onChange={setTechnicianId}
+                />
+                <Select
+                  value={type}
+                  onValueChange={(value) => setType(value as ServiceOrderType | typeof ALL)}
+                >
+                  <SelectTrigger aria-label="Tipo">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>Todos os tipos</SelectItem>
+                    {SERVICE_ORDER_TYPES.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {SERVICE_ORDER_TYPE_LABELS[option]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {view === "reports" ? null : (
+                  <Select
+                    value={status}
+                    onValueChange={(value) => setStatus(value as ServiceOrderStatus | typeof ALL)}
+                  >
+                    <SelectTrigger aria-label="Situação">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={ALL}>Todas as situações</SelectItem>
+                      {(Object.keys(SERVICE_ORDER_STATUS_LABELS) as ServiceOrderStatus[]).map(
+                        (option) => (
+                          <SelectItem key={option} value={option}>
+                            {SERVICE_ORDER_STATUS_LABELS[option]}
+                          </SelectItem>
+                        )
+                      )}
+                    </SelectContent>
+                  </Select>
+                )}
+              </>
+            )}
+          </div>
+
+          {period?.truncated && view !== "pending" ? (
+            <p className="text-sm text-amber-700">
+              Este mês tem mais ordens de serviço do que a tela mostra. Filtre para ver as demais.
+            </p>
+          ) : null}
+
+          {orders === undefined ? (
+            <LoadingState />
+          ) : view === "calendar" ? (
+            <ServiceOrdersCalendar month={month} orders={orders} />
+          ) : orders.length > 0 ? (
+            <ServiceOrdersTable orders={orders} showPending={view === "pending"} />
+          ) : (
+            <div className="rounded-xl border bg-card">
+              <EmptyState
+                icon={<ClipboardList />}
+                title={
+                  view === "pending"
+                    ? "Nenhuma pendência aberta"
+                    : view === "reports"
+                      ? "Nenhum relatório a enviar neste mês"
+                      : filtered
+                        ? "Nenhuma OS com esses filtros"
+                        : "Nenhuma OS neste mês"
+                }
+                description={
+                  view === "pending"
+                    ? "Aparecem aqui as visitas que terminaram com algo a resolver."
+                    : view === "reports"
+                      ? "Aparecem aqui as visitas concluídas que ninguém marcou como enviadas ao cliente."
+                      : "Abra uma OS aqui ou deixe o técnico abrir pelo app ao chegar no cliente."
+                }
+              />
+            </div>
+          )}
+        </>
       )}
 
       {creating ? <ServiceOrderFormDialog onClose={() => setCreating(false)} /> : null}
