@@ -7,8 +7,8 @@ import { ruleViolation } from "./domainErrors";
  *
  * Um token é uma credencial de longa duração que age em nome do usuário dono,
  * com a mesma role e as mesmas permissões. O servidor MCP (apps/web, rota
- * `/mcp`) valida o token em `POST /agent-tokens/verify` (http.ts) e emite um
- * JWT de delegação curto cujo `sub` é o clerkId do dono e que carrega as
+ * `/mcp`) valida o token em `POST /agent-tokens/verify` (http.ts) e recebe um
+ * JWT curto cujo `sub` é o clerkId do dono e que carrega as
  * claims `agent_token.id` / `agent_token.permission`. Toda função existente
  * continua resolvendo o mesmo usuário que o app resolveria.
  *

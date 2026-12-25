@@ -51,7 +51,7 @@ domain's model functions.
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
-| `serviceOrders` | Ordens de serviço (OS) de manutenção, formulários, check-ins e PMOC | notifications |
+| `serviceOrders` | Ordens de serviço (OS) de manutenção, formulários, check-ins, rotinas de preventiva, PMOC, rota do dia e relatório ao cliente | engineering, notifications |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
 | `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot, o vínculo com cliente e obra e os atendimentos com protocolo | engineering, contracts, procurement, inventory, serviceOrders, notifications |
 
@@ -314,6 +314,25 @@ Avoid: the equipment startup checklist (`checklistTemplates`).
 UI: "Conversa" of the OS. Code: `serviceOrderMessages`.
 Messages between the office and the technician about one service order. Never
 reaches the customer; that is Atendimentos.
+
+### Visit place
+UI: the pin and the order in "Rota do dia". Code: `visitPlaces`.
+Where one visited address is. Comes from the technician's check-in or, before
+the first visit, from looking the address up. A visit at an agreed time keeps
+its time in the route; one that was scheduled by itself goes where it fits best.
+
+### Customer report
+UI: "Relatório para o cliente". Code: `serviceOrders.reportToken`, `reportSent`.
+The finished visit as a page the customer opens from a link, without signing in.
+The system only prepares the message: a person sends it and marks it as sent.
+
+### Maintenance routine
+UI: "Rotina de preventiva", menu "Preventivas". Code: `maintenanceRoutines`.
+How often one customer gets a preventive visit outside PMOC: interval, day of
+the month, technician and, if there is one, the last month of the contract. It
+generates service orders ahead of time (`routineId`, `competence`), on working
+days. A preventive visit the technician opens on arrival takes over the one
+the routine had scheduled.
 
 ### Maintenance plan (PMOC)
 UI: "Plano de PMOC". Code: `maintenancePlans`.

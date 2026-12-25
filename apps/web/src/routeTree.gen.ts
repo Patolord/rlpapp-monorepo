@@ -63,6 +63,7 @@ import { Route as PortalProjectIdRouteImport } from './routes/portal/$projectId'
 import { Route as QTokenRouteImport } from './routes/q/$token'
 import { Route as QrOperadorOutrasObrasRouteImport } from './routes/qr-operador_.outras-obras'
 import { Route as QrOperadorPendentesRouteImport } from './routes/qr-operador_.pendentes'
+import { Route as RelatorioTokenRouteImport } from './routes/relatorio/$token'
 import { Route as RhIndexRouteImport } from './routes/rh/index'
 import { Route as RhPontoRouteRouteImport } from './routes/rh/ponto/route'
 import { Route as TakeoffPainelRouteImport } from './routes/takeoff/_painel'
@@ -86,6 +87,7 @@ import { Route as EngenhariaOrdensServicoIndexRouteImport } from './routes/engen
 import { Route as EngenhariaOrdensServicoOrderIdRouteImport } from './routes/engenharia/ordens-servico/$orderId'
 import { Route as EngenhariaOrdensServicoFormulariosRouteImport } from './routes/engenharia/ordens-servico/formularios'
 import { Route as EngenhariaPmocIndexRouteImport } from './routes/engenharia/pmoc/index'
+import { Route as EngenhariaPreventivasIndexRouteImport } from './routes/engenharia/preventivas/index'
 import { Route as EngenhariaQrTokenRouteImport } from './routes/engenharia/qr/$token'
 import { Route as EngenhariaRelatoriosIndexRouteImport } from './routes/engenharia/relatorios/index'
 import { Route as EngenhariaRelatoriosProjectIdRouteImport } from './routes/engenharia/relatorios/$projectId'
@@ -410,6 +412,11 @@ const QrOperadorPendentesRoute = QrOperadorPendentesRouteImport.update({
   path: '/qr-operador/pendentes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RelatorioTokenRoute = RelatorioTokenRouteImport.update({
+  id: '/relatorio/$token',
+  path: '/relatorio/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RhIndexRoute = RhIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -533,6 +540,12 @@ const EngenhariaPmocIndexRoute = EngenhariaPmocIndexRouteImport.update({
   path: '/pmoc/',
   getParentRoute: () => EngenhariaRouteRoute,
 } as any)
+const EngenhariaPreventivasIndexRoute =
+  EngenhariaPreventivasIndexRouteImport.update({
+    id: '/preventivas/',
+    path: '/preventivas/',
+    getParentRoute: () => EngenhariaRouteRoute,
+  } as any)
 const EngenhariaQrTokenRoute = EngenhariaQrTokenRouteImport.update({
   id: '/qr/$token',
   path: '/qr/$token',
@@ -856,6 +869,7 @@ export interface FileRoutesByFullPath {
   '/q/$token': typeof QTokenRoute
   '/qr-operador/outras-obras': typeof QrOperadorOutrasObrasRoute
   '/qr-operador/pendentes': typeof QrOperadorPendentesRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/takeoff': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app/': typeof AppIndexRoute
@@ -904,6 +918,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/obras/': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico/': typeof EngenhariaOrdensServicoIndexRoute
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
+  '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
   '/qr-operador/estoque/': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha/': typeof RhFolhaIndexRoute
@@ -970,6 +985,7 @@ export interface FileRoutesByTo {
   '/q/$token': typeof QTokenRoute
   '/qr-operador/outras-obras': typeof QrOperadorOutrasObrasRoute
   '/qr-operador/pendentes': typeof QrOperadorPendentesRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/takeoff': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app': typeof AppIndexRoute
@@ -1015,6 +1031,7 @@ export interface FileRoutesByTo {
   '/engenharia/obras': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico': typeof EngenhariaOrdensServicoIndexRoute
   '/engenharia/pmoc': typeof EngenhariaPmocIndexRoute
+  '/engenharia/preventivas': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios': typeof EngenhariaRelatoriosIndexRoute
   '/qr-operador/estoque': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha': typeof RhFolhaIndexRoute
@@ -1096,6 +1113,7 @@ export interface FileRoutesById {
   '/q/$token': typeof QTokenRoute
   '/qr-operador_/outras-obras': typeof QrOperadorOutrasObrasRoute
   '/qr-operador_/pendentes': typeof QrOperadorPendentesRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/takeoff/_painel': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app/': typeof AppIndexRoute
@@ -1144,6 +1162,7 @@ export interface FileRoutesById {
   '/engenharia/obras/': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico/': typeof EngenhariaOrdensServicoIndexRoute
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
+  '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
   '/qr-operador_/estoque/': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha/': typeof RhFolhaIndexRoute
@@ -1226,6 +1245,7 @@ export interface FileRouteTypes {
     | '/q/$token'
     | '/qr-operador/outras-obras'
     | '/qr-operador/pendentes'
+    | '/relatorio/$token'
     | '/takeoff'
     | '/takeoff/conectar'
     | '/app/'
@@ -1274,6 +1294,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/'
     | '/engenharia/ordens-servico/'
     | '/engenharia/pmoc/'
+    | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
     | '/qr-operador/estoque/'
     | '/rh/folha/'
@@ -1340,6 +1361,7 @@ export interface FileRouteTypes {
     | '/q/$token'
     | '/qr-operador/outras-obras'
     | '/qr-operador/pendentes'
+    | '/relatorio/$token'
     | '/takeoff'
     | '/takeoff/conectar'
     | '/app'
@@ -1385,6 +1407,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras'
     | '/engenharia/ordens-servico'
     | '/engenharia/pmoc'
+    | '/engenharia/preventivas'
     | '/engenharia/relatorios'
     | '/qr-operador/estoque'
     | '/rh/folha'
@@ -1465,6 +1488,7 @@ export interface FileRouteTypes {
     | '/q/$token'
     | '/qr-operador_/outras-obras'
     | '/qr-operador_/pendentes'
+    | '/relatorio/$token'
     | '/takeoff/_painel'
     | '/takeoff/conectar'
     | '/app/'
@@ -1513,6 +1537,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/'
     | '/engenharia/ordens-servico/'
     | '/engenharia/pmoc/'
+    | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
     | '/qr-operador_/estoque/'
     | '/rh/folha/'
@@ -1577,6 +1602,7 @@ export interface RootRouteChildren {
   QTokenRoute: typeof QTokenRoute
   QrOperadorOutrasObrasRoute: typeof QrOperadorOutrasObrasRoute
   QrOperadorPendentesRoute: typeof QrOperadorPendentesRoute
+  RelatorioTokenRoute: typeof RelatorioTokenRoute
   TakeoffPainelRoute: typeof TakeoffPainelRouteWithChildren
   TakeoffConectarRoute: typeof TakeoffConectarRoute
   PortalIndexRoute: typeof PortalIndexRoute
@@ -1967,6 +1993,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QrOperadorPendentesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/relatorio/$token': {
+      id: '/relatorio/$token'
+      path: '/relatorio/$token'
+      fullPath: '/relatorio/$token'
+      preLoaderRoute: typeof RelatorioTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rh/': {
       id: '/rh/'
       path: '/'
@@ -2126,6 +2159,13 @@ declare module '@tanstack/react-router' {
       path: '/pmoc'
       fullPath: '/engenharia/pmoc/'
       preLoaderRoute: typeof EngenhariaPmocIndexRouteImport
+      parentRoute: typeof EngenhariaRouteRoute
+    }
+    '/engenharia/preventivas/': {
+      id: '/engenharia/preventivas/'
+      path: '/preventivas'
+      fullPath: '/engenharia/preventivas/'
+      preLoaderRoute: typeof EngenhariaPreventivasIndexRouteImport
       parentRoute: typeof EngenhariaRouteRoute
     }
     '/engenharia/qr/$token': {
@@ -2697,6 +2737,7 @@ interface EngenhariaRouteRouteChildren {
   EngenhariaQrTokenRoute: typeof EngenhariaQrTokenRoute
   EngenhariaOrdensServicoIndexRoute: typeof EngenhariaOrdensServicoIndexRoute
   EngenhariaPmocIndexRoute: typeof EngenhariaPmocIndexRoute
+  EngenhariaPreventivasIndexRoute: typeof EngenhariaPreventivasIndexRoute
   EngenhariaPmocPlanIdRelatorioRoute: typeof EngenhariaPmocPlanIdRelatorioRoute
   EngenhariaPmocPlanIdIndexRoute: typeof EngenhariaPmocPlanIdIndexRoute
 }
@@ -2720,6 +2761,7 @@ const EngenhariaRouteRouteChildren: EngenhariaRouteRouteChildren = {
   EngenhariaQrTokenRoute: EngenhariaQrTokenRoute,
   EngenhariaOrdensServicoIndexRoute: EngenhariaOrdensServicoIndexRoute,
   EngenhariaPmocIndexRoute: EngenhariaPmocIndexRoute,
+  EngenhariaPreventivasIndexRoute: EngenhariaPreventivasIndexRoute,
   EngenhariaPmocPlanIdRelatorioRoute: EngenhariaPmocPlanIdRelatorioRoute,
   EngenhariaPmocPlanIdIndexRoute: EngenhariaPmocPlanIdIndexRoute,
 }
@@ -2886,6 +2928,7 @@ const rootRouteChildren: RootRouteChildren = {
   QTokenRoute: QTokenRoute,
   QrOperadorOutrasObrasRoute: QrOperadorOutrasObrasRoute,
   QrOperadorPendentesRoute: QrOperadorPendentesRoute,
+  RelatorioTokenRoute: RelatorioTokenRoute,
   TakeoffPainelRoute: TakeoffPainelRouteWithChildren,
   TakeoffConectarRoute: TakeoffConectarRoute,
   PortalIndexRoute: PortalIndexRoute,

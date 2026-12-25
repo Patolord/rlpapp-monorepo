@@ -4,7 +4,14 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { makeFunctionReference } from "convex/server";
 
 import type { EngineeringAdapterFactory } from "./adapter";
-import { getPrincipal, readBearer, verifyMcpToken, type McpPrincipal } from "./auth";
+import { TOOL_AREA_NAMES, type ToolArea } from "./areas";
+import {
+  getPrincipal,
+  McpNotConfiguredError,
+  readBearer,
+  verifyMcpToken,
+  type McpPrincipal,
+} from "./auth";
 import { loadCatalog, type CatalogEntry, type CatalogLoader } from "./catalog";
 import {
   buildInstructions,
@@ -24,6 +31,7 @@ import {
   type ConvexCaller,
   type ConvexCallerFactory,
 } from "./convex";
+import { parseToolAreas } from "./manifest";
 import { BUILT_IN_TOOL_NAMES, registerEngineeringTools } from "./tools";
 
 export type CreateEngineeringMcpHandlerOptions = {
@@ -39,6 +47,8 @@ export type CreateEngineeringMcpHandlerOptions = {
     allowRawCalls?: boolean;
     recordCall?: CallRecorder;
   };
+  /** Áreas pedidas em `?areas=`; ausente ou `null` = todas. */
+  areas?: readonly ToolArea[] | null;
 };
 
 export type VerifyToken = (
@@ -49,7 +59,8 @@ export type VerifyToken = (
 export type CreateAuthenticatedMcpHandlerOptions = {
   adapterFactory?: EngineeringAdapterFactory;
   verifyToken?: VerifyToken;
-  resourceUrl?: string;
+  /** URL pública do `/mcp`, já conferida (host.ts). */
+  resourceUrl: string;
   /** Carrega o catálogo de funções para o principal; ausente desliga as ferramentas de catálogo. */
   catalogLoader?: CatalogLoader | null;
   callerFactory?: ConvexCallerFactory;
@@ -61,13 +72,17 @@ export type CreateAuthenticatedMcpHandlerOptions = {
 export function createEngineeringMcpHandler(
   options: CreateEngineeringMcpHandlerOptions
 ) {
-  const { catalogTools } = options;
+  const { catalogTools, areas = null } = options;
   return createMcpHandler(
     (server) => {
-      registerEngineeringTools(server, options.adapterFactory);
+      // As embutidas são todas de obras.
+      if (!areas || areas.includes("obras")) {
+        registerEngineeringTools(server, options.adapterFactory);
+      }
       if (catalogTools) {
         registerCatalogTools(server, {
           ...catalogTools,
+          areas,
           reservedNames: BUILT_IN_TOOL_NAMES,
         });
       }
@@ -81,7 +96,8 @@ export function createEngineeringMcpHandler(
         ? {
             instructions: buildInstructions(
               catalogTools.principal,
-              catalogTools.allowRawCalls ?? false
+              catalogTools.allowRawCalls ?? false,
+              areas
             ),
           }
         : {}),
@@ -116,9 +132,8 @@ export const recordCallInConvex: CallRecorder = async (principal, record) => {
  * de descoberta OAuth quando não há credencial válida.
  */
 export function createAuthenticatedMcpHandler(
-  options: CreateAuthenticatedMcpHandlerOptions = {}
+  options: CreateAuthenticatedMcpHandlerOptions
 ) {
-  const resourceUrl = options.resourceUrl ?? getMcpEnv().MCP_RESOURCE_URL;
   const adapterFactory = options.adapterFactory ?? createConvexEngineeringAdapter;
   const verifyToken = options.verifyToken ?? verifyMcpToken;
   const catalogLoader =
@@ -130,6 +145,15 @@ export function createAuthenticatedMcpHandler(
   const log = options.log ?? ((message: string) => console.error(message));
 
   return async (request: Request): Promise<Response> => {
+    const requested = parseToolAreas(request.url);
+    if ("unknown" in requested) {
+      return Response.json(
+        {
+          error: `Unknown areas: ${requested.unknown.join(", ")}. Use any of: ${TOOL_AREA_NAMES.join(", ")}`,
+        },
+        { status: 400 }
+      );
+    }
     const bearer = readBearer(request);
     let authInfo: AuthInfo | undefined;
     try {
@@ -140,7 +164,12 @@ export function createAuthenticatedMcpHandler(
         `[mcp] token verification unavailable: ${error instanceof Error ? error.message : String(error)}`
       );
       return new Response(
-        JSON.stringify({ error: "Token verification is temporarily unavailable" }),
+        JSON.stringify({
+          error:
+            error instanceof McpNotConfiguredError
+              ? "MCP is not configured on this server"
+              : "Token verification is temporarily unavailable",
+        }),
         { status: 503, headers: { "Content-Type": "application/json" } }
       );
     }
@@ -168,12 +197,17 @@ export function createAuthenticatedMcpHandler(
       }
     }
 
-    const handler = createEngineeringMcpHandler({ adapterFactory, catalogTools });
+    const handler = createEngineeringMcpHandler({
+      adapterFactory,
+      catalogTools,
+      areas: requested.areas,
+    });
     const authenticated = withMcpAuth(handler, async () => authInfo, {
       required: true,
       requiredScopes: [ENGINEERING_READ_SCOPE],
       resourceMetadataPath: RESOURCE_METADATA_PATH,
-      resourceUrl,
+      // A biblioteca junta esta base ao caminho acima.
+      resourceUrl: new URL(options.resourceUrl).origin,
     });
     return await authenticated(request);
   };

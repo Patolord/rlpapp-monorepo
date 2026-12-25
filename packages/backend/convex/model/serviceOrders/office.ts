@@ -10,6 +10,7 @@ import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { isValidTimestamp } from "../kernel/timestamp";
 import { cleanBlock, cleanLine } from "./input";
 import { notifyAssigned, notifyCanceled } from "./notices";
+import { wantPlace } from "./places";
 import {
   loadOrder,
   nextOrderNumber,
@@ -150,6 +151,7 @@ export async function createOrder(
     recordId: orderId,
     entityLabel: orderLabel(order),
   });
+  await wantPlace(ctx, order.address);
   await notifyAssigned(ctx, order, user._id);
   return orderId;
 }
@@ -186,6 +188,7 @@ export async function updateScheduledOrder(
     recordId: order._id,
     entityLabel: orderLabel(order),
   });
+  await wantPlace(ctx, input.address);
   const moved = order.scheduledFor !== scheduledFor;
   if (moved || order.technicianId !== (input.technicianId ?? undefined)) {
     await notifyAssigned(ctx, await loadOrder(ctx, order._id), user._id);

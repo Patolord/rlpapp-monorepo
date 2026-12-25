@@ -21,6 +21,7 @@
  *   ficam de fora; anexar PDF do Takeoff Web é `attachPdf` (base64 ou URL).
  */
 
+import type { ToolArea } from "./areas";
 import { ARQUIVOS_TOOLS } from "./manifest/arquivos";
 import { ATENDIMENTOS_TOOLS } from "./manifest/atendimentos";
 import { CLIENTES_TOOLS } from "./manifest/clientes";
@@ -28,7 +29,10 @@ import { COMPRAS_EXTRA_TOOLS, COMPRAS_TOOLS } from "./manifest/compras";
 import { CONTRATOS_TOOLS } from "./manifest/contratos";
 import { AGENT_TOKEN_TOOLS, EQUIPE_TOOLS } from "./manifest/equipe";
 import { ESTOQUE_EXTRA_TOOLS, ESTOQUE_TOOLS } from "./manifest/estoque";
+import { MANUTENCAO_TOOLS } from "./manifest/manutencao";
 import { OBRAS_EXTRA_TOOLS, OBRAS_TOOLS } from "./manifest/obras";
+import { ORCAMENTOS_TOOLS } from "./manifest/orcamentos";
+import { ORDENS_DE_COMPRA_TOOLS } from "./manifest/ordens-de-compra";
 import { PAINEL_TOOLS } from "./manifest/painel";
 import { RH_TOOLS } from "./manifest/rh";
 import { TAKEOFF_WEB_TOOLS } from "./manifest/takeoff-web";
@@ -62,24 +66,47 @@ export interface ToolSpec {
   mapResult?: (data: unknown) => unknown;
 }
 
-/** A ordem importa: é a ordem em que as ferramentas aparecem no MCP. */
-export const TOOLS: readonly ToolSpec[] = [
-  ...OBRAS_TOOLS,
-  ...CLIENTES_TOOLS,
-  ...CONTRATOS_TOOLS,
-  ...PAINEL_TOOLS,
-  ...EQUIPE_TOOLS,
-  ...COMPRAS_TOOLS,
-  ...TAKEOFF_WEB_TOOLS,
-  ...ESTOQUE_TOOLS,
-  ...RH_TOOLS,
-  ...ESTOQUE_EXTRA_TOOLS,
-  ...COMPRAS_EXTRA_TOOLS,
-  ...OBRAS_EXTRA_TOOLS,
-  ...ARQUIVOS_TOOLS,
-  ...ATENDIMENTOS_TOOLS,
-  ...AGENT_TOKEN_TOOLS,
-];
+/**
+ * Ferramentas por área do app. Um agente pode carregar só as que usa
+ * (`/mcp?areas=obras,compras`): cada definição ocupa contexto do modelo em toda
+ * conversa. É economia, não controle de acesso; quem limita é o dono do token.
+ */
+export const TOOL_AREAS: Record<ToolArea, readonly ToolSpec[]> = {
+  obras: [...OBRAS_TOOLS, ...OBRAS_EXTRA_TOOLS],
+  manutencao: MANUTENCAO_TOOLS,
+  clientes: CLIENTES_TOOLS,
+  contratos: CONTRATOS_TOOLS,
+  orcamentos: ORCAMENTOS_TOOLS,
+  takeoff: TAKEOFF_WEB_TOOLS,
+  compras: [...COMPRAS_TOOLS, ...COMPRAS_EXTRA_TOOLS, ...ORDENS_DE_COMPRA_TOOLS],
+  estoque: [...ESTOQUE_TOOLS, ...ESTOQUE_EXTRA_TOOLS],
+  rh: RH_TOOLS,
+  painel: PAINEL_TOOLS,
+  equipe: [...EQUIPE_TOOLS, ...AGENT_TOKEN_TOOLS],
+  arquivos: ARQUIVOS_TOOLS,
+  atendimentos: ATENDIMENTOS_TOOLS,
+};
+
+/** Todas as ferramentas, na ordem em que aparecem no MCP. */
+export const TOOLS: readonly ToolSpec[] = Object.values(TOOL_AREAS).flat();
+
+/**
+ * Áreas pedidas em `?areas=`. `null` = todas (parâmetro ausente ou vazio);
+ * nome desconhecido volta em `unknown`, para o cliente corrigir a URL.
+ */
+export function parseToolAreas(
+  url: string
+): { areas: ToolArea[] | null } | { unknown: string[] } {
+  const names = new URL(url).searchParams
+    .getAll("areas")
+    .flatMap((value) => value.split(","))
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  const known = (name: string): name is ToolArea => Object.hasOwn(TOOL_AREAS, name);
+  const unknown = names.filter((name) => !known(name));
+  if (unknown.length > 0) return { unknown };
+  return { areas: names.length > 0 ? [...new Set(names.filter(known))] : null };
+}
 
 /** Queries, e actions marcadas `readOnly` no manifesto. */
 export function isReadTool(spec: ToolSpec, type: "query" | "mutation" | "action"): boolean {

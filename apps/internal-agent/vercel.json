@@ -4,8 +4,7 @@
   "git": {
     "deploymentEnabled": {
       "**": false,
-      "master": true,
-      "production": true
+      "master": true
     }
   }
 }

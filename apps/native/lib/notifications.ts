@@ -95,6 +95,8 @@ export function webUrlForNotification(target: string, params: Record<string, str
     }
     case "atendimento":
       return `${WEB_URL}/atendimentos${params?.caseId ? `?atendimento=${encodeURIComponent(params.caseId)}` : ""}`;
+    case "preventivas":
+      return `${WEB_URL}/engenharia/preventivas${params?.fila ? `?fila=${encodeURIComponent(params.fila)}` : ""}`;
     default:
       return null;
   }
@@ -175,6 +177,7 @@ export function hrefForNotification(
       return (field ? "/campo/ponto" : "/(tabs)/ponto") as Href;
     case "ordens_compra":
     case "atendimento":
+    case "preventivas":
       // Só no web (webUrlForNotification).
       return null;
     default:

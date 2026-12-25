@@ -26,7 +26,9 @@ import {
 } from "./input";
 import { notifyOrder, officeContacts } from "./notices";
 import { nextOrderNumber, orderLabel, orderRowValidator, toOrderRows } from "./orders";
+import { hasFixedTime, placeValidator, placesOf, rememberVisitPlace } from "./places";
 import { equipmentRowValidator, listPlanEquipment } from "./plans";
+import { routineVisitAt } from "./recurringVisits";
 
 // OS pelo app do técnico. O aparelho pode estar sem sinal: a visita chega
 // inteira depois, com o `clientId` que ele gerou, e reenviar não duplica.
@@ -53,6 +55,9 @@ export const openOrderValidator = v.object({
   clientId: v.union(v.string(), v.null()),
   // O que conferir numa visita de PMOC; vem junto para abrir sem sinal.
   pmoc: v.union(pmocVisitValidator, v.null()),
+  // Para ordenar o dia pela rota no aparelho, mesmo sem sinal.
+  position: v.union(placeValidator, v.null()),
+  fixedTime: v.boolean(),
 });
 
 export const equipmentCheckInput = v.object({
@@ -89,6 +94,7 @@ export async function myAgenda(ctx: QueryCtx, user: Doc<"users">) {
     ...(await byStatus("scheduled").take(OPEN_LIMIT)),
   ];
   const rows = await toOrderRows(ctx, openOrders);
+  const places = await placesOf(ctx, openOrders);
   const open: Infer<typeof openOrderValidator>[] = [];
   for (const [index, row] of rows.entries()) {
     const order = openOrders[index];
@@ -98,6 +104,8 @@ export async function myAgenda(ctx: QueryCtx, user: Doc<"users">) {
       form: form ? toFormRow(form) : null,
       clientId: order.clientId ?? null,
       pmoc: await pmocVisit(ctx, order),
+      position: places[index],
+      fixedTime: hasFixedTime(order),
     });
   }
   const recent = await byStatus("completed").order("desc").take(RECENT_LIMIT);
@@ -160,17 +168,23 @@ async function resolveVisitOrder(
   }
   const now = Date.now();
   const scheduled = visit.orderId ? await ctx.db.get("serviceOrders", visit.orderId) : null;
-  if (scheduled && acceptsVisit(scheduled, user)) {
-    await ctx.db.patch("serviceOrders", scheduled._id, {
+  // Preventiva aberta no local: se a rotina já tinha agendado, é aquela.
+  const routineVisit =
+    !visit.orderId && visit.customerId && visit.type === "preventive"
+      ? await routineVisitAt(ctx, visit.customerId, user._id, checkIn.at)
+      : null;
+  const accepted = scheduled && acceptsVisit(scheduled, user) ? scheduled : routineVisit;
+  if (accepted) {
+    await ctx.db.patch("serviceOrders", accepted._id, {
       clientId: visit.clientId,
       technicianId: user._id,
       checkIn,
       date: checkIn.at,
       updatedAt: now,
       // A cancelada continua cancelada até a visita ser concluída de fato.
-      ...(scheduled.status === "scheduled" ? { status: "in_progress" as const } : {}),
+      ...(accepted.status === "scheduled" ? { status: "in_progress" as const } : {}),
     });
-    return (await ctx.db.get("serviceOrders", scheduled._id))!;
+    return (await ctx.db.get("serviceOrders", accepted._id))!;
   }
 
   const customerId = scheduled?.customerId ?? visit.customerId;
@@ -193,6 +207,7 @@ async function resolveVisitOrder(
     date: checkIn.at,
     checkIn,
     planId: scheduled?.planId,
+    routineId: scheduled?.routineId,
     competence: scheduled?.competence,
     formId: scheduled?.formId,
     pendingOpen: false,
@@ -344,6 +359,10 @@ export async function completeVisit(
     customerSignature: cleanSignature(input.customerSignature),
     updatedAt: now,
   });
+  await rememberVisitPlace(ctx, order.address, checkIn);
+  if (order.routineId) {
+    await ctx.db.patch("maintenanceRoutines", order.routineId, { lastVisitAt: checkIn.at });
+  }
   await logAudit(ctx, user, {
     action: "service_order.complete",
     tableName: "serviceOrders",
