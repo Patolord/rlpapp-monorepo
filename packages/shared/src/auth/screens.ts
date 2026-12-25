@@ -5,7 +5,9 @@ import {
   type Permission,
   type Role,
 } from "./permissions";
-import type { Screen, ScreenAccess, ScreenAudience, ScreenPlatform } from "./screenModel";
+import type { Screen, ScreenAccess, ScreenAudience, ScreenPlatform } from "./screenAccess";
+
+export * from "./screenAccess";
 
 /**
  * Mapa de telas: a lista única das telas do web e do app do celular, com quem
@@ -20,8 +22,6 @@ import type { Screen, ScreenAccess, ScreenAudience, ScreenPlatform } from "./scr
  * `apps/native/lib/screen-routes.test.ts`) falham se um arquivo de rota não
  * estiver na lista, ou se a lista citar uma rota que não existe.
  */
-
-export * from "./screenModel";
 
 const OBRA = "/engenharia/obras/$obraSlug";
 const CAMPO = "/qr-operador/obras/$obraSlug";
@@ -126,6 +126,17 @@ export const SCREENS = [
     area: "engenharia",
     access: ["ordens.read"],
     web: { path: "/engenharia/preventivas", menu: true },
+  },
+  {
+    key: "engenharia.orcamentosReparo",
+    label: "Orçamentos de reparo",
+    area: "engenharia",
+    access: ["ordens.read"],
+    web: {
+      path: "/engenharia/orcamentos-reparo",
+      details: ["/engenharia/orcamentos-reparo/$quoteId"],
+      menu: true,
+    },
   },
   {
     key: "engenharia.pmoc",
@@ -561,6 +572,7 @@ export const SCREENS = [
         "/os/[orderId]/conversa",
         "/os/visita/[clientId]",
         "/os/visita/[clientId]/equipamento/[equipmentId]",
+        "/os/visita/[clientId]/problema/[problemId]",
       ],
     },
   },

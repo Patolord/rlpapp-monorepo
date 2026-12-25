@@ -24,6 +24,7 @@ export default function OrdersLayout() {
         <Stack.Screen name="[orderId]/conversa" options={{ title: "Conversa" }} />
         <Stack.Screen name="visita/[clientId]/index" options={{ title: "Visita" }} />
         <Stack.Screen name="visita/[clientId]/equipamento/[equipmentId]" options={{ title: "Equipamento" }} />
+        <Stack.Screen name="visita/[clientId]/problema/[problemId]" options={{ title: "Problema" }} />
       </Stack>
     </FieldLook>
   );

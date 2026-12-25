@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 78 módulos, 635 funções públicas.
+// 79 módulos, 648 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -45,42 +45,43 @@ import * as m38 from "../projects";
 import * as m39 from "../purchaseOrders";
 import * as m40 from "../qrCodes";
 import * as m41 from "../quoteProposals";
-import * as m42 from "../reports";
-import * as m43 from "../serviceOrderForms";
-import * as m44 from "../serviceOrders";
-import * as m45 from "../serviceOrdersField";
-import * as m46 from "../sharepoint";
-import * as m47 from "../suppliers";
-import * as m48 from "../systems";
-import * as m49 from "../takeoffAgent";
-import * as m50 from "../takeoffAgentMemory";
-import * as m51 from "../takeoffAgentPass";
-import * as m52 from "../takeoffAgentReading";
-import * as m53 from "../takeoffAuth";
-import * as m54 from "../takeoffCatalog";
-import * as m55 from "../takeoffEstimates";
-import * as m56 from "../takeoffKits";
-import * as m57 from "../takeoffMaterials";
-import * as m58 from "../takeoffSettings";
-import * as m59 from "../takeoffWorkspaces";
-import * as m60 from "../takeoffs";
-import * as m61 from "../technicianActivity";
-import * as m62 from "../technicianPortal";
-import * as m63 from "../timeClock";
-import * as m64 from "../timeClockFiles";
-import * as m65 from "../timeClockHoraLegal";
-import * as m66 from "../timeClockLocation";
-import * as m67 from "../timeClockPunch";
-import * as m68 from "../timeClockSchedules";
-import * as m69 from "../timeClockSheet";
-import * as m70 from "../towers";
-import * as m71 from "../users";
-import * as m72 from "../visitReports";
-import * as m73 from "../visitRoutes";
-import * as m74 from "../whatsapp";
-import * as m75 from "../whatsappCases";
-import * as m76 from "../whatsappDrafts";
-import * as m77 from "../whatsappFollowUps";
+import * as m42 from "../repairQuotes";
+import * as m43 from "../reports";
+import * as m44 from "../serviceOrderForms";
+import * as m45 from "../serviceOrders";
+import * as m46 from "../serviceOrdersField";
+import * as m47 from "../sharepoint";
+import * as m48 from "../suppliers";
+import * as m49 from "../systems";
+import * as m50 from "../takeoffAgent";
+import * as m51 from "../takeoffAgentMemory";
+import * as m52 from "../takeoffAgentPass";
+import * as m53 from "../takeoffAgentReading";
+import * as m54 from "../takeoffAuth";
+import * as m55 from "../takeoffCatalog";
+import * as m56 from "../takeoffEstimates";
+import * as m57 from "../takeoffKits";
+import * as m58 from "../takeoffMaterials";
+import * as m59 from "../takeoffSettings";
+import * as m60 from "../takeoffWorkspaces";
+import * as m61 from "../takeoffs";
+import * as m62 from "../technicianActivity";
+import * as m63 from "../technicianPortal";
+import * as m64 from "../timeClock";
+import * as m65 from "../timeClockFiles";
+import * as m66 from "../timeClockHoraLegal";
+import * as m67 from "../timeClockLocation";
+import * as m68 from "../timeClockPunch";
+import * as m69 from "../timeClockSchedules";
+import * as m70 from "../timeClockSheet";
+import * as m71 from "../towers";
+import * as m72 from "../users";
+import * as m73 from "../visitReports";
+import * as m74 from "../visitRoutes";
+import * as m75 from "../whatsapp";
+import * as m76 from "../whatsappCases";
+import * as m77 from "../whatsappDrafts";
+import * as m78 from "../whatsappFollowUps";
 
 export type AccessHint =
   | { kind: "public" }
@@ -133,42 +134,43 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   purchaseOrders: m39,
   qrCodes: m40,
   quoteProposals: m41,
-  reports: m42,
-  serviceOrderForms: m43,
-  serviceOrders: m44,
-  serviceOrdersField: m45,
-  sharepoint: m46,
-  suppliers: m47,
-  systems: m48,
-  takeoffAgent: m49,
-  takeoffAgentMemory: m50,
-  takeoffAgentPass: m51,
-  takeoffAgentReading: m52,
-  takeoffAuth: m53,
-  takeoffCatalog: m54,
-  takeoffEstimates: m55,
-  takeoffKits: m56,
-  takeoffMaterials: m57,
-  takeoffSettings: m58,
-  takeoffWorkspaces: m59,
-  takeoffs: m60,
-  technicianActivity: m61,
-  technicianPortal: m62,
-  timeClock: m63,
-  timeClockFiles: m64,
-  timeClockHoraLegal: m65,
-  timeClockLocation: m66,
-  timeClockPunch: m67,
-  timeClockSchedules: m68,
-  timeClockSheet: m69,
-  towers: m70,
-  users: m71,
-  visitReports: m72,
-  visitRoutes: m73,
-  whatsapp: m74,
-  whatsappCases: m75,
-  whatsappDrafts: m76,
-  whatsappFollowUps: m77,
+  repairQuotes: m42,
+  reports: m43,
+  serviceOrderForms: m44,
+  serviceOrders: m45,
+  serviceOrdersField: m46,
+  sharepoint: m47,
+  suppliers: m48,
+  systems: m49,
+  takeoffAgent: m50,
+  takeoffAgentMemory: m51,
+  takeoffAgentPass: m52,
+  takeoffAgentReading: m53,
+  takeoffAuth: m54,
+  takeoffCatalog: m55,
+  takeoffEstimates: m56,
+  takeoffKits: m57,
+  takeoffMaterials: m58,
+  takeoffSettings: m59,
+  takeoffWorkspaces: m60,
+  takeoffs: m61,
+  technicianActivity: m62,
+  technicianPortal: m63,
+  timeClock: m64,
+  timeClockFiles: m65,
+  timeClockHoraLegal: m66,
+  timeClockLocation: m67,
+  timeClockPunch: m68,
+  timeClockSchedules: m69,
+  timeClockSheet: m70,
+  towers: m71,
+  users: m72,
+  visitReports: m73,
+  visitRoutes: m74,
+  whatsapp: m75,
+  whatsappCases: m76,
+  whatsappDrafts: m77,
+  whatsappFollowUps: m78,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -558,6 +560,19 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "quoteProposals:update": { kind: "permission", permission: "precos.write" },
   "quoteProposals:upsert": { kind: "permission", permission: "precos.write" },
   "quoteProposals:week": { kind: "permission", permission: "suprimentos.read" },
+  "repairQuotes:answer": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:create": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:createLink": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:decide": { kind: "public" },
+  "repairQuotes:discard": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:get": { kind: "permission", permission: "ordens.read" },
+  "repairQuotes:items": { kind: "permission", permission: "ordens.read" },
+  "repairQuotes:list": { kind: "permission", permission: "ordens.read" },
+  "repairQuotes:markSent": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:ofOrder": { kind: "permission", permission: "ordens.read" },
+  "repairQuotes:open": { kind: "public" },
+  "repairQuotes:reopen": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:save": { kind: "permission", permission: "ordens.write" },
   "reports:getProjectReport": { kind: "permission", permission: "obras.read" },
   "serviceOrderForms:archive": { kind: "permission", permission: "ordens.write" },
   "serviceOrderForms:installDefaults": { kind: "permission", permission: "ordens.write" },

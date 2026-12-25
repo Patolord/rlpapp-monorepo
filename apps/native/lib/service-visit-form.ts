@@ -8,6 +8,7 @@ import {
 } from "@rlpapp/shared/manutencao/serviceOrders";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 
+import { foundProblems, undescribedProblem } from "@/lib/found-problems";
 import {
   visitPhotos,
   type ServiceVisit,
@@ -55,6 +56,7 @@ export type VisitProblems = {
   outcome?: string;
   pendingNote?: string;
   photos?: string;
+  found?: string;
 };
 
 function formAnswers(visit: ServiceVisit): FormAnswer[] {
@@ -94,6 +96,7 @@ export function visitProblems(visit: ServiceVisit): VisitProblems {
   } else if (!visit.form && !visit.report?.trim()) {
     problems.report = "Escreva o que foi feito";
   }
+  if (undescribedProblem(visit)) problems.found = "Descreva o problema que tem foto";
   if (visitPhotos(visit).length > MAX_VISIT_PHOTOS) {
     problems.photos = `Use até ${MAX_VISIT_PHOTOS} fotos por visita`;
   }
@@ -194,6 +197,12 @@ export function completePayload(
         },
       ];
     }),
+    problems: foundProblems(visit).map(({ description, equipment, stopped, photos }) => ({
+      description,
+      equipment,
+      stopped,
+      photoIds: storageIds(photos),
+    })),
     report: visit.report,
     outcome: visit.outcome ?? "done",
     pendingNote: visit.pendingNote,

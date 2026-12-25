@@ -34,6 +34,9 @@ export function orderReportText(order: ServiceOrderDetail): string {
   const questions = (form?.questions ?? [])
     .filter((question) => question.kind !== "photo" && answers.has(question.id))
     .map((question) => `- ${question.label}: ${formatAnswer(question, answers.get(question.id))}`);
+  const problems = order.problems.map(
+    ({ equipment: machine, description }) => `- ${machine ? `${machine}: ` : ""}${description}`
+  );
   const outcome = order.outcome ? `Situação: ${SERVICE_ORDER_OUTCOME_LABELS[order.outcome]}` : null;
   const pending = order.pendingOpen && order.pendingNote ? `Pendência: ${order.pendingNote}` : null;
   const signed = order.customerSignature?.name ? `Assinado por ${order.customerSignature.name}` : null;
@@ -43,6 +46,7 @@ export function orderReportText(order: ServiceOrderDetail): string {
     equipment.length > 0 ? ["*Equipamentos conferidos*", ...equipment] : [],
     form && questions.length > 0 ? [`*${form.name}*`, ...questions] : [],
     order.report ? ["*Relatório*", order.report] : [],
+    problems.length > 0 ? ["*Problemas encontrados*", ...problems] : [],
     [outcome, pending, signed],
   ]
     .map((block) => block.filter(Boolean).join("\n"))
