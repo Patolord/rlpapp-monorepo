@@ -12,6 +12,7 @@ import { useQuery } from "convex/react";
 import {
   ChartNoAxesColumn,
   Building2,
+  CalendarClock,
   ChevronsUpDown,
   ClipboardCheck,
   ClipboardList,
@@ -75,6 +76,7 @@ const SCREEN_ICONS: Partial<Record<ScreenKey, LucideIcon>> = {
   "engenharia.mapa": MapIcon,
   "engenharia.contratos": FileText,
   "engenharia.ordens": Wrench,
+  "engenharia.preventivas": CalendarClock,
   "engenharia.pmoc": ClipboardCheck,
   "atendimentos.conversas": MessageCircle,
   "orcamentos.quadro": FolderKanban,

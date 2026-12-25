@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import {
   shortDateTime,
   visitDuration,
-  type ServiceOrderDetail,
+  type VisitReport,
 } from "@/lib/engenharia/service-orders";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -54,7 +54,7 @@ function SignatureBox({
   fallbackName,
 }: {
   title: string;
-  signature: ServiceOrderDetail["customerSignature"];
+  signature: VisitReport["customerSignature"];
   fallbackName?: string | null;
 }) {
   return (
@@ -87,7 +87,7 @@ function SignatureBox({
 }
 
 /** O relatório da visita, igual na tela e na impressão (ou PDF) para o cliente. */
-export function ServiceOrderReport({ order }: { order: ServiceOrderDetail }) {
+export function ServiceOrderReport({ order }: { order: VisitReport }) {
   const answers = new Map(order.answers.map((answer) => [answer.questionId, answer]));
   const photoUrls = new Map(order.photos.map((photo) => [photo._id as string, photo]));
   return (
@@ -116,9 +116,11 @@ export function ServiceOrderReport({ order }: { order: ServiceOrderDetail }) {
         ) : null}
         <Fact label="Endereço">{order.address ?? "Não informado"}</Fact>
         <Fact label="Técnico">{order.technicianName ?? "Sem técnico"}</Fact>
-        <Fact label="Agendada para">
-          {order.scheduledFor ? shortDateTime(order.scheduledFor) : "Aberta no local"}
-        </Fact>
+        {order.scheduledFor === undefined ? null : (
+          <Fact label="Agendada para">
+            {order.scheduledFor ? shortDateTime(order.scheduledFor) : "Aberta no local"}
+          </Fact>
+        )}
         <Fact label="Check-in">{order.checkIn ? shortDateTime(order.checkIn.at) : "–"}</Fact>
         <Fact label="Check-out">
           {order.checkOut ? shortDateTime(order.checkOut.at) : "–"}

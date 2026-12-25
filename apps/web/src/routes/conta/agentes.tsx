@@ -79,7 +79,7 @@ function AgentesContent() {
             Agentes (MCP)
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Conecte Claude, Cursor ou qualquer cliente MCP ao sistema com um
+            Conecte Grok, Claude, Cursor ou qualquer cliente MCP ao sistema com um
             token de agente. O token age em seu nome, com as suas permissões, e
             pode ser revogado a qualquer momento.
           </p>

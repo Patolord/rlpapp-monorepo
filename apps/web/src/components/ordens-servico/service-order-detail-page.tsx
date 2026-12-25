@@ -7,7 +7,7 @@ import {
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Check, Printer } from "lucide-react";
+import { ArrowLeft, Check, Printer, Send } from "lucide-react";
 import { lazy, useMemo, useState } from "react";
 
 import { LazyMapFrame } from "@/components/leaflet/lazy-map-frame";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/engenharia/service-orders";
 import { runWithToast } from "@/lib/errors";
 
+import { CustomerReportDialog } from "./customer-report-dialog";
 import { ServiceOrderChat } from "./service-order-chat";
 import { CancelServiceOrderDialog, LinkCustomerDialog } from "./service-order-dialogs";
 import { ServiceOrderFormDialog } from "./service-order-form-dialog";
@@ -73,7 +74,7 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
   const order = useQuery(api.serviceOrders.get, { orderId: id });
   const resolvePending = useMutation(api.serviceOrders.resolvePendingNote);
   const canWrite = useCan("ordens.write");
-  const [dialog, setDialog] = useState<"edit" | "cancel" | "link" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "cancel" | "link" | "report" | null>(null);
 
   if (order === undefined) return <LoadingState />;
   if (order === null) {
@@ -101,6 +102,7 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
                 {SERVICE_ORDER_STATUS_LABELS[order.status]}
               </Badge>
               {order.pendingOpen ? <Badge variant="danger">Pendência</Badge> : null}
+              {order.reportSentAt ? <Badge variant="muted">Relatório enviado</Badge> : null}
             </div>
             <p className="truncate text-sm text-muted-foreground">
               {order.customerName} · aberta por {order.createdByName} em{" "}
@@ -137,6 +139,15 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
             <Printer />
             Imprimir ou PDF
           </Button>
+          {canWrite && order.status === "completed" ? (
+            <Button
+              variant={order.reportSentAt ? "outline" : "default"}
+              onClick={() => setDialog("report")}
+            >
+              <Send />
+              Enviar ao cliente
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -166,6 +177,7 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
       </div>
 
       {dialog === "edit" ? <ServiceOrderFormDialog order={order} onClose={closeDialog} /> : null}
+      {dialog === "report" ? <CustomerReportDialog order={order} onClose={closeDialog} /> : null}
       {dialog === "cancel" ? <CancelServiceOrderDialog orderId={id} onClose={closeDialog} /> : null}
       {dialog === "link" ? (
         <LinkCustomerDialog orderId={id} typedName={order.customerName} onClose={closeDialog} />

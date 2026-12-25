@@ -42,9 +42,11 @@ export const COPIED_TABLES = [
   // ordens de serviço e PMOC
   "serviceOrderForms",
   "serviceOrders",
+  "visitPlaces",
   "serviceOrderEquipmentChecks",
   "serviceOrderMessages",
   "maintenancePlans",
+  "maintenanceRoutines",
   "maintenancePlanEquipment",
   // estoque
   "inventoryLocations",

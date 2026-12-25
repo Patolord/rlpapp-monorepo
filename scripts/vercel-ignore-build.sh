@@ -14,24 +14,33 @@
 #     clone raso da Vercel (--depth=10). Assim, commits pulados se acumulam até o próximo build. Em
 #     preview, se o ponto em que o branch saiu do master é posterior a esse deployment (branch
 #     reaproveitado depois de um merge), a base é esse ponto: o que já está no master não pede preview.
-#   - Produção sem essa base (primeiro deploy ou SHA fora do clone): builda sempre, para nunca deixar o
-#     backend do Convex (deployado pelo build do web) para trás.
 #   - Preview sem essa base (primeiro push do branch, force push): compara com o merge-base com o
 #     master (busca raso do master); se não der para descobrir, builda. Para forçar um preview:
 #     Redeploy sem "Use project's Ignore Build Step".
-#   - Branch `staging` (staging.rlpeng.com.br, com deployment próprio e persistente no Convex): vale
-#     a regra de produção, não a de preview. O que importa é o que mudou desde o último deployment
-#     do staging; o que já está no master não deixa de pedir build, porque o staging pode estar
-#     atrás dele. Sem a base (primeiro deploy, force push), builda sempre.
-#   - `master` e `production` fora do ambiente Production: nunca buildam. Quem publica o master é o
-#     branch `staging`, e um preview deles criaria um deployment à toa no Convex.
-#   - Branch `production` em Production (release): builda sempre.
+#   - Branch `staging` (staging.rlpeng.com.br, com deployment próprio e persistente no Convex): o que
+#     importa é o que mudou desde o último deployment do staging; o que já está no master não deixa
+#     de pedir build, porque o staging pode estar atrás dele. Sem a base (primeiro deploy, force push), builda sempre.
+#   - Produção (`master`): só builda o commit de release, o que muda o `release.json` da raiz (criado
+#     pelo workflow Release). O resto do master sai só no staging. Aqui a dúvida não builda: sem
+#     conseguir ler o commit, nada vai para produção.
 #
 # Simular localmente (dentro de apps/<app>, com o commit desejado em HEAD):
 #   VERCEL_ENV=preview VERCEL_GIT_PREVIOUS_SHA=<sha> bash ../../scripts/vercel-ignore-build.sh; echo $?
 set -uo pipefail
 
 TURBO_VERSION=2.9.11 # mesma versão do pnpm-lock.yaml
+
+env="${VERCEL_ENV:-preview}"
+
+if [ "$env" = "production" ]; then
+  if git rev-parse --quiet --verify HEAD^ >/dev/null \
+    && [ -n "$(git diff --name-only HEAD^ HEAD -- ':/release.json')" ]; then
+    echo "vercel-ignore-build: commit de release; buildando."
+    exit 1
+  fi
+  echo "vercel-ignore-build: produção só sai pelo workflow Release; pulando o build."
+  exit 0
+fi
 
 pkg="${1:-}"
 if [ -z "$pkg" ]; then
@@ -43,26 +52,12 @@ if [ -z "$pkg" ]; then
 fi
 
 prev="${VERCEL_GIT_PREVIOUS_SHA:-}"
-env="${VERCEL_ENV:-preview}"
 
-case "$env:${VERCEL_GIT_COMMIT_REF:-}" in
-  production:production)
-    echo "vercel-ignore-build: release; buildando."
-    exit 1
-    ;;
-  preview:master | preview:production)
-    echo "vercel-ignore-build: ${VERCEL_GIT_COMMIT_REF} não tem preview; pulando o build."
-    exit 0
-    ;;
-esac
-
-# Ambientes com deployment fixo (banco próprio no Convex, publicado pelo build do web): produção e
-# o branch de staging. Neles só o último deployment do próprio ambiente serve de base.
+# O staging tem deployment fixo (banco próprio no Convex, publicado pelo build do web): só o último
+# deployment dele serve de base.
 STAGING_BRANCH=staging
 persistent=0
-if [ "$env" = "production" ]; then
-  persistent=1
-elif [ "${VERCEL_GIT_COMMIT_REF:-}" = "$STAGING_BRANCH" ]; then
+if [ "${VERCEL_GIT_COMMIT_REF:-}" = "$STAGING_BRANCH" ]; then
   persistent=1
   env="staging"
 fi

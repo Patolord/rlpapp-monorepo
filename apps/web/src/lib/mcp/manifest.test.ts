@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { TOOLS } from "./manifest";
+import { stripServiceOrderForMcp } from "./manifest/manutencao";
 import { BUILT_IN_TOOL_NAMES } from "./tools";
 
 /**
@@ -44,8 +45,27 @@ describe("manifesto de ferramentas", () => {
 
   test("nenhuma ferramenta expõe tokens de QR code ou uploads", () => {
     const forbidden =
-      /^qrCodes:(getByToken|getFullContext|getBatchTokens|list|listWithEquipment|listByBatch|search|listByProject|listRegisteredForProject|listAvailableBatches)$|generateUploadUrl|registerPdf|getFileUrl/;
+      /^qrCodes:(getByToken|getFullContext|getBatchTokens|list|listWithEquipment|listByBatch|search|listByProject|listRegisteredForProject|listAvailableBatches)$|generateUploadUrl|generatePdfUploadUrl|registerPdf|getFileUrl/;
     expect(TOOLS.filter((tool) => forbidden.test(tool.function))).toEqual([]);
+  });
+
+  test("a OS chega ao agente sem ids de storage nem traço de assinatura", () => {
+    const order = {
+      number: 12,
+      answers: [{ questionId: "q1", photoIds: ["storage1", "storage2"] }],
+      photos: [{ _id: "storage1", url: "https://x/1" }],
+      equipmentChecks: [{ photos: [{ _id: "storage3", url: "https://x/3" }] }],
+      technicianSignature: { path: "M0 0", width: 1, height: 1, name: "Técnico" },
+      customerSignature: null,
+    };
+    expect(stripServiceOrderForMcp(order)).toEqual({
+      number: 12,
+      answers: [{ questionId: "q1", photoCount: 2 }],
+      photos: ["https://x/1"],
+      equipmentChecks: [{ photos: ["https://x/3"] }],
+      technicianSignature: { signed: true, name: "Técnico" },
+      customerSignature: null,
+    });
   });
 
   test("Takeoff Web tem ferramentas próprias, distintas de takeoffs de compras", () => {
