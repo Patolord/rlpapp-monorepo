@@ -99,6 +99,17 @@ function repairDescription(quote: RepairQuote, approvedBy: string): string {
     .trim();
 }
 
+/** O local da visita, se ainda atende este cliente: um arquivado não pode impedir a aprovação. */
+async function repairSite(
+  ctx: QueryCtx,
+  quote: RepairQuote,
+  customerId: Id<"customers">
+): Promise<Id<"maintenanceSites"> | undefined> {
+  const { siteId } = await loadOrder(ctx, quote.orderId);
+  const site = siteId ? await ctx.db.get("maintenanceSites", siteId) : null;
+  return site?.active && site.customerId === customerId ? site._id : undefined;
+}
+
 type Answer = { approved: boolean; name: string; reason?: string };
 
 /** `actor` assina a OS e o histórico: quem registrou ou, pelo link, quem mandou o orçamento. */
@@ -120,6 +131,7 @@ async function recordDecision(
       ? await createOrder(ctx, actor, {
           type: "corrective",
           customerId,
+          siteId: await repairSite(ctx, quote, customerId),
           address: quote.address,
           description: repairDescription(quote, name),
           scheduledFor: nextBusinessMorning(Date.now()),

@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { SERVICE_ORDER_TYPE_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
+import { distinctSiteName } from "@rlpapp/shared/manutencao/sites";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
@@ -19,6 +20,7 @@ import { useCachedQuery } from "@/lib/use-cached-query";
 import { useFieldAgenda, useFieldCatalog } from "@/lib/use-field-orders";
 import { useNow } from "@/lib/use-now";
 import { useServiceVisits } from "@/lib/use-service-visits";
+import { atPlace, OTHER_SITE, visitPlace } from "@/lib/visit-site";
 
 type CustomerHistory = NonNullable<FunctionReturnType<typeof api.serviceOrdersField.customer>>;
 type PastVisit = CustomerHistory["visits"][number];
@@ -31,6 +33,7 @@ export function CustomerView({ customerId }: { customerId: Id<"customers"> }) {
   const { data: catalog, cacheChecked: catalogChecked } = useFieldCatalog();
   const { data: agenda } = useFieldAgenda();
   const visits = useServiceVisits(userId) ?? [];
+  const [chosenSite, setChosenSite] = useState<string | null>(null);
   const { data: history, cacheChecked } = useCachedQuery(
     userId ? `os-cliente:${userId}:${customerId}` : null,
     api.serviceOrdersField.customer,
@@ -50,22 +53,42 @@ export function CustomerView({ customerId }: { customerId: Id<"customers"> }) {
     );
   }
 
-  const { address } = customer;
-  const active = visits.filter((visit) => visit.customerId === customerId && !visit.finishedAt);
-  const scheduled = (agenda?.open ?? []).filter(
-    (order) => order.customerId === customerId && !visits.some((visit) => isSameVisit(order, visit))
+  // A lista guardada por uma versão anterior do app não tem os locais.
+  const sites = history?.sites ?? catalog?.customers.find((item) => item._id === customerId)?.sites ?? [];
+  const place = visitPlace(sites, chosenSite);
+  const { site, asking } = place;
+  const siteName = site ? distinctSiteName({ customerName: customer.name, siteName: site.name }) : null;
+  // Com vários locais, o endereço do cadastro é o do escritório do cliente.
+  const address = site ? (site.address ?? customer.address) : sites.length > 1 ? null : customer.address;
+  const notes = history?.sites?.find((item) => item._id === site?._id)?.notes;
+  const active = atPlace(
+    visits.filter((visit) => visit.customerId === customerId && !visit.finishedAt),
+    place
+  );
+  const scheduled = atPlace(
+    (agenda?.open ?? []).filter(
+      (order) => order.customerId === customerId && !visits.some((visit) => isSameVisit(order, visit))
+    ),
+    place
   );
   // Marcada para outro dia não impede a de agora; a de hoje ou atrasada, sim.
   const openNow = active.length > 0 || scheduled.some((order) => order.date <= now || dayLabel(order.date) === dayLabel(now));
-  const pending = history?.visits.filter((visit) => visit.pendingOpen) ?? [];
-  const past = history?.visits.filter((visit) => !visit.pendingOpen) ?? [];
-  const units = history?.units.filter((unit) => unit.equipment.length > 0) ?? [];
+  const visited = atPlace(history?.visits ?? [], place);
+  const pending = visited.filter((visit) => visit.pendingOpen);
+  const past = visited.filter((visit) => !visit.pendingOpen);
+  const units = atPlace(history?.units ?? [], place).filter((unit) => unit.equipment.length > 0);
 
   return (
-    <VisitStart customer={{ _id: customerId, name: customer.name, address: address ?? undefined }} another={openNow}>
+    <VisitStart
+      customer={{ _id: customerId, name: customer.name, address: address ?? undefined }}
+      site={site}
+      asking={asking}
+      another={openNow}
+    >
       <DeepCard>
         <View style={styles.head}>
           <Text style={styles.name}>{customer.name}</Text>
+          {siteName ? <Text style={styles.site}>{siteName}</Text> : null}
           {address ? <Text style={styles.address}>{address}</Text> : null}
         </View>
         {address ? (
@@ -78,6 +101,24 @@ export function CustomerView({ customerId }: { customerId: Id<"customers"> }) {
           />
         ) : null}
       </DeepCard>
+
+      {sites.length > 1 && asking ? (
+        <View style={styles.group}>
+          <GroupTitle title="Em qual local você está?" tone="info" />
+          {sites.map((item) => (
+            <BigRow key={item._id} title={item.name} subtitle={item.address} onPress={() => setChosenSite(item._id)} />
+          ))}
+          <BigRow
+            title="Outro local"
+            subtitle="Ainda não está na lista. O escritório completa depois."
+            onPress={() => setChosenSite(OTHER_SITE)}
+          />
+        </View>
+      ) : sites.length > 1 ? (
+        <BigRow title="Trocar de local" subtitle={site?.name ?? "Outro local"} onPress={() => setChosenSite(null)} />
+      ) : null}
+
+      {notes ? <Banner tone="info" title="Orientações do local" detail={notes} /> : null}
 
       {active.length + scheduled.length > 0 ? (
         <View style={styles.group}>
@@ -96,7 +137,7 @@ export function CustomerView({ customerId }: { customerId: Id<"customers"> }) {
               key={order._id}
               when={whenLabel(order.date, now)}
               title={SERVICE_ORDER_TYPE_LABELS[order.type]}
-              subtitle={order.description}
+              subtitle={[asking ? distinctSiteName(order) : null, order.description].filter(Boolean).join(" · ")}
               onPress={() => router.push(`/os/${order._id}` as Href)}
             />
           ))}
@@ -137,8 +178,8 @@ export function CustomerView({ customerId }: { customerId: Id<"customers"> }) {
         ) : (
           <LoadingState />
         )
-      ) : history && history.visits.length === 0 ? (
-        <Text style={styles.note}>Primeira visita registrada neste cliente.</Text>
+      ) : !asking && visited.length === 0 ? (
+        <Text style={styles.note}>Primeira visita registrada {sites.length > 1 ? "neste local" : "neste cliente"}.</Text>
       ) : null}
     </VisitStart>
   );
@@ -199,6 +240,7 @@ const styles = StyleSheet.create({
   empty: { margin: space.screen },
   head: { gap: 2 },
   name: { fontSize: 27, lineHeight: 33, fontFamily: fonts.heavy, letterSpacing: -0.3, color: colors.onDeep },
+  site: { fontSize: 20, lineHeight: 26, fontFamily: fonts.bold, color: colors.onDeep },
   address: { ...type.bodySm, fontSize: 17, lineHeight: 23, color: colors.onDeepSoft },
   group: { gap: space.sm },
   past: { gap: space.xs },

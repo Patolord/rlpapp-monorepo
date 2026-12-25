@@ -135,13 +135,6 @@ function OrdensCompraContent() {
   const result = queueResult ?? otherResult;
   const orders = useMemo(() => result && expandPurchaseOrderRows(result), [result]);
   const current = QUEUES.find((q) => q.key === queue) ?? QUEUES[0];
-  const disciplines = useMemo(
-    () =>
-      [...new Set((orders ?? []).flatMap((o) => (o.discipline ? [o.discipline] : [])))].sort(
-        (a, b) => a.localeCompare(b, "pt-BR")
-      ),
-    [orders]
-  );
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -279,13 +272,11 @@ function OrdensCompraContent() {
           if (!open) setSelectedId(null);
         }}
         onSelect={setSelectedId}
-        disciplineSuggestions={disciplines}
       />
       {canWrite ? (
         <PurchaseOrderFormDialog
           open={creating}
           onOpenChange={setCreating}
-          disciplineSuggestions={disciplines}
           onCreated={setSelectedId}
         />
       ) : null}

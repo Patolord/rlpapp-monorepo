@@ -51,6 +51,9 @@ export interface ServiceVisit {
   type: ServiceOrderType;
   customerId?: Id<"customers">;
   customerName: string;
+  /** Local do cliente; ausente quando ninguém sabe qual é. */
+  siteId?: Id<"maintenanceSites">;
+  siteName?: string;
   address?: string;
   description?: string;
   checkIn: VisitPoint;

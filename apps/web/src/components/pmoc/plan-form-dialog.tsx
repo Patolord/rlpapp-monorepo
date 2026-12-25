@@ -12,6 +12,7 @@ import { useMutation } from "convex/react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { SiteField, useSiteChoice } from "@/components/locais/site-field";
 import { CustomerPicker, type PickedCustomer } from "@/components/ordens-servico/customer-picker";
 import { TechnicianSelect } from "@/components/ordens-servico/technician-select";
 import { Button } from "@/components/ui/button";
@@ -38,9 +39,11 @@ import { runWithToast } from "@/lib/errors";
 
 /** Cria um plano de PMOC ou, com `plan`, edita e renova o que existe. */
 export function PlanFormDialog({ plan, onClose }: { plan?: PlanDetail; onClose: () => void }) {
-  const [customer, setCustomer] = useState<PickedCustomer | null>(null);
+  const [customer, setCustomer] = useState<PickedCustomer | null>(
+    plan ? { _id: plan.customerId, name: plan.customerName } : null
+  );
+  const place = useSiteChoice(customer, { saved: plan });
   const [name, setName] = useState(plan?.name ?? "");
-  const [address, setAddress] = useState(plan?.address ?? "");
   const [start, setStart] = useState(() => plan?.startCompetence ?? currentCompetence());
   const [end, setEnd] = useState(() => plan?.endCompetence ?? addMonths(currentCompetence(), 11));
   const [visitDay, setVisitDay] = useState(String(plan?.visitDay ?? 10));
@@ -68,7 +71,8 @@ export function PlanFormDialog({ plan, onClose }: { plan?: PlanDetail; onClose: 
   async function handleSave() {
     const fields = {
       name,
-      address,
+      siteId: place.siteId,
+      address: place.address,
       startCompetence: start,
       endCompetence: end,
       visitDay: Number(visitDay),
@@ -122,18 +126,26 @@ export function PlanFormDialog({ plan, onClose }: { plan?: PlanDetail; onClose: 
                 value={customer}
                 onChange={(next) => {
                   setCustomer(next);
-                  setAddress(next?.address ?? "");
+                  place.typeAddress(null);
                 }}
               />
             </div>
           )}
+          {customer ? (
+            <SiteField
+              id="plan-site"
+              customer={customer}
+              choice={place}
+              emptyLabel={plan ? "Sem local definido" : undefined}
+            />
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="plan-name">Unidade</Label>
               <Input
                 id="plan-name"
                 value={name}
-                placeholder="Ex.: Matriz, 3º andar"
+                placeholder="Ex.: Prédio todo, 3º andar"
                 maxLength={120}
                 required
                 onChange={(event) => setName(event.target.value)}
@@ -143,9 +155,9 @@ export function PlanFormDialog({ plan, onClose }: { plan?: PlanDetail; onClose: 
               <Label htmlFor="plan-address">Endereço</Label>
               <Input
                 id="plan-address"
-                value={address}
+                value={place.address}
                 maxLength={200}
-                onChange={(event) => setAddress(event.target.value)}
+                onChange={(event) => place.typeAddress(event.target.value)}
               />
             </div>
             <div className="space-y-2">
@@ -300,7 +312,7 @@ export function PlanFormDialog({ plan, onClose }: { plan?: PlanDetail; onClose: 
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
               Voltar
             </Button>
-            <Button type="submit" disabled={saving || (!plan && !customer)}>
+            <Button type="submit" disabled={saving || (!plan && (!customer || !place.settled))}>
               {saving ? <Loader2 className="animate-spin" /> : null}
               {plan ? "Salvar" : "Criar plano"}
             </Button>

@@ -115,6 +115,7 @@ export function searchServiceOrders(orders: ServiceOrderRow[], search: string): 
       [
         order.number,
         order.customerName,
+        order.siteName,
         order.address,
         order.technicianName,
         order.description,

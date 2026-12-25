@@ -563,20 +563,20 @@ export async function sentQuotesOfCustomer(ctx: QueryCtx, customerId: Id<"custom
     .withIndex("by_customerId", (q) => q.eq("customerId", customerId))
     .order("desc")
     .take(LIST_LIMIT);
-  return quotes.flatMap(({ token, sent, decision, discardedAt, ...quote }) =>
-    token && discardedAt === undefined && (sent || decision)
-      ? [
-          {
-            number: quote.number,
-            problem: quote.problem,
-            totalCents: quoteTotalCents(quote.items),
-            sentAt: sent?.at ?? null,
-            validUntil: quote.validUntil ?? null,
-            approved: decision?.approved ?? null,
-            discardedAt: null,
-            token,
-          },
-        ]
-      : []
-  );
+  const rows = [];
+  for (const { token, sent, decision, discardedAt, ...quote } of quotes) {
+    if (!token || discardedAt !== undefined || !(sent || decision)) continue;
+    rows.push({
+      number: quote.number,
+      siteId: (await loadOrder(ctx, quote.orderId)).siteId ?? null,
+      problem: quote.problem,
+      totalCents: quoteTotalCents(quote.items),
+      sentAt: sent?.at ?? null,
+      validUntil: quote.validUntil ?? null,
+      approved: decision?.approved ?? null,
+      discardedAt: null,
+      token,
+    });
+  }
+  return rows;
 }

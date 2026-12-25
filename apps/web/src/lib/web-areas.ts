@@ -78,6 +78,14 @@ const DIRETORIA_MENU: MenuPlan = [
   },
 ];
 
+const MAINTENANCE_SCREENS = [
+  "engenharia.ordens",
+  "engenharia.locais",
+  "engenharia.preventivas",
+  "engenharia.orcamentosReparo",
+  "engenharia.pmoc",
+] as const satisfies readonly ScreenKey[];
+
 const ENGENHARIA_MENU: MenuPlan = [
   {
     key: "obras",
@@ -92,12 +100,7 @@ const ENGENHARIA_MENU: MenuPlan = [
   {
     key: "manutencao",
     label: "Manutenção",
-    screens: [
-      "engenharia.ordens",
-      "engenharia.preventivas",
-      "engenharia.orcamentosReparo",
-      "engenharia.pmoc",
-    ],
+    screens: MAINTENANCE_SCREENS,
   },
   {
     key: "contratos",
@@ -134,16 +137,25 @@ const ENGENHARIA_MENU: MenuPlan = [
   ACCOUNT_GROUP,
 ];
 
-/** O escritório vê os módulos do mapa de telas; diretoria e engenharia têm as próprias áreas. */
+/**
+ * O escritório vê os módulos do mapa de telas; diretoria e engenharia têm as
+ * próprias áreas. Quem cuida da manutenção sem ver obras não tem a área de
+ * Engenharia: a manutenção dele fica aqui.
+ */
 function escritorioMenu(user: ScreenUser): MenuPlan {
   const screens = screensFor(user, "web").filter((screen) => screen.web?.menu);
-  return SCREEN_AREAS.filter(
+  const modules = SCREEN_AREAS.filter(
     ({ key }) => key !== "diretoria" && key !== "engenharia"
   ).map(({ key, label }) => ({
-    key,
-    label,
+    key: key as string,
+    label: label as string,
     screens: screens.filter((screen) => screen.area === key).map((screen) => screen.key),
   }));
+  if (screens.some((screen) => screen.key === "engenharia.inicio")) return modules;
+  return [
+    { key: "manutencao", label: "Manutenção", screens: [...MAINTENANCE_SCREENS] },
+    ...modules,
+  ];
 }
 
 function menuPlan(area: WebArea, user: ScreenUser): MenuPlan {

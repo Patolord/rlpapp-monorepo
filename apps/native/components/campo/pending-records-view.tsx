@@ -1,3 +1,4 @@
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { useAuth } from "@clerk/expo";
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, CloudUpload, RotateCw, Trash2, Wrench } from "lucide-react-native";
 import { useRouter, type Href } from "expo-router";
@@ -103,7 +104,7 @@ export function PendingRecordsView() {
                     online={online}
                     onOpen={() => router.push(`/os/visita/${visit.clientId}` as Href)}
                     onRetry={sendNow}
-                    onDiscard={() => setDiscard({ kind: "visit", id: visit.clientId, label: `Visita em ${visit.customerName}` })}
+                    onDiscard={() => setDiscard({ kind: "visit", id: visit.clientId, label: `Visita em ${visitTitle(visit)}` })}
                   />
                 ))}
               </View>
@@ -241,7 +242,7 @@ function VisitCard({
           <ClipboardCheck size={18} color={colors.primary} />
         </View>
         <Text style={[type.bodyStrong, styles.title]} numberOfLines={2}>
-          {visit.customerName}
+          {visitTitle(visit)}
         </Text>
       </View>
       <Text style={styles.meta}>{meta.join(" · ")}</Text>

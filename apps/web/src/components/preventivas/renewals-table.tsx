@@ -1,4 +1,5 @@
 import { competenceLabel } from "@rlpapp/shared/manutencao/pmoc";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { Link } from "@tanstack/react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +40,7 @@ export function RenewalsTable({
           {renewals.map(({ planId, routineId, ...renewal }) => (
             <TableRow key={planId ?? routineId}>
               <TableCell>
-                <span className="block font-medium">{renewal.customerName}</span>
+                <span className="block font-medium">{visitTitle(renewal)}</span>
                 {renewal.name ? (
                   <span className="block text-xs text-muted-foreground">{renewal.name}</span>
                 ) : null}

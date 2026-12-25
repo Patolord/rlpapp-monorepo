@@ -241,6 +241,30 @@ describe("resposta do cliente", () => {
     expect((await notices(s.t)).map((notice) => notice.title)).toContain("Cliente aprovou o reparo");
   });
 
+  test("a OS do reparo fica no local da visita; um arquivado não impede a aprovação", async () => {
+    const s = await seed(setup());
+    const siteOf = async (archive: boolean) => {
+      const { quoteId, token, page } = await linked(s);
+      const { orderId } = await detail(s, quoteId);
+      const siteId = (await orders(s.t)).find((order) => order._id === orderId)?.siteId;
+      if (archive) await s.t.run((ctx) => ctx.db.patch("maintenanceSites", siteId!, { active: false }));
+      await s.t.mutation(api.repairQuotes.decide, {
+        token,
+        revision: page.revision,
+        approved: true,
+        name: "Ana",
+      });
+      const repair = (await orders(s.t)).find((order) => order.repairQuoteId === quoteId);
+      return { visit: siteId, repair };
+    };
+    const kept = await siteOf(false);
+    expect(kept.visit).toBeDefined();
+    expect(kept.repair?.siteId).toBe(kept.visit);
+    const archived = await siteOf(true);
+    expect(archived.repair).toMatchObject({ address: "Rua Inventada, 100" });
+    expect(archived.repair?.siteId).toBeUndefined();
+  });
+
   test("recusar guarda o motivo e não abre OS; a resposta não muda depois", async () => {
     const s = await seed(setup());
     const { quoteId, token, page } = await linked(s);

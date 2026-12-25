@@ -321,6 +321,61 @@ describe("purchaseOrders: lote, número e status", () => {
   });
 });
 
+describe("purchaseOrders: disciplina da lista", () => {
+  const order2027 = {
+    projectLegacyNumber: 1779,
+    supplierNameRaw: "Dufrio",
+    amountCents: 100_000,
+    issuedAt: brt(2027, 1, 4),
+  };
+
+  test("grava a chave, seja qual for o jeito de escrever, e recusa o que não está na lista", async () => {
+    const { buyer } = await seed();
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.create, {
+      ...order2027,
+      number: "27.40001CO",
+      discipline: "Exaustão Mec.",
+    });
+    const order = await buyer.query(api.purchaseOrders.get, { purchaseOrderId });
+    expect(order?.discipline).toBe("exhaust");
+    await expect(
+      buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, discipline: "Dutos" })
+    ).rejects.toThrow(/Dutos.* não está na lista: use .*AC com equipamentos/);
+    await expect(
+      buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, discipline: null })
+    ).rejects.toThrow(/Informe a disciplina da OC 27.40001CO/);
+  });
+
+  test("a partir de 2027, sem disciplina a OC fica em rascunho", async () => {
+    const { buyer } = await seed();
+    await expect(
+      buyer.mutation(api.purchaseOrders.create, { ...order2027, number: "27.40002CO" })
+    ).rejects.toThrow(/Informe a disciplina/);
+    const { purchaseOrderId } = await buyer.mutation(api.purchaseOrders.create, {
+      ...order2027,
+      number: "27.40002CO",
+      status: "draft",
+    });
+    const send = { purchaseOrderId, status: "awaiting_authorization" as const };
+    await expect(buyer.mutation(api.purchaseOrders.setStatus, send)).rejects.toThrow(
+      /Informe a disciplina/
+    );
+    await buyer.mutation(api.purchaseOrders.update, { purchaseOrderId, discipline: "ac_infra" });
+    await buyer.mutation(api.purchaseOrders.setStatus, send);
+  });
+
+  test("a carga da planilha entra sem disciplina ou com o texto que ela tiver", async () => {
+    const { buyer } = await seed();
+    const { discipline: _discipline, ...without } = baseOrder;
+    const results = await buyer.mutation(api.purchaseOrders.bulkUpsert, {
+      items: [without, { ...baseOrder, number: "26.37839CO", discipline: "Dutos" }],
+    });
+    expect(results.map((result) => result.outcome)).toEqual(["created", "created"]);
+    const list = await buyer.query(api.purchaseOrders.list, { number: "26.37839CO" });
+    expect(list.orders[0]?.discipline).toBe("Dutos");
+  });
+});
+
 describe("purchaseOrders: correções da revisão", () => {
   test("desfazer o faturamento apaga a NF e uma edição comum não volta a faturar", async () => {
     const { buyer } = await seed();

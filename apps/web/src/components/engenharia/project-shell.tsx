@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Home,
   Loader2,
+  MapPinned,
   Pencil,
   Printer,
   QrCode,
@@ -23,6 +24,7 @@ import { canOpenScreen, getScreen } from "@rlpapp/shared/auth/screens";
 import { getUnitState, type GridFloor, type GridUnit } from "@/components/engenharia/building";
 import { AiChatPanel } from "@/components/engenharia/ai/ai-chat-panel";
 import { AssignTechniciansDialog } from "@/components/engenharia/assign-technicians-dialog";
+import { HandOverDialog } from "@/components/locais/hand-over-dialog";
 import { ProjectFormDialog } from "@/components/engenharia/project-form-dialog";
 import {
   OBRAS_LIST_PATH,
@@ -45,6 +47,8 @@ export type ProjectOverview = {
   client?: string | null;
   customerId?: Id<"customers"> | null;
   customerName?: string | null;
+  /** Local que a obra entregou para a manutenção. */
+  maintenanceSiteId?: Id<"maintenanceSites"> | null;
   address?: string | null;
   status?: ProjectStatus | null;
   responsibleId?: Id<"users"> | null;
@@ -197,6 +201,9 @@ function ProjectShellLayout({
   const canEdit = useCan("obras.write");
   const canManage = useCan("obras.gestao");
   const canUseAssistant = useCan("assistente.use");
+  const canSeeSites = useCan("ordens.read");
+  const canWriteSites = useCan("ordens.write");
+  const [handingOver, setHandingOver] = useState(false);
 
   const pending = project.totalItems - project.installedItems;
   const pct =
@@ -226,8 +233,8 @@ function ProjectShellLayout({
           Obras
         </Button>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-64 flex-1 space-y-1">
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-bold">{project.name}</h1>
               {project.legacyNumber && (
@@ -287,6 +294,28 @@ function ProjectShellLayout({
                 }
               />
             )}
+            {project.maintenanceSiteId ? (
+              canSeeSites && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  render={
+                    <Link
+                      to="/engenharia/locais/$siteId"
+                      params={{ siteId: project.maintenanceSiteId }}
+                    />
+                  }
+                >
+                  <MapPinned />
+                  Ver na manutenção
+                </Button>
+              )
+            ) : canEdit && canWriteSites && project.status !== "archived" ? (
+              <Button variant="outline" size="sm" onClick={() => setHandingOver(true)}>
+                <MapPinned />
+                Entregar para manutenção
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               size="icon"
@@ -327,6 +356,21 @@ function ProjectShellLayout({
 
         <ObraModuleNav obraSlug={slug} />
       </div>
+
+      {handingOver && (
+        <HandOverDialog
+          project={{
+            _id: project._id,
+            name: project.name,
+            address: project.address ?? null,
+            customer:
+              project.customerId && project.customerName
+                ? { _id: project.customerId, name: project.customerName }
+                : null,
+          }}
+          onClose={() => setHandingOver(false)}
+        />
+      )}
 
       {metricsOpen && (
         <ProgressSummary

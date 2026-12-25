@@ -281,6 +281,15 @@ there). It may be executed by another team, whose work the field technician
 only follows. Not the takeoff desktop's Discipline tab itself, though one can
 be linked to it.
 
+### Budget discipline
+UI: "Disciplina" of a purchase order. Code: `DISCIPLINES`, `disciplineOf`
+(`@rlpapp/shared/compras/disciplines`).
+The fixed list RLP splits budgets and purchases by, following the tabs of the
+budget workbook, so what was bought can be compared with what was budgeted. A
+material or a service ("Dutos", "Cobre") is not one: it serves several. An
+order issued from 01/01/2027 needs one to leave draft.
+Avoid: confusing it with a Project discipline, whose name is free on each project.
+
 ### Service stage
 UI: "Etapa" ("Etapas registradas"). Code: `serviceStages` (`outcome`:
 `continues` / `concluded`).
@@ -343,9 +352,23 @@ corrective service order (`serviceOrders.repairQuoteId`). Its status is computed
 (`repairQuoteStatus`), never stored.
 Avoid: quote proposal (supplier prices), budget card (a new project's quote).
 
+### Maintenance site
+UI: "Local", menu "Locais". Code: `maintenanceSites` (`siteId`).
+A building, store or floor that receives maintenance, for one customer. Visits,
+routines and PMOC plans belong to it. It exists with or without a project: most
+condominiums were never one. A finished project is handed over ("Entregar para
+manutenção", `handOverProject`): the project stays as it is and points to the
+site (`projects.maintenanceSiteId`), and what it installed shows up among the
+site's equipment. The site's customer can differ from the project's, because a
+construtora hires the project and the condomínio hires the maintenance. A
+customer's first site is created by itself, from the customer record. `notes`
+("Orientações para o técnico") never reach the customer.
+Avoid: "obra" (a construction project), "unidade"; `visitPlaces` is only where an
+address is on the map, and "Local de estoque" is a stock location.
+
 ### Maintenance routine
 UI: "Rotina de preventiva", menu "Preventivas". Code: `maintenanceRoutines`.
-How often one customer gets a preventive visit outside PMOC: interval, day of
+How often one site gets a preventive visit outside PMOC: interval, day of
 the month, technician and, if there is one, the last month of the contract. It
 generates service orders ahead of time (`routineId`, `competence`), on working
 days. A preventive visit the technician opens on arrival takes over the one
@@ -353,14 +376,14 @@ the routine had scheduled.
 
 ### Maintenance plan (PMOC)
 UI: "Plano de PMOC". Code: `maintenancePlans`.
-The Plano de Manutenção, Operação e Controle of one customer unit: term,
+The Plano de Manutenção, Operação e Controle of one site (or part of it, `name`): term,
 technical lead, activities with their frequency and the equipment covered. It
 generates one service order per month (its `competence`, "2026-12").
 
 ### Maintenance plan equipment
 UI: "Equipamentos" of a PMOC plan. Code: `maintenancePlanEquipment`.
-A machine in the customer's unit covered by the plan. Not a project's planned
-equipment (`projectEquipment`), which RLP installs.
+A machine in the customer's unit covered by the plan. When RLP installed it, `projectEquipmentId` points to the
+project's equipment, so nobody types it again.
 
 ### Equipment check
 UI: "Equipamentos conferidos". Code: `serviceOrderEquipmentChecks`.
@@ -607,6 +630,11 @@ Code: `takeoffWorkspaces` (the project file in storage), `takeoffWorkspaceFiles`
 (its PDF drawings).
 The same project the desktop saves as a `.takeoff.json` file, kept in the
 backend instead, with `externalId` equal to the project id.
+An outside agent works on it without the editor: it sends marks, lines and
+questions ("Perguntas do agente", `agentQuestions` in the project file), which
+wait as suggestions for the review. An open decision ("O que falta decidir",
+`openDecisions` in `@rlpapp/takeoff-core`) is derived from the project, never
+stored: an unpriced line, a page with no scale, an unanswered question.
 
 ### Takeoff AI agent
 UI: "Agente de IA" (in the takeoff app; App Takeoff → IA on the dashboard),

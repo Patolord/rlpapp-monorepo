@@ -358,6 +358,12 @@ export const cadastrosQuery = permissionQuery("cadastros.read");
 export const cadastrosMutation = permissionMutation("cadastros.write");
 /** Listas para escolher cliente/empreiteiro: Backoffice ou quem vê obras. */
 export const cadastrosLookupQuery = anyPermissionQuery("cadastros.read", "obras.read");
+/** Clientes: também para quem cuida da manutenção, que pode não ver obras. */
+export const clientesLookupQuery = anyPermissionQuery(
+  "cadastros.read",
+  "obras.read",
+  "ordens.read"
+);
 
 // Compras e suprimentos
 /** Leitura compartilhada: materiais, fornecedores, preços, takeoffs. */
@@ -384,6 +390,8 @@ export const takeoffAppQuery = permissionQuery("takeoff.use");
 export const takeoffAppMutation = permissionMutation("takeoff.use");
 /** Actions do Takeoff Web que gravam (anexar PDF no storage, sem URL de upload). */
 export const takeoffAppAction = permissionAction("takeoff.use", { writes: true });
+/** Actions do Takeoff Web que só leem o levantamento (orçamento e Excel). */
+export const takeoffAppReadAction = permissionAction("takeoff.use", { writes: false });
 /** Uso do agente de IA integrado no app desktop RLP Takeoff. */
 export const takeoffAgentQuery = permissionQuery("takeoff.agente");
 export const takeoffAgentMutation = permissionMutation("takeoff.agente");

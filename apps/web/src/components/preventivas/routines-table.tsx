@@ -2,6 +2,7 @@ import {
   competenceLabel,
   PMOC_FREQUENCY_LABELS,
 } from "@rlpapp/shared/manutencao/pmoc";
+import { distinctSiteName } from "@rlpapp/shared/manutencao/sites";
 import { Link } from "@tanstack/react-router";
 import { CircleStop, Pencil } from "lucide-react";
 
@@ -48,7 +49,7 @@ export function RoutinesTable({
               <TableCell className="max-w-72">
                 <span className="block truncate font-medium">{routine.customerName}</span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {[routine.name, routine.address].filter(Boolean).join(" · ")}
+                  {[distinctSiteName(routine), routine.name, routine.address].filter(Boolean).join(" · ")}
                 </span>
                 {routine.customerActive ? null : (
                   <Badge variant="muted">Cliente arquivado, rotina parada</Badge>

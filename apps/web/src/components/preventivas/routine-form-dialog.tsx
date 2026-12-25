@@ -10,6 +10,8 @@ import { useMutation } from "convex/react";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { SiteField, useSiteChoice } from "@/components/locais/site-field";
+import type { PickedCustomer } from "@/components/ordens-servico/customer-picker";
 import { TechnicianSelect } from "@/components/ordens-servico/technician-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,7 +38,20 @@ import { currentCompetence } from "@/lib/engenharia/pmoc";
 import type { RoutineRow } from "@/lib/engenharia/routines";
 import { runWithToast } from "@/lib/errors";
 
-import { CustomersPicker } from "./customers-picker";
+import { CustomersPicker, type PickableCustomer } from "./customers-picker";
+
+/** O cliente da rotina, quando ela é de um só. */
+function singleCustomer(
+  routine: RoutineRow | undefined,
+  customers: PickableCustomer[] | undefined,
+  chosen: ReadonlySet<Id<"customers">>
+): PickedCustomer | null {
+  if (routine) return { _id: routine.customerId, name: routine.customerName };
+  const found = chosen.size === 1 ? customers?.find((item) => chosen.has(item._id)) : undefined;
+  return found
+    ? { _id: found._id, name: found.name, address: found.address ?? undefined }
+    : null;
+}
 
 /** Cria rotinas para um ou vários clientes ou, com `routine`, edita a que existe. */
 export function RoutineFormDialog({
@@ -59,14 +74,17 @@ export function RoutineFormDialog({
   const [spread, setSpread] = useState(!routine);
   const [visitDay, setVisitDay] = useState(String(routine?.visitDay ?? 10));
   const [name, setName] = useState(routine?.name ?? "");
-  const [address, setAddress] = useState(routine?.address ?? "");
   const [notes, setNotes] = useState(routine?.notes ?? "");
   const [saving, setSaving] = useState(false);
   const create = useMutation(api.maintenanceRoutines.create);
   const update = useMutation(api.maintenanceRoutines.update);
 
-  // Unidade e endereço são de um cliente só; em lote, vale o do cadastro.
+  // Local, serviço e endereço são de um cliente só; em lote, cada local ganha a
+  // rotina dele, com o endereço do cadastro.
   const single = routine !== undefined || customerIds.size === 1;
+  const customer = singleCustomer(routine, customers, customerIds);
+  const place = useSiteChoice(customer, { saved: routine });
+  const allSites = !routine && place.site === null ? (place.sites?.length ?? 0) : 0;
 
   async function handleSave() {
     const fields = {
@@ -75,7 +93,9 @@ export function RoutineFormDialog({
       startCompetence: start,
       endCompetence: end || undefined,
       notes,
-      ...(single ? { name, address } : {}),
+      ...(single
+        ? { name, siteId: place.siteId, address: allSites > 1 ? undefined : place.address }
+        : {}),
     };
     setSaving(true);
     const ok = await runWithToast(
@@ -92,9 +112,9 @@ export function RoutineFormDialog({
       },
       routine
         ? "Rotina atualizada"
-        : single
+        : single && allSites <= 1
           ? "Rotina criada"
-          : `${customerIds.size} rotinas criadas`,
+          : "Rotinas criadas",
       "Não foi possível salvar a rotina"
     );
     setSaving(false);
@@ -127,6 +147,17 @@ export function RoutineFormDialog({
               onChange={setCustomerIds}
             />
           )}
+          {customer ? (
+            <SiteField
+              id="routine-site"
+              customer={customer}
+              choice={place}
+              emptyLabel={
+                routine ? "Sem local definido" : "Todos os locais sem rotina"
+              }
+              emptyIsValid={!routine && (place.sites?.length ?? 0) > 1}
+            />
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="routine-frequency">De quanto em quanto tempo</Label>
@@ -213,24 +244,29 @@ export function RoutineFormDialog({
           {single ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="routine-name">Unidade ou serviço (opcional)</Label>
+                <Label htmlFor="routine-name">Serviço (opcional)</Label>
                 <Input
                   id="routine-name"
                   value={name}
-                  placeholder="Ex.: Loja 2"
+                  placeholder="Ex.: Limpeza dos dutos"
                   maxLength={120}
                   onChange={(event) => setName(event.target.value)}
                 />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="routine-address">Endereço</Label>
-                <Input
-                  id="routine-address"
-                  value={address}
-                  placeholder={routine ? undefined : "O do cadastro do cliente"}
-                  maxLength={200}
-                  onChange={(event) => setAddress(event.target.value)}
-                />
+                {allSites > 1 ? (
+                  <p id="routine-address" className="py-2 text-sm text-muted-foreground">
+                    O de cada local
+                  </p>
+                ) : (
+                  <Input
+                    id="routine-address"
+                    value={place.address}
+                    maxLength={200}
+                    onChange={(event) => place.typeAddress(event.target.value)}
+                  />
+                )}
               </div>
             </div>
           ) : null}
@@ -249,12 +285,12 @@ export function RoutineFormDialog({
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
               Voltar
             </Button>
-            <Button type="submit" disabled={saving || (!routine && customerIds.size === 0)}>
+            <Button type="submit" disabled={saving || (!routine && customerIds.size === 0) || (single && !place.sites)}>
               {saving ? <Loader2 className="animate-spin" /> : null}
               {routine
                 ? "Salvar"
-                : customerIds.size > 1
-                  ? `Criar ${customerIds.size} rotinas`
+                : customerIds.size > 1 || allSites > 1
+                  ? "Criar rotinas"
                   : "Criar rotina"}
             </Button>
           </DialogFooter>

@@ -5,6 +5,7 @@ import {
   SERVICE_ORDER_OUTCOME_LABELS,
   SERVICE_ORDER_TYPE_LABELS,
 } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import type { FunctionReturnType } from "convex/server";
 
 import { dateTimeLabel, durationLabel, hourLabel } from "@/lib/service-order-agenda";
@@ -17,7 +18,7 @@ export function orderReportText(order: ServiceOrderDetail): string {
   const answers = new Map(order.answers.map((answer) => [answer.questionId, answer]));
   const head = [
     `*${formatServiceOrderNumber(order.number)} · ${SERVICE_ORDER_TYPE_LABELS[order.type]}*`,
-    order.customerName,
+    visitTitle(order),
     order.address,
     checkIn && checkOut
       ? `${dateTimeLabel(checkIn.at)} às ${hourLabel(checkOut.at)} (${durationLabel(checkOut.at - checkIn.at)})`

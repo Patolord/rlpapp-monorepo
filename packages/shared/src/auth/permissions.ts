@@ -194,8 +194,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "documentos.write": "Gerenciar documentos das obras",
   "servicos.read": "Ver serviços de campo",
   "servicos.write": "Gerenciar serviços de campo",
-  "ordens.read": "Ver ordens de serviço, preventivas e PMOC",
-  "ordens.write": "Gerenciar ordens de serviço, preventivas e PMOC",
+  "ordens.read": "Ver ordens de serviço, locais, preventivas e PMOC",
+  "ordens.write": "Gerenciar ordens de serviço, locais, preventivas e PMOC",
   "ordens.campo": "Atender ordens de serviço no app",
   "orcamentos.write": "Editar orçamentos (takeoffs)",
   "orcamentos.quadro.read": "Ver quadro de orçamentos",
@@ -262,9 +262,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "servicos.read":
     "Disciplinas das obras e as etapas que a equipe de campo registra pelo app.",
   "servicos.write": "Definir as disciplinas de cada obra e conferir as etapas registradas.",
-  "ordens.read": "Ordens de serviço de manutenção, check-ins, rotinas de preventiva, orçamentos de reparo (com preços) e planos de PMOC.",
+  "ordens.read": "Ordens de serviço de manutenção, check-ins, rotinas de preventiva, orçamentos de reparo (com preços), planos de PMOC e os locais atendidos. Não mostra as obras.",
   "ordens.write":
-    "Abrir, agendar e cancelar ordens de serviço; pôr preço e enviar orçamentos de reparo; editar formulários, rotinas de preventiva e planos de PMOC.",
+    "Abrir, agendar e cancelar ordens de serviço; pôr preço e enviar orçamentos de reparo; editar locais, formulários, rotinas de preventiva e planos de PMOC.",
   "ordens.campo":
     "No app, abre e atende ordens de serviço: check-in, formulário, fotos, assinaturas e a lista de clientes (nome e endereço).",
   "orcamentos.write":
@@ -465,7 +465,6 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "documentos.write": ["documentos.read"],
   "servicos.read": ["obras.read"],
   "servicos.write": ["servicos.read"],
-  "ordens.read": ["obras.read"],
   "ordens.write": ["ordens.read"],
   "orcamentos.write": ["obras.read", "suprimentos.read"],
   "orcamentos.quadro.write": ["orcamentos.quadro.read"],

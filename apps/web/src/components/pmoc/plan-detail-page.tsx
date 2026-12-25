@@ -58,6 +58,18 @@ export function PlanDetailPage({ planId }: { planId: string }) {
               <PlanStatusBadge plan={plan} />
             </div>
             <p className="text-sm text-muted-foreground">
+              {plan.siteId ? (
+                <>
+                  <Link
+                    to="/engenharia/locais/$siteId"
+                    params={{ siteId: plan.siteId }}
+                    className="text-primary hover:underline"
+                  >
+                    {plan.siteName}
+                  </Link>
+                  {" · "}
+                </>
+              ) : null}
               {plan.name}
               {plan.address ? ` · ${plan.address}` : null}
             </p>

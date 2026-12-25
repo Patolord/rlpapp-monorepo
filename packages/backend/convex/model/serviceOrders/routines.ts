@@ -12,6 +12,7 @@ import { logAudit } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { maintenanceFrequency } from "../../schema/serviceOrders";
 import { cleanBlock, cleanLine } from "./input";
+import { resolveSite, routinesAt, siteAfterEdit, sitesOfCustomer } from "./sites";
 import { requireTechnician, userName, type UserNames } from "./orders";
 import {
   cancelVisits,
@@ -38,6 +39,8 @@ export const routineRowValidator = v.object({
   customerName: v.string(),
   // Cliente arquivado: a rotina fica parada.
   customerActive: v.boolean(),
+  siteId: v.union(v.id("maintenanceSites"), v.null()),
+  siteName: v.union(v.string(), v.null()),
   name: v.union(v.string(), v.null()),
   address: v.union(v.string(), v.null()),
   notes: v.union(v.string(), v.null()),
@@ -77,6 +80,7 @@ export async function listRoutines(
   for (const routine of routines) {
     const customer = await ctx.db.get("customers", routine.customerId);
     const customerActive = customer?.active ?? false;
+    const site = routine.siteId ? await ctx.db.get("maintenanceSites", routine.siteId) : null;
     const order = next.get(routine._id);
     // Sem OS agendada, a de hoje e a que já foi adiantada não contam como próxima.
     const unscheduledFrom = Math.max(
@@ -88,6 +92,8 @@ export async function listRoutines(
       customerId: routine.customerId,
       customerName: customer?.name ?? "Cliente removido",
       customerActive,
+      siteId: site?._id ?? null,
+      siteName: site?.name ?? null,
       name: routine.name ?? null,
       address: routine.address ?? null,
       notes: routine.notes ?? null,
@@ -112,6 +118,8 @@ export async function listRoutines(
 }
 
 export type RoutineInput = {
+  /** Ausente ao editar: continua no mesmo local. */
+  siteId?: Id<"maintenanceSites">;
   name?: string;
   address?: string;
   notes?: string;
@@ -175,8 +183,25 @@ async function busyDays(ctx: QueryCtx, technicianId?: Id<"users">): Promise<numb
     .map((agreement) => agreement.visitDay);
 }
 
+/** Os locais do cliente que ainda não têm preventiva: criar para todos não repete visita. */
+async function withoutRoutine(
+  ctx: QueryCtx,
+  customer: Doc<"customers">,
+  sites: Doc<"maintenanceSites">[]
+): Promise<Doc<"maintenanceSites">[]> {
+  const missing = [];
+  for (const site of sites) {
+    if ((await routinesAt(ctx, site._id)).length === 0) missing.push(site);
+  }
+  if (missing.length === 0) {
+    throw ruleViolation(`${customer.name} já tem rotina em todos os locais. Escolha um deles para criar outra.`);
+  }
+  return missing;
+}
+
 /**
- * Cria a rotina de um ou de vários clientes. Sem `visitDay`, o app espalha as
+ * Cria a rotina de um ou de vários clientes. O cliente com vários locais, sem um
+ * escolhido, ganha uma rotina em cada local sem rotina. Sem `visitDay`, o app espalha as
  * visitas pelos dias úteis do mês, com os clientes vizinhos em dias próximos.
  */
 export async function createRoutines(
@@ -187,48 +212,58 @@ export async function createRoutines(
     visitDay?: number;
   }
 ): Promise<number> {
-  const { customerIds, visitDay, address, ...fields } = input;
+  const { customerIds, siteId, visitDay, address, ...fields } = input;
   const ids = [...new Set(customerIds)];
   if (ids.length === 0) throw ruleViolation("Escolha ao menos um cliente");
   if (ids.length > MAX_BATCH) throw ruleViolation(`Escolha até ${MAX_BATCH} clientes por vez`);
+  if (siteId && ids.length > 1) throw ruleViolation("O local é de um cliente só");
   requireTerm(fields);
-  const customers: Doc<"customers">[] = [];
+  const stops: { customer: Doc<"customers">; site: Doc<"maintenanceSites"> | null; address?: string }[] =
+    [];
   for (const id of ids) {
     const customer = await ctx.db.get("customers", id);
     if (!customer?.active) throw notFound("Cliente não encontrado");
-    customers.push(customer);
+    // O endereço digitado só faz sentido para um cliente.
+    const typed = ids.length === 1 ? cleanLine(address, 200, "Endereço") : "";
+    const sites = siteId || typed ? [] : await sitesOfCustomer(ctx, id);
+    const visited =
+      sites.length > 1
+        ? await withoutRoutine(ctx, customer, sites)
+        : [await resolveSite(ctx, user, customer, { siteId, address: typed })];
+    for (const site of visited) {
+      stops.push({ customer, site, address: typed || site?.address || customer.address });
+    }
   }
-  customers.sort((a, b) => byNeighborhood(a.address, b.address));
+  if (stops.length > MAX_BATCH) {
+    throw ruleViolation(`São ${stops.length} locais. Escolha menos clientes: até ${MAX_BATCH} rotinas por vez.`);
+  }
+  stops.sort((a, b) => byNeighborhood(a.address, b.address));
   const days =
     visitDay === undefined
       ? spreadVisitDays(
           fields.startCompetence,
           await busyDays(ctx, fields.technicianId),
-          customers.length
+          stops.length
         )
-      : customers.map(() => visitDay);
+      : stops.map(() => visitDay);
 
   const now = Date.now();
   const created: Agreement[] = [];
-  for (const [index, customer] of customers.entries()) {
+  for (const [index, { customer, site, address: stopAddress }] of stops.entries()) {
     const routineId = await ctx.db.insert("maintenanceRoutines", {
       ...(await cleanRoutine(ctx, {
         ...fields,
-        // O endereço digitado só faz sentido para um cliente.
-        address: customers.length === 1 ? address : undefined,
         visitDay: days[index],
       })),
+      address: stopAddress,
       customerId: customer._id,
+      siteId: site?._id,
       active: true,
       createdByUserId: user._id,
       createdAt: now,
       updatedAt: now,
     });
-    let routine = await loadRoutine(ctx, routineId);
-    if (!routine.address && customer.address) {
-      await ctx.db.patch("maintenanceRoutines", routineId, { address: customer.address });
-      routine = await loadRoutine(ctx, routineId);
-    }
+    const routine = await loadRoutine(ctx, routineId);
     await logAudit(ctx, user, {
       action: "maintenance_routine.create",
       tableName: "maintenanceRoutines",
@@ -249,9 +284,13 @@ export async function updateRoutine(
 ): Promise<void> {
   const before = await loadRoutine(ctx, routineId);
   if (!before.active) throw ruleViolation("Esta rotina foi encerrada");
+  const site = await siteAfterEdit(ctx, before, input.siteId);
+  const fields = await cleanRoutine(ctx, input);
   const now = Date.now();
   await ctx.db.patch("maintenanceRoutines", routineId, {
-    ...(await cleanRoutine(ctx, input)),
+    ...fields,
+    siteId: site?._id,
+    address: fields.address ?? site?.address,
     updatedAt: now,
   });
   const after: Agreement = { kind: "routine", doc: await loadRoutine(ctx, routineId) };

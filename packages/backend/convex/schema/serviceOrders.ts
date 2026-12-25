@@ -130,6 +130,24 @@ export const serviceOrdersTables = {
     archivedAt: v.optional(v.number()),
   }).index("by_active", ["active"]),
 
+  // Local: o prédio, a loja ou o andar que recebe manutenção. Existe com ou sem
+  // obra; a obra que o entregou aponta para cá (`projects.maintenanceSiteId`).
+  maintenanceSites: defineTable({
+    customerId: v.id("customers"),
+    name: v.string(),
+    address: v.optional(v.string()),
+    // Orientações para o técnico (portaria, horário, com quem falar). Internas.
+    notes: v.optional(v.string()),
+    active: v.boolean(),
+    // Check-in da última visita concluída.
+    lastVisitAt: v.optional(v.number()),
+    createdByUserId: v.id("users"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_customerId", ["customerId"])
+    .index("by_active", ["active"]),
+
   serviceOrders: defineTable({
     number: v.number(),
     // Identificador gerado no aparelho: reenviar a mesma visita não duplica.
@@ -140,6 +158,10 @@ export const serviceOrdersTables = {
     // o escritório vincular.
     customerId: v.optional(v.id("customers")),
     customerName: v.string(),
+    // Local da visita e o nome dele no dia. Sem local: cliente digitado em campo,
+    // ou cliente com vários locais em que ninguém disse qual.
+    siteId: v.optional(v.id("maintenanceSites")),
+    siteName: v.optional(v.string()),
     address: v.optional(v.string()),
     description: v.optional(v.string()),
     technicianId: v.optional(v.id("users")),
@@ -182,6 +204,7 @@ export const serviceOrdersTables = {
     .index("by_date", ["date"])
     .index("by_technicianId_and_status_and_date", ["technicianId", "status", "date"])
     .index("by_customerId_and_date", ["customerId", "date"])
+    .index("by_siteId_and_date", ["siteId", "date"])
     .index("by_pendingOpen_and_date", ["pendingOpen", "date"])
     .index("by_planId_and_competence", ["planId", "competence"])
     .index("by_routineId_and_competence", ["routineId", "competence"])
@@ -266,6 +289,7 @@ export const serviceOrdersTables = {
   // Plano de PMOC de uma unidade do cliente. As visitas mensais (OS) saem dele.
   maintenancePlans: defineTable({
     customerId: v.id("customers"),
+    siteId: v.optional(v.id("maintenanceSites")),
     // Unidade atendida (loja, andar, bloco).
     name: v.string(),
     address: v.optional(v.string()),
@@ -287,11 +311,14 @@ export const serviceOrdersTables = {
     updatedAt: v.number(),
   })
     .index("by_active", ["active"])
-    .index("by_customerId", ["customerId"]),
+    .index("by_customerId", ["customerId"])
+    .index("by_siteId", ["siteId"]),
 
   // Equipamento coberto por um plano de PMOC.
   maintenancePlanEquipment: defineTable({
     planId: v.id("maintenancePlans"),
+    // A mesma máquina na obra em que a RLP a instalou.
+    projectEquipmentId: v.optional(v.id("projectEquipment")),
     // Identificação na etiqueta ou no contrato ("AC-01").
     tag: v.string(),
     description: v.string(),
@@ -317,6 +344,7 @@ export const serviceOrdersTables = {
   // Rotina de preventiva: a visita que se repete num cliente fora do PMOC.
   maintenanceRoutines: defineTable({
     customerId: v.id("customers"),
+    siteId: v.optional(v.id("maintenanceSites")),
     // Unidade ou serviço, quando o cliente tem mais de uma rotina.
     name: v.optional(v.string()),
     address: v.optional(v.string()),
@@ -335,5 +363,6 @@ export const serviceOrdersTables = {
     updatedAt: v.number(),
   })
     .index("by_active", ["active"])
-    .index("by_customerId", ["customerId"]),
+    .index("by_customerId", ["customerId"])
+    .index("by_siteId", ["siteId"]),
 };

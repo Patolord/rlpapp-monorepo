@@ -19,13 +19,14 @@ import {
   userName,
   type UserNames,
 } from "./orders";
+import { resolveSite, siteAfterEdit } from "./sites";
 import { cancelVisits, ensureVisits, moveVisits } from "./recurringVisits";
 
 // Planos de PMOC: cliente, unidade, equipamentos, atividades e responsável
 // técnico. As visitas de cada mês saem de `recurringVisits.ts`.
 
 const MAX_PLANS = 500;
-const MAX_EQUIPMENT = 200;
+export const MAX_EQUIPMENT = 200;
 const MAX_ACTIVITIES = 60;
 /** Vigência máxima de um plano: 5 anos. */
 const MAX_PLAN_MONTHS = 60;
@@ -37,6 +38,8 @@ export const equipmentRowValidator = v.object({
   description: v.string(),
   environment: v.union(v.string(), v.null()),
   capacity: v.union(v.string(), v.null()),
+  // Veio da obra em que a RLP instalou.
+  projectEquipmentId: v.union(v.id("projectEquipment"), v.null()),
   active: v.boolean(),
 });
 
@@ -44,6 +47,8 @@ export const planRowValidator = v.object({
   _id: v.id("maintenancePlans"),
   customerId: v.id("customers"),
   customerName: v.string(),
+  siteId: v.union(v.id("maintenanceSites"), v.null()),
+  siteName: v.union(v.string(), v.null()),
   name: v.string(),
   address: v.union(v.string(), v.null()),
   startCompetence: v.string(),
@@ -87,6 +92,7 @@ export async function listPlanEquipment(
       description: item.description,
       environment: item.environment ?? null,
       capacity: item.capacity ?? null,
+      projectEquipmentId: item.projectEquipmentId ?? null,
       active: item.active,
     }))
     .sort((a, b) => a.tag.localeCompare(b.tag, "pt-BR", { numeric: true }));
@@ -98,11 +104,14 @@ async function toPlanRow(
   names: UserNames
 ): Promise<Infer<typeof planRowValidator>> {
   const customer = await ctx.db.get("customers", plan.customerId);
+  const site = plan.siteId ? await ctx.db.get("maintenanceSites", plan.siteId) : null;
   const equipment = await listPlanEquipment(ctx, plan._id);
   return {
     _id: plan._id,
     customerId: plan.customerId,
     customerName: customer?.name ?? "Cliente removido",
+    siteId: site?._id ?? null,
+    siteName: site?.name ?? null,
     name: plan.name,
     address: plan.address ?? null,
     startCompetence: plan.startCompetence,
@@ -196,6 +205,8 @@ export async function planReport(
 }
 
 export type PlanInput = {
+  /** Ausente ao editar: continua no mesmo local. */
+  siteId?: Id<"maintenanceSites">;
   name: string;
   address?: string;
   startCompetence: string;
@@ -265,11 +276,16 @@ export async function createPlan(
   const customer = await ctx.db.get("customers", input.customerId);
   if (!customer) throw notFound("Cliente não encontrado");
   const fields = await cleanPlan(ctx, input);
+  const site = await resolveSite(ctx, user, customer, {
+    siteId: input.siteId,
+    address: fields.address,
+  });
   const now = Date.now();
   const planId = await ctx.db.insert("maintenancePlans", {
     ...fields,
-    address: fields.address ?? customer.address,
+    address: fields.address ?? site?.address ?? customer.address,
     customerId: customer._id,
+    siteId: site?._id,
     active: true,
     createdByUserId: user._id,
     createdAt: now,
@@ -293,9 +309,13 @@ export async function updatePlan(
 ): Promise<void> {
   const before = await loadPlan(ctx, planId);
   if (!before.active) throw ruleViolation("Este plano foi encerrado");
+  const site = await siteAfterEdit(ctx, before, input.siteId);
+  const fields = await cleanPlan(ctx, input);
   const now = Date.now();
   await ctx.db.patch("maintenancePlans", planId, {
-    ...(await cleanPlan(ctx, input)),
+    ...fields,
+    siteId: site?._id,
+    address: fields.address ?? site?.address,
     updatedAt: now,
   });
   const after = await loadPlan(ctx, planId);

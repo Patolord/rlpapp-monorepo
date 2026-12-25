@@ -7,6 +7,7 @@ import {
   completeVisit,
   equipmentCheckInput,
   fieldCatalog,
+  fieldCustomerValidator,
   myAgenda,
   openOrderValidator,
 } from "./model/serviceOrders/field";
@@ -30,6 +31,7 @@ const visitIdentity = {
   type: serviceOrderType,
   customerId: v.optional(v.id("customers")),
   customerName: v.optional(v.string()),
+  siteId: v.optional(v.id("maintenanceSites")),
   address: v.optional(v.string()),
 };
 
@@ -42,17 +44,11 @@ export const agenda = ordensCampoQuery({
   handler: async (ctx, { packed }) => packedOr(packed, await myAgenda(ctx, ctx.user)),
 });
 
-/** Clientes (nome e endereço) e formulários, que o app guarda para usar sem sinal. */
+/** Clientes (nome, endereço e locais) e formulários, que o app guarda para usar sem sinal. */
 export const catalog = ordensCampoQuery({
   args: packedArg,
   returns: packable(v.object({
-    customers: v.array(
-      v.object({
-        _id: v.id("customers"),
-        name: v.string(),
-        address: v.union(v.string(), v.null()),
-      })
-    ),
+    customers: v.array(fieldCustomerValidator),
     forms: v.array(formRowValidator),
   })),
   handler: async (ctx, { packed }) => packedOr(packed, await fieldCatalog(ctx)),

@@ -173,15 +173,22 @@ export function durationLabel(ms: number): string {
   return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}min`;
 }
 
-type Customer = { _id: string; name: string; address: string | null };
+type Customer = {
+  _id: string;
+  name: string;
+  address: string | null;
+  /** Ausente na lista guardada por uma versão anterior do app. */
+  sites?: readonly { name: string; address: string | null }[];
+};
 
 const searchable = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-/** Clientes com o nome ou o endereço digitado, sem ligar para acentos. */
+/** Clientes com o nome, o local ou o endereço digitado, sem ligar para acentos. */
 export function findCustomers<Item extends Customer>(customers: readonly Item[], term: string): Item[] {
   const words = searchable(term).split(/\s+/).filter(Boolean);
   return customers.filter((customer) => {
-    const text = searchable(`${customer.name} ${customer.address ?? ""}`);
+    const places = (customer.sites ?? []).flatMap((site) => [site.name, site.address]);
+    const text = searchable([customer.name, customer.address, ...places].filter(Boolean).join(" "));
     return words.every((word) => text.includes(word));
   });
 }

@@ -139,6 +139,8 @@ export const engineeringTables = {
     sharePointFolderItemId: v.optional(v.string()),
     address: v.optional(v.string()),
     status: v.optional(projectStatus),
+    // Local da manutenção que esta obra entregou. A obra continua a mesma.
+    maintenanceSiteId: v.optional(v.id("maintenanceSites")),
     responsibleId: v.optional(v.id("users")),
     startDate: v.optional(v.number()),
     endDate: v.optional(v.number()),
@@ -173,6 +175,7 @@ export const engineeringTables = {
     .index("by_responsible", ["responsibleId"])
     .index("by_customer", ["customerId"])
     .index("by_legacy_number", ["legacyNumber"])
+    .index("by_maintenanceSite", ["maintenanceSiteId"])
     // A fila de busca de endereços: as obras "queued", da que espera há mais tempo.
     .index("by_addressLookup_status_and_checkedAt", [
       "addressLookup.status",
