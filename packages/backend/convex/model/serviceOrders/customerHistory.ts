@@ -4,6 +4,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { serviceOrderOutcome, serviceOrderType } from "../../schema/serviceOrders";
 import { userName, type UserNames } from "./orders";
 import { listPlanEquipment } from "./plans";
+import { siteOptionValidator, sitesOfCustomer, toSiteOption } from "./sites";
 
 // O cliente visto pelo técnico, antes do check-in: o que já foi feito lá, por
 // qualquer técnico, o que ficou pendente e os equipamentos dos planos de PMOC.
@@ -17,6 +18,7 @@ const pastVisitValidator = v.object({
   number: v.number(),
   type: serviceOrderType,
   date: v.number(),
+  siteId: v.union(v.id("maintenanceSites"), v.null()),
   technicianName: v.union(v.string(), v.null()),
   // Só a OS do próprio técnico abre inteira; a de um colega fica no resumo.
   mine: v.boolean(),
@@ -33,9 +35,14 @@ export const customerHistoryValidator = v.object({
   name: v.string(),
   address: v.union(v.string(), v.null()),
   visits: v.array(pastVisitValidator),
+  // Locais em uso, com o que o técnico precisa saber para entrar.
+  sites: v.array(
+    v.object({ ...siteOptionValidator.fields, notes: v.union(v.string(), v.null()) })
+  ),
   units: v.array(
     v.object({
       _id: v.id("maintenancePlans"),
+      siteId: v.union(v.id("maintenanceSites"), v.null()),
       name: v.string(),
       equipment: v.array(
         v.object({
@@ -77,6 +84,7 @@ export async function customerHistory(
       number: order.number,
       type: order.type,
       date: order.date,
+      siteId: order.siteId ?? null,
       technicianName: order.technicianId ? await userName(ctx, names, order.technicianId) : null,
       mine: order.technicianId === user._id,
       minutes: minutesAtCustomer(order),
@@ -96,11 +104,20 @@ export async function customerHistory(
     const equipment = await listPlanEquipment(ctx, plan._id);
     units.push({
       _id: plan._id,
+      siteId: plan.siteId ?? null,
       name: plan.name,
       equipment: equipment
         .filter((item) => item.active)
         .map(({ _id, tag, description, environment }) => ({ _id, tag, description, environment })),
     });
   }
-  return { _id: customer._id, name: customer.name, address: customer.address ?? null, visits, units };
+  const sites = await sitesOfCustomer(ctx, customerId);
+  return {
+    _id: customer._id,
+    name: customer.name,
+    address: customer.address ?? null,
+    visits,
+    sites: sites.map((site) => ({ ...toSiteOption(site), notes: site.notes ?? null })),
+    units,
+  };
 }

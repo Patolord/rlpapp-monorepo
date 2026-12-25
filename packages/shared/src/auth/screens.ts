@@ -181,6 +181,17 @@ export const SCREENS = [
     web: { path: "/engenharia/ordens-servico/formularios" },
   },
   {
+    key: "engenharia.locais",
+    label: "Locais",
+    area: "engenharia",
+    access: ["ordens.read"],
+    web: {
+      path: "/engenharia/locais",
+      details: ["/engenharia/locais/$siteId"],
+      menu: true,
+    },
+  },
+  {
     key: "engenharia.preventivas",
     label: "Preventivas",
     area: "engenharia",

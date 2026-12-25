@@ -30,7 +30,8 @@ export type DepartmentArea =
 export const AREA_PERMISSIONS: Record<DepartmentArea, Permission[]> = {
   // Folha e ponto dependem de rh.funcionarios.read (PERMISSION_DEPENDENCIES).
   rh: ["rh.funcionarios.read"],
-  // Toda funcionalidade de engenharia depende de obras.read.
+  // A manutenção (OS, locais, preventivas e PMOC) mora em /engenharia, mas não
+  // depende de ver obras: as páginas dela abrem por `canOpenPage`.
   engenharia: ["obras.read"],
   compras: ["compras.read"],
   // Estoque permite leitura compartilhada com Compras e Engenharia; as ações
@@ -109,6 +110,7 @@ export function resolveHomePath(user: ScreenUser): string {
   if (office) return AREA_PATHS[office];
   if (can(user, ...AREA_PERMISSIONS.orcamentos)) return AREA_PATHS.orcamentos;
   if (can(user, ...AREA_PERMISSIONS.atendimentos)) return AREA_PATHS.atendimentos;
+  if (can(user, "ordens.read")) return "/engenharia/ordens-servico";
   if (can(user, "takeoff.config")) return AREA_PATHS.takeoff;
   if (can(user, "takeoff.use")) return "/takeoff/app";
   if (!user.isStaff && user.roles.includes("client")) return "/portal";

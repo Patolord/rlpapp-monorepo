@@ -19,6 +19,7 @@ import { maintenanceFrequency } from "./schema/serviceOrders";
 // Rotinas de preventiva e o que a manutenção tem a resolver.
 
 const routineFields = {
+  siteId: v.optional(v.id("maintenanceSites")),
   name: v.optional(v.string()),
   address: v.optional(v.string()),
   notes: v.optional(v.string()),
@@ -42,7 +43,7 @@ export const attention = ordensQuery({
     packedOr(packed, await maintenanceAttention(ctx, Date.now())),
 });
 
-/** Cria a rotina de um ou mais clientes. Sem `visitDay`, espalha pelo mês. Devolve quantas criou. */
+/** Cria a rotina de um ou mais clientes, uma por local. Sem `visitDay`, espalha pelo mês. Devolve quantas criou. */
 export const create = ordensMutation({
   args: {
     customerIds: v.array(v.id("customers")),

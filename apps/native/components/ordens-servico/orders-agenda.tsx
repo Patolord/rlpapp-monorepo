@@ -1,5 +1,6 @@
 import { useAuth } from "@clerk/expo";
 import { SERVICE_ORDER_OUTCOME_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { useRouter, type Href } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -53,7 +54,7 @@ export function OrdersAgenda() {
   const openOrder = (order: { _id: string }) => router.push(`/os/${order._id}` as Href);
   const openVisit = (visit: { clientId: string }) => router.push(`/os/visita/${visit.clientId}` as Href);
   const orderRow = (order: OpenServiceOrder, when: string, state: RowState = "plain") => (
-    <BigRow key={order._id} state={state} when={when} title={order.customerName} onPress={() => openOrder(order)} />
+    <BigRow key={order._id} state={state} when={when} title={visitTitle(order)} onPress={() => openOrder(order)} />
   );
 
   // Na ordem da rota; a hora só aparece quando foi combinada com o cliente.
@@ -80,7 +81,7 @@ export function OrdersAgenda() {
               key={visit.clientId}
               state="active"
               when={hourLabel(visit.checkIn.at)}
-              title={visit.customerName}
+              title={visitTitle(visit)}
               subtitle={durationLabel(now - visit.checkIn.at)}
               onPress={() => openVisit(visit)}
             />
@@ -125,7 +126,7 @@ export function OrdersAgenda() {
             <BigRow
               key={visit.clientId}
               when={whenLabel(visit.checkIn.at, now)}
-              title={visit.customerName}
+              title={visitTitle(visit)}
               subtitle={visit.error}
               trailing={<StatusPill label={visit.error ? "Com erro" : "Na fila"} tone={visit.error ? "danger" : "warning"} />}
               onPress={() => openVisit(visit)}
@@ -140,7 +141,7 @@ export function OrdersAgenda() {
             <BigRow
               key={order._id}
               when={whenLabel(order.date, now)}
-              title={order.customerName}
+              title={visitTitle(order)}
               subtitle={order.pendingNote}
               subtitleTone="warning"
               onPress={() => openOrder(order)}
@@ -157,7 +158,7 @@ export function OrdersAgenda() {
                 key={order._id}
                 state={pending ? "plain" : "done"}
                 when={whenLabel(order.date, now)}
-                title={order.customerName}
+                title={visitTitle(order)}
                 subtitle={order.checkIn && order.checkOut ? durationLabel(order.checkOut.at - order.checkIn.at) : null}
                 trailing={
                   pending ? (

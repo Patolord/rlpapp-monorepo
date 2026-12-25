@@ -151,6 +151,7 @@ function visitIdentity(visit: ServiceVisit) {
     type: visit.type,
     customerId: visit.customerId,
     customerName: visit.customerName,
+    siteId: visit.siteId,
     address: visit.address,
   };
 }

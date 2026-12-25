@@ -7,6 +7,7 @@ import {
   SERVICE_ORDER_STATUS_LABELS,
   SERVICE_ORDER_TYPE_LABELS,
 } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { Stack, useRouter, type Href } from "expo-router";
 import { ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -60,7 +61,7 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
       <Stack.Screen options={{ title: formatServiceOrderNumber(order.number) }} />
       <OfflineBanner />
       <Surface style={styles.head}>
-        <Text style={[type.heading, { color: colors.text }]}>{order.customerName}</Text>
+        <Text style={[type.heading, { color: colors.text }]}>{visitTitle(order)}</Text>
         <Text style={styles.meta}>
           {formatServiceOrderNumber(order.number)} · {SERVICE_ORDER_TYPE_LABELS[order.type]}
         </Text>
@@ -81,6 +82,10 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
       ) : null}
       {detail?.status === "canceled" ? (
         <Banner tone="neutral" title="OS cancelada" detail={detail.cancelReason ?? undefined} />
+      ) : null}
+
+      {order.siteNotes && order.status !== "completed" ? (
+        <Banner tone="info" title="Orientações do local" detail={order.siteNotes} />
       ) : null}
 
       <KeyValueList

@@ -21,10 +21,15 @@ const TYPE_OPTIONS = MANUAL_SERVICE_ORDER_TYPES.map((value) => ({ value, label: 
 /** Último passo antes da visita: confere o cliente, escolhe o serviço e faz o check-in. */
 export function VisitStart({
   customer,
+  site,
+  asking,
   another,
   children,
 }: {
   customer: { _id?: Id<"customers">; name: string; address?: string };
+  site?: { _id: Id<"maintenanceSites">; name: string } | null;
+  /** O cliente tem vários locais, e falta escolher um. */
+  asking?: boolean;
   /** Já há uma visita aberta neste cliente: começar outra deixa de ser a ação principal. */
   another?: boolean;
   children: React.ReactNode;
@@ -55,15 +60,25 @@ export function VisitStart({
             onChange={(value) => setOrderType(value ?? "preventive")}
           />
           <BigAction
-            label={starting ? "Marcando a localização…" : another ? "Abrir outra visita" : "Fazer check-in"}
+            label={
+              starting
+                ? "Marcando a localização…"
+                : asking
+                  ? "Escolha o local acima"
+                  : another
+                    ? "Abrir outra visita"
+                    : "Fazer check-in"
+            }
             variant={another ? "soft" : "primary"}
             icon={MapPinIcon}
-            disabled={starting || !name}
+            disabled={starting || !name || asking}
             onPress={() =>
               void startNew({
                 type: orderType,
                 customerId: customer._id,
                 customerName: name,
+                siteId: site?._id,
+                siteName: site?.name,
                 address: customer.address?.trim() || undefined,
               })
             }
