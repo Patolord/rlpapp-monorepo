@@ -16,8 +16,3 @@ export function openUrl(url: string) {
 export function mapsSearchUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
-
-/** Abre o discador com o número já escrito. */
-export function phoneUrl(phone: string): string {
-  return `tel:${phone.replace(/[^\d+]/g, "")}`;
-}

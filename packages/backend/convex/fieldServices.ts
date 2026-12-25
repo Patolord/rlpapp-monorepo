@@ -130,11 +130,9 @@ export const listTeam = authedQuery({
         name: v.string(),
         leader: v.boolean(),
         isMe: v.boolean(),
-        phone: v.union(v.string(), v.null()),
       })
     ),
     responsibleName: v.union(v.string(), v.null()),
-    responsiblePhone: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args) => await listFieldTeam(ctx, ctx.user, args.projectId),
 });

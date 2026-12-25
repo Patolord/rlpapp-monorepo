@@ -26,7 +26,6 @@ export { MapPinIcon } from "phosphor-react-native/src/icons/MapPin";
 export { MapTrifoldIcon } from "phosphor-react-native/src/icons/MapTrifold";
 export { NavigationArrowIcon } from "phosphor-react-native/src/icons/NavigationArrow";
 export { PackageIcon } from "phosphor-react-native/src/icons/Package";
-export { PhoneIcon } from "phosphor-react-native/src/icons/Phone";
 export { PlayCircleIcon } from "phosphor-react-native/src/icons/PlayCircle";
 export { PlayIcon } from "phosphor-react-native/src/icons/Play";
 export { QrCodeIcon } from "phosphor-react-native/src/icons/QrCode";

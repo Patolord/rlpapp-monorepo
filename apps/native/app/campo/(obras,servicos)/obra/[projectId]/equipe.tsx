@@ -8,10 +8,10 @@ import { obraSubtitle, useFieldObra } from "@/components/campo/obra";
 import { ObraUnavailable, OfflineState } from "@/components/campo/obra-states";
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { PersonAvatar } from "@/components/campo/person-avatar";
-import { EmptyState, IconButton, LoadingState, Surface } from "@/components/ui";
+import { EmptyState, LoadingState, Surface } from "@/components/ui";
 import { colors, fieldContent, space, type } from "@/lib/field-theme";
-import { BuildingsIcon, MapPinIcon, PhoneIcon, UsersThreeIcon } from "@/lib/icons";
-import { mapsSearchUrl, openUrl, phoneUrl } from "@/lib/links";
+import { BuildingsIcon, MapPinIcon, UsersThreeIcon } from "@/lib/icons";
+import { mapsSearchUrl, openUrl } from "@/lib/links";
 import { useOnline } from "@/lib/use-online";
 
 /** Quem está na obra e os dados dela (cliente, endereço, engenharia responsável). */
@@ -60,12 +60,11 @@ export default function CampoObraEquipeScreen() {
           key={member._id}
           name={member.name}
           role={member.leader ? "Técnico líder" : "Ajudante"}
-          phone={member.phone}
           isMe={member.isMe}
         />
       ))}
       {team.responsibleName ? (
-        <PersonRow name={team.responsibleName} role="Engenharia responsável" phone={team.responsiblePhone} />
+        <PersonRow name={team.responsibleName} role="Engenharia responsável" />
       ) : null}
 
       {client || address ? (
@@ -80,25 +79,14 @@ export default function CampoObraEquipeScreen() {
   );
 }
 
-function PersonRow({ name, role, phone, isMe }: { name: string; role: string; phone: string | null; isMe?: boolean }) {
+function PersonRow({ name, role, isMe }: { name: string; role: string; isMe?: boolean }) {
   return (
     <BigRow
       tall
       leading={<PersonAvatar name={name} />}
       title={name}
       subtitle={role}
-      trailing={
-        isMe ? (
-          <Text style={[type.bodyStrong, { color: colors.primary }]}>Você</Text>
-        ) : phone ? (
-          <IconButton
-            label={`Ligar para ${name}`}
-            icon={<PhoneIcon size={26} color={colors.success} weight="fill" />}
-            onPress={() => openUrl(phoneUrl(phone))}
-            style={styles.phone}
-          />
-        ) : null
-      }
+      trailing={isMe ? <Text style={[type.bodyStrong, { color: colors.primary }]}>Você</Text> : null}
     />
   );
 }
@@ -119,7 +107,6 @@ function DataRow({ icon, text, label, onPress }: { icon: FieldIcon; text: string
 }
 
 const styles = StyleSheet.create({
-  phone: { backgroundColor: colors.successSoft },
   data: { gap: space.md },
   dataRow: { flexDirection: "row", alignItems: "center", gap: 14 },
   dataText: { flex: 1, minWidth: 0, color: colors.text },
