@@ -36,11 +36,14 @@ export function ContractCard({
   contract,
   contractOptions,
   medicoes,
+  hasDirectBilling,
 }: {
   projectId: Id<"projects">;
   contract: ContractSummary;
   contractOptions: ContractOption[];
   medicoes: Medicao[];
+  /** A obra tem material faturado direto ao cliente, que não se sabe de qual contrato sai. */
+  hasDirectBilling: boolean;
 }) {
   const canWrite = useCan("medicoes.write");
   const pctMedido =
@@ -102,7 +105,7 @@ export function ContractCard({
               </span>
             </span>
             <span>
-              Saldo:{" "}
+              {hasDirectBilling ? "Saldo antes do faturamento direto" : "Saldo"}:{" "}
               <span
                 className={`font-semibold ${
                   contract.saldoCents < 0 ? "text-red-600" : "text-foreground"

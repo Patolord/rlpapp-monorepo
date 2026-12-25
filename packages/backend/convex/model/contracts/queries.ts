@@ -7,6 +7,7 @@ import {
   resolveContractKind,
   type ContractDirection,
 } from "./rules";
+import { directBilledOutsideMedicoes } from "./directBilling";
 import { listContractServiceItems } from "./serviceItems";
 import { externalRefOf } from "../kernel/externalRef";
 
@@ -334,6 +335,7 @@ export async function getContractBillingOverview(ctx: QueryCtx) {
       );
       const { measuredCents, approvedCents, paidCents } =
         summarizeMeasurements(measurements);
+      const directBilledCents = await directBilledOutsideMedicoes(ctx, project._id, measurements);
 
       return {
         projectId: project._id,
@@ -346,7 +348,8 @@ export async function getContractBillingOverview(ctx: QueryCtx) {
         medidoCents: measuredCents,
         aprovadoCents: approvedCents,
         pagoCents: paidCents,
-        saldoCents: contractTotalCents - measuredCents,
+        directBilledCents,
+        saldoCents: contractTotalCents - measuredCents - directBilledCents,
       };
     })
   );

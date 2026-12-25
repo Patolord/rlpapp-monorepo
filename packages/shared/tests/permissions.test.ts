@@ -38,9 +38,10 @@ const ALL: Permission[] = [...PERMISSIONS];
 const ALL_ACCESS: Permission[] = ALL.filter(
   (permission) => !PERSONAL_PERMISSIONS.includes(permission)
 );
-/** O que a administração recebe: o da diretoria menos autorizar OC. */
+/** O que a administração recebe: o da diretoria menos autorizar OC e o resultado das obras. */
 const ADMIN_ACCESS: Permission[] = ALL_ACCESS.filter(
-  (permission) => permission !== "compras.autorizar"
+  (permission) =>
+    !["compras.autorizar", "resultado.read", "resultado.write"].includes(permission)
 );
 const FULL_ACCESS_BY_ROLE = { director: ALL_ACCESS, admin: ADMIN_ACCESS } as const;
 

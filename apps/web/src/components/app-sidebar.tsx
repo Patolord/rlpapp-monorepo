@@ -10,6 +10,7 @@ import { WEB_AREA_HOMES, webMenu } from "@/lib/web-areas";
 import { WebAreaSwitcher } from "@/components/web-area-switcher";
 import { useQuery } from "convex/react";
 import {
+  ChartNoAxesColumn,
   Building2,
   CalendarClock,
   ChevronsUpDown,
@@ -71,6 +72,7 @@ const SCREEN_ICONS: Partial<Record<ScreenKey, LucideIcon>> = {
   "engenharia.obras": Building2,
   "engenharia.equipes": UsersRound,
   "engenharia.medicoes": Ruler,
+  "engenharia.resultados": ChartNoAxesColumn,
   "engenharia.mapa": MapIcon,
   "engenharia.contratos": FileText,
   "engenharia.ordens": Wrench,

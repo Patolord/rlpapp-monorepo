@@ -19,6 +19,7 @@ import {
   updateDraftMedicao,
   upsertMedicao as upsertMedicaoByExternalRef,
 } from "./model/contracts/medicoes";
+import { getProjectDirectBilling } from "./model/contracts/directBilling";
 import {
   medicaoBillingArgs,
   medicaoBillingReturnFields,
@@ -84,6 +85,13 @@ export const listContracts = medicoesQuery({
 // ---------------------------------------------------------------------------
 // Medições
 // ---------------------------------------------------------------------------
+
+/** Material da obra faturado direto ao cliente que nenhuma medição contou, em centavos. */
+export const getDirectBilling = medicoesQuery({
+  args: { projectId: v.id("projects") },
+  returns: v.number(),
+  handler: (ctx, { projectId }) => getProjectDirectBilling(ctx, projectId),
+});
 
 export const listMedicoes = medicoesQuery({
   args: { projectId: v.id("projects") },
@@ -223,6 +231,9 @@ export const getOverview = medicoesQuery({
       medidoCents: v.number(),
       aprovadoCents: v.number(),
       pagoCents: v.number(),
+      /** Material faturado direto ao cliente, fora das medições. */
+      directBilledCents: v.number(),
+      /** O que falta medir: contratos − medido − faturado direto. */
       saldoCents: v.number(),
     })
   )),
