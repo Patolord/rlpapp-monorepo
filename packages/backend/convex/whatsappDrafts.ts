@@ -40,6 +40,8 @@ export const save = atendimentosWriteAction({
     content: v.optional(v.string()),
     template: v.optional(whatsappDraftTemplate),
     note,
+    /** A mensagem mais nova que o autor leu; sem ela, vale a última da conversa. */
+    lastMessageId: v.optional(v.number()),
   },
   returns: draftId,
   handler: async (ctx, args): Promise<Id<"whatsappReplyDrafts">> => {
@@ -64,7 +66,7 @@ export const save = atendimentosWriteAction({
       content,
       template: args.template,
       note: args.note,
-      lastMessageId: conversation.lastMessage?.id,
+      lastMessageId: args.lastMessageId ?? conversation.lastMessage?.id,
     });
   },
 });
@@ -87,10 +89,10 @@ export const store = internalMutation({
 });
 
 export const discard = atendimentosWriteMutation({
-  args: { chatwootConversationId: v.number() },
+  args: { draftId },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await discardDraft(ctx, ctx.user, args.chatwootConversationId);
+    await discardDraft(ctx, ctx.user, args.draftId);
     return null;
   },
 });

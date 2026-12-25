@@ -379,6 +379,7 @@ export function ConversationThread({
           draft={agentDraft}
           stale={newestIncomingId !== null && newestIncomingId > (agentDraft.lastMessageId ?? 0)}
           replyBlocked={!conversation.canReply}
+          sending={sending}
           onUse={() => applyAgentDraft(agentDraft)}
         />
       ) : null}

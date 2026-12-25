@@ -25,10 +25,8 @@ export const list = atendimentosReadAction({
       internal.whatsappFollowUps.links,
       {}
     );
-    return {
-      proposals: await quietProposals(found.proposals, scope.inboxId, Date.now()),
-      truncated: found.truncated,
-    };
+    const quiet = await quietProposals(found.proposals, scope.inboxId, Date.now());
+    return { ...quiet, truncated: quiet.truncated || found.truncated };
   },
 });
 
@@ -38,12 +36,12 @@ export const links = internalQuery({
   handler: async (ctx) => await listProposalLinks(ctx, await requireUser(ctx)),
 });
 
-/** Tira a proposta da lista: fechou, perdeu ou não vale insistir. */
+/** Tira a proposta da lista: fechou, perdeu ou não vale insistir. Exige também `orcamentos.quadro.read`. */
 export const dismiss = atendimentosWriteMutation({
-  args: { linkConversationId: v.number() },
+  args: { linkConversationId: v.number(), budgetCardId: v.id("budgetCards") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await dismissFollowUp(ctx, ctx.user, args.linkConversationId);
+    await dismissFollowUp(ctx, ctx.user, args);
     return null;
   },
 });

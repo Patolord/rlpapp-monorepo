@@ -1,5 +1,5 @@
 import { type Infer, v } from "convex/values";
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { getAgentTokenClaims } from "../../lib/agentTokens";
 import { logAudit } from "../../lib/audit";
@@ -83,7 +83,8 @@ export async function saveDraft(
   const identity = await ctx.auth.getUserIdentity();
   const claims = identity && getAgentTokenClaims(identity);
   const agentTokenId = claims ? ctx.db.normalizeId("agentTokens", claims.tokenId) : null;
-  await removeDraft(ctx, input.chatwootConversationId);
+  const previous = await draftOf(ctx, input.chatwootConversationId);
+  if (previous) await ctx.db.delete("whatsappReplyDrafts", previous._id);
   const draftId = await ctx.db.insert("whatsappReplyDrafts", {
     ...input,
     content,
@@ -102,17 +103,23 @@ export async function saveDraft(
   return draftId;
 }
 
-export async function removeDraft(ctx: MutationCtx, conversationId: number): Promise<void> {
+/** Respondida a conversa, o rascunho já não serve; o salvo durante o envio (`before`) fica. */
+export async function removeAnsweredDraft(
+  ctx: MutationCtx,
+  conversationId: number,
+  before: number
+): Promise<void> {
   const row = await draftOf(ctx, conversationId);
-  if (row) await ctx.db.delete("whatsappReplyDrafts", row._id);
+  if (row && row.createdAt <= before) await ctx.db.delete("whatsappReplyDrafts", row._id);
 }
 
+/** Pelo id: um rascunho mais novo na mesma conversa não é o que a pessoa viu. */
 export async function discardDraft(
   ctx: MutationCtx,
   user: Doc<"users">,
-  conversationId: number
+  draftId: Id<"whatsappReplyDrafts">
 ): Promise<void> {
-  const row = await draftOf(ctx, conversationId);
+  const row = await ctx.db.get("whatsappReplyDrafts", draftId);
   if (!row) return;
   if (!scopeAllowsInbox(inboxScope(user), row.chatwootInboxId)) {
     throw forbidden("Esta conversa é de uma linha que você não atende.", "atendimentos.write");

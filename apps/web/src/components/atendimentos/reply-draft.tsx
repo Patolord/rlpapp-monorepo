@@ -16,6 +16,7 @@ export function ReplyDraftCard({
   draft,
   stale,
   replyBlocked,
+  sending,
   onUse,
 }: {
   draft: ReplyDraft;
@@ -23,6 +24,8 @@ export function ReplyDraftCard({
   stale: boolean;
   /** Fora das 24 h: um rascunho de texto não pode mais ser enviado. */
   replyBlocked: boolean;
+  /** Ao terminar, o envio limpa a caixa de texto. */
+  sending: boolean;
   onUse: () => void;
 }) {
   const discard = useMutation(api.whatsappDrafts.discard);
@@ -32,7 +35,7 @@ export function ReplyDraftCard({
   async function onDiscard() {
     setDiscarding(true);
     try {
-      await discard({ chatwootConversationId: draft.chatwootConversationId });
+      await discard({ draftId: draft._id });
     } catch (error) {
       toast.error(getErrorMessage(error, "Não foi possível descartar o rascunho."));
       setDiscarding(false);
@@ -63,7 +66,7 @@ export function ReplyDraftCard({
         ) : null}
         <div className="mt-2 flex gap-2">
           {expired ? null : (
-            <Button type="button" size="sm" onClick={onUse}>
+            <Button type="button" size="sm" disabled={sending} onClick={onUse}>
               {draft.template ? "Conferir modelo" : "Usar"}
             </Button>
           )}

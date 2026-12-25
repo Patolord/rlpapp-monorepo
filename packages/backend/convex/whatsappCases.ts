@@ -210,11 +210,13 @@ async function tellCustomer(
   input: { caseId: Id<"whatsappCases">; conversationId: number; content: string }
 ): Promise<string | null> {
   try {
+    const startedAt = Date.now();
     const sent = await sendMessage(input.conversationId, input.content);
     await ctx.runMutation(internal.whatsapp.recordSent, {
       conversationId: input.conversationId,
       messageId: sent.id,
       length: input.content.length,
+      startedAt,
     });
     await ctx.runMutation(internal.whatsappCases.recordDelivery, {
       caseId: input.caseId,

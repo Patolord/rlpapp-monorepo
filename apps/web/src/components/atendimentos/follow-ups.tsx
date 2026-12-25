@@ -1,5 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { useAction, useMutation } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -12,8 +12,17 @@ import { getErrorMessage } from "@/lib/errors";
 type FollowUps = FunctionReturnType<typeof api.whatsappFollowUps.list>;
 export type FollowUp = FollowUps["proposals"][number];
 
+type Props = { onOpenConversation: (row: FollowUp) => void };
+
 /** Propostas concluídas em que a conversa parou depois da nossa última mensagem. */
-export function FollowUpsList({ onOpenConversation }: { onOpenConversation: (row: FollowUp) => void }) {
+export function FollowUpsList(props: Props) {
+  const user = useQuery(api.users.getCurrentUser);
+  if (!user) return null;
+  // Ao trocar de linha, as propostas da anterior saem da tela.
+  return <LineFollowUps key={`${user._id}|${user.whatsappInboxId}`} {...props} />;
+}
+
+function LineFollowUps({ onOpenConversation }: Props) {
   const canWrite = useCan("atendimentos.write");
   const load = useAction(api.whatsappFollowUps.list);
   const dismiss = useMutation(api.whatsappFollowUps.dismiss);
@@ -38,7 +47,10 @@ export function FollowUpsList({ onOpenConversation }: { onOpenConversation: (row
   async function onDismiss(row: FollowUp) {
     setDismissing(row.linkConversationId);
     try {
-      await dismiss({ linkConversationId: row.linkConversationId });
+      await dismiss({
+        linkConversationId: row.linkConversationId,
+        budgetCardId: row.budgetCardId,
+      });
       setResult((current) =>
         current
           ? {

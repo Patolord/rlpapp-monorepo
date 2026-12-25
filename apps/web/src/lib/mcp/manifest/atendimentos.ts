@@ -75,6 +75,7 @@ export const ATENDIMENTOS_TOOLS: readonly ToolSpec[] = [
       chatwootConversationId: CONVERSATION_HINT,
       content: "Reply text, up to 4096 characters.",
       template: "Approved template: `name`, `language` and `values` for every field in its body.",
+      lastMessageId: "Id of the newest message you read. Always pass it: the app warns the reviewer when the customer wrote after it.",
       note: "Short explanation for the person reviewing (what you checked, what is uncertain). The customer does not see it.",
     },
   },
@@ -82,9 +83,9 @@ export const ATENDIMENTOS_TOOLS: readonly ToolSpec[] = [
     name: "discard_whatsapp_reply_draft",
     function: "whatsappDrafts:discard",
     title: "Discard WhatsApp reply draft",
-    description: "Remove the draft of a conversation when it no longer applies.",
+    description: "Remove a draft that no longer applies.",
     idempotent: true,
-    fieldDescriptions: { chatwootConversationId: CONVERSATION_HINT },
+    fieldDescriptions: { draftId: "`_id` from list_whatsapp_reply_drafts." },
   },
   {
     name: "list_whatsapp_cases",
@@ -134,6 +135,14 @@ export const ATENDIMENTOS_TOOLS: readonly ToolSpec[] = [
     description: "Hand an open case to another person, with a note. The new assignee is notified.",
   },
   {
+    name: "close_whatsapp_case",
+    function: "whatsappCases:close",
+    title: "Close WhatsApp case",
+    description: `Close a case with what was done. ${INTERNAL_CASE_HINT} To tell the customer, save a reply draft.`,
+    serverArgs: noNotice,
+    fieldDescriptions: { resolution: "What solved the request." },
+  },
+  {
     name: "create_service_order_from_whatsapp_case",
     function: "whatsappCases:createServiceOrder",
     title: "Create service order from WhatsApp case",
@@ -155,6 +164,9 @@ export const ATENDIMENTOS_TOOLS: readonly ToolSpec[] = [
     title: "Dismiss proposal follow-up",
     description:
       "Take a proposal off the follow-up list for good (won, lost or not worth insisting). Confirm with the user first.",
-    fieldDescriptions: { linkConversationId: "`linkConversationId` from the follow-up list." },
+    fieldDescriptions: {
+      linkConversationId: "`linkConversationId` from the follow-up list.",
+      budgetCardId: "`budgetCardId` from the same row.",
+    },
   },
 ];

@@ -10,6 +10,8 @@ const s = (ms: number) => ms / 1000;
 type Row = { id: number; inbox: number; type: 0 | 1; at: number; canReply?: boolean };
 let rows: Row[] = [];
 let posts: string[] = [];
+let gone: number | null = null;
+let duringSend: (() => Promise<unknown>) | null = null;
 
 /** Contato = conversa + 500; mensagem = conversa * 10. */
 const conversation = (row: Row) => ({
@@ -29,6 +31,8 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   rows = [{ id: 11, inbox: 16, type: 0, at: NOW - 3_600_000 }];
   posts = [];
+  duringSend = null;
+  gone = null;
   clearInboxScopeCache();
   vi.stubEnv("CHATWOOT_API_TOKEN", "test");
   vi.stubEnv("CHATWOOT_SEND_ENABLED", "true");
@@ -36,6 +40,7 @@ beforeEach(() => {
     const path = new URL(url).pathname.replace(/^\/api\/v1\/accounts\/\d+/, "");
     if (init?.method === "POST") {
       posts.push(path);
+      await duringSend?.();
       return Response.json({ id: 99, message_type: 1 });
     }
     if (/^\/inboxes\/\d+$/.test(path)) {
@@ -48,6 +53,7 @@ beforeEach(() => {
     }
     const contact = path.match(/^\/contacts\/(\d+)\/conversations$/);
     if (contact) {
+      if (Number(contact[1]) === gone) return Response.json({}, { status: 404 });
       return Response.json({
         payload: rows.map(conversation).filter((row) => row.meta.sender.id === Number(contact[1])),
       });
@@ -85,19 +91,31 @@ describe("Rascunho de resposta", () => {
   test("o agente deixa pronto, só a linha vê, e enviar a resposta apaga o rascunho", async () => {
     const { rodrigo, renata, agent } = await team();
     await agent.action(api.whatsappDrafts.save, { chatwootConversationId: 11, content: "Primeira" });
-    await agent.action(api.whatsappDrafts.save, {
+    const draftId = await agent.action(api.whatsappDrafts.save, {
       chatwootConversationId: 11, content: " Bom dia, Maria! ", note: "Conferi a agenda",
     });
     expect(await rodrigo.query(api.whatsappDrafts.list, {})).toMatchObject([
       { content: "Bom dia, Maria!", note: "Conferi a agenda", agentName: "Grok", lastMessageId: 110 },
     ]);
     expect(await renata.query(api.whatsappDrafts.list, {})).toEqual([]);
-    await expect(
-      renata.mutation(api.whatsappDrafts.discard, { chatwootConversationId: 11 })
-    ).rejects.toThrow(/linha que você não atende/);
+    await expect(renata.mutation(api.whatsappDrafts.discard, { draftId })).rejects.toThrow(/linha que você não atende/);
     expect(posts).toEqual([]);
     await rodrigo.action(api.whatsapp.sendAccountMessage, { conversationId: 11, content: "Bom dia!" });
     expect(await rodrigo.query(api.whatsappDrafts.list, {})).toEqual([]);
+  });
+
+  test("rascunho salvo durante o envio fica, com a mensagem que o agente leu", async () => {
+    const { rodrigo, agent } = await team();
+    duringSend = async () => {
+      vi.setSystemTime(NOW + 1000);
+      await agent.action(api.whatsappDrafts.save, {
+        chatwootConversationId: 11, content: "Nova", lastMessageId: 109,
+      });
+    };
+    await rodrigo.action(api.whatsapp.sendAccountMessage, { conversationId: 11, content: "Bom dia!" });
+    expect(await rodrigo.query(api.whatsappDrafts.list, {})).toMatchObject([
+      { content: "Nova", lastMessageId: 109 },
+    ]);
   });
 
   test("token de agente não manda nada para fora", async () => {
@@ -147,41 +165,66 @@ describe("Rascunho de resposta", () => {
 });
 
 describe("Propostas para retomar", () => {
+  type T = Awaited<ReturnType<typeof team>>;
+  const linkBudget = async (
+    { t, userId }: Pick<T, "t" | "userId">, id: number, stage: "concluido" | "em_andamento" = "concluido"
+  ) =>
+    await t.run(async (ctx) => {
+      const budgetCardId = await ctx.db.insert("budgetCards", {
+        title: `Obra ${id}`, client: "Cliente Exemplo", stage, position: id, assigneeIds: [],
+        createdBy: userId, createdAt: NOW, updatedAt: NOW,
+      });
+      await ctx.db.insert("whatsappConversationLinks", {
+        chatwootConversationId: id, chatwootInboxId: 16, chatwootContactId: 500 + id,
+        budgetCardId, createdAt: NOW, updatedAt: NOW,
+      });
+      return budgetCardId;
+    });
+
   test("lista a concluída parada na conversa mais recente e some ao dispensar", async () => {
-    const { t, rodrigo, renata, userId } = await team();
+    const all = await team();
+    const { t, rodrigo, renata } = all;
     rows = [
       // Cliente voltou em outra conversa (111), e a última palavra foi nossa.
-      { id: 11, inbox: 16, type: 1, at: NOW - 30 * DAY },
       { id: 111, inbox: 16, type: 1, at: NOW - 5 * DAY, canReply: false },
+      { id: 11, inbox: 16, type: 1, at: NOW - 30 * DAY },
       { id: 12, inbox: 16, type: 1, at: NOW - DAY },
       { id: 13, inbox: 16, type: 0, at: NOW - 9 * DAY },
       { id: 14, inbox: 16, type: 1, at: NOW - 9 * DAY },
     ];
-    await t.run(async (ctx) => {
-      const link = async (id: number, stage: "concluido" | "em_andamento") => {
-        const budgetCardId = await ctx.db.insert("budgetCards", {
-          title: `Obra ${id}`, client: "Cliente Exemplo", stage, position: id, assigneeIds: [],
-          createdBy: userId, createdAt: NOW, updatedAt: NOW,
-        });
-        await ctx.db.insert("whatsappConversationLinks", {
-          chatwootConversationId: id, chatwootInboxId: 16, chatwootContactId: 500 + id,
-          budgetCardId, createdAt: NOW, updatedAt: NOW,
-        });
-      };
-      await link(11, "concluido");
-      await link(12, "concluido");
-      await link(13, "concluido");
-      await link(14, "em_andamento");
-    });
+    const budgetCardId = await linkBudget(all, 11);
+    const other = await linkBudget(all, 12);
+    await linkBudget(all, 13);
+    await linkBudget(all, 14, "em_andamento");
     const { proposals } = await rodrigo.action(api.whatsappFollowUps.list, {});
     expect(proposals).toMatchObject([
       { title: "Obra 11", linkConversationId: 11, chatwootConversationId: 111, canReply: false },
     ]);
     expect((await renata.action(api.whatsappFollowUps.list, {})).proposals).toEqual([]);
+    const row = { linkConversationId: 11, budgetCardId };
+    await expect(renata.mutation(api.whatsappFollowUps.dismiss, row)).rejects.toThrow(
+      /linha que você não atende/
+    );
     await expect(
-      renata.mutation(api.whatsappFollowUps.dismiss, { linkConversationId: 11 })
-    ).rejects.toThrow(/linha que você não atende/);
-    await rodrigo.mutation(api.whatsappFollowUps.dismiss, { linkConversationId: 11 });
+      rodrigo.mutation(api.whatsappFollowUps.dismiss, { ...row, budgetCardId: other })
+    ).rejects.toThrow(/outro orçamento/);
+    const lilian = await withUser(t, {
+      clerkId: "lilian", roles: [], whatsappInboxId: 16,
+      permissionGrants: ["atendimentos.read", "atendimentos.write"],
+    });
+    await expect(lilian.mutation(api.whatsappFollowUps.dismiss, row)).rejects.toThrow(/quadro de orçamentos/);
+    await rodrigo.mutation(api.whatsappFollowUps.dismiss, row);
     expect((await rodrigo.action(api.whatsappFollowUps.list, {})).proposals).toEqual([]);
+  });
+
+  test("proposta antiga aparece mesmo atrás de muitas recentes e de um contato apagado", async () => {
+    const all = await team();
+    await linkBudget(all, 1);
+    for (let id = 2; id <= 50; id++) await linkBudget(all, id);
+    rows = [{ id: 1, inbox: 16, type: 1, at: NOW - 9 * DAY }];
+    for (let id = 2; id < 50; id++) rows.push({ id, inbox: 16, type: 1, at: NOW - DAY });
+    gone = 550;
+    const found = await all.rodrigo.action(api.whatsappFollowUps.list, {});
+    expect(found).toMatchObject({ proposals: [{ title: "Obra 1" }], truncated: false });
   });
 });
