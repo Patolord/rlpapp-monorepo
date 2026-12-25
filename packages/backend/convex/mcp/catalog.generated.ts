@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 75 módulos, 622 funções públicas.
+// 77 módulos, 627 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -78,6 +78,8 @@ import * as m71 from "../visitReports";
 import * as m72 from "../visitRoutes";
 import * as m73 from "../whatsapp";
 import * as m74 from "../whatsappCases";
+import * as m75 from "../whatsappDrafts";
+import * as m76 from "../whatsappFollowUps";
 
 export type AccessHint =
   | { kind: "public" }
@@ -163,6 +165,8 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   visitRoutes: m72,
   whatsapp: m73,
   whatsappCases: m74,
+  whatsappDrafts: m75,
+  whatsappFollowUps: m76,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -788,6 +792,11 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "whatsappCases:reopen": { kind: "permission", permission: "atendimentos.write" },
   "whatsappCases:transfer": { kind: "permission", permission: "atendimentos.write" },
   "whatsappCases:update": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappDrafts:discard": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappDrafts:list": { kind: "permission", permission: "atendimentos.read" },
+  "whatsappDrafts:save": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappFollowUps:dismiss": { kind: "permission", permission: "atendimentos.write" },
+  "whatsappFollowUps:list": { kind: "permission", permission: "atendimentos.read" },
 };
 
 /** Actions públicas de módulos `"use node"` (validadores não legíveis aqui). */

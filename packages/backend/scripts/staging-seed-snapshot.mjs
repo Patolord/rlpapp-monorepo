@@ -103,6 +103,7 @@ export const SKIPPED_TABLES = {
   notifications: "avisos pessoais",
   whatsappCases: "pedido de cliente com o telefone de quem escreveu",
   whatsappCaseEvents: "histórico dos atendimentos, que não são copiados",
+  whatsappReplyDrafts: "resposta pronta para um cliente de verdade",
   whatsappDirectContacts: "contatos pessoais",
   notificationPreferences: "avisos pessoais",
   // auditoria: guarda o antes e o depois de qualquer registro, inclusive os de RH
