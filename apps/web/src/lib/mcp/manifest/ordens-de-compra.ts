@@ -23,6 +23,9 @@ const ORDER_FIELDS = {
   supersedesId: "Purchase order that this one replaces, in the same project.",
 };
 
+const UPSERT_AUTHORIZATION =
+  "Orders issued before 2027 are a historical import: recording their authorization only needs compras.write and does not mean anyone approved them in the app. From 2027 on, authorizing needs compras.autorizar.";
+
 export const ORDENS_DE_COMPRA_TOOLS: readonly ToolSpec[] = [
   {
     name: "list_purchase_orders",
@@ -78,10 +81,12 @@ export const ORDENS_DE_COMPRA_TOOLS: readonly ToolSpec[] = [
     name: "upsert_purchase_order",
     function: "purchaseOrders:upsert",
     title: "Create or update purchase order by number",
-    description:
-      "Load a purchase order that already has a number (e.g. from an e-mail or spreadsheet). The key is number + project, so repeating the call does not duplicate it. Omitted fields stay as they are.",
+    description: `Load a purchase order that already has a number (e.g. from an e-mail or spreadsheet). The key is number + project, so repeating the call does not duplicate it. Omitted fields stay as they are. A status earlier than the current one is ignored and reported in warnings: show them to the user, and read the order to confirm the status that was kept. ${UPSERT_AUTHORIZATION}`,
     idempotent: true,
-    fieldDescriptions: ORDER_FIELDS,
+    fieldDescriptions: {
+      ...ORDER_FIELDS,
+      authorizedAt: `Authorization date. ${UPSERT_AUTHORIZATION} ${EPOCH_MS}`,
+    },
   },
   {
     name: "update_purchase_order",

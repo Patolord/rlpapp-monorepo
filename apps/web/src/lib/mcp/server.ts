@@ -5,7 +5,13 @@ import { makeFunctionReference } from "convex/server";
 
 import type { EngineeringAdapterFactory } from "./adapter";
 import { TOOL_AREA_NAMES, type ToolArea } from "./areas";
-import { getPrincipal, readBearer, verifyMcpToken, type McpPrincipal } from "./auth";
+import {
+  getPrincipal,
+  McpNotConfiguredError,
+  readBearer,
+  verifyMcpToken,
+  type McpPrincipal,
+} from "./auth";
 import { loadCatalog, type CatalogEntry, type CatalogLoader } from "./catalog";
 import {
   buildInstructions,
@@ -158,7 +164,12 @@ export function createAuthenticatedMcpHandler(
         `[mcp] token verification unavailable: ${error instanceof Error ? error.message : String(error)}`
       );
       return new Response(
-        JSON.stringify({ error: "Token verification is temporarily unavailable" }),
+        JSON.stringify({
+          error:
+            error instanceof McpNotConfiguredError
+              ? "MCP is not configured on this server"
+              : "Token verification is temporarily unavailable",
+        }),
         { status: 503, headers: { "Content-Type": "application/json" } }
       );
     }

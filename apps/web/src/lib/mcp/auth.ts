@@ -11,6 +11,9 @@ import {
 } from "./agent-token-auth";
 import { AGENT_TOKEN_PREFIX, AGENT_WRITE_SCOPE } from "./constants";
 
+/** O token vale, mas falta no servidor a chave para chamar o Convex como o dono. */
+export class McpNotConfiguredError extends Error {}
+
 export async function verifyMcpOAuthToken(
   _request: Request,
   bearerToken?: string
@@ -50,10 +53,17 @@ export async function verifyMcpToken(
 ): Promise<AuthInfo | undefined> {
   if (!bearerToken) return undefined;
   if (isAgentTokenBearer(bearerToken)) {
+    const env = getMcpEnv();
     const verified = await verifyAgentToken(bearerToken, {
-      convexSiteUrl: deriveConvexSiteUrl(getMcpEnv()),
+      convexSiteUrl: deriveConvexSiteUrl(env),
     });
-    return verified ? agentTokenAuthInfo(bearerToken, verified) : undefined;
+    if (!verified) return undefined;
+    if (!verified.convexToken && !mcpDelegation(env)) {
+      throw new McpNotConfiguredError(
+        "Set API_JWT_PRIVATE_KEY on Convex, or MCP_JWT_* on the web app"
+      );
+    }
+    return agentTokenAuthInfo(bearerToken, verified);
   }
   return await verifyMcpOAuthToken(request, bearerToken);
 }

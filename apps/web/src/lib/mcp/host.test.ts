@@ -53,6 +53,7 @@ describe("URL do /mcp sem variáveis MCP_*", () => {
       url: "https://rlpapp-web-abc.vercel.app/mcp",
     });
     expect(resolve("localhost:3001")).toEqual({ url: "http://localhost:3001/mcp" });
+    expect(resolve("LOCALHOST:3001")).toEqual({ url: "http://localhost:3001/mcp" });
   });
 
   test("host de fora é recusado", () => {

@@ -45,7 +45,6 @@ export const ORCAMENTOS_TOOLS: readonly ToolSpec[] = [
     function: "budgetBoard:move",
     title: "Move quote card",
     description: "Move a quote card to a stage. The SharePoint folder stays where it is.",
-    idempotent: true,
     fieldDescriptions: { index: "Position in the column; 0 is the top." },
   },
 ];

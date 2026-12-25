@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { resetMcpEnvForTests } from "@rlpapp/env/mcp";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   agentTokenAuthInfo,
@@ -8,6 +9,7 @@ import {
 } from "./agent-token-auth";
 import { getPrincipal, readBearer } from "./auth";
 import { AGENT_WRITE_SCOPE, ENGINEERING_READ_SCOPE } from "./constants";
+import { createAuthenticatedMcpHandler } from "./server";
 
 const TOKEN = "rlp_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
 
@@ -138,5 +140,35 @@ describe("agent token auth", () => {
     now += 60_000;
     await verifyAgentToken(TOKEN, options);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("/mcp sem chave para chamar o Convex", () => {
+  beforeEach(() => {
+    resetAgentTokenCacheForTests();
+    resetMcpEnvForTests();
+    vi.stubEnv("VITE_CONVEX_URL", "https://some.convex.cloud");
+    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", "pk_test_x");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    resetMcpEnvForTests();
+  });
+
+  test("token válido recebe 503 explícito, não uma lista de ferramentas incompleta", async () => {
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...verifyBody, convexToken: null }));
+    const handler = createAuthenticatedMcpHandler({
+      resourceUrl: "https://app.example.com/mcp",
+      log: () => {},
+    });
+    const response = await handler(
+      new Request("https://app.example.com/mcp", {
+        method: "POST",
+        headers: { authorization: `Bearer ${TOKEN}` },
+      })
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "MCP is not configured on this server" });
   });
 });

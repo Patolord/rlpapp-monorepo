@@ -35,10 +35,10 @@ export function mcpResourceUrl(request: Request): { url: string } | { denied: Re
   const allowed = env.MCP_ALLOWED_HOSTS
     ? parseAllowedHosts(env.MCP_ALLOWED_HOSTS)
     : [...DEFAULT_HOSTS, ...vercelHosts()];
-  const host = request.headers.get("host");
+  const host = request.headers.get("host")?.trim().toLowerCase();
   if (!host || !isAllowedHost(host, allowed)) {
     return { denied: new Response("Forbidden", { status: 403 }) };
   }
   const protocol = host.startsWith("localhost") ? "http" : "https";
-  return { url: env.MCP_RESOURCE_URL ?? `${protocol}://${host.trim().toLowerCase()}/mcp` };
+  return { url: env.MCP_RESOURCE_URL ?? `${protocol}://${host}/mcp` };
 }

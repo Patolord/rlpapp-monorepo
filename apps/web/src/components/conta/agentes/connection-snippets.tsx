@@ -135,6 +135,13 @@ valor: Bearer ${token}`,
           </Button>
         ))}
       </div>
+      {client === "grok-bot" && (
+        <p className="text-xs text-muted-foreground">
+          O Grok Bot recebe o token na própria conversa, e quem abrir a conversa
+          consegue ver o token. Use um token só para ele e revogue se compartilhar
+          a conversa.
+        </p>
+      )}
       <CodeBlock code={snippets[client]} label="Configuração" />
     </div>
   );

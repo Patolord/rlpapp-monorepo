@@ -194,6 +194,30 @@ describe("tokens de agente", () => {
       sub: "eng1",
       agent_token: { id: created.id, permission: "read_only" },
     });
+
+    const calls = await t.run((ctx) => ctx.db.query("agentTokenCalls").collect());
+    expect(calls).toMatchObject([
+      { tokenId: created.id, tool: "api:agent-tokens/verify", outcome: "success" },
+    ]);
+  });
+
+  test("com a chave da API quebrada, /agent-tokens/verify ainda confere o token e registra a falha", async () => {
+    vi.stubEnv("API_JWT_PRIVATE_KEY", "não é uma chave");
+    const t = setup();
+    const asEng = await withUser(t, { clerkId: "eng1", role: "engenheiro" });
+    const created = await asEng.action(api.agentTokens.create, {
+      name: "Grok",
+      permission: "read_only",
+    });
+    const response = await t.fetch("/agent-tokens/verify", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${created.token}` },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ convexToken: null });
+
+    const calls = await t.run((ctx) => ctx.db.query("agentTokenCalls").collect());
+    expect(calls).toMatchObject([{ tokenId: created.id, outcome: "error" }]);
   });
 
   test("a lista sempre mostra os tokens ativos, mesmo com muitos revogados depois", async () => {

@@ -93,7 +93,6 @@ export const MANUTENCAO_TOOLS: readonly ToolSpec[] = [
     title: "Reschedule or reassign service order",
     description:
       "Change date, technician, address or description of a visit that has not started. Replaces all four: read the order first and send the current address and description too, or they are cleared.",
-    idempotent: true,
     fieldDescriptions: {
       scheduledFor: `Visit date and time. ${EPOCH_MS}`,
       technicianId: "Technician id, or null to leave the visit unassigned.",
@@ -173,7 +172,6 @@ export const MANUTENCAO_TOOLS: readonly ToolSpec[] = [
     title: "Update PMOC plan",
     description:
       "Change a PMOC plan, for example to renew it with a later endCompetence. Replaces every field: read it with get_maintenance_plan and send the unchanged ones too.",
-    idempotent: true,
     fieldDescriptions: PLAN_FIELDS,
   },
   {
