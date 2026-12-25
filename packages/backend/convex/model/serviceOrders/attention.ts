@@ -24,6 +24,7 @@ export const attentionValidator = v.object({
       planId: v.union(v.id("maintenancePlans"), v.null()),
       routineId: v.union(v.id("maintenanceRoutines"), v.null()),
       customerName: v.string(),
+      siteName: v.union(v.string(), v.null()),
       name: v.union(v.string(), v.null()),
       endCompetence: v.string(),
       expired: v.boolean(),
@@ -64,8 +65,10 @@ async function renewals(ctx: QueryCtx, now: number): Promise<Attention["renewals
     const { endCompetence } = agreement;
     if (!endCompetence || endCompetence > addMonths(current, 1)) return;
     const customer = await ctx.db.get("customers", agreement.customerId);
+    const site = agreement.siteId ? await ctx.db.get("maintenanceSites", agreement.siteId) : null;
     found.push({
       ...link,
+      siteName: site?.name ?? null,
       customerName: customer?.name ?? "Cliente removido",
       name: agreement.name ?? null,
       endCompetence,

@@ -91,6 +91,8 @@ export const projectOverviewValidator = v.object({
   client: v.union(v.string(), v.null()),
   customerId: v.union(v.id("customers"), v.null()),
   customerName: v.union(v.string(), v.null()),
+  // Local da manutenção que a obra entregou.
+  maintenanceSiteId: v.union(v.id("maintenanceSites"), v.null()),
   address: v.union(v.string(), v.null()),
   status: v.union(projectStatus, v.null()),
   responsibleId: v.union(v.id("users"), v.null()),

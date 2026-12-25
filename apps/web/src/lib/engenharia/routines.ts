@@ -27,7 +27,13 @@ export function visitDayLabel(date: string): string {
 export function searchRoutines(routines: RoutineRow[], term: string): RoutineRow[] {
   return routines.filter((routine) =>
     matchesSearch(
-      [routine.customerName, routine.name, routine.address, routine.technicianName],
+      [
+        routine.customerName,
+        routine.siteName,
+        routine.name,
+        routine.address,
+        routine.technicianName,
+      ],
       term
     )
   );

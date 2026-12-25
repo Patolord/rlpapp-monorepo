@@ -91,7 +91,7 @@ describe("webMenu", () => {
   test("a engenharia tem tudo o que usa na área dela", () => {
     expect(menu("engenharia", user(["engenharia"]))).toEqual({
       "": ["Início", "Obras", "Equipes", "Mapa"],
-      Manutenção: ["Ordens de serviço", "Preventivas", "PMOC"],
+      Manutenção: ["Ordens de serviço", "Locais", "Preventivas", "PMOC"],
       "Contratos e custos": [
         "Contratos",
         "Medições",

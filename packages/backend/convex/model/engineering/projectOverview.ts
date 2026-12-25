@@ -212,6 +212,7 @@ export async function getProjectOverview(
     client: project.client ?? null,
     customerId: project.customerId ?? null,
     customerName,
+    maintenanceSiteId: project.maintenanceSiteId ?? null,
     address: project.address ?? null,
     status: project.status ?? null,
     responsibleId: project.responsibleId ?? null,

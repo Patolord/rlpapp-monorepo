@@ -60,6 +60,8 @@ export const create = ordensMutation({
   args: {
     type: serviceOrderType,
     customerId: v.id("customers"),
+    // Sem ele, vale o único local do cliente; com vários, a OS fica sem local.
+    siteId: v.optional(v.id("maintenanceSites")),
     address: v.optional(v.string()),
     description: v.optional(v.string()),
     technicianId: v.optional(v.id("users")),
@@ -73,6 +75,7 @@ export const create = ordensMutation({
 export const updateScheduled = ordensMutation({
   args: {
     orderId: v.id("serviceOrders"),
+    siteId: v.optional(v.id("maintenanceSites")),
     address: v.optional(v.string()),
     description: v.optional(v.string()),
     technicianId: v.union(v.id("users"), v.null()),
@@ -105,7 +108,11 @@ export const resolvePendingNote = ordensMutation({
 
 /** Liga ao cadastro a OS aberta em campo com um cliente digitado. */
 export const linkToCustomer = ordensMutation({
-  args: { orderId: v.id("serviceOrders"), customerId: v.id("customers") },
+  args: {
+    orderId: v.id("serviceOrders"),
+    customerId: v.id("customers"),
+    siteId: v.optional(v.id("maintenanceSites")),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     await linkCustomer(ctx, ctx.user, args);

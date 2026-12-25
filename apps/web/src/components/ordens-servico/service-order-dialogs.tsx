@@ -3,6 +3,7 @@ import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 
+import { SiteField, useSiteChoice } from "@/components/locais/site-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -84,6 +85,7 @@ export function LinkCustomerDialog({
   onClose: () => void;
 }) {
   const [customer, setCustomer] = useState<PickedCustomer | null>(null);
+  const place = useSiteChoice(customer);
   const [saving, setSaving] = useState(false);
   const link = useMutation(api.serviceOrders.linkToCustomer);
 
@@ -91,7 +93,7 @@ export function LinkCustomerDialog({
     if (!customer) return;
     setSaving(true);
     const ok = await runWithToast(
-      () => link({ orderId, customerId: customer._id }),
+      () => link({ orderId, customerId: customer._id, siteId: place.siteId }),
       "Cliente vinculado",
       "Não foi possível vincular o cliente"
     );
@@ -112,11 +114,12 @@ export function LinkCustomerDialog({
           <Label htmlFor="os-link-customer">Cliente</Label>
           <CustomerPicker id="os-link-customer" value={customer} onChange={setCustomer} />
         </div>
+        {customer ? <SiteField id="os-link-site" customer={customer} choice={place} /> : null}
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={onClose}>
             Voltar
           </Button>
-          <Button disabled={saving || !customer} onClick={() => void handleLink()}>
+          <Button disabled={saving || !customer || !place.settled} onClick={() => void handleLink()}>
             Vincular
           </Button>
         </DialogFooter>
