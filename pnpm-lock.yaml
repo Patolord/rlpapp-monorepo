@@ -263,6 +263,9 @@ importers:
       '@rlpapp/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@rlpapp/takeoff-core':
+        specifier: workspace:*
+        version: link:../../packages/takeoff-core
       '@tauri-apps/api':
         specifier: ^2
         version: 2.12.4
@@ -568,6 +571,9 @@ importers:
       '@rlpapp/shared':
         specifier: workspace:*
         version: link:../shared
+      '@rlpapp/takeoff-core':
+        specifier: workspace:*
+        version: link:../takeoff-core
       '@upcraft/ponto':
         specifier: workspace:*
         version: link:../upcraft-ponto
@@ -623,6 +629,9 @@ importers:
       eslint:
         specifier: ^9.39.4
         version: 9.39.4(jiti@2.7.0)(supports-color@8.1.1)
+      exceljs:
+        specifier: 4.4.0
+        version: 4.4.0
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -666,6 +675,31 @@ importers:
       '@rlpapp/config':
         specifier: workspace:*
         version: link:../config
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.8
+        version: 4.1.10(@edge-runtime/vm@5.0.0)(@types/node@25.6.2)(@vitest/browser-playwright@4.1.10)(@vitest/coverage-v8@4.1.10)(jsdom@29.1.1(@noble/hashes@2.2.0))(msw@2.14.5(@types/node@25.6.2)(typescript@6.0.3))(vite@8.2.1(@types/node@25.6.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.46.0)(tsx@4.23.12)(yaml@2.9.0))
+
+  packages/takeoff-core:
+    dependencies:
+      '@rlpapp/shared':
+        specifier: workspace:*
+        version: link:../shared
+      exceljs:
+        specifier: 4.4.0
+        version: 4.4.0
+    devDependencies:
+      '@biomejs/biome':
+        specifier: ^2.6.2
+        version: 2.6.4
+      '@rlpapp/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: ^25.6.2
+        version: 25.6.2
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

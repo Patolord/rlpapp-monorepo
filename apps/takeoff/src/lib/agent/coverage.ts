@@ -6,6 +6,8 @@
  * of the agent's first runs. What the agent read but did not mark, and the parts of a sheet it
  * never looked at, are in scope.ts.
  */
+
+import { rankCatalog } from "@rlpapp/takeoff-core/catalogMatch";
 import { aiStats } from "../aiReview";
 import { type CatalogEntry, normalizeDiscipline } from "../catalog";
 import { distToPolyline, type Pt } from "../geom";
@@ -13,7 +15,6 @@ import { locationIdOf, measurementQty, NO_LOCATION, pageScale } from "../quantit
 import { foldName } from "../text";
 import type { Item, Project } from "../types";
 import { toBaseUnit } from "../units";
-import { rankCatalog } from "./catalogMatch";
 
 /** How far from an equipment a run may end and still be its run, in metres. */
 export const RUN_REACH_M = 1.5;

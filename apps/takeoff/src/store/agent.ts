@@ -53,6 +53,8 @@ export interface AgentSlice {
   acceptAiSuggestions(ids?: string[]): void;
   /** Discard pending AI suggestions: the given ones (with their kit groups), or all of them. */
   rejectAiSuggestions(ids?: string[]): void;
+  /** Answer a question an outside agent left; it reads the answer back with the budget. */
+  answerAgentQuestion(id: string, answer: string): void;
 }
 
 const OFF: AgentServerState = { status: "off", url: null, token: null, error: null };
@@ -225,6 +227,18 @@ export const createAgentSlice: Slice<AgentSlice> = (set, get) => {
         });
         get().syncAgentReviewStats();
       }
+    },
+
+    answerAgentQuestion: (id, answer) => {
+      const text = answer.trim();
+      if (!text) return;
+      get().commit((p) => ({
+        ...p,
+        agentQuestions: p.agentQuestions?.map((q) =>
+          q.id === id ? { ...q, answer: text, answeredAt: Date.now() } : q,
+        ),
+      }));
+      set({ status: "Resposta guardada no takeoff (Ctrl+Z desfaz)" });
     },
 
     rejectAiSuggestions: (ids) => {

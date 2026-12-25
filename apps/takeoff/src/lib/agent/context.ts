@@ -4,7 +4,7 @@
  * (appContext.ts) binds the store and the open PDFs; tests pass a fake.
  */
 import type { CatalogStore } from "../catalog";
-import type { Pt } from "../geom";
+import type { Pt, Region } from "../geom";
 import type { MagicResult } from "../pdf/magic";
 import type { TextBox } from "../pdf/text";
 import type { VectorIndex } from "../pdf/vectorsCore";
@@ -13,14 +13,9 @@ import type { Drawing, Project, ProjectDocument } from "../types";
 import type { AgentMemory, AgentMemoryInput, MemoryAdded } from "./memory";
 import type { ViewLog } from "./viewLog";
 
-export interface PageSize {
-  w: number;
-  h: number;
-}
+export type { Region };
 
-export interface Region {
-  x: number;
-  y: number;
+export interface PageSize {
   w: number;
   h: number;
 }

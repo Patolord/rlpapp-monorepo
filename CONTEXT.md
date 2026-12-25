@@ -600,6 +600,11 @@ Code: `takeoffWorkspaces` (the project file in storage), `takeoffWorkspaceFiles`
 (its PDF drawings).
 The same project the desktop saves as a `.takeoff.json` file, kept in the
 backend instead, with `externalId` equal to the project id.
+An outside agent works on it without the editor: it sends marks, lines and
+questions ("Perguntas do agente", `agentQuestions` in the project file), which
+wait as suggestions for the review. An open decision ("O que falta decidir",
+`openDecisions` in `@rlpapp/takeoff-core`) is derived from the project, never
+stored: an unpriced line, a page with no scale, an unanswered question.
 
 ### Takeoff AI agent
 UI: "Agente de IA" (in the takeoff app; App Takeoff → IA on the dashboard),

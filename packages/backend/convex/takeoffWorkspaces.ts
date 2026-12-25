@@ -3,11 +3,27 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import {
   takeoffAppAction,
+  takeoffAppReadAction,
   takeoffAppMutation,
   takeoffAppQuery,
   requireUser,
   requirePermission,
 } from "./lib/rbac";
+import { listTakeoffCatalog } from "./model/procurement/takeoffCatalog";
+import {
+  type BudgetResult,
+  budgetResultValidator,
+  commitSubmittedProject,
+  type ExportXlsxResult,
+  exportXlsxArgs,
+  exportXlsxResultValidator,
+  getBudgetArgs,
+  submitQuantitiesArgs,
+  type SubmitQuantitiesResult,
+  submitQuantitiesResultValidator,
+  toWorkspaceMaterials,
+  workspaceMaterialValidator,
+} from "./model/procurement/takeoffWorkspaceAgent";
 import {
   attachTakeoffWorkspacePdfResultValidator,
   commitTakeoffWorkspacePdf,
@@ -167,6 +183,65 @@ export const commitAttachedPdf = internalMutation({
     const user = await requireUser(ctx);
     requirePermission(user, "takeoff.use");
     return await commitTakeoffWorkspacePdf(ctx, user, args);
+  },
+});
+
+/**
+ * Marcações, linhas e perguntas de um agente de fora. Entram como sugestões a
+ * revisar no editor; as medidas saem da escala da página e os preços do
+ * catálogo, nunca do agente.
+ */
+export const submitQuantities = takeoffAppAction({
+  args: submitQuantitiesArgs,
+  returns: submitQuantitiesResultValidator,
+  handler: async (ctx, args): Promise<SubmitQuantitiesResult> =>
+    await ctx.runAction(internal.takeoffWorkspaceBudget.submitQuantities, args),
+});
+
+/** O orçamento como dados: abas, ambientes, linhas, totais e o que falta decidir. */
+export const getBudget = takeoffAppReadAction({
+  args: getBudgetArgs,
+  returns: budgetResultValidator,
+  handler: async (ctx, args): Promise<BudgetResult> =>
+    await ctx.runAction(internal.takeoffWorkspaceBudget.getBudget, args),
+});
+
+/** A Planilha Orçamentária em Excel, por um link que vale uma hora. */
+export const exportXlsx = takeoffAppReadAction({
+  args: exportXlsxArgs,
+  returns: exportXlsxResultValidator,
+  handler: async (ctx, args): Promise<ExportXlsxResult> =>
+    await ctx.runAction(internal.takeoffWorkspaceBudget.exportXlsx, args),
+});
+
+export const catalogForAgent = internalQuery({
+  args: {},
+  returns: v.array(workspaceMaterialValidator),
+  handler: async (ctx) => toWorkspaceMaterials(await listTakeoffCatalog(ctx, Date.now())),
+});
+
+export const commitSubmission = internalMutation({
+  args: {
+    workspaceId: v.id("takeoffWorkspaces"),
+    projectStorageId: v.id("_storage"),
+    expectedRevision: v.number(),
+    previousProjectStorageId: v.optional(v.id("_storage")),
+    itemCount: v.number(),
+  },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    requirePermission(user, "takeoff.use");
+    return await commitSubmittedProject(ctx, user, args);
+  },
+});
+
+export const deleteExportedXlsx = internalMutation({
+  args: { storageId: v.id("_storage") },
+  returns: v.null(),
+  handler: async (ctx, { storageId }) => {
+    await ctx.storage.delete(storageId);
+    return null;
   },
 });
 
