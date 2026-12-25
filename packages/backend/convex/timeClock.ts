@@ -42,7 +42,7 @@ import {
   setUserClocksIn,
   setUserSharesLocation,
 } from "./model/hr/timeClockSettings";
-import { projectGeofence } from "./schema/engineering";
+import { projectGeofence, projectLocationSource } from "./schema/engineering";
 
 // ---------------------------------------------------------------------------
 // Presença
@@ -235,6 +235,17 @@ export const listWorksites = pontoQuery({
       address: v.union(v.string(), v.null()),
       status: v.union(v.string(), v.null()),
       geofence: v.union(projectGeofence, v.null()),
+      /** Cerca sugerida pela posição da obra no mapa; só vale depois de salva. */
+      suggestion: v.union(
+        v.object({
+          ...projectGeofence.fields,
+          source: projectLocationSource,
+          approximate: v.boolean(),
+        }),
+        v.null()
+      ),
+      /** Outras obras com cerca no mesmo lugar: a marcação conta só para uma. */
+      overlaps: v.array(v.string()),
     })
   )),
   handler: async (ctx, { packed }) => packedOr(packed, await listTimeClockWorksites(ctx)),
