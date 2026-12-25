@@ -163,6 +163,7 @@ import type * as model_hr_timeClockPunch from "../model/hr/timeClockPunch.js";
 import type * as model_hr_timeClockReminders from "../model/hr/timeClockReminders.js";
 import type * as model_hr_timeClockSettings from "../model/hr/timeClockSettings.js";
 import type * as model_hr_timeClockSheet from "../model/hr/timeClockSheet.js";
+import type * as model_identity_auditAccess from "../model/identity/auditAccess.js";
 import type * as model_identity_agentTokenCalls from "../model/identity/agentTokenCalls.js";
 import type * as model_identity_agentTokenManagement from "../model/identity/agentTokenManagement.js";
 import type * as model_identity_agentTokenValidators from "../model/identity/agentTokenValidators.js";
@@ -555,6 +556,7 @@ declare const fullApi: ApiFromModules<{
   "model/hr/timeClockReminders": typeof model_hr_timeClockReminders;
   "model/hr/timeClockSettings": typeof model_hr_timeClockSettings;
   "model/hr/timeClockSheet": typeof model_hr_timeClockSheet;
+  "model/identity/auditAccess": typeof model_identity_auditAccess;
   "model/identity/agentTokenCalls": typeof model_identity_agentTokenCalls;
   "model/identity/agentTokenManagement": typeof model_identity_agentTokenManagement;
   "model/identity/agentTokenValidators": typeof model_identity_agentTokenValidators;

@@ -1,26 +1,8 @@
 import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { listAuditLogsByRecord, listAuditLogsByTable } from "./lib/audit";
-import { adminQuery, requirePermission, type Permission } from "./lib/rbac";
-import type { Doc } from "./_generated/dataModel";
-
-/**
- * Tabelas que nem todo administrador vê: a auditoria delas guarda os mesmos
- * valores, então pede a mesma permissão da tela.
- */
-const RESTRICTED_TABLES: Partial<Record<string, Permission>> = {
-  cashSettings: "caixa.read",
-  cashBalances: "caixa.read",
-  cashEntries: "caixa.read",
-  cashPaymentPlans: "caixa.read",
-  projectBudgets: "resultado.read",
-  projectExpenses: "resultado.read",
-};
-
-function assertCanAudit(user: Doc<"users">, tableName: string): void {
-  const permission = RESTRICTED_TABLES[tableName];
-  if (permission) requirePermission(user, permission);
-}
+import { adminQuery } from "./lib/rbac";
+import { assertCanAudit } from "./model/identity/auditAccess";
 
 export const auditLogValidator = v.object({
   _id: v.id("auditLogs"),
