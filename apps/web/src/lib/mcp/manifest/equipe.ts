@@ -30,7 +30,6 @@ export const EQUIPE_TOOLS: readonly ToolSpec[] = [
   },
 ];
 
-/** Último bloco de TOOLS; ver a ordem em manifest.ts. */
 export const AGENT_TOKEN_TOOLS: readonly ToolSpec[] = [
   // --------------------------------------------------------------------------
   // Agent tokens (self-service)

@@ -41,6 +41,8 @@ export type AgentTokenUser = {
 export type VerifiedAgentToken = {
   token: AgentTokenInfo;
   user: AgentTokenUser;
+  /** Ausente no deployment Convex sem API_JWT_PRIVATE_KEY. */
+  convexToken?: string;
 };
 
 type VerifyResponse = {
@@ -59,6 +61,7 @@ type VerifyResponse = {
     username: string | null;
     roles: string[];
   };
+  convexToken?: string | null;
 };
 
 export function isAgentTokenBearer(bearer: string | undefined): bearer is string {
@@ -133,6 +136,7 @@ export async function verifyAgentToken(
         username: body.user.username,
         roles: body.user.roles,
       },
+      ...(body.convexToken ? { convexToken: body.convexToken } : {}),
     };
   }
 
@@ -163,6 +167,7 @@ export function agentTokenAuthInfo(
       userId: verified.user.clerkId,
       agentToken: verified.token,
       user: verified.user,
+      ...(verified.convexToken ? { convexToken: verified.convexToken } : {}),
     },
   };
 }

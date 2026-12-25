@@ -163,7 +163,7 @@ describe("MCP engineering server", () => {
     expect(response.status).toBe(401);
     expect(response.headers.get("WWW-Authenticate")).toContain("Bearer");
     expect(response.headers.get("WWW-Authenticate")).toContain(
-      "resource_metadata"
+      'resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/mcp"'
     );
   });
 

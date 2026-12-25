@@ -358,7 +358,6 @@ export const COMPRAS_TOOLS: readonly ToolSpec[] = [
   },
 ];
 
-/** Entra em TOOLS depois de ESTOQUE_EXTRA_TOOLS; ver a ordem em manifest.ts. */
 export const COMPRAS_EXTRA_TOOLS: readonly ToolSpec[] = [
   // --------------------------------------------------------------------------
   // Purchasing and customer registry: remaining operations

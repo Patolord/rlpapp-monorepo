@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { resetMcpEnvForTests } from "@rlpapp/env/mcp";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   agentTokenAuthInfo,
@@ -6,7 +7,9 @@ import {
   resetAgentTokenCacheForTests,
   verifyAgentToken,
 } from "./agent-token-auth";
+import { getPrincipal, readBearer } from "./auth";
 import { AGENT_WRITE_SCOPE, ENGINEERING_READ_SCOPE } from "./constants";
+import { createAuthenticatedMcpHandler } from "./server";
 
 const TOKEN = "rlp_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
 
@@ -43,6 +46,14 @@ describe("agent token auth", () => {
     expect(isAgentTokenBearer("rlp_short")).toBe(false);
     expect(isAgentTokenBearer("eyJhbGciOi...")).toBe(false);
     expect(isAgentTokenBearer(undefined)).toBe(false);
+  });
+
+  test("aceita o token de agente com ou sem Bearer no cabeçalho", () => {
+    const read = (authorization: string) =>
+      readBearer(new Request("https://app.example.com/mcp", { headers: { authorization } }));
+    expect(read(`Bearer ${TOKEN}`)).toBe(TOKEN);
+    expect(read(TOKEN)).toBe(TOKEN);
+    expect(read("Basic abc")).toBeUndefined();
   });
 
   test("chama o endpoint de verificação do Convex e monta o AuthInfo", async () => {
@@ -83,6 +94,18 @@ describe("agent token auth", () => {
     expect(fullAccess.scopes).toEqual([ENGINEERING_READ_SCOPE, AGENT_WRITE_SCOPE]);
   });
 
+  test("leva o JWT do Convex até o principal, e só quando ele veio", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ ...verifyBody, convexToken: "jwt" }));
+    const verified = await verifyAgentToken(TOKEN, {
+      convexSiteUrl: "https://x.convex.site",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(getPrincipal(agentTokenAuthInfo(TOKEN, verified!))?.convexToken).toBe("jwt");
+
+    const { convexToken: _jwt, ...withoutJwt } = verified!;
+    expect(getPrincipal(agentTokenAuthInfo(TOKEN, withoutJwt))).not.toHaveProperty("convexToken");
+  });
+
   test("401 vira null (e fica em cache); 5xx lança", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ error: "Unauthorized" }, 401));
     const options = {
@@ -117,5 +140,35 @@ describe("agent token auth", () => {
     now += 60_000;
     await verifyAgentToken(TOKEN, options);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("/mcp sem chave para chamar o Convex", () => {
+  beforeEach(() => {
+    resetAgentTokenCacheForTests();
+    resetMcpEnvForTests();
+    vi.stubEnv("VITE_CONVEX_URL", "https://some.convex.cloud");
+    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", "pk_test_x");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    resetMcpEnvForTests();
+  });
+
+  test("token válido recebe 503 explícito, não uma lista de ferramentas incompleta", async () => {
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...verifyBody, convexToken: null }));
+    const handler = createAuthenticatedMcpHandler({
+      resourceUrl: "https://app.example.com/mcp",
+      log: () => {},
+    });
+    const response = await handler(
+      new Request("https://app.example.com/mcp", {
+        method: "POST",
+        headers: { authorization: `Bearer ${TOKEN}` },
+      })
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "MCP is not configured on this server" });
   });
 });

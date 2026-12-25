@@ -330,7 +330,6 @@ export const OBRAS_TOOLS: readonly ToolSpec[] = [
   },
 ];
 
-/** Entra em TOOLS depois de COMPRAS_EXTRA_TOOLS; ver a ordem em manifest.ts. */
 export const OBRAS_EXTRA_TOOLS: readonly ToolSpec[] = [
   // --------------------------------------------------------------------------
   // Engineering: remaining structure operations
