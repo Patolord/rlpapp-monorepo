@@ -1,5 +1,6 @@
-import type { UserIdentity } from "convex/server";
+import type { Auth, UserIdentity } from "convex/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { ruleViolation } from "./domainErrors";
 
 /**
  * Tokens de agente (MCP / acesso programático). Ver README → "MCP".
@@ -132,6 +133,18 @@ export function rejectAgentTokenIdentity(identity: UserIdentity): void {
   if (getAgentTokenClaims(identity)) {
     throw new Error(AGENT_TOKEN_CANNOT_MANAGE_TOKENS_MESSAGE);
   }
+}
+
+/**
+ * O que chega a uma pessoa de fora (mensagem ao cliente, email) só sai de uma
+ * sessão humana: o agente prepara, alguém confere e envia.
+ */
+export async function requirePersonInAction(
+  ctx: { auth: Auth },
+  message: string
+): Promise<void> {
+  const identity = await ctx.auth.getUserIdentity();
+  if (identity && getAgentTokenClaims(identity)) throw ruleViolation(message);
 }
 
 /**
