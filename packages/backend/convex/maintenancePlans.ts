@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { ordensMutation, ordensQuery } from "./lib/rbac";
-import { ensureAllPlanVisits } from "./model/serviceOrders/planVisits";
+import { ensureAllVisits } from "./model/serviceOrders/recurringVisits";
 import {
   closePlan,
   createPlan,
@@ -89,12 +89,12 @@ export const saveEquipmentItem = ordensMutation({
   handler: async (ctx, args) => await saveEquipment(ctx, ctx.user, args),
 });
 
-/** Rotina diária: agenda as visitas de PMOC deste mês e do próximo. */
+/** Rotina diária: agenda as visitas de PMOC e de preventiva deste mês e do próximo. */
 export const ensureVisits = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    await ensureAllPlanVisits(ctx, Date.now());
+    await ensureAllVisits(ctx, Date.now());
     return null;
   },
 });

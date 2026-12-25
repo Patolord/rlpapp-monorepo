@@ -547,7 +547,8 @@ describe("PMOC", () => {
     });
     expect((await visitsOf(t, planId)).map((o) => [o.scheduledFor, o.technicianId])).toEqual([
       [moved, other],
-      [Date.UTC(2027, 0, 10, 12), other],
+      // 10/01/2027 é domingo: a visita fica para a segunda.
+      [Date.UTC(2027, 0, 11, 12), other],
     ]);
   });
 

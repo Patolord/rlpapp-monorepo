@@ -19,10 +19,10 @@ import {
   userName,
   type UserNames,
 } from "./orders";
-import { cancelPlanVisits, ensurePlanVisits, movePlanVisits } from "./planVisits";
+import { cancelVisits, ensureVisits, moveVisits } from "./recurringVisits";
 
 // Planos de PMOC: cliente, unidade, equipamentos, atividades e responsável
-// técnico. As visitas de cada mês saem de `planVisits.ts`.
+// técnico. As visitas de cada mês saem de `recurringVisits.ts`.
 
 const MAX_PLANS = 500;
 const MAX_EQUIPMENT = 200;
@@ -281,7 +281,7 @@ export async function createPlan(
     recordId: planId,
     entityLabel: `${customer.name} · ${fields.name}`,
   });
-  await ensurePlanVisits(ctx, await loadPlan(ctx, planId), now, user._id);
+  await ensureVisits(ctx, [{ kind: "plan", doc: await loadPlan(ctx, planId) }], now, user._id);
   return planId;
 }
 
@@ -299,8 +299,8 @@ export async function updatePlan(
     updatedAt: now,
   });
   const after = await loadPlan(ctx, planId);
-  await movePlanVisits(ctx, before, after, now, user._id);
-  await ensurePlanVisits(ctx, after, now, user._id);
+  await moveVisits(ctx, before, { kind: "plan", doc: after }, now, user._id);
+  await ensureVisits(ctx, [{ kind: "plan", doc: after }], now, user._id);
   await logAudit(ctx, user, {
     action: "maintenance_plan.update",
     tableName: "maintenancePlans",
@@ -319,7 +319,7 @@ export async function closePlan(
   if (!plan.active) return;
   const now = Date.now();
   await ctx.db.patch("maintenancePlans", planId, { active: false, updatedAt: now });
-  await cancelPlanVisits(ctx, planId, () => true, "Plano de PMOC encerrado", now, user._id);
+  await cancelVisits(ctx, { kind: "plan", doc: plan }, "Plano de PMOC encerrado", now, user._id);
   await logAudit(ctx, user, {
     action: "maintenance_plan.close",
     tableName: "maintenancePlans",

@@ -92,17 +92,23 @@ export const SERVICE_ORDER_STATUS_COLOR: Record<ServiceOrderStatus, string> = {
   canceled: "#94a3b8",
 };
 
-/** OS em que algum texto visível na lista contém a busca, sem ligar para acento. */
-export function searchServiceOrders(orders: ServiceOrderRow[], search: string): ServiceOrderRow[] {
+/** Algum dos textos contém a busca, sem ligar para acento? */
+export function matchesSearch(
+  parts: Array<string | number | null | undefined>,
+  search: string
+): boolean {
   const plain = (text: string) =>
     text
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
-  const needle = plain(search.trim());
-  if (!needle) return orders;
+  return plain(parts.filter((part) => part != null).join(" ")).includes(plain(search.trim()));
+}
+
+/** OS em que algum texto visível na lista contém a busca. */
+export function searchServiceOrders(orders: ServiceOrderRow[], search: string): ServiceOrderRow[] {
   return orders.filter((order) =>
-    plain(
+    matchesSearch(
       [
         order.number,
         order.customerName,
@@ -110,9 +116,8 @@ export function searchServiceOrders(orders: ServiceOrderRow[], search: string): 
         order.technicianName,
         order.description,
         order.pendingNote,
-      ]
-        .filter((part) => part !== null)
-        .join(" ")
-    ).includes(needle)
+      ],
+      search
+    )
   );
 }

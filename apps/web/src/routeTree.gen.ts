@@ -86,6 +86,7 @@ import { Route as EngenhariaOrdensServicoIndexRouteImport } from './routes/engen
 import { Route as EngenhariaOrdensServicoOrderIdRouteImport } from './routes/engenharia/ordens-servico/$orderId'
 import { Route as EngenhariaOrdensServicoFormulariosRouteImport } from './routes/engenharia/ordens-servico/formularios'
 import { Route as EngenhariaPmocIndexRouteImport } from './routes/engenharia/pmoc/index'
+import { Route as EngenhariaPreventivasIndexRouteImport } from './routes/engenharia/preventivas/index'
 import { Route as EngenhariaQrTokenRouteImport } from './routes/engenharia/qr/$token'
 import { Route as EngenhariaRelatoriosIndexRouteImport } from './routes/engenharia/relatorios/index'
 import { Route as EngenhariaRelatoriosProjectIdRouteImport } from './routes/engenharia/relatorios/$projectId'
@@ -533,6 +534,12 @@ const EngenhariaPmocIndexRoute = EngenhariaPmocIndexRouteImport.update({
   path: '/pmoc/',
   getParentRoute: () => EngenhariaRouteRoute,
 } as any)
+const EngenhariaPreventivasIndexRoute =
+  EngenhariaPreventivasIndexRouteImport.update({
+    id: '/preventivas/',
+    path: '/preventivas/',
+    getParentRoute: () => EngenhariaRouteRoute,
+  } as any)
 const EngenhariaQrTokenRoute = EngenhariaQrTokenRouteImport.update({
   id: '/qr/$token',
   path: '/qr/$token',
@@ -904,6 +911,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/obras/': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico/': typeof EngenhariaOrdensServicoIndexRoute
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
+  '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
   '/qr-operador/estoque/': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha/': typeof RhFolhaIndexRoute
@@ -1015,6 +1023,7 @@ export interface FileRoutesByTo {
   '/engenharia/obras': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico': typeof EngenhariaOrdensServicoIndexRoute
   '/engenharia/pmoc': typeof EngenhariaPmocIndexRoute
+  '/engenharia/preventivas': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios': typeof EngenhariaRelatoriosIndexRoute
   '/qr-operador/estoque': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha': typeof RhFolhaIndexRoute
@@ -1144,6 +1153,7 @@ export interface FileRoutesById {
   '/engenharia/obras/': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico/': typeof EngenhariaOrdensServicoIndexRoute
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
+  '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
   '/qr-operador_/estoque/': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha/': typeof RhFolhaIndexRoute
@@ -1274,6 +1284,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/'
     | '/engenharia/ordens-servico/'
     | '/engenharia/pmoc/'
+    | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
     | '/qr-operador/estoque/'
     | '/rh/folha/'
@@ -1385,6 +1396,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras'
     | '/engenharia/ordens-servico'
     | '/engenharia/pmoc'
+    | '/engenharia/preventivas'
     | '/engenharia/relatorios'
     | '/qr-operador/estoque'
     | '/rh/folha'
@@ -1513,6 +1525,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/'
     | '/engenharia/ordens-servico/'
     | '/engenharia/pmoc/'
+    | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
     | '/qr-operador_/estoque/'
     | '/rh/folha/'
@@ -2128,6 +2141,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EngenhariaPmocIndexRouteImport
       parentRoute: typeof EngenhariaRouteRoute
     }
+    '/engenharia/preventivas/': {
+      id: '/engenharia/preventivas/'
+      path: '/preventivas'
+      fullPath: '/engenharia/preventivas/'
+      preLoaderRoute: typeof EngenhariaPreventivasIndexRouteImport
+      parentRoute: typeof EngenhariaRouteRoute
+    }
     '/engenharia/qr/$token': {
       id: '/engenharia/qr/$token'
       path: '/qr/$token'
@@ -2697,6 +2717,7 @@ interface EngenhariaRouteRouteChildren {
   EngenhariaQrTokenRoute: typeof EngenhariaQrTokenRoute
   EngenhariaOrdensServicoIndexRoute: typeof EngenhariaOrdensServicoIndexRoute
   EngenhariaPmocIndexRoute: typeof EngenhariaPmocIndexRoute
+  EngenhariaPreventivasIndexRoute: typeof EngenhariaPreventivasIndexRoute
   EngenhariaPmocPlanIdRelatorioRoute: typeof EngenhariaPmocPlanIdRelatorioRoute
   EngenhariaPmocPlanIdIndexRoute: typeof EngenhariaPmocPlanIdIndexRoute
 }
@@ -2720,6 +2741,7 @@ const EngenhariaRouteRouteChildren: EngenhariaRouteRouteChildren = {
   EngenhariaQrTokenRoute: EngenhariaQrTokenRoute,
   EngenhariaOrdensServicoIndexRoute: EngenhariaOrdensServicoIndexRoute,
   EngenhariaPmocIndexRoute: EngenhariaPmocIndexRoute,
+  EngenhariaPreventivasIndexRoute: EngenhariaPreventivasIndexRoute,
   EngenhariaPmocPlanIdRelatorioRoute: EngenhariaPmocPlanIdRelatorioRoute,
   EngenhariaPmocPlanIdIndexRoute: EngenhariaPmocPlanIdIndexRoute,
 }

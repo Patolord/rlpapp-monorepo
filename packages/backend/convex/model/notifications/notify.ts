@@ -45,7 +45,9 @@ export type NotificationKind =
   // Atendimento com protocolo: recebido (N24), prazo vencido (N25), encerrado (N26).
   | "N24"
   | "N25"
-  | "N26";
+  | "N26"
+  // Manutenção: conferência semanal (atrasadas, sem técnico, contratos a renovar).
+  | "N27";
 
 /** Destinos que o app sabe abrir (A3 §5). */
 export type NotificationTarget =
@@ -66,7 +68,9 @@ export type NotificationTarget =
   // Só no web: Compras → Ordens de compra (`params.fila` = a fila da tela).
   | "ordens_compra"
   // Só no web: Atendimentos, aberto em `params.caseId`.
-  | "atendimento";
+  | "atendimento"
+  // Só no web: Manutenção → Preventivas (`params.fila` = a aba da tela).
+  | "preventivas";
 
 export type NotificationInput = {
   kind: NotificationKind;

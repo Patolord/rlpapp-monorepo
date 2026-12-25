@@ -45,6 +45,7 @@ export const COPIED_TABLES = [
   "serviceOrderEquipmentChecks",
   "serviceOrderMessages",
   "maintenancePlans",
+  "maintenanceRoutines",
   "maintenancePlanEquipment",
   // estoque
   "inventoryLocations",
