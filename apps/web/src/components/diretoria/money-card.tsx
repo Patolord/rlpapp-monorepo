@@ -10,6 +10,7 @@ const PARTS = [
   { key: "receivedCents", label: "Recebido", color: "#1e40af" },
   { key: "toReceiveCents", label: "Aprovado, a receber", color: "#3b82f6" },
   { key: "awaitingApprovalCents", label: "Medido, aguardando aprovação", color: "#93c5fd" },
+  { key: "directBilledCents", label: "Faturado direto ao cliente", color: "#94a3b8" },
   { key: "toMeasureCents", label: "Falta medir", color: "#e2e8f0" },
 ] as const satisfies { key: keyof MoneyTotals; label: string; color: string }[];
 

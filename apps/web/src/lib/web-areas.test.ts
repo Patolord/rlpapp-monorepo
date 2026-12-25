@@ -77,7 +77,12 @@ describe("webMenu", () => {
     expect(menu("diretoria", user(["director"]))).toEqual({
       "": ["Painel", "Equipe e ponto", "Mapa"],
       Obras: ["Obras", "Contratos", "Medições"],
-      "Compras e custos": ["Ordens de compra", "Quadro de orçamentos", "Folha de pagamento"],
+      "Compras e custos": [
+        "Resultado das obras",
+        "Ordens de compra",
+        "Quadro de orçamentos",
+        "Folha de pagamento",
+      ],
       Administração: ["Usuários", "Telas e acessos"],
     });
   });

@@ -88,6 +88,8 @@ export const COPIED_TABLES = [
 
 /** Tabelas do schema que não vão para o staging, e por quê. */
 export const SKIPPED_TABLES = {
+  projectBudgets: "custo e lucro das obras: só a diretoria vê",
+  projectExpenses: "custo e lucro das obras: só a diretoria vê",
   // credenciais: valeriam contra a API do staging
   agentTokens: "credencial",
   takeoffAuthCodes: "credencial",

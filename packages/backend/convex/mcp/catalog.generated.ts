@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 70 módulos, 589 funções públicas.
+// 71 módulos, 598 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -36,43 +36,44 @@ import * as m29 from "../portal";
 import * as m30 from "../priceEvents";
 import * as m31 from "../projectDocuments";
 import * as m32 from "../projectEquipment";
-import * as m33 from "../projectUnits";
-import * as m34 from "../projects";
-import * as m35 from "../purchaseOrders";
-import * as m36 from "../qrCodes";
-import * as m37 from "../quoteProposals";
-import * as m38 from "../reports";
-import * as m39 from "../serviceOrderForms";
-import * as m40 from "../serviceOrders";
-import * as m41 from "../serviceOrdersField";
-import * as m42 from "../sharepoint";
-import * as m43 from "../suppliers";
-import * as m44 from "../systems";
-import * as m45 from "../takeoffAgent";
-import * as m46 from "../takeoffAgentMemory";
-import * as m47 from "../takeoffAgentPass";
-import * as m48 from "../takeoffAgentReading";
-import * as m49 from "../takeoffAuth";
-import * as m50 from "../takeoffCatalog";
-import * as m51 from "../takeoffEstimates";
-import * as m52 from "../takeoffKits";
-import * as m53 from "../takeoffMaterials";
-import * as m54 from "../takeoffSettings";
-import * as m55 from "../takeoffWorkspaces";
-import * as m56 from "../takeoffs";
-import * as m57 from "../technicianActivity";
-import * as m58 from "../technicianPortal";
-import * as m59 from "../timeClock";
-import * as m60 from "../timeClockFiles";
-import * as m61 from "../timeClockHoraLegal";
-import * as m62 from "../timeClockLocation";
-import * as m63 from "../timeClockPunch";
-import * as m64 from "../timeClockSchedules";
-import * as m65 from "../timeClockSheet";
-import * as m66 from "../towers";
-import * as m67 from "../users";
-import * as m68 from "../whatsapp";
-import * as m69 from "../whatsappCases";
+import * as m33 from "../projectResults";
+import * as m34 from "../projectUnits";
+import * as m35 from "../projects";
+import * as m36 from "../purchaseOrders";
+import * as m37 from "../qrCodes";
+import * as m38 from "../quoteProposals";
+import * as m39 from "../reports";
+import * as m40 from "../serviceOrderForms";
+import * as m41 from "../serviceOrders";
+import * as m42 from "../serviceOrdersField";
+import * as m43 from "../sharepoint";
+import * as m44 from "../suppliers";
+import * as m45 from "../systems";
+import * as m46 from "../takeoffAgent";
+import * as m47 from "../takeoffAgentMemory";
+import * as m48 from "../takeoffAgentPass";
+import * as m49 from "../takeoffAgentReading";
+import * as m50 from "../takeoffAuth";
+import * as m51 from "../takeoffCatalog";
+import * as m52 from "../takeoffEstimates";
+import * as m53 from "../takeoffKits";
+import * as m54 from "../takeoffMaterials";
+import * as m55 from "../takeoffSettings";
+import * as m56 from "../takeoffWorkspaces";
+import * as m57 from "../takeoffs";
+import * as m58 from "../technicianActivity";
+import * as m59 from "../technicianPortal";
+import * as m60 from "../timeClock";
+import * as m61 from "../timeClockFiles";
+import * as m62 from "../timeClockHoraLegal";
+import * as m63 from "../timeClockLocation";
+import * as m64 from "../timeClockPunch";
+import * as m65 from "../timeClockSchedules";
+import * as m66 from "../timeClockSheet";
+import * as m67 from "../towers";
+import * as m68 from "../users";
+import * as m69 from "../whatsapp";
+import * as m70 from "../whatsappCases";
 
 export type AccessHint =
   | { kind: "public" }
@@ -116,43 +117,44 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   priceEvents: m30,
   projectDocuments: m31,
   projectEquipment: m32,
-  projectUnits: m33,
-  projects: m34,
-  purchaseOrders: m35,
-  qrCodes: m36,
-  quoteProposals: m37,
-  reports: m38,
-  serviceOrderForms: m39,
-  serviceOrders: m40,
-  serviceOrdersField: m41,
-  sharepoint: m42,
-  suppliers: m43,
-  systems: m44,
-  takeoffAgent: m45,
-  takeoffAgentMemory: m46,
-  takeoffAgentPass: m47,
-  takeoffAgentReading: m48,
-  takeoffAuth: m49,
-  takeoffCatalog: m50,
-  takeoffEstimates: m51,
-  takeoffKits: m52,
-  takeoffMaterials: m53,
-  takeoffSettings: m54,
-  takeoffWorkspaces: m55,
-  takeoffs: m56,
-  technicianActivity: m57,
-  technicianPortal: m58,
-  timeClock: m59,
-  timeClockFiles: m60,
-  timeClockHoraLegal: m61,
-  timeClockLocation: m62,
-  timeClockPunch: m63,
-  timeClockSchedules: m64,
-  timeClockSheet: m65,
-  towers: m66,
-  users: m67,
-  whatsapp: m68,
-  whatsappCases: m69,
+  projectResults: m33,
+  projectUnits: m34,
+  projects: m35,
+  purchaseOrders: m36,
+  qrCodes: m37,
+  quoteProposals: m38,
+  reports: m39,
+  serviceOrderForms: m40,
+  serviceOrders: m41,
+  serviceOrdersField: m42,
+  sharepoint: m43,
+  suppliers: m44,
+  systems: m45,
+  takeoffAgent: m46,
+  takeoffAgentMemory: m47,
+  takeoffAgentPass: m48,
+  takeoffAgentReading: m49,
+  takeoffAuth: m50,
+  takeoffCatalog: m51,
+  takeoffEstimates: m52,
+  takeoffKits: m53,
+  takeoffMaterials: m54,
+  takeoffSettings: m55,
+  takeoffWorkspaces: m56,
+  takeoffs: m57,
+  technicianActivity: m58,
+  technicianPortal: m59,
+  timeClock: m60,
+  timeClockFiles: m61,
+  timeClockHoraLegal: m62,
+  timeClockLocation: m63,
+  timeClockPunch: m64,
+  timeClockSchedules: m65,
+  timeClockSheet: m66,
+  towers: m67,
+  users: m68,
+  whatsapp: m69,
+  whatsappCases: m70,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -365,6 +367,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "materials:suggest": { kind: "permission", permission: "estoque.read" },
   "materials:update": { kind: "permission", permission: "materiais.write" },
   "medicoes:createMedicao": { kind: "permission", permission: "medicoes.write" },
+  "medicoes:getDirectBilling": { kind: "permission", permission: "medicoes.read" },
   "medicoes:getOverview": { kind: "permission", permission: "medicoes.read" },
   "medicoes:getProgress": { kind: "permission", permission: "medicoes.read" },
   "medicoes:listContracts": { kind: "permission", permission: "medicoes.read" },
@@ -441,6 +444,14 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "projectEquipment:unlinkEquipment": { kind: "permission", permission: "obras.write" },
   "projectEquipment:upsert": { kind: "permission", permission: "obras.write" },
   "projectEquipment:upsertInEnvironment": { kind: "permission", permission: "obras.write" },
+  "projectResults:addExpense": { kind: "permission", permission: "resultado.write" },
+  "projectResults:getProject": { kind: "permission", permission: "resultado.read" },
+  "projectResults:listExpenses": { kind: "permission", permission: "resultado.read" },
+  "projectResults:publishedBudgets": { kind: "permission", permission: "resultado.read" },
+  "projectResults:ranking": { kind: "permission", permission: "resultado.read" },
+  "projectResults:removeExpense": { kind: "permission", permission: "resultado.write" },
+  "projectResults:saveBudget": { kind: "permission", permission: "resultado.write" },
+  "projectResults:updateExpense": { kind: "permission", permission: "resultado.write" },
   "projects:archive": { kind: "permission", permission: "obras.gestao" },
   "projects:create": { kind: "permission", permission: "obras.gestao" },
   "projects:createWithOptionalContract": { kind: "permission", permission: "obras.gestao" },

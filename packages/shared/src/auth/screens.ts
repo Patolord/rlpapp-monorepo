@@ -156,6 +156,13 @@ export const SCREENS = [
     native: { path: "/(tabs)/engenharia/medicoes" },
   },
   {
+    key: "engenharia.resultados",
+    label: "Resultado das obras",
+    area: "engenharia",
+    access: ["resultado.read"],
+    web: { path: "/engenharia/resultados", menu: true },
+  },
+  {
     key: "engenharia.ordens",
     label: "Ordens de serviço",
     area: "engenharia",
@@ -259,6 +266,13 @@ export const SCREENS = [
     access: ["medicoes.read"],
     web: { path: `${OBRA}/medicoes` },
     native: { path: "/obra/[projectId]/medicoes" },
+  },
+  {
+    key: "obra.resultado",
+    label: "Resultado",
+    area: "obra",
+    access: ["resultado.read"],
+    web: { path: `${OBRA}/resultado` },
   },
   {
     key: "obra.compras",

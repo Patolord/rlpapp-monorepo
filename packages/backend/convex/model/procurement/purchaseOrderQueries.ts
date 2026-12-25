@@ -1,6 +1,7 @@
 import { v, type Infer } from "convex/values";
 import { DAY_MS, weekStartOf } from "@rlpapp/shared/compras/priceReference";
 import {
+  countedPurchaseOrders,
   isPurchaseOrderDeliveryOverdue,
   normalizePurchaseOrderNumber,
   overdueDeliveryCutoff,
@@ -406,14 +407,6 @@ export const projectPurchaseSummaryValidator = v.object({
   ),
 });
 
-/** Uma OC entra no total comprado da obra? */
-function countsAsPurchase(
-  order: Doc<"purchaseOrders">,
-  supersededIds: Set<Id<"purchaseOrders">>
-): boolean {
-  return order.status !== "cancelled" && order.status !== "draft" && !supersededIds.has(order._id);
-}
-
 /** Contrato de material, total comprado e saldo da obra. */
 export async function projectPurchaseSummary(
   ctx: QueryCtx,
@@ -425,15 +418,6 @@ export async function projectPurchaseSummary(
     .take(MAX_PROJECT_ORDERS + 1);
   const ordersTruncated = orders.length > MAX_PROJECT_ORDERS;
   if (ordersTruncated) orders.pop();
-  // Uma OC reemitida (outra aponta para ela em supersedesId) sai do total
-  // quando a que a substitui foi emitida: uma substituta em rascunho ou
-  // cancelada ainda não tira a original.
-  const supersededIds = new Set<Id<"purchaseOrders">>();
-  for (const order of orders) {
-    if (order.supersedesId && order.status !== "cancelled" && order.status !== "draft") {
-      supersededIds.add(order.supersedesId);
-    }
-  }
   const byStatus = new Map<PurchaseOrderStatus, { count: number; amountCents: number }>();
   let purchasedDirectCents = 0;
   let purchasedRlpCents = 0;
@@ -442,7 +426,8 @@ export async function projectPurchaseSummary(
     entry.count++;
     entry.amountCents += order.amountCents;
     byStatus.set(order.status, entry);
-    if (!countsAsPurchase(order, supersededIds)) continue;
+  }
+  for (const order of countedPurchaseOrders(orders)) {
     if (order.billing === "direct") purchasedDirectCents += order.amountCents;
     else purchasedRlpCents += order.amountCents;
   }
