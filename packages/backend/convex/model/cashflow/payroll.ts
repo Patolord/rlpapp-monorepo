@@ -24,15 +24,14 @@ const THIRTEENTH = [
   { month: 12, day: 20, field: "thirteenthSecondCents", label: "2ª parcela do 13º" },
 ] as const;
 const MAX_RUNS = 36;
-const MAX_LINES = 500;
 
 type RunTotals = {
   month: string;
   paymentDay: number;
   /** Tudo o que é pago no mês, com pensões. */
   totalCents: number;
-  /** A parte já paga até o dia do saldo. */
-  paidCents: number;
+  /** A parte já marcada como paga, por dia. */
+  paidByDay: Map<string, number>;
   salaryCents: number;
   thirteenthFirstCents: number;
   thirteenthSecondCents: number;
@@ -40,24 +39,23 @@ type RunTotals = {
 
 async function readRun(
   ctx: QueryCtx,
-  run: Doc<"payrollRuns">,
-  knownThrough: string
+  run: Doc<"payrollRuns">
 ): Promise<RunTotals> {
   const [lines, alimonies] = await Promise.all([
     ctx.db
       .query("payrollLines")
       .withIndex("by_run", (q) => q.eq("runId", run._id))
-      .take(MAX_LINES),
+      .collect(),
     ctx.db
       .query("payrollAlimonyLines")
       .withIndex("by_run", (q) => q.eq("runId", run._id))
-      .take(MAX_LINES),
+      .collect(),
   ]);
   const totals: RunTotals = {
     month: `${run.year}-${String(run.paymentMonth).padStart(2, "0")}`,
     paymentDay: run.paymentDay,
     totalCents: 0,
-    paidCents: 0,
+    paidByDay: new Map(),
     salaryCents: 0,
     thirteenthFirstCents: 0,
     thirteenthSecondCents: 0,
@@ -68,7 +66,9 @@ async function readRun(
   ];
   for (const { paid, paidAt, cents } of payments) {
     totals.totalCents += cents;
-    if (paid && paidAt !== undefined && cashDayOf(paidAt) <= knownThrough) totals.paidCents += cents;
+    if (!paid || paidAt === undefined) continue;
+    const day = cashDayOf(paidAt);
+    totals.paidByDay.set(day, (totals.paidByDay.get(day) ?? 0) + cents);
   }
   for (const line of lines) {
     totals.salaryCents += line.baseSalaryCents;
@@ -78,12 +78,16 @@ async function readRun(
   return totals;
 }
 
+function sumPaid(run: RunTotals): number {
+  return [...run.paidByDay.values()].reduce((total, cents) => total + cents, 0);
+}
+
 /** Sem folha nenhuma no app: a soma dos salários de quem é CLT. */
 async function salariesOnly(ctx: QueryCtx): Promise<number> {
   const employees = await ctx.db
     .query("employees")
     .withIndex("by_status", (q) => q.eq("status", "active"))
-    .take(MAX_LINES);
+    .collect();
   return employees
     .filter((employee) => !employee.archivedAt && entersPayroll(employee.employmentType))
     .reduce((total, employee) => total + employee.baseSalaryCents, 0);
@@ -104,7 +108,7 @@ export async function payrollItems(
   const runs = new Map<string, RunTotals>();
   let base: RunTotals | null = null;
   for (const run of stored) {
-    const totals = await readRun(ctx, run, window.knownThrough);
+    const totals = await readRun(ctx, run);
     if (totals.totalCents <= 0) continue;
     runs.set(totals.month, totals);
     if (totals.month < firstMonth) {
@@ -119,7 +123,7 @@ export async function payrollItems(
       month: "",
       paymentDay: DEFAULT_PAYMENT_DAY,
       totalCents: salaryCents,
-      paidCents: 0,
+      paidByDay: new Map(),
       salaryCents,
       thirteenthFirstCents: 0,
       thirteenthSecondCents: 0,
@@ -128,7 +132,9 @@ export async function payrollItems(
 
   const items: CashItem[] = [];
   const push = (
-    item: Pick<CashItem, "kind" | "label" | "amountCents" | "certainty"> & { dueOn: string }
+    item: Pick<CashItem, "kind" | "label" | "amountCents" | "certainty" | "settledOn"> & {
+      dueOn: string;
+    }
   ) => {
     if (item.amountCents <= 0) return;
     items.push({
@@ -140,6 +146,19 @@ export async function payrollItems(
       automatic: true,
     });
   };
+  // O que foi pago pesa no dia do pagamento, também da folha do mês anterior.
+  for (const run of runs.values()) {
+    for (const [day, cents] of run.paidByDay) {
+      push({
+        kind: "payroll",
+        label: `Folha de ${cashMonthLabel(run.month)}, paga`,
+        amountCents: cents,
+        dueOn: day,
+        settledOn: day,
+        certainty: "dated",
+      });
+    }
+  }
   for (let month = firstMonth; month <= cashMonthOf(window.end); month = addCashMonths(month, 1)) {
     const run = runs.get(month);
     if (run) base = run;
@@ -149,7 +168,7 @@ export async function payrollItems(
       kind: "payroll",
       label: run ? `Folha de ${cashMonthLabel(month)}` : `Folha de ${cashMonthLabel(month)} (estimada)`,
       amountCents: run
-        ? run.totalCents - run.paidCents
+        ? run.totalCents - sumPaid(run)
         : base.totalCents - base.thirteenthFirstCents - base.thirteenthSecondCents,
       dueOn: cashDayInMonth(month, base.paymentDay),
       certainty: run ? "dated" : "estimated",

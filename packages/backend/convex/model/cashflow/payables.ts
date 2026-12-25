@@ -9,35 +9,41 @@ type Plan = Doc<"cashPaymentPlans">;
 type Origin = Pick<CashItem, "projectName" | "projectSlug">;
 
 /**
- * As OCs que valem: enviadas para autorização em diante, sem as canceladas e
- * sem as que outra OC já substituiu.
+ * As parcelas do plano e o que ele ainda não cobre. Se o total baixou depois de
+ * gravadas, as últimas em aberto encolhem até caber nele; as pagas ficam.
  */
-export function standingOrders(orders: readonly Order[]): Order[] {
-  const standing = orders.filter(
-    (order) => order.status !== "draft" && order.status !== "cancelled"
-  );
-  const replaced = new Set(standing.flatMap((order) => order.supersedesId ?? []));
-  return standing.filter((order) => !replaced.has(order._id));
-}
-
-/** As parcelas do plano e o que ele ainda não cobre. */
 function plannedItems(
   base: Omit<CashItem, "amountCents" | "dueOn" | "certainty">,
   plan: Plan,
   totalCents: number
 ): CashItem[] {
   const count = plan.installments.length;
-  const items = plan.installments.map(
-    (installment, index): CashItem => ({
-      ...base,
-      label: count > 1 ? `${base.label} (${index + 1}/${count})` : base.label,
-      amountCents: installment.amountCents,
-      dueOn: installment.dueOn,
-      certainty: "dated",
-      settledOn: installment.paidOn,
-    })
-  );
   const planned = plan.installments.reduce((total, { amountCents }) => total + amountCents, 0);
+  let excess = Math.max(0, planned - totalCents);
+  const items = plan.installments
+    .map((installment, index): CashItem => {
+      const label = count > 1 ? `${base.label} (${index + 1}/${count})` : base.label;
+      return {
+        ...base,
+        label,
+        amountCents: installment.amountCents,
+        dueOn: installment.dueOn,
+        certainty: "dated",
+        settledOn: installment.paidOn,
+      };
+    })
+    .reverse()
+    .map((item): CashItem => {
+      if (excess === 0 || item.settledOn !== undefined) return item;
+      const cut = Math.min(excess, item.amountCents);
+      excess -= cut;
+      return {
+        ...item,
+        label: `${item.label}, ajustada ao total atual`,
+        amountCents: item.amountCents - cut,
+      };
+    })
+    .reverse();
   if (planned < totalCents) {
     items.push({
       ...base,

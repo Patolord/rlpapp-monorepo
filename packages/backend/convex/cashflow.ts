@@ -102,7 +102,12 @@ export const getPlan = caixaQuery({
 
 /** Grava todas as parcelas; lista vazia volta ao vencimento suposto. */
 export const savePlan = caixaMutation({
-  args: { source: paymentSourceArg, installments: v.array(cashInstallment) },
+  args: {
+    source: paymentSourceArg,
+    installments: v.array(cashInstallment),
+    /** O `updatedAt` de `getPlan`: recusa se as parcelas mudaram desde então. */
+    expectedUpdatedAt: v.union(v.number(), v.null()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     await savePaymentPlan(ctx, ctx.user, args);

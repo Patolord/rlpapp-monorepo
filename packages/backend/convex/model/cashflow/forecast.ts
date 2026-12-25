@@ -10,18 +10,20 @@ import {
   type CashMovement,
   type CashWeek,
 } from "@rlpapp/shared/financeiro/cashflow";
+import { countedPurchaseOrders } from "@rlpapp/shared/compras/purchaseOrders";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { ruleViolation } from "../../lib/domainErrors";
+import { directBilledOutsideMedicoes } from "../contracts/directBilling";
 import { resolveContractDirection } from "../contracts/rules";
 import { isProjectArchived } from "../engineering/projects";
 import { cashDirection } from "../../schema/cashflow";
 import { readCashEntries } from "./entries";
 import { cashItemKind, type CashItem, type CashWindow } from "./items";
-import { contractorItems, entryItems, orderItems, standingOrders } from "./payables";
+import { contractorItems, entryItems, orderItems } from "./payables";
 import { payrollItems } from "./payroll";
-import { receivableItems } from "./receivables";
+import { projectsWithPace, receivableItems } from "./receivables";
 import { cashSettingsValidator, latestBalance, readCashSettings } from "./settings";
 
 /**
@@ -31,8 +33,8 @@ import { cashSettingsValidator, latestBalance, readCashSettings } from "./settin
 
 /** OCs emitidas antes disto e sem parcelas são tidas como pagas. */
 const ORDER_LOOKBACK_DAYS = 365;
-const PLAN_LOOKBACK_DAYS = ORDER_LOOKBACK_DAYS + CASH_HORIZON_DAYS;
 const MAX_ROWS = 4000;
+const MAX_REPLACEMENTS = 50;
 /** Teto da lista de conferência; o total e a contagem são de tudo. */
 const MAX_REVIEW = 200;
 
@@ -93,6 +95,8 @@ export const cashForecastValidator = v.object({
   /** Devido, mas fora da conta: recebimento atrasado, OC sem confirmação, contrato sem parcelas. */
   review: v.array(v.object(itemFields)),
   reviewCount: v.number(),
+  /** Soma dos recebimentos atrasados, inclusive os que não couberam em `review`. */
+  lateReceivablesCents: v.number(),
   gaps: v.array(cashGap),
 });
 export type CashForecast = Infer<typeof cashForecastValidator>;
@@ -113,10 +117,40 @@ async function readDocs<T extends TableNames>(
   return docs;
 }
 
+/**
+ * As OCs antigas com parcela em aberto, ou paga depois do saldo: a data de
+ * emissão não as tira da previsão. A que outra OC já substituiu não volta.
+ */
+async function plannedOlderOrders(
+  ctx: QueryCtx,
+  plans: readonly Doc<"cashPaymentPlans">[],
+  recentIds: ReadonlySet<Id<"purchaseOrders">>,
+  knownThrough: string
+): Promise<Doc<"purchaseOrders">[]> {
+  const ids = plans.flatMap(({ source, installments }) =>
+    source.kind === "purchase_order" &&
+    !recentIds.has(source.id) &&
+    installments.some(({ paidOn }) => paidOn === undefined || paidOn > knownThrough)
+      ? [source.id]
+      : []
+  );
+  const orders = await readDocs(ctx, "purchaseOrders", ids);
+  const standing = await Promise.all(
+    [...orders.values()].map(async (order) => {
+      const replacements = await ctx.db
+        .query("purchaseOrders")
+        .withIndex("by_supersedesId", (q) => q.eq("supersedesId", order._id))
+        .take(MAX_REPLACEMENTS);
+      return countedPurchaseOrders([order, ...replacements]).includes(order) ? [order] : [];
+    })
+  );
+  return standing.flat();
+}
+
 async function readItems(ctx: QueryCtx, window: CashWindow) {
   const settings = await readCashSettings(ctx);
   const since = (days: number) => cashDayStart(addCashDays(window.today, -days));
-  const [medicoes, contracts, recentOrders, recentPlans, entries] = await Promise.all([
+  const [medicoes, contracts, recentOrders, storedPlans, { entries, truncated: entriesTruncated }] = await Promise.all([
     ctx.db.query("medicoes").order("desc").take(MAX_ROWS),
     ctx.db.query("contracts").order("desc").take(MAX_ROWS),
     ctx.db
@@ -126,35 +160,30 @@ async function readItems(ctx: QueryCtx, window: CashWindow) {
       .take(MAX_ROWS),
     ctx.db
       .query("cashPaymentPlans")
-      .withIndex("by_updatedAt", (q) => q.gte("updatedAt", since(PLAN_LOOKBACK_DAYS)))
+      .withIndex("by_updatedAt")
       .order("desc")
       .take(MAX_ROWS),
     readCashEntries(ctx),
   ]);
-  const truncated = [medicoes, contracts, recentOrders, recentPlans].some(
-    (rows) => rows.length === MAX_ROWS
-  );
+  const truncated =
+    entriesTruncated ||
+    [medicoes, contracts, recentOrders, storedPlans].some((rows) => rows.length === MAX_ROWS);
 
   const plans = new Map<string, Doc<"cashPaymentPlans">>(
-    recentPlans.map((plan) => [plan.source.id, plan])
+    storedPlans.map((plan) => [plan.source.id, plan])
   );
   const hires = contracts.filter(
     (contract) => resolveContractDirection(contract) === "contractor_hire"
   );
-  // O contrato dura mais que a janela: o plano dele pode ser antigo.
-  await Promise.all(
-    hires
-      .filter((contract) => !plans.has(contract._id))
-      .map(async (contract) => {
-        const plan = await ctx.db
-          .query("cashPaymentPlans")
-          .withIndex("by_source_id", (q) => q.eq("source.id", contract._id))
-          .unique();
-        if (plan) plans.set(contract._id, plan);
-      })
-  );
-
-  const orders = standingOrders(recentOrders);
+  const orders = [
+    ...countedPurchaseOrders(recentOrders),
+    ...(await plannedOlderOrders(
+      ctx,
+      storedPlans,
+      new Set(recentOrders.map((order) => order._id)),
+      window.knownThrough
+    )),
+  ];
   const [projects, suppliers, contractors] = await Promise.all([
     readDocs(
       ctx,
@@ -180,6 +209,22 @@ async function readItems(ctx: QueryCtx, window: CashWindow) {
     };
   };
 
+  // O contrato inteiro conta aqui, então as OCs diretas também: de qualquer data.
+  const directBilledCents = new Map(
+    await Promise.all(
+      projectsWithPace(medicoes, window.today).map(
+        async (projectId) =>
+          [
+            projectId,
+            await directBilledOutsideMedicoes(
+              ctx,
+              projectId,
+              medicoes.filter((medicao) => medicao.projectId === projectId)
+            ),
+          ] as const
+      )
+    )
+  );
   const payroll = await payrollItems(ctx, window, settings.payrollChargesPercent);
   const items: CashItem[] = [
     ...receivableItems(
@@ -187,7 +232,7 @@ async function readItems(ctx: QueryCtx, window: CashWindow) {
         medicoes,
         contracts,
         projects,
-        directOrders: orders.filter((order) => order.billing === "direct"),
+        directBilledCents,
         settings,
       },
       window
@@ -268,6 +313,10 @@ export async function getCashForecast(ctx: QueryCtx, today: string): Promise<Cas
     movements,
     review: review.slice(0, MAX_REVIEW),
     reviewCount: review.length,
+    lateReceivablesCents: review.reduce(
+      (total, item) => (item.direction === "in" ? total + item.amountCents : total),
+      0
+    ),
     gaps,
   };
 }

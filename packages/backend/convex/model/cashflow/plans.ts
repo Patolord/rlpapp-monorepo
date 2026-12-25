@@ -26,6 +26,8 @@ export const paymentPlanValidator = v.object({
   projectName: v.union(v.string(), v.null()),
   amountCents: v.number(),
   installments: v.array(cashInstallment),
+  /** Versão das parcelas, devolvida ao gravar; null = ainda não há. */
+  updatedAt: v.union(v.number(), v.null()),
 });
 
 export async function findPaymentPlan(
@@ -82,6 +84,7 @@ export async function getPaymentPlan(
     projectName: project?.name ?? null,
     amountCents,
     installments: plan?.installments ?? [],
+    updatedAt: plan?.updatedAt ?? null,
   };
 }
 
@@ -138,8 +141,13 @@ async function writePlan(
 export async function savePaymentPlan(
   ctx: MutationCtx,
   user: Doc<"users">,
-  input: { source: PaymentSource; installments: Installment[] }
+  input: { source: PaymentSource; installments: Installment[]; expectedUpdatedAt: number | null }
 ): Promise<void> {
+  const existing = await findPaymentPlan(ctx, input.source.id);
+  // Gravar por cima apagaria um pagamento que outra pessoa acabou de marcar.
+  if ((existing?.updatedAt ?? null) !== input.expectedUpdatedAt) {
+    throw ruleViolation("Estas parcelas mudaram em outra tela. Feche e abra de novo para ver as atuais");
+  }
   const { title, amountCents } = await describeSource(ctx, input.source);
   await writePlan(ctx, user, input.source, title, readInstallments(input.installments, amountCents));
 }

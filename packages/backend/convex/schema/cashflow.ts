@@ -66,7 +66,7 @@ export const cashflowTables = {
     createdByUserId: v.id("users"),
     updatedAt: v.optional(v.number()),
     updatedByUserId: v.optional(v.id("users")),
-  }).index("by_monthly_and_dueOn", ["monthly", "dueOn"]),
+  }).index("by_monthly_and_settledOn_and_dueOn", ["monthly", "settledOn", "dueOn"]),
   // Quando uma OC ou um contrato de empreiteiro é pago, em uma ou mais
   // parcelas. Uma linha por OC ou contrato.
   cashPaymentPlans: defineTable({

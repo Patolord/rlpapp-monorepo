@@ -96,6 +96,8 @@ function PlanForm({
         }))
       : [{ dueOn: "", amount: toCurrencyInput(plan.amountCents), paidOn: "" }]
   );
+  // A versão em que o formulário abriu, mesmo que a consulta traga outra depois.
+  const [expectedUpdatedAt] = useState(plan.updatedAt);
   const [count, setCount] = useState("3");
   const [saving, setSaving] = useState(false);
 
@@ -149,7 +151,7 @@ function PlanForm({
     }
     setSaving(true);
     const saved = await runWithToast(
-      () => save({ source, installments }),
+      () => save({ source, installments, expectedUpdatedAt }),
       "Parcelas salvas",
       "Não foi possível salvar as parcelas"
     );

@@ -27,24 +27,43 @@ type EntryInput = ObjectType<typeof cashEntryFields>;
 
 export const cashEntryValidator = v.object({ _id: v.id("cashEntries"), ...cashEntryFields });
 
-/** Os mensais e os avulsos mais novos, para a previsão e para a lista da tela. */
-export async function readCashEntries(ctx: QueryCtx): Promise<Doc<"cashEntries">[]> {
-  const [monthly, single] = await Promise.all(
-    [true, false].map((repeats) =>
-      ctx.db
-        .query("cashEntries")
-        .withIndex("by_monthly_and_dueOn", (q) => q.eq("monthly", repeats))
-        .order("desc")
-        .take(MAX_ENTRIES)
-    )
-  );
-  return [...monthly!, ...single!];
+/**
+ * Os mensais, os avulsos em aberto (de qualquer data: o vencido pesa hoje) e os
+ * já pagos mais novos.
+ */
+export async function readCashEntries(
+  ctx: QueryCtx
+): Promise<{ entries: Doc<"cashEntries">[]; truncated: boolean }> {
+  const byState = (monthly: boolean) =>
+    ctx.db
+      .query("cashEntries")
+      .withIndex("by_monthly_and_settledOn_and_dueOn", (q) =>
+        q.eq("monthly", monthly).eq("settledOn", undefined)
+      )
+      .order("desc")
+      .take(MAX_ENTRIES);
+  const [monthly, open, settled] = await Promise.all([
+    byState(true),
+    byState(false),
+    ctx.db
+      .query("cashEntries")
+      .withIndex("by_monthly_and_settledOn_and_dueOn", (q) =>
+        q.eq("monthly", false).gt("settledOn", "")
+      )
+      .order("desc")
+      .take(MAX_ENTRIES),
+  ]);
+  return {
+    entries: [...monthly, ...open, ...settled],
+    truncated: monthly.length === MAX_ENTRIES || open.length === MAX_ENTRIES,
+  };
 }
 
 export async function listCashEntries(
   ctx: QueryCtx
 ): Promise<Infer<typeof cashEntryValidator>[]> {
-  return (await readCashEntries(ctx)).map((entry) => ({
+  const { entries } = await readCashEntries(ctx);
+  return entries.map((entry) => ({
     _id: entry._id,
     direction: entry.direction,
     category: entry.category,

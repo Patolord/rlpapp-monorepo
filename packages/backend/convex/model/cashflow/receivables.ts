@@ -51,8 +51,8 @@ export function receivableItems(
     medicoes: readonly Medicao[];
     contracts: readonly Contract[];
     projects: ReadonlyMap<Id<"projects">, Doc<"projects">>;
-    /** OCs de faturamento direto: fazem parte do contrato, mas a RLP não vai medir. */
-    directOrders: readonly Doc<"purchaseOrders">[];
+    /** Material faturado direto que nenhuma medição contou: é do contrato, mas a RLP não vai medir. */
+    directBilledCents: ReadonlyMap<Id<"projects">, number>;
     settings: CashSettings;
   },
   window: CashWindow
@@ -114,14 +114,13 @@ export function receivableItems(
 
   const contractsByProject = groupByProject(input.contracts.filter(isContractEligibleForMeasurement));
   const medicoesByProject = groupByProject(input.medicoes);
-  const directByProject = groupByProject(input.directOrders);
   for (const [projectId, projectContracts] of contractsByProject) {
     const project = input.projects.get(projectId);
     if (!project || isProjectArchived(project)) continue;
     if (project.status === "completed" || project.status === "paused") continue;
     const medicoes = medicoesByProject.get(projectId) ?? [];
     for (const next of futureMedicoes(
-      { contracts: projectContracts, medicoes, directOrders: directByProject.get(projectId) ?? [] },
+      { contracts: projectContracts, medicoes, directBilledCents: input.directBilledCents.get(projectId) ?? 0 },
       window,
       settings.receivableDays
     )) {
@@ -163,6 +162,21 @@ export function receivableItems(
   return items;
 }
 
+/** Medida nos últimos 90 dias. A de data futura já é um valor previsto, não ritmo. */
+function setsPace(medicao: Medicao, today: string): boolean {
+  const measuredOn = cashDayOf(medicao.referenceDate);
+  return measuredOn > addCashDays(today, -PACE_DAYS) && measuredOn <= today;
+}
+
+/** As obras que podem ganhar medição prevista. */
+export function projectsWithPace(
+  medicoes: readonly Medicao[],
+  today: string
+): Id<"projects">[] {
+  const paced = medicoes.filter((medicao) => setsPace(medicao, today));
+  return [...new Set(paced.map((medicao) => medicao.projectId))];
+}
+
 /**
  * As próximas medições de uma obra, uma no fim de cada mês que ainda não tem a
  * sua: a média mensal do que ela mediu nos últimos 90 dias, até acabar o saldo
@@ -172,14 +186,13 @@ function futureMedicoes(
   project: {
     contracts: readonly Contract[];
     medicoes: readonly Medicao[];
-    directOrders: readonly Doc<"purchaseOrders">[];
+    directBilledCents: number;
   },
   window: CashWindow,
   receivableDays: number
 ): { measuredOn: string; dueOn: string; netCents: number; invoicedCents: number }[] {
   const contracts = new Map(project.contracts.map((contract) => [contract._id, contract]));
-  const since = addCashDays(window.today, -PACE_DAYS);
-  const recent = project.medicoes.filter((medicao) => cashDayOf(medicao.referenceDate) > since);
+  const recent = project.medicoes.filter((medicao) => setsPace(medicao, window.today));
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
   const recentCents = sum(recent.map((medicao) => medicao.amountCents));
   if (recentCents <= 0) return [];
@@ -188,12 +201,10 @@ function futureMedicoes(
     recentCents;
   const invoicedShare = sum(recent.map(invoicedCents)) / recentCents;
 
-  const directCents = sum(project.directOrders.map((order) => order.amountCents));
-  const directMeasured = sum(project.medicoes.map((medicao) => medicao.directBillingCents ?? 0));
   let remaining =
     sum(project.contracts.map((contract) => contract.valueCents)) -
     sum(project.medicoes.map((medicao) => medicao.amountCents)) -
-    Math.max(0, directCents - directMeasured);
+    project.directBilledCents;
 
   const measuredMonths = new Set(
     project.medicoes.map((medicao) => cashMonthOf(cashDayOf(medicao.referenceDate)))

@@ -14,7 +14,7 @@ const TONES = {
 
 /** A resposta da tela em uma frase: há semana apertada, quando, por quê e o que ajuda. */
 export function TightWeekBanner({ forecast }: { forecast: CashForecast }) {
-  const { weeks, movements, review, settings } = forecast;
+  const { weeks, movements, settings, lateReceivablesCents: lateCents } = forecast;
   const week =
     weeks.find(({ status }) => status === "short") ??
     weeks.find(({ status }) => status === "depends");
@@ -35,9 +35,6 @@ export function TightWeekBanner({ forecast }: { forecast: CashForecast }) {
     );
   }
 
-  const lateCents = review
-    .filter((item) => item.direction === "in")
-    .reduce((sum, item) => sum + item.amountCents, 0);
   const heavy = heaviestOutflows(movements, week);
   const missing = minimum - (week.status === "short" ? week.lowWithExpectedCents : week.lowCents);
   return (

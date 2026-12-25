@@ -177,6 +177,26 @@ describe("quem vê o caixa", () => {
     ).rejects.toThrow("Seu usuário não pode editar o caixa");
   });
 
+  test("a auditoria do caixa e do resultado pede a mesma permissão da tela", async () => {
+    const s = await seed();
+    await s.balance(50_000_00);
+    const admin = await withUser(s.t, { clerkId: "cash_admin", roles: ["admin"] });
+    const paginationOpts = { numItems: 10, cursor: null };
+    const byTable = (user: typeof admin, tableName: string) =>
+      user.query(api.auditLogs.listByTable, { tableName, paginationOpts });
+    for (const tableName of ["cashSettings", "cashBalances", "cashEntries", "cashPaymentPlans"]) {
+      await expect(byTable(admin, tableName)).rejects.toThrow("não tem acesso ao caixa");
+      await expect(
+        admin.query(api.auditLogs.listByRecord, { tableName, recordId: "x", paginationOpts })
+      ).rejects.toThrow("não tem acesso ao caixa");
+    }
+    for (const tableName of ["projectBudgets", "projectExpenses"]) {
+      await expect(byTable(admin, tableName)).rejects.toThrow("Seu usuário não");
+    }
+    expect((await byTable(admin, "users")).page).toEqual([]);
+    expect((await byTable(s.director, "cashBalances")).page).toHaveLength(1);
+  });
+
   test("a folha aparece só como total, sem nome", async () => {
     const s = await seed();
     await payrollRun(s.t, 2027, 2);
@@ -222,6 +242,7 @@ describe("recebimentos", () => {
     });
     const result = await s.forecast();
     expect(result.review).toEqual([expect.objectContaining({ kind: "medicao", dueOn: "2026-12-20" })]);
+    expect(result.lateReceivablesCents).toBe(result.review[0]!.amountCents);
     expect(result.openingCents).toBe(1_500_00);
   });
 
@@ -247,6 +268,28 @@ describe("recebimentos", () => {
         certainty: "expected",
       }),
     ]);
+  });
+
+  test("medição com data futura é prevista, mas não vira ritmo", async () => {
+    const s = await seed();
+    await s.medicao({ status: "rascunho", referenceDate: at("2027-02-10") });
+    const { movements } = await s.forecast();
+    expect(movements.map((m) => m.label)).toEqual(["Medição 1, em rascunho"]);
+  });
+
+  test("o faturamento direto antigo também sai do que falta medir", async () => {
+    const s = await seed();
+    await s.t.run((ctx) => ctx.db.patch("contracts", s.contractId, { valueCents: 400_000_00 }));
+    await s.order({ billing: "direct", amountCents: 60_000_00, issuedAt: at("2025-06-01") });
+    await s.medicao({
+      status: "paga",
+      amountCents: 300_000_00,
+      retentionCents: 0,
+      referenceDate: at("2026-12-31"),
+      receivedAt: at("2027-01-02"),
+    });
+    const { movements } = await s.forecast();
+    expect(movements.map((m) => m.amountCents)).toEqual([40_000_00]);
   });
 
   test("obra pausada não ganha medição prevista", async () => {
@@ -326,6 +369,7 @@ describe("pagamentos", () => {
         { dueOn: "2027-01-02", amountCents: 8_000_00 },
         { dueOn: "2027-01-05", amountCents: 7_000_00, paidOn: "2027-01-05" },
       ],
+      expectedUpdatedAt: null,
     });
     const result = await s.forecast();
     expect(result.movements.map((m) => [m.day, m.amountCents, m.late, m.settled])).toEqual([
@@ -340,11 +384,71 @@ describe("pagamentos", () => {
     ]);
   });
 
+  test("a OC emitida há mais de um ano continua enquanto tiver parcela em aberto", async () => {
+    const s = await seed();
+    const old = { issuedAt: at("2025-06-01") };
+    const id = await s.order(old);
+    const replacedId = await s.order({ ...old, number: "25.00002CO" });
+    await s.order({ ...old, number: "25.00003CO", supersedesId: replacedId });
+    for (const orderId of [id, replacedId]) {
+      await s.director.mutation(api.cashflow.savePlan, {
+        source: { kind: "purchase_order", id: orderId },
+        installments: [{ dueOn: "2027-02-01", amountCents: 30_000_00 }],
+        expectedUpdatedAt: null,
+      });
+    }
+    const result = await s.forecast();
+    expect(result.movements.map((m) => m.sourceId)).toEqual([id]);
+    expect(result.reviewCount).toBe(0);
+  });
+
+  test("não grava por cima de parcelas que mudaram em outra tela", async () => {
+    const s = await seed();
+    const source = { kind: "purchase_order" as const, id: await s.order() };
+    const save = (expectedUpdatedAt: number | null, paidOn?: string) =>
+      s.director.mutation(api.cashflow.savePlan, {
+        source,
+        installments: [{ dueOn: TODAY, amountCents: 30_000_00, paidOn }],
+        expectedUpdatedAt,
+      });
+    await save(null);
+    const opened = (await s.director.query(api.cashflow.getPlan, { source })).updatedAt;
+    vi.setSystemTime(Date.now() + 1000);
+    await save(opened, TODAY);
+    await expect(save(opened)).rejects.toThrow("mudaram em outra tela");
+    const { installments } = await s.director.query(api.cashflow.getPlan, { source });
+    expect(installments[0]!.paidOn).toBe(TODAY);
+  });
+
+  test("se o total baixa, as últimas parcelas em aberto encolhem até caber", async () => {
+    const s = await seed();
+    const id = await s.order();
+    await s.director.mutation(api.cashflow.savePlan, {
+      source: { kind: "purchase_order", id },
+      installments: ["2027-01-10", "2027-02-10", "2027-03-10"].map((dueOn) => ({
+        dueOn,
+        amountCents: 10_000_00,
+      })),
+      expectedUpdatedAt: null,
+    });
+    await s.t.run((ctx) => ctx.db.patch("purchaseOrders", id, { amountCents: 14_000_00 }));
+    const { movements } = await s.forecast();
+    expect(movements.map((m) => [m.day, m.amountCents])).toEqual([
+      ["2027-01-10", 10_000_00],
+      ["2027-02-10", 4_000_00],
+    ]);
+    expect(movements[1]!.label).toContain("ajustada ao total atual");
+  });
+
   test("recusa parcelas acima do valor e pagamento no futuro", async () => {
     const s = await seed();
     const source = { kind: "purchase_order" as const, id: await s.order() };
     const save = (installment: { dueOn: string; amountCents: number; paidOn?: string }) =>
-      s.director.mutation(api.cashflow.savePlan, { source, installments: [installment] });
+      s.director.mutation(api.cashflow.savePlan, {
+        source,
+        installments: [installment],
+        expectedUpdatedAt: null,
+      });
     await expect(save({ dueOn: TODAY, amountCents: 30_000_01 })).rejects.toThrow("somam mais");
     await expect(
       save({ dueOn: TODAY, amountCents: 1, paidOn: "2027-01-07" })
@@ -374,6 +478,7 @@ describe("pagamentos", () => {
     await s.director.mutation(api.cashflow.savePlan, {
       source: { kind: "contract", id },
       installments: [{ dueOn: "2027-01-15", amountCents: 60_000_00 }],
+      expectedUpdatedAt: null,
     });
     const result = await s.forecast();
     expect(result.reviewCount).toBe(0);
@@ -382,6 +487,7 @@ describe("pagamentos", () => {
       s.director.mutation(api.cashflow.savePlan, {
         source: { kind: "contract", id: s.contractId },
         installments: [],
+        expectedUpdatedAt: null,
       })
     ).rejects.toThrow("Só contrato de empreiteiro");
   });
@@ -403,6 +509,20 @@ describe("pagamentos", () => {
       ["payroll_charges", "2027-03-20", 3_000_00],
       ["payroll", "2027-04-05", 12_000_00],
     ]);
+  });
+
+  test("a folha paga depois do saldo pesa no dia em que foi paga", async () => {
+    const s = await seed();
+    await s.balance(50_000_00, "2027-01-05");
+    await payrollRun(s.t, 2027, 1, { paid: true, paidAt: at(TODAY) });
+    const { movements } = await s.forecast();
+    expect(movements[0]).toMatchObject({
+      kind: "payroll",
+      day: TODAY,
+      amountCents: 12_000_00,
+      settled: true,
+    });
+    expect(movements.filter((m) => m.day.startsWith("2027-01"))).toHaveLength(1);
   });
 
   test("o 13º que a folha ainda não tem entra nos prazos da lei", async () => {
@@ -448,6 +568,31 @@ describe("lançamentos", () => {
     expect((await s.forecast()).movements).toHaveLength(1);
     await s.director.mutation(api.cashflow.removeEntry, { entryId });
     expect(await s.director.query(api.cashflow.listEntries, {})).toEqual([]);
+  });
+
+  test("conta vencida em aberto não some atrás de muitas já pagas", async () => {
+    const s = await seed();
+    await s.t.run(async (ctx) => {
+      const entry = {
+        direction: "out" as const,
+        category: "other" as const,
+        amountCents: 100_00,
+        monthly: false,
+        createdAt: 0,
+        createdByUserId: s.userId,
+      };
+      await ctx.db.insert("cashEntries", { ...entry, description: "Vencida", dueOn: "2026-12-01" });
+      for (let index = 0; index < 1001; index += 1) {
+        await ctx.db.insert("cashEntries", {
+          ...entry,
+          description: "Paga",
+          dueOn: "2027-01-02",
+          settledOn: "2027-01-02",
+        });
+      }
+    });
+    const { movements } = await s.forecast();
+    expect(movements.map((m) => [m.label, m.day])).toEqual([["Vencida", TODAY]]);
   });
 
   test("recusa o que não faz sentido", async () => {
