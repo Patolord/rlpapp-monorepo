@@ -1,4 +1,5 @@
 import { SERVICE_ORDER_STATUS_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { Link } from "@tanstack/react-router";
 
 import {
@@ -68,7 +69,7 @@ export function ServiceOrdersCalendar({
                         key={order._id}
                         to="/engenharia/ordens-servico/$orderId"
                         params={{ orderId: order._id }}
-                        title={`${clockTime(order.date)} ${order.customerName} · ${order.technicianName ?? "Sem técnico"} · ${SERVICE_ORDER_STATUS_LABELS[order.status]}`}
+                        title={`${clockTime(order.date)} ${visitTitle(order)} · ${order.technicianName ?? "Sem técnico"} · ${SERVICE_ORDER_STATUS_LABELS[order.status]}`}
                         className="flex items-center gap-1.5 rounded px-1 py-0.5 text-xs hover:bg-muted"
                       >
                         <span
@@ -81,7 +82,7 @@ export function ServiceOrdersCalendar({
                             order.status === "canceled" && "text-muted-foreground line-through"
                           )}
                         >
-                          {order.customerName}
+                          {visitTitle(order)}
                         </span>
                       </Link>
                     ))}

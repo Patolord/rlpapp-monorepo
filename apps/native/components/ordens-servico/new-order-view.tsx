@@ -7,6 +7,7 @@ import { BigRow, GroupTitle, IconBox } from "@/components/campo/field-ui";
 import { VisitStart } from "@/components/ordens-servico/visit-start";
 import { EmptyState, Field, LoadingState, SearchField } from "@/components/ui";
 import { colors, fieldContent, space } from "@/lib/field-theme";
+import { plural } from "@/lib/format";
 import { BuildingsIcon, PlusIcon } from "@/lib/icons";
 import { findCustomers, lastCustomers } from "@/lib/service-order-agenda";
 import { useFieldAgenda, useFieldCatalog } from "@/lib/use-field-orders";
@@ -32,7 +33,8 @@ export function NewOrderView() {
     <BigRow
       key={customer._id}
       title={customer.name}
-      subtitle={customer.address}
+      // A lista guardada por uma versão anterior do app não tem os locais.
+      subtitle={(customer.sites ?? []).length > 1 ? plural(customer.sites.length, "local", "locais") : customer.address}
       onPress={() => router.push(`/os/cliente/${customer._id}` as Href)}
     />
   );

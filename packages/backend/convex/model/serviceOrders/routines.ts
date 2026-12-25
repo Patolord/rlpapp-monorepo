@@ -12,7 +12,7 @@ import { logAudit } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { maintenanceFrequency } from "../../schema/serviceOrders";
 import { cleanBlock, cleanLine } from "./input";
-import { resolveSite, siteAfterEdit, sitesOfCustomer } from "./sites";
+import { resolveSite, routinesAt, siteAfterEdit, sitesOfCustomer } from "./sites";
 import { requireTechnician, userName, type UserNames } from "./orders";
 import {
   cancelVisits,
@@ -183,9 +183,25 @@ async function busyDays(ctx: QueryCtx, technicianId?: Id<"users">): Promise<numb
     .map((agreement) => agreement.visitDay);
 }
 
+/** Os locais do cliente que ainda não têm preventiva: criar para todos não repete visita. */
+async function withoutRoutine(
+  ctx: QueryCtx,
+  customer: Doc<"customers">,
+  sites: Doc<"maintenanceSites">[]
+): Promise<Doc<"maintenanceSites">[]> {
+  const missing = [];
+  for (const site of sites) {
+    if ((await routinesAt(ctx, site._id)).length === 0) missing.push(site);
+  }
+  if (missing.length === 0) {
+    throw ruleViolation(`${customer.name} já tem rotina em todos os locais. Escolha um deles para criar outra.`);
+  }
+  return missing;
+}
+
 /**
  * Cria a rotina de um ou de vários clientes. O cliente com vários locais, sem um
- * escolhido, ganha uma rotina para cada local. Sem `visitDay`, o app espalha as
+ * escolhido, ganha uma rotina em cada local sem rotina. Sem `visitDay`, o app espalha as
  * visitas pelos dias úteis do mês, com os clientes vizinhos em dias próximos.
  */
 export async function createRoutines(
@@ -212,7 +228,7 @@ export async function createRoutines(
     const sites = siteId || typed ? [] : await sitesOfCustomer(ctx, id);
     const visited =
       sites.length > 1
-        ? sites
+        ? await withoutRoutine(ctx, customer, sites)
         : [await resolveSite(ctx, user, customer, { siteId, address: typed })];
     for (const site of visited) {
       stops.push({ customer, site, address: typed || site?.address || customer.address });

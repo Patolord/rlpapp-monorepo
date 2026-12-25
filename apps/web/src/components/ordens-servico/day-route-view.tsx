@@ -2,6 +2,7 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import { mapsRouteUrl, routeKm } from "@rlpapp/shared/manutencao/route";
 import { SERVICE_ORDER_TYPE_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { Check, ChevronLeft, ChevronRight, Navigation, Route as RouteIcon } from "lucide-react";
@@ -27,7 +28,7 @@ function StopRow({ stop, turn }: { stop: TechnicianRoute["stops"][number]; turn:
           params={{ orderId: stop._id }}
           className="block truncate font-medium hover:underline"
         >
-          {stop.customerName}
+          {visitTitle(stop)}
         </Link>
         <p className="truncate text-xs text-muted-foreground">
           {stop.address ?? "Sem endereço"} · {SERVICE_ORDER_TYPE_LABELS[stop.type]}

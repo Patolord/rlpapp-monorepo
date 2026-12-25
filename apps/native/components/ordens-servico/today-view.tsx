@@ -1,6 +1,7 @@
 import { useAuth } from "@clerk/expo";
 import { mapsRouteUrl } from "@rlpapp/shared/manutencao/route";
 import { SERVICE_ORDER_TYPE_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { useRouter, type Href } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -114,7 +115,7 @@ export function TodayView() {
               key={order._id}
               state={pending ? "plain" : "done"}
               when={hourLabel(order.date)}
-              title={order.customerName}
+              title={visitTitle(order)}
               trailing={pending ? <StatusPill label="Com pendência" tone="warning" /> : undefined}
               onPress={() => openOrder(order._id)}
             />
@@ -124,7 +125,7 @@ export function TodayView() {
           <BigRow
             key={visit.clientId}
             when={hourLabel(visit.checkIn.at)}
-            title={visit.customerName}
+            title={visitTitle(visit)}
             subtitle={visit.error}
             trailing={<StatusPill label={visit.error ? "Com erro" : "Na fila"} tone={visit.error ? "danger" : "warning"} />}
             onPress={() => openVisit(visit.clientId)}
@@ -134,7 +135,7 @@ export function TodayView() {
           <BigRow
             key={order._id}
             when={turnLabel(order, day.turns.get(order._id) ?? 1, now)}
-            title={order.customerName}
+            title={visitTitle(order)}
             onPress={() => openOrder(order._id)}
           />
         ))}
@@ -159,7 +160,7 @@ function ActiveVisit({ visit, now, onContinue }: { visit: ServiceVisit; now: num
         {durationLabel(now - visit.checkIn.at)}
       </Text>
       <View style={styles.texts}>
-        <Text style={styles.client}>{visit.customerName}</Text>
+        <Text style={styles.client}>{visitTitle(visit)}</Text>
         <Text style={styles.detail}>Check-in {hourLabel(visit.checkIn.at)}</Text>
       </View>
       {checked ? (
@@ -212,13 +213,14 @@ function NextCustomer({
         </View>
         <View style={styles.clientRow}>
           <View style={styles.texts}>
-            <Text style={styles.client}>{order.customerName}</Text>
+            <Text style={styles.client}>{visitTitle(order)}</Text>
             {today ? null : (
               <Text style={styles.detail}>
                 {dayLabel(order.date)}, {hourLabel(order.date)}
               </Text>
             )}
             {address ? <Text style={styles.detail}>{address}</Text> : null}
+            {order.siteNotes ? <Text style={styles.detail}>{order.siteNotes}</Text> : null}
             {equipment > 0 ? <Text style={styles.detail}>{plural(equipment, "equipamento")}</Text> : null}
             {order.description ? (
               <Text style={styles.detail} numberOfLines={2}>

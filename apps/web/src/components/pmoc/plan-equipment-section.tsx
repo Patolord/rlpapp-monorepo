@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import { useMutation } from "convex/react";
-import { Loader2, Pencil, Plus } from "lucide-react";
+import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { Building2, Loader2, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,9 @@ import type { PlanDetail } from "@/lib/engenharia/pmoc";
 import { runWithToast } from "@/lib/errors";
 
 type Equipment = PlanDetail["equipment"][number];
+type InstalledEquipment = FunctionReturnType<
+  typeof api.maintenancePlans.installedEquipment
+>[number];
 
 function EquipmentDialog({
   planId,
@@ -159,17 +163,111 @@ function EquipmentDialog({
   );
 }
 
+/** Escolhe, entre as máquinas que a obra instalou no local, as que o plano cobre. */
+function InstalledEquipmentDialog({
+  planId,
+  installed,
+  onClose,
+}: {
+  planId: PlanDetail["_id"];
+  installed: InstalledEquipment[];
+  onClose: () => void;
+}) {
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const add = useMutation(api.maintenancePlans.addInstalledEquipment);
+  const chosen = installed.flatMap(({ projectEquipmentId }) =>
+    projectEquipmentId && !skipped.has(projectEquipmentId) ? [projectEquipmentId] : []
+  );
+
+  async function handleAdd() {
+    setSaving(true);
+    const ok = await runWithToast(
+      () => add({ planId, projectEquipmentIds: chosen }),
+      "Equipamentos no plano",
+      "Não foi possível trazer os equipamentos"
+    );
+    setSaving(false);
+    if (ok) onClose();
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Trazer da obra</DialogTitle>
+          <DialogDescription>
+            As máquinas que a obra instalou neste local. Desmarque as que o plano não cobre. A
+            identificação (AC-01, AC-02…) pode ser mudada depois.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="max-h-80 divide-y overflow-y-auto rounded-md border bg-card">
+          {installed.map((item) => {
+            const id = item.projectEquipmentId;
+            if (!id) return null;
+            return (
+              <li key={id}>
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted">
+                  <Checkbox
+                    checked={!skipped.has(id)}
+                    onCheckedChange={(checked) =>
+                      setSkipped((current) => {
+                        const next = new Set(current);
+                        if (checked === true) next.delete(id);
+                        else next.add(id);
+                        return next;
+                      })
+                    }
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{item.description}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {[item.environment, item.capacity].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
+            Voltar
+          </Button>
+          <Button disabled={saving || chosen.length === 0} onClick={() => void handleAdd()}>
+            {saving ? <Loader2 className="animate-spin" /> : null}
+            {chosen.length === 1 ? "Trazer 1 equipamento" : `Trazer ${chosen.length} equipamentos`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function PlanEquipmentSection({ plan, canWrite }: { plan: PlanDetail; canWrite: boolean }) {
   const [editing, setEditing] = useState<Equipment | "new" | null>(null);
+  const [bringing, setBringing] = useState(false);
+  const installed = useQuery(
+    api.maintenancePlans.installedEquipment,
+    canWrite ? { planId: plan._id } : "skip"
+  );
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Equipamentos</h2>
         {canWrite ? (
-          <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
-            <Plus />
-            Adicionar equipamento
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            {installed && installed.length > 0 ? (
+              <Button size="sm" onClick={() => setBringing(true)}>
+                <Building2 />
+                Trazer {installed.length} da obra
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
+              <Plus />
+              Adicionar equipamento
+            </Button>
+          </div>
         ) : null}
       </div>
       {plan.equipment.length === 0 ? (
@@ -223,6 +321,13 @@ export function PlanEquipmentSection({ plan, canWrite }: { plan: PlanDetail; can
           </Table>
         </div>
       )}
+      {bringing && installed ? (
+        <InstalledEquipmentDialog
+          planId={plan._id}
+          installed={installed}
+          onClose={() => setBringing(false)}
+        />
+      ) : null}
       {editing ? (
         <EquipmentDialog
           planId={plan._id}

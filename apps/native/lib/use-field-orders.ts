@@ -41,7 +41,7 @@ export function useFieldCatalog() {
   );
 }
 
-export type NewOrder = Pick<ServiceVisit, "customerId" | "customerName" | "address"> & { type: ServiceOrderType };
+export type NewOrder = Pick<ServiceVisit, "customerId" | "customerName" | "siteId" | "siteName" | "address"> & { type: ServiceOrderType };
 
 /**
  * Check-in: marca hora e posição, guarda a visita no aparelho e abre o preenchimento.
@@ -88,6 +88,8 @@ export function useStartVisit(open: "replace" | "push" = "replace") {
         type: order.type,
         customerId: order.customerId ?? undefined,
         customerName: order.customerName,
+        siteId: order.siteId ?? undefined,
+        siteName: order.siteName ?? undefined,
         address: order.address ?? undefined,
         description: order.description ?? undefined,
         formFixed: order.form !== null,

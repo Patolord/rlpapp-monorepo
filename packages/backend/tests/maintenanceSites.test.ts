@@ -179,6 +179,17 @@ describe("local das rotinas e dos planos", () => {
       "Loja 1 | Rua Loja 1",
       "Loja 2 | Rua Loja 2",
     ]);
+
+    // Criar de novo só alcança o local que ficou sem rotina.
+    await asEng.mutation(api.maintenanceSites.create, { customerId: chain, name: "Loja 3" });
+    const again = () =>
+      asEng.mutation(api.maintenanceRoutines.create, {
+        customerIds: [chain],
+        frequency: "monthly",
+        startCompetence: "2027-01",
+      });
+    expect(await again()).toBe(1);
+    await expect(again()).rejects.toThrow("já tem rotina em todos os locais");
   });
 
   test("a preventiva aberta em campo assume a agendada do local escolhido", async () => {
