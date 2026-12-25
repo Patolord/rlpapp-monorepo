@@ -83,6 +83,7 @@ import type * as model_contracts_customerImport from "../model/contracts/custome
 import type * as model_contracts_customerRecords from "../model/contracts/customerRecords.js";
 import type * as model_contracts_customerValidators from "../model/contracts/customerValidators.js";
 import type * as model_contracts_customers from "../model/contracts/customers.js";
+import type * as model_contracts_directBilling from "../model/contracts/directBilling.js";
 import type * as model_contracts_medicaoBilling from "../model/contracts/medicaoBilling.js";
 import type * as model_contracts_medicaoRecord from "../model/contracts/medicaoRecord.js";
 import type * as model_contracts_medicoes from "../model/contracts/medicoes.js";
@@ -251,6 +252,10 @@ import type * as model_procurement_takeoffWorkspaceAgent from "../model/procurem
 import type * as model_procurement_takeoffWorkspacePdf from "../model/procurement/takeoffWorkspacePdf.js";
 import type * as model_procurement_takeoffWorkspaces from "../model/procurement/takeoffWorkspaces.js";
 import type * as model_procurement_takeoffs from "../model/procurement/takeoffs.js";
+import type * as model_results_budget from "../model/results/budget.js";
+import type * as model_results_calc from "../model/results/calc.js";
+import type * as model_results_expenses from "../model/results/expenses.js";
+import type * as model_results_projectResult from "../model/results/projectResult.js";
 import type * as model_serviceOrders_attention from "../model/serviceOrders/attention.js";
 import type * as model_serviceOrders_customerHistory from "../model/serviceOrders/customerHistory.js";
 import type * as model_serviceOrders_customerReport from "../model/serviceOrders/customerReport.js";
@@ -278,11 +283,14 @@ import type * as model_whatsapp_client from "../model/whatsapp/client.js";
 import type * as model_whatsapp_context from "../model/whatsapp/context.js";
 import type * as model_whatsapp_conversations from "../model/whatsapp/conversations.js";
 import type * as model_whatsapp_directContacts from "../model/whatsapp/directContacts.js";
+import type * as model_whatsapp_followUps from "../model/whatsapp/followUps.js";
 import type * as model_whatsapp_links from "../model/whatsapp/links.js";
 import type * as model_whatsapp_match from "../model/whatsapp/match.js";
 import type * as model_whatsapp_metrics from "../model/whatsapp/metrics.js";
+import type * as model_whatsapp_replyDrafts from "../model/whatsapp/replyDrafts.js";
 import type * as model_whatsapp_request from "../model/whatsapp/request.js";
 import type * as model_whatsapp_scope from "../model/whatsapp/scope.js";
+import type * as model_whatsapp_sent from "../model/whatsapp/sent.js";
 import type * as model_whatsapp_templates from "../model/whatsapp/templates.js";
 import type * as model_whatsapp_validators from "../model/whatsapp/validators.js";
 import type * as notificationDigest from "../notificationDigest.js";
@@ -295,6 +303,7 @@ import type * as projectDocumentUploads from "../projectDocumentUploads.js";
 import type * as projectDocuments from "../projectDocuments.js";
 import type * as projectEquipment from "../projectEquipment.js";
 import type * as projectGeocoding from "../projectGeocoding.js";
+import type * as projectResults from "../projectResults.js";
 import type * as projectUnits from "../projectUnits.js";
 import type * as projects from "../projects.js";
 import type * as purchaseOrders from "../purchaseOrders.js";
@@ -315,6 +324,7 @@ import type * as schema_inventory from "../schema/inventory.js";
 import type * as schema_notifications from "../schema/notifications.js";
 import type * as schema_photos from "../schema/photos.js";
 import type * as schema_procurement from "../schema/procurement.js";
+import type * as schema_results from "../schema/results.js";
 import type * as schema_serviceOrders from "../schema/serviceOrders.js";
 import type * as schema_whatsapp from "../schema/whatsapp.js";
 import type * as serviceOrderForms from "../serviceOrderForms.js";
@@ -357,6 +367,8 @@ import type * as visitReports from "../visitReports.js";
 import type * as visitRoutes from "../visitRoutes.js";
 import type * as whatsapp from "../whatsapp.js";
 import type * as whatsappCases from "../whatsappCases.js";
+import type * as whatsappDrafts from "../whatsappDrafts.js";
+import type * as whatsappFollowUps from "../whatsappFollowUps.js";
 
 import type {
   ApiFromModules,
@@ -440,6 +452,7 @@ declare const fullApi: ApiFromModules<{
   "model/contracts/customerRecords": typeof model_contracts_customerRecords;
   "model/contracts/customerValidators": typeof model_contracts_customerValidators;
   "model/contracts/customers": typeof model_contracts_customers;
+  "model/contracts/directBilling": typeof model_contracts_directBilling;
   "model/contracts/medicaoBilling": typeof model_contracts_medicaoBilling;
   "model/contracts/medicaoRecord": typeof model_contracts_medicaoRecord;
   "model/contracts/medicoes": typeof model_contracts_medicoes;
@@ -608,6 +621,10 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffWorkspacePdf": typeof model_procurement_takeoffWorkspacePdf;
   "model/procurement/takeoffWorkspaces": typeof model_procurement_takeoffWorkspaces;
   "model/procurement/takeoffs": typeof model_procurement_takeoffs;
+  "model/results/budget": typeof model_results_budget;
+  "model/results/calc": typeof model_results_calc;
+  "model/results/expenses": typeof model_results_expenses;
+  "model/results/projectResult": typeof model_results_projectResult;
   "model/serviceOrders/attention": typeof model_serviceOrders_attention;
   "model/serviceOrders/customerHistory": typeof model_serviceOrders_customerHistory;
   "model/serviceOrders/customerReport": typeof model_serviceOrders_customerReport;
@@ -635,11 +652,14 @@ declare const fullApi: ApiFromModules<{
   "model/whatsapp/context": typeof model_whatsapp_context;
   "model/whatsapp/conversations": typeof model_whatsapp_conversations;
   "model/whatsapp/directContacts": typeof model_whatsapp_directContacts;
+  "model/whatsapp/followUps": typeof model_whatsapp_followUps;
   "model/whatsapp/links": typeof model_whatsapp_links;
   "model/whatsapp/match": typeof model_whatsapp_match;
   "model/whatsapp/metrics": typeof model_whatsapp_metrics;
+  "model/whatsapp/replyDrafts": typeof model_whatsapp_replyDrafts;
   "model/whatsapp/request": typeof model_whatsapp_request;
   "model/whatsapp/scope": typeof model_whatsapp_scope;
+  "model/whatsapp/sent": typeof model_whatsapp_sent;
   "model/whatsapp/templates": typeof model_whatsapp_templates;
   "model/whatsapp/validators": typeof model_whatsapp_validators;
   notificationDigest: typeof notificationDigest;
@@ -652,6 +672,7 @@ declare const fullApi: ApiFromModules<{
   projectDocuments: typeof projectDocuments;
   projectEquipment: typeof projectEquipment;
   projectGeocoding: typeof projectGeocoding;
+  projectResults: typeof projectResults;
   projectUnits: typeof projectUnits;
   projects: typeof projects;
   purchaseOrders: typeof purchaseOrders;
@@ -672,6 +693,7 @@ declare const fullApi: ApiFromModules<{
   "schema/notifications": typeof schema_notifications;
   "schema/photos": typeof schema_photos;
   "schema/procurement": typeof schema_procurement;
+  "schema/results": typeof schema_results;
   "schema/serviceOrders": typeof schema_serviceOrders;
   "schema/whatsapp": typeof schema_whatsapp;
   serviceOrderForms: typeof serviceOrderForms;
@@ -714,6 +736,8 @@ declare const fullApi: ApiFromModules<{
   visitRoutes: typeof visitRoutes;
   whatsapp: typeof whatsapp;
   whatsappCases: typeof whatsappCases;
+  whatsappDrafts: typeof whatsappDrafts;
+  whatsappFollowUps: typeof whatsappFollowUps;
 }>;
 
 /**

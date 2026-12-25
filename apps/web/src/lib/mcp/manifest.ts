@@ -23,6 +23,7 @@
 
 import type { ToolArea } from "./areas";
 import { ARQUIVOS_TOOLS } from "./manifest/arquivos";
+import { ATENDIMENTOS_TOOLS } from "./manifest/atendimentos";
 import { CLIENTES_TOOLS } from "./manifest/clientes";
 import { COMPRAS_EXTRA_TOOLS, COMPRAS_TOOLS } from "./manifest/compras";
 import { CONTRATOS_TOOLS } from "./manifest/contratos";
@@ -83,6 +84,7 @@ export const TOOL_AREAS: Record<ToolArea, readonly ToolSpec[]> = {
   painel: PAINEL_TOOLS,
   equipe: [...EQUIPE_TOOLS, ...AGENT_TOKEN_TOOLS],
   arquivos: ARQUIVOS_TOOLS,
+  atendimentos: ATENDIMENTOS_TOOLS,
 };
 
 /** Todas as ferramentas, na ordem em que aparecem no MCP. */

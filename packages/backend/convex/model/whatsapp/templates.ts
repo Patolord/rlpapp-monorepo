@@ -70,35 +70,54 @@ export async function sendableTemplates(inboxId: number) {
   return { templates, unsupportedCount: approved.length - templates.length };
 }
 
-/**
- * Relê o modelo no Chatwoot: o texto e a aprovação nunca vêm do navegador. Se ele
- * mudou depois da prévia (`version`), recusa e pede nova conferência.
- */
-export async function sendTemplate(input: {
-  conversationId: number;
-  inboxId: number;
-  name: string;
-  language: string;
-  version: string;
-  values: Record<string, string>;
-}) {
-  const template = (await sendableTemplates(input.inboxId)).templates.find(
-    (row) => row.name === input.name && row.language === input.language
+type TemplateChoice = { name: string; language: string; values: Record<string, string> };
+
+/** O modelo aprovado e os campos preenchidos; recusa o que a Meta recusaria. */
+async function fillTemplate(inboxId: number, choice: TemplateChoice) {
+  const template = (await sendableTemplates(inboxId)).templates.find(
+    (row) => row.name === choice.name && row.language === choice.language
   );
   if (!template) {
     throw ruleViolation("Este modelo não está mais aprovado para esta linha. Escolha outro.");
   }
+  const values = new Map(Object.entries(choice.values));
+  const filled: [string, string][] = [];
+  const missing: string[] = [];
+  for (const variable of templateVariables(template.body)) {
+    const value = normalizeTemplateValue(values.get(variable) ?? "");
+    if (value) filled.push([variable, value]);
+    else missing.push(variable);
+  }
+  return { template, body: Object.fromEntries(filled), missing };
+}
+
+function requireFilled(missing: string[]) {
+  if (missing.length > 0) {
+    throw ruleViolation(
+      `Preencha todos os campos do modelo antes de enviar. Falta: ${missing.join(", ")}.`
+    );
+  }
+}
+
+/** O texto que o cliente receberia. */
+export async function previewTemplate(inboxId: number, choice: TemplateChoice): Promise<string> {
+  const { template, body, missing } = await fillTemplate(inboxId, choice);
+  requireFilled(missing);
+  return renderTemplate(template.body, body);
+}
+
+/**
+ * Relê o modelo no Chatwoot: o texto e a aprovação nunca vêm do navegador. Se ele
+ * mudou depois da prévia (`version`), recusa e pede nova conferência.
+ */
+export async function sendTemplate(
+  input: TemplateChoice & { conversationId: number; inboxId: number; version: string }
+) {
+  const { template, body, missing } = await fillTemplate(input.inboxId, input);
   if (template.version !== input.version) {
     throw ruleViolation("O modelo mudou depois que você abriu a prévia. Confira o texto de novo.");
   }
-  const values = new Map(Object.entries(input.values));
-  const filled: [string, string][] = [];
-  for (const variable of templateVariables(template.body)) {
-    const value = normalizeTemplateValue(values.get(variable) ?? "");
-    if (!value) throw ruleViolation("Preencha todos os campos do modelo antes de enviar.");
-    filled.push([variable, value]);
-  }
-  const body = Object.fromEntries(filled);
+  requireFilled(missing);
   return await sendTemplateMessage(input.conversationId, {
     content: renderTemplate(template.body, body),
     name: template.name,

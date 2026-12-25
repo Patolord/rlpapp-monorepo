@@ -4,13 +4,15 @@ import { isCaseOverdue } from "@rlpapp/shared/whatsapp/cases";
 import { useQuery } from "convex/react";
 import { useState } from "react";
 
+import { useCan } from "@/hooks/use-can";
 import { cn } from "@/lib/utils";
 
 import { CasesQueue } from "./cases-queue";
+import { FollowUpsList } from "./follow-ups";
 import { InboxWorkspace } from "./inbox-workspace";
 
 export type AtendimentosSearch = {
-  aba?: "protocolos";
+  aba?: "protocolos" | "propostas";
   /** Atendimento aberto (o aviso do celular chega por aqui). */
   atendimento?: string;
 };
@@ -26,12 +28,24 @@ export function AtendimentosPage({
   // Telefone que "Ver conversa" manda procurar na outra aba.
   const [phone, setPhone] = useState<string>();
   const queue = search.aba === "protocolos" || search.atendimento !== undefined;
+  // As propostas vêm do quadro de orçamentos.
+  const canFollowUp = useCan("orcamentos.quadro.read");
+  const followUps = !queue && canFollowUp && search.aba === "propostas";
   const now = Date.now();
   const overdue = (mine?.cases ?? []).filter((row) => isCaseOverdue(row, now)).length;
 
   const tabs = [
-    { label: "Conversas", active: !queue, select: () => onSearchChange({}) },
+    { label: "Conversas", active: !queue && !followUps, select: () => onSearchChange({}) },
     { label: "Com protocolo", active: queue, select: () => onSearchChange({ aba: "protocolos" }) },
+    ...(canFollowUp
+      ? [
+          {
+            label: "Propostas para retomar",
+            active: followUps,
+            select: () => onSearchChange({ aba: "propostas" }),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -69,6 +83,13 @@ export function AtendimentosPage({
             onSelect={(caseId) =>
               onSearchChange({ aba: "protocolos", atendimento: caseId ?? undefined })
             }
+            onOpenConversation={(row) => {
+              setPhone(row.contactPhone ?? row.contactName ?? undefined);
+              onSearchChange({});
+            }}
+          />
+        ) : followUps ? (
+          <FollowUpsList
             onOpenConversation={(row) => {
               setPhone(row.contactPhone ?? row.contactName ?? undefined);
               onSearchChange({});

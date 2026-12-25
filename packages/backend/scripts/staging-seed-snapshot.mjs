@@ -90,6 +90,8 @@ export const COPIED_TABLES = [
 
 /** Tabelas do schema que não vão para o staging, e por quê. */
 export const SKIPPED_TABLES = {
+  projectBudgets: "custo e lucro das obras: só a diretoria vê",
+  projectExpenses: "custo e lucro das obras: só a diretoria vê",
   // credenciais: valeriam contra a API do staging
   agentTokens: "credencial",
   takeoffAuthCodes: "credencial",
@@ -100,6 +102,7 @@ export const SKIPPED_TABLES = {
   notifications: "avisos pessoais",
   whatsappCases: "pedido de cliente com o telefone de quem escreveu",
   whatsappCaseEvents: "histórico dos atendimentos, que não são copiados",
+  whatsappReplyDrafts: "resposta pronta para um cliente de verdade",
   whatsappDirectContacts: "contatos pessoais",
   notificationPreferences: "avisos pessoais",
   // auditoria: guarda o antes e o depois de qualquer registro, inclusive os de RH

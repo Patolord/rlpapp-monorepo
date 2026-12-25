@@ -24,6 +24,7 @@ import {
   medicaoBillingPatch,
   type MedicaoBillingInput,
 } from "./medicaoBilling";
+import { directBilledOutsideMedicoes } from "./directBilling";
 import { medicaoRecords } from "./medicaoRecord";
 
 // Medições de contratos de venda ao cliente: listagens por obra, criação,
@@ -534,6 +535,7 @@ export async function getMedicoesOverview(ctx: QueryCtx) {
         0
       );
       const { medidoCents, aprovadoCents, pagoCents } = sumCents(medicoes);
+      const directBilledCents = await directBilledOutsideMedicoes(ctx, project._id, medicoes);
 
       return {
         projectId: project._id,
@@ -547,7 +549,8 @@ export async function getMedicoesOverview(ctx: QueryCtx) {
         medidoCents,
         aprovadoCents,
         pagoCents,
-        saldoCents: contractTotalCents - medidoCents,
+        directBilledCents,
+        saldoCents: contractTotalCents - medidoCents - directBilledCents,
       };
     })
   );

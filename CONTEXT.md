@@ -46,6 +46,7 @@ domain's model functions.
 | `engineering` | Engenharia: obras, estrutura do prédio, equipamentos, etiquetas QR, campo | notifications |
 | `contracts` | Clientes, empreiteiros, contratos, medições | engineering, notifications |
 | `procurement` | Compras: materiais, fornecedores, preços, takeoffs, App Takeoff | engineering, notifications |
+| `results` | Resultado das obras: custo orçado, despesas, imposto e lucro previsto | engineering |
 | `inventory` | Estoque: locais, movimentações, saldos, reposição, pedidos de obra | engineering, procurement, notifications |
 | `hr` | RH: funcionários, folha de pagamento e a ligação do app com o ponto (componente `@upcraft/ponto`) | notifications |
 | `ai` | Assistente da obra | engineering |
@@ -382,6 +383,20 @@ not written in the last 24 hours. Created in Meta's WhatsApp Manager and synced
 by Chatwoot; the rlpapp only fills in the text and sends it.
 Avoid: "template" in the UI, "resposta pronta" (Chatwoot's canned responses).
 
+### Reply draft
+UI: "Rascunho", "Rascunho pronto". Code: `whatsappReplyDrafts`, `whatsappDrafts`.
+A reply an agent (an `rlp_` token) left ready for a conversation: text inside
+the 24 hours, a message template outside them. One per conversation. A person
+reviews and sends it; the backend refuses any message to the customer that comes
+from an agent token. It goes away when someone replies or discards it.
+
+### Proposal follow-up
+UI: "Propostas para retomar". Code: `whatsappFollowUps`,
+`whatsappConversationLinks.followUpDismissedAt`.
+A finished budget card (`concluido`) linked to a conversation where RLP wrote
+last and the customer has been silent for 3 days or more. "Não retomar" takes it
+off the list.
+
 ### Awaiting reply
 UI: "Aguardando retorno". Code: `awaitingReply`.
 An open conversation whose last word is the customer's (Chatwoot's
@@ -444,6 +459,31 @@ What came in (`receivedAt`, `receivedCents`) goes on an `aprovada` medição and
 makes it `paga`; undoing `paga` clears it. The status is computed from
 `approvedAt`, `paidAt` and the receipt (`medicaoRecords`).
 Avoid: measurement (in code); invoice for the medição itself.
+
+## Results
+
+### Project result
+UI: "Resultado". Code: `calculateProjectResult` (`model/results/calc.ts`),
+`projectResults:getProject`, `projectResults:ranking`.
+What a project is expected to earn: customer-sale contracts minus tax minus
+expected cost ("Lucro previsto"). Cost has three lines: material (purchase
+orders that count), labor (contractor-hire contracts plus own labor) and other
+expenses. *Committed* ("Comprometido") is what is already ordered, contracted or
+spent; *expected* ("Custo previsto") is the budget, or what engineering expects
+instead, and never less than committed. It is not cash: what was received lives
+in the Medição. Avoid: margin (that is `expectedMarginPercent`), BDI.
+
+### Project cost budget
+UI: "Custo orçado". Code: `projectBudgets`.
+The cost a project was sold with, per line and without BDI, plus the tax rate
+on what RLP invoices. Typed in or copied from a published budget (`takeoffId`).
+A missing field means "not informed yet", which is different from zero.
+
+### Project expense
+UI: "Despesa". Code: `projectExpenses` (`category`: `labor` "Mão de obra
+própria", `freight` "Frete", `rental` "Aluguel de equipamento", `travel`
+"Viagem e deslocamento", `meals` "Alimentação", `other` "Outras").
+A cost of the project that has neither a purchase order nor a contract.
 
 ## Procurement
 

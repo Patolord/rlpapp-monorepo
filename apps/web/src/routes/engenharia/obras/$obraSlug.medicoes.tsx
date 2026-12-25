@@ -55,6 +55,7 @@ function MedicoesContent({
 }) {
   const contracts = useQuery(api.medicoes.listContracts, { projectId });
   const medicoes = useQuery(api.medicoes.listMedicoes, { projectId });
+  const directBilled = useQuery(api.medicoes.getDirectBilling, { projectId });
   const canSeeContracts = useCan("contratos.read");
   const canWrite = useCan("medicoes.write");
 
@@ -72,6 +73,7 @@ function MedicoesContent({
     }),
     { contratado: 0, medido: 0, pago: 0 }
   );
+  const saldo = totals.contratado - totals.medido - (directBilled ?? 0);
 
   return (
     <div className="space-y-6">
@@ -104,17 +106,18 @@ function MedicoesContent({
         </div>
       </div>
 
-      {contracts !== undefined && contracts.length > 0 && (
+      {contracts !== undefined && directBilled !== undefined && contracts.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border bg-card px-4 py-3 text-sm shadow-sm">
           <TotalStat label="Contratado" value={totals.contratado} />
           <TotalStat label="Medido" value={totals.medido} />
           <TotalStat label="Pago" value={totals.pago} className="text-green-700" />
+          {directBilled ? (
+            <TotalStat label="Faturado direto ao cliente" value={directBilled} />
+          ) : null}
           <TotalStat
-            label="Saldo"
-            value={totals.contratado - totals.medido}
-            className={
-              totals.contratado - totals.medido < 0 ? "text-red-600" : undefined
-            }
+            label="Saldo a medir"
+            value={saldo}
+            className={saldo < 0 ? "text-red-600" : undefined}
           />
         </div>
       )}
@@ -130,6 +133,7 @@ function MedicoesContent({
             projectId={projectId}
             contract={contract}
             contractOptions={contractOptions}
+            hasDirectBilling={(directBilled ?? 0) > 0}
             medicoes={medicoes.filter((m) => m.contractId === contract._id)}
           />
         ))

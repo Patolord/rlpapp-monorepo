@@ -10,6 +10,7 @@ import { inventoryTables } from "./schema/inventory";
 import { notificationsTables } from "./schema/notifications";
 import { photosTables } from "./schema/photos";
 import { procurementTables } from "./schema/procurement";
+import { resultsTables } from "./schema/results";
 import { serviceOrdersTables } from "./schema/serviceOrders";
 import { whatsappTables } from "./schema/whatsapp";
 
@@ -22,6 +23,7 @@ export default defineSchema({
   ...contractsTables,
   ...budgetBoardTables,
   ...procurementTables,
+  ...resultsTables,
   ...inventoryTables,
   ...photosTables,
   ...hrTables,
