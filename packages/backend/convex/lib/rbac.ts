@@ -438,6 +438,7 @@ export const registrarPontoMutation = permissionMutation("ponto.registrar");
 
 // WhatsApp / Atendimentos (Chatwoot)
 export const atendimentosQuery = permissionQuery("atendimentos.read");
+export const atendimentosWriteMutation = permissionMutation("atendimentos.write");
 // Ler a conversa atualiza o Chatwoot. Tokens somente-leitura não podem fazer esse POST.
 export const atendimentosMarkReadAction = permissionAction("atendimentos.read", { writes: true });
 export const atendimentosReadAction = permissionAction("atendimentos.read", {
