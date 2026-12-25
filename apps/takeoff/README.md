@@ -199,7 +199,8 @@ lines and the BDI options, the tab's own first and highlighted: a ladder on most
 Exaustão and TAE a row of BDIs with Venda (per point) and Venda Total lines under it. The
 `Resumo` carries one line per tab with its BDI filled in and the amounts blank, so the estimator
 copies each TOTAL GERAL over after a last check; its TOTAL and the BDI options under it compute
-from what is typed.
+from what is typed. The export an outside agent asks for (`export_takeoff_xlsx`, see
+"Agente de fora") links them to the tabs instead, since nobody is there to copy them.
 
 The **Relatório de recortes** (Takeoff menu or `Ctrl+Shift+E`) is a PDF for contractors that shows
 what was measured, location by location. Choose what to include (presets "Só dutos", "Só VRF",
@@ -664,6 +665,18 @@ takeoff reviewed earlier.
 tools can be driven without building the native window. There is no token there: it answers
 only a client on the same machine, never a browser, and only while exactly one tab has the app
 open (with two it refuses, rather than run a call in both).
+
+### Agente de fora
+
+An agent that is not in the app (Grok or another, with a company token) works on a Takeoff Web
+project through the backend: `submit_takeoff_quantities`, `get_takeoff_budget` and
+`export_takeoff_xlsx` on the MCP server, or the same functions over `/api/v1` (see the repository's
+README and docs/API.md). It sends points on the page and the app measures them; its marks are the
+same `ai: "suggested"` ones the built-in agent makes and go through the same review. What it could
+not settle comes as **Perguntas do agente** in the review panel, and the answers go back to it with
+the budget. The math is in `packages/takeoff-core` (`agentSubmission.ts`, `budgetReport.ts`),
+together with the project types, the quantities and the workbook writer this app re-exports from
+`src/lib`. Not covered yet: rectangular duct networks and VRF systems, which need their runs' specs.
 
 ### Avaliação (quanto o agente acerta e quanto custa)
 

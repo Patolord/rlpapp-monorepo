@@ -31,6 +31,7 @@
     "@convex-dev/workflow": "0.4.8",
     "@convex-dev/workpool": "0.4.14",
     "@rlpapp/shared": "workspace:*",
+    "@rlpapp/takeoff-core": "workspace:*",
     "@upcraft/ponto": "workspace:*",
     "convex": "catalog:",
     "convex-helpers": "^0.1.119",
@@ -44,6 +45,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "exceljs": "4.4.0",
     "@convex-dev/eslint-plugin": "^2.0.0",
     "@edge-runtime/vm": "^5.0.0",
     "@rlpapp/config": "workspace:*",

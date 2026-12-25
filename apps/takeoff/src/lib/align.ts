@@ -3,7 +3,7 @@
  * uniform scale, rotation) two pairs of reference points define, and the remapping of a
  * drawing's markings, locations and page scales onto the new PDF's pages. Pure functions.
  */
-import type { Pt } from "./geom";
+import type { PageMap, Pt, Similarity } from "./geom";
 import {
   type Drawing,
   type DrawingRevision,
@@ -15,22 +15,9 @@ import {
 } from "./types";
 import { type PageScale, ratioLabel } from "./units";
 
-/**
- * x' = a·x − b·y + tx, y' = b·x + a·y + ty: a rotation and uniform scale (the complex number
- * a + ib) followed by a shift. Kept as data, not a closure, so it can be saved with the
- * revision and drawn as a CSS matrix by the compare overlay.
- */
-export interface Similarity {
-  a: number;
-  b: number;
-  tx: number;
-  ty: number;
-}
+export type { PageMap, Similarity };
 
 export const IDENTITY: Similarity = { a: 1, b: 0, tx: 0, ty: 0 };
-
-/** Old page index → new page index (null drops that page's markings), one entry per old page. */
-export type PageMap = (number | null)[];
 
 /** Most revisions a drawing remembers (the oldest are forgotten first). */
 export const MAX_REVISIONS = 10;
