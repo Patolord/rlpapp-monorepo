@@ -75,6 +75,11 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
   // resolvida por um colega); a cópia é atualizada sempre que ela volta na lista.
   const [selectedSnapshot, setSelectedSnapshot] = useState<Conversation | null>(null);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const agentDrafts = useQuery(api.whatsappDrafts.list);
+  const draftedIds = useMemo(
+    () => new Set(agentDrafts?.map((row) => row.chatwootConversationId)),
+    [agentDrafts]
+  );
   const [wide, setWide] = useState(false);
   // null: segue a largura da tela (aberto só quando cabe ao lado da conversa).
   const [contactChoice, setContactChoice] = useState<boolean | null>(null);
@@ -297,6 +302,7 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
         <div className="min-h-0 flex-1 overflow-auto">
           <ConversationList
             conversations={conversations}
+            draftedIds={draftedIds}
             selectedId={selectedId}
             loading={loadingList}
             onSelect={setSelectedSnapshot}
@@ -318,6 +324,9 @@ function ScopedInbox({ initialSearch = "" }: { initialSearch?: string }) {
               draft={drafts[selected.id] ?? ""}
               onDraftChange={(draft) =>
                 setDrafts((current) => ({ ...current, [selected.id]: draft }))
+              }
+              agentDraft={
+                agentDrafts?.find((row) => row.chatwootConversationId === selected.id) ?? null
               }
               contactOpen={contactOpen}
               onToggleContact={() => setContactChoice(!contactOpen)}

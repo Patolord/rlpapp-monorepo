@@ -384,6 +384,20 @@ not written in the last 24 hours. Created in Meta's WhatsApp Manager and synced
 by Chatwoot; the rlpapp only fills in the text and sends it.
 Avoid: "template" in the UI, "resposta pronta" (Chatwoot's canned responses).
 
+### Reply draft
+UI: "Rascunho", "Rascunho pronto". Code: `whatsappReplyDrafts`, `whatsappDrafts`.
+A reply an agent (an `rlp_` token) left ready for a conversation: text inside
+the 24 hours, a message template outside them. One per conversation. A person
+reviews and sends it; the backend refuses any message to the customer that comes
+from an agent token. It goes away when someone replies or discards it.
+
+### Proposal follow-up
+UI: "Propostas para retomar". Code: `whatsappFollowUps`,
+`whatsappConversationLinks.followUpDismissedAt`.
+A finished budget card (`concluido`) linked to a conversation where RLP wrote
+last and the customer has been silent for 3 days or more. "Não retomar" takes it
+off the list.
+
 ### Awaiting reply
 UI: "Aguardando retorno". Code: `awaitingReply`.
 An open conversation whose last word is the customer's (Chatwoot's
