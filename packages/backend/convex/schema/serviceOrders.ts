@@ -67,17 +67,28 @@ export const signature = v.object({
   name: v.optional(v.string()),
 });
 
+export const reportChannel = v.union(v.literal("whatsapp"), v.literal("email"));
+
+export const reportSent = v.object({
+  at: v.number(),
+  byUserId: v.id("users"),
+  channel: reportChannel,
+  to: v.optional(v.string()),
+});
+
+export const maintenanceFrequency = v.union(
+  v.literal("monthly"),
+  v.literal("bimonthly"),
+  v.literal("quarterly"),
+  v.literal("four_monthly"),
+  v.literal("semiannual"),
+  v.literal("annual")
+);
+
 export const pmocActivity = v.object({
   id: v.string(),
   label: v.string(),
-  frequency: v.union(
-    v.literal("monthly"),
-    v.literal("bimonthly"),
-    v.literal("quarterly"),
-    v.literal("four_monthly"),
-    v.literal("semiannual"),
-    v.literal("annual")
-  ),
+  frequency: maintenanceFrequency,
 });
 
 export const pmocActivityResult = v.object({
@@ -130,9 +141,15 @@ export const serviceOrdersTables = {
     pendingResolvedByUserId: v.optional(v.id("users")),
     technicianSignature: v.optional(signature),
     customerSignature: v.optional(signature),
-    // Visita de PMOC: o plano e o mês a que ela responde ("2026-12").
+    // Visita agendada sozinha: o plano de PMOC ou a rotina de preventiva que a
+    // criou e o mês a que ela responde ("2026-12").
     planId: v.optional(v.id("maintenancePlans")),
+    routineId: v.optional(v.id("maintenanceRoutines")),
     competence: v.optional(v.string()),
+    // Link do relatório para o cliente: quem tem o token abre sem entrar no app.
+    reportToken: v.optional(v.string()),
+    // Quando alguém do escritório disse que mandou, por onde e para quem.
+    reportSent: v.optional(reportSent),
     canceledAt: v.optional(v.number()),
     cancelReason: v.optional(v.string()),
     createdByUserId: v.id("users"),
@@ -145,7 +162,31 @@ export const serviceOrdersTables = {
     .index("by_technicianId_and_status_and_date", ["technicianId", "status", "date"])
     .index("by_customerId_and_date", ["customerId", "date"])
     .index("by_pendingOpen_and_date", ["pendingOpen", "date"])
-    .index("by_planId_and_competence", ["planId", "competence"]),
+    .index("by_planId_and_competence", ["planId", "competence"])
+    .index("by_routineId_and_competence", ["routineId", "competence"])
+    .index("by_reportToken", ["reportToken"]),
+
+  // Onde fica cada endereço visitado, para ordenar o dia do técnico pela rota.
+  // Vem do GPS do check-in ou, antes da primeira visita, da busca do endereço.
+  visitPlaces: defineTable({
+    // O endereço da OS em minúsculas e com espaços simples (`placeKey`).
+    key: v.string(),
+    address: v.string(),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("found"),
+      v.literal("not_found"),
+      v.literal("failed")
+    ),
+    source: v.optional(v.union(v.literal("visit"), v.literal("address"))),
+    lat: v.optional(v.number()),
+    lng: v.optional(v.number()),
+    // A busca chegou à rua (ou ao bairro), não ao número.
+    approximate: v.optional(v.boolean()),
+    checkedAt: v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_status", ["status"]),
 
   // Conversa da OS entre o escritório e o técnico.
   serviceOrderMessages: defineTable({
@@ -205,4 +246,27 @@ export const serviceOrdersTables = {
     note: v.optional(v.string()),
     photoIds: v.array(v.id("_storage")),
   }).index("by_orderId", ["orderId"]),
+
+  // Rotina de preventiva: a visita que se repete num cliente fora do PMOC.
+  maintenanceRoutines: defineTable({
+    customerId: v.id("customers"),
+    // Unidade ou serviço, quando o cliente tem mais de uma rotina.
+    name: v.optional(v.string()),
+    address: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    frequency: maintenanceFrequency,
+    visitDay: v.number(),
+    technicianId: v.optional(v.id("users")),
+    startCompetence: v.string(),
+    // Último mês do contrato; ausente: sem prazo.
+    endCompetence: v.optional(v.string()),
+    active: v.boolean(),
+    // Check-in da última visita concluída.
+    lastVisitAt: v.optional(v.number()),
+    createdByUserId: v.id("users"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_active", ["active"])
+    .index("by_customerId", ["customerId"]),
 };

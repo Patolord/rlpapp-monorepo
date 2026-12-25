@@ -1,13 +1,20 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import { TOOL_AREA_NAMES, type ToolArea } from "./areas";
 import { isReadOnlyPrincipal, type McpPrincipal } from "./auth";
 import { Catalog, type CatalogEntry, normalizePath } from "./catalog";
 import { MAX_TOOL_RESULT_CHARS } from "./constants";
 import { argsToInputSchema, describeValidator } from "./convex-schema";
 import type { ConvexCaller, FunctionKind } from "./convex";
 import { describeToolError } from "./errors";
-import { TOOLS, isDestructive, isReadTool, type ToolSpec } from "./manifest";
+import {
+  TOOL_AREAS,
+  TOOLS,
+  isDestructive,
+  isReadTool,
+  type ToolSpec,
+} from "./manifest";
 
 /**
  * Ferramentas derivadas do catálogo de funções: as curadas no manifesto, mais
@@ -35,6 +42,8 @@ export type RegisterCatalogToolsOptions = {
   principal: McpPrincipal;
   catalog: readonly CatalogEntry[];
   caller: ConvexCaller;
+  /** Só as ferramentas destas áreas; ausente ou `null` = todas. */
+  areas?: readonly ToolArea[] | null;
   /** Expõe `call_function` (qualquer função pública por nome). Padrão: não. */
   allowRawCalls?: boolean;
   /** Nomes já registrados por outras partes do servidor (não duplicar). */
@@ -168,7 +177,8 @@ function registerCuratedTool(
 
 export function buildInstructions(
   principal: McpPrincipal,
-  allowRawCalls: boolean
+  allowRawCalls: boolean,
+  areas: readonly ToolArea[] | null = null
 ): string {
   const who = principal.user
     ? `${principal.user.name} (${principal.user.email ?? principal.user.username ?? principal.userId}, roles: ${principal.user.roles.join(", ") || "none"})`
@@ -187,6 +197,12 @@ export function buildInstructions(
     "- Tools marked destructive (delete_*, archive_*) cannot be undone from here; confirm with the user before calling them.",
     "- Takeoff Web workspaces (`list_takeoff_workspaces`, `create_takeoff_workspace`, `attach_takeoff_workspace_pdf`) are PDF drawing projects at /takeoff/app. They are not purchasing quantity lists (`list_takeoffs` / `create_takeoff`).",
   ];
+  if (areas) {
+    const others = TOOL_AREA_NAMES.filter((name) => !areas.includes(name));
+    lines.push(
+      `- Only the tools of these areas are loaded: ${areas.join(", ")}. Available by adding them to \`?areas=\` in the server URL: ${others.join(", ") || "none"}.`
+    );
+  }
   if (isReadOnlyPrincipal(principal)) {
     lines.push(
       "- This connection is read-only: only query tools are available. Writes are rejected."
@@ -238,7 +254,10 @@ export function registerCatalogTools(
   );
   registered.push("whoami");
 
-  for (const spec of TOOLS) {
+  const specs: readonly ToolSpec[] = options.areas
+    ? options.areas.flatMap((area) => TOOL_AREAS[area])
+    : TOOLS;
+  for (const spec of specs) {
     if (reserved.has(spec.name)) {
       skipped.push({ name: spec.name, reason: "name reserved by a built-in tool" });
       continue;

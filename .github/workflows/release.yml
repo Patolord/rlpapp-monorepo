@@ -1,8 +1,9 @@
 name: Release
 
 # Publica em produção o que está no staging (README → Releases). Sem gatilho automático: roda só por
-# Actions → Release → Run workflow. O branch `production` é o Production Branch da Vercel; movê-lo
-# publica o web e o backend. A tag e a release do GitHub só nascem depois que a produção está no ar.
+# Actions → Release → Run workflow. Cria no master um commit que só muda o release.json; ele é o único
+# que a Vercel builda para produção (scripts/vercel-ignore-build.sh). A tag e a release do GitHub só
+# nascem depois que a produção está no ar.
 
 on:
   workflow_dispatch:
@@ -33,7 +34,7 @@ jobs:
     runs-on: avrea-ubuntu-latest
     timeout-minutes: 40
     outputs:
-      sha: ${{ steps.check.outputs.sha }}
+      sha: ${{ steps.publish.outputs.sha }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -60,23 +61,33 @@ jobs:
         id: check
         run: node .github/scripts/release.mjs check
 
+      # O autor é quem rodou a release: a Vercel recusa commit de quem não é do time. Sem --force: se
+      # algo entrou no master depois da conferência, o push falha e nada é publicado.
       - name: Publicar em produção
+        id: publish
         if: ${{ !inputs.dry_run }}
         env:
           SHA: ${{ steps.check.outputs.sha }}
+          TAG: ${{ steps.check.outputs.tag }}
+          RESUME: ${{ steps.check.outputs.resume }}
         run: |
-          # Repetindo a mesma release (depois de um Redeploy na Vercel), vale o deployment que já existe.
-          since=""
-          if [ "$(git rev-parse -q --verify origin/production || true)" != "$SHA" ]; then
-            since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          if [ "$RESUME" != "true" ]; then
+            git config user.name "$GITHUB_ACTOR"
+            git config user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
+            git checkout --quiet --detach "$SHA"
+            printf '{ "version": "%s" }\n' "$TAG" > release.json
+            git add release.json
+            git commit --quiet -m "Release $TAG"
+            git push origin HEAD:refs/heads/master
+            SHA="$(git rev-parse HEAD)"
           fi
-          git push origin "$SHA:refs/heads/production"
-          node .github/scripts/release.mjs wait "$SHA" "$since"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          node .github/scripts/release.mjs wait "$SHA"
 
       - name: Criar a tag e a release
         if: ${{ !inputs.dry_run }}
         env:
-          SHA: ${{ steps.check.outputs.sha }}
+          SHA: ${{ steps.publish.outputs.sha }}
           TAG: ${{ steps.check.outputs.tag }}
           PREVIOUS: ${{ steps.check.outputs.previous }}
         run: |

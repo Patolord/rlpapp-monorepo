@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { durationLabel, findCustomers, groupByDay, lastCustomers, planDay, whenLabel } from "./service-order-agenda";
+import { durationLabel, findCustomers, groupByDay, lastCustomers, planDay, turnLabel, whenLabel } from "./service-order-agenda";
 import type { OpenServiceOrder, ServiceVisit } from "./service-visits";
 
 const NOW = new Date(2026, 11, 22, 10, 0).getTime();
@@ -45,6 +45,27 @@ describe("planDay", () => {
     ]);
     expect(ids(day.done)).toEqual(["a"]);
     expect(day.waiting.map((item) => item.clientId)).toEqual(["v2"]);
+  });
+});
+
+describe("rota do dia", () => {
+  /** `km`: distância numa linha reta. */
+  const at = (km: number) => ({ lat: -23.5 + km / 111, lng: -46.6 });
+  const stop = (id: string, km: number, fixedTime = false, date = NOW - HOUR) =>
+    ({ _id: id, date, clientId: null, address: `Rua ${id}`, position: at(km), fixedTime }) as unknown as OpenServiceOrder;
+
+  test("continua da última visita feita hoje e numera a vez de cada uma", () => {
+    const done = { _id: "feita", date: NOW - 2 * HOUR, checkIn: { at: NOW - 2 * HOUR, ...at(8) } };
+    const day = planDay({ open: [stop("a", 0), stop("b", 4), stop("c", 9)], recent: [done] }, [], NOW);
+    expect([day.next?._id, ...ids(day.rest)]).toEqual(["c", "b", "a"]);
+    expect([...day.turns]).toEqual([["c", 2], ["b", 3], ["a", 4]]);
+  });
+
+  test("hora combinada mostra a hora; as outras, a vez", () => {
+    expect(turnLabel(stop("a", 0, true, NOW + HOUR), 2, NOW)).toBe("11:00");
+    expect(turnLabel(stop("a", 0), 2, NOW)).toBe("2ª");
+    // Agenda guardada antes desta versão.
+    expect(turnLabel({ date: NOW }, 2, NOW)).toBe("10:00");
   });
 });
 

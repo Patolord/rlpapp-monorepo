@@ -91,12 +91,32 @@ crons.interval(
   {},
 );
 
-// 08:00 UTC = 05:00 America/Sao_Paulo: agenda as visitas de PMOC deste mês e do
-// próximo para os planos em vigor.
+// 08:00 UTC = 05:00 America/Sao_Paulo: agenda as visitas deste mês e do
+// próximo para os planos de PMOC e as rotinas de preventiva em vigor.
 crons.cron(
   "pmoc: agendar visitas",
   "0 8 * * *",
   internal.maintenancePlans.ensureVisits,
+  {},
+);
+
+// 08:30 UTC = 05:30 America/Sao_Paulo, depois de agendar: acha no mapa os
+// endereços das visitas da semana, para a rota do dia. OS aberta pelo escritório
+// busca o endereço na hora.
+crons.cron(
+  "manutencao: buscar enderecos das visitas",
+  "30 8 * * *",
+  internal.visitRoutes.requestMissing,
+  {},
+);
+
+// Segunda 11:15 UTC = 08:15 America/Sao_Paulo: conferência semanal da
+// manutenção (aviso N27 para quem tem ordens.write): visitas atrasadas, sem
+// técnico e contratos a renovar. Só avisa quando há algo a resolver.
+crons.cron(
+  "manutencao: conferencia semanal",
+  "15 11 * * 1",
+  internal.maintenanceRoutines.weeklyCheck,
   {},
 );
 

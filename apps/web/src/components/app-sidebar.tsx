@@ -11,6 +11,7 @@ import { WebAreaSwitcher } from "@/components/web-area-switcher";
 import { useQuery } from "convex/react";
 import {
   Building2,
+  CalendarClock,
   ChevronsUpDown,
   ClipboardCheck,
   ClipboardList,
@@ -73,6 +74,7 @@ const SCREEN_ICONS: Partial<Record<ScreenKey, LucideIcon>> = {
   "engenharia.mapa": MapIcon,
   "engenharia.contratos": FileText,
   "engenharia.ordens": Wrench,
+  "engenharia.preventivas": CalendarClock,
   "engenharia.pmoc": ClipboardCheck,
   "atendimentos.conversas": MessageCircle,
   "orcamentos.quadro": FolderKanban,

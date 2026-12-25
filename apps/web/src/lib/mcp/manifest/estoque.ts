@@ -105,7 +105,6 @@ export const ESTOQUE_TOOLS: readonly ToolSpec[] = [
   },
 ];
 
-/** Entra em TOOLS depois de RH_TOOLS; ver a ordem em manifest.ts. */
 export const ESTOQUE_EXTRA_TOOLS: readonly ToolSpec[] = [
   // --------------------------------------------------------------------------
   // Inventory: locations, movements, stock policies, rules

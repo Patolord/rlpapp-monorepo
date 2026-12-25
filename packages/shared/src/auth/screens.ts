@@ -174,6 +174,13 @@ export const SCREENS = [
     web: { path: "/engenharia/ordens-servico/formularios" },
   },
   {
+    key: "engenharia.preventivas",
+    label: "Preventivas",
+    area: "engenharia",
+    access: ["ordens.read"],
+    web: { path: "/engenharia/preventivas", menu: true },
+  },
+  {
     key: "engenharia.pmoc",
     label: "PMOC",
     area: "engenharia",

@@ -39,6 +39,7 @@ export const orderRowValidator = v.object({
   pendingOpen: v.boolean(),
   planId: v.union(v.id("maintenancePlans"), v.null()),
   competence: v.union(v.string(), v.null()),
+  reportSentAt: v.union(v.number(), v.null()),
 });
 export type OrderRow = Infer<typeof orderRowValidator>;
 
@@ -159,6 +160,7 @@ export async function toOrderRow(
     pendingOpen: order.pendingOpen,
     planId: order.planId ?? null,
     competence: order.competence ?? null,
+    reportSentAt: order.reportSent?.at ?? null,
   };
 }
 
@@ -198,11 +200,19 @@ export async function getOrderDetail(
 ): Promise<OrderDetail | null> {
   const order = await ctx.db.get("serviceOrders", orderId);
   if (!order || !canSeeOrder(user, order)) return null;
+  return await toOrderDetail(ctx, order);
+}
+
+/** A OS inteira, sem conferir quem pede: quem chama já decidiu que pode ver. */
+export async function toOrderDetail(
+  ctx: QueryCtx,
+  order: Doc<"serviceOrders">
+): Promise<OrderDetail> {
   const names: UserNames = new Map();
   const form = order.formId ? await ctx.db.get("serviceOrderForms", order.formId) : null;
   const plan = order.planId ? await ctx.db.get("maintenancePlans", order.planId) : null;
   const answers = order.answers ?? [];
-  const checks = await loadEquipmentChecks(ctx, orderId);
+  const checks = await loadEquipmentChecks(ctx, order._id);
   const equipmentChecks: OrderDetail["equipmentChecks"] = [];
   for (const check of checks) {
     equipmentChecks.push({
