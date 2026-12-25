@@ -284,6 +284,7 @@ import type * as model_serviceOrders_dayRoutes from "../model/serviceOrders/dayR
 import type * as model_serviceOrders_field from "../model/serviceOrders/field.js";
 import type * as model_serviceOrders_forms from "../model/serviceOrders/forms.js";
 import type * as model_serviceOrders_handover from "../model/serviceOrders/handover.js";
+import type * as model_serviceOrders_historyImport from "../model/serviceOrders/historyImport.js";
 import type * as model_serviceOrders_input from "../model/serviceOrders/input.js";
 import type * as model_serviceOrders_messages from "../model/serviceOrders/messages.js";
 import type * as model_serviceOrders_notices from "../model/serviceOrders/notices.js";
@@ -361,6 +362,7 @@ import type * as schema_sales from "../schema/sales.js";
 import type * as schema_serviceOrders from "../schema/serviceOrders.js";
 import type * as schema_whatsapp from "../schema/whatsapp.js";
 import type * as serviceOrderForms from "../serviceOrderForms.js";
+import type * as serviceOrderImport from "../serviceOrderImport.js";
 import type * as serviceOrders from "../serviceOrders.js";
 import type * as serviceOrdersField from "../serviceOrdersField.js";
 import type * as sharepoint from "../sharepoint.js";
@@ -686,6 +688,7 @@ declare const fullApi: ApiFromModules<{
   "model/serviceOrders/field": typeof model_serviceOrders_field;
   "model/serviceOrders/forms": typeof model_serviceOrders_forms;
   "model/serviceOrders/handover": typeof model_serviceOrders_handover;
+  "model/serviceOrders/historyImport": typeof model_serviceOrders_historyImport;
   "model/serviceOrders/input": typeof model_serviceOrders_input;
   "model/serviceOrders/messages": typeof model_serviceOrders_messages;
   "model/serviceOrders/notices": typeof model_serviceOrders_notices;
@@ -763,6 +766,7 @@ declare const fullApi: ApiFromModules<{
   "schema/serviceOrders": typeof schema_serviceOrders;
   "schema/whatsapp": typeof schema_whatsapp;
   serviceOrderForms: typeof serviceOrderForms;
+  serviceOrderImport: typeof serviceOrderImport;
   serviceOrders: typeof serviceOrders;
   serviceOrdersField: typeof serviceOrdersField;
   sharepoint: typeof sharepoint;

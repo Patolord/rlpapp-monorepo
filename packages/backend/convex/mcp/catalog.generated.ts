@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 80 módulos, 659 funções públicas.
+// 81 módulos, 661 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -49,40 +49,41 @@ import * as m42 from "../quoteProposals";
 import * as m43 from "../repairQuotes";
 import * as m44 from "../reports";
 import * as m45 from "../serviceOrderForms";
-import * as m46 from "../serviceOrders";
-import * as m47 from "../serviceOrdersField";
-import * as m48 from "../sharepoint";
-import * as m49 from "../suppliers";
-import * as m50 from "../systems";
-import * as m51 from "../takeoffAgent";
-import * as m52 from "../takeoffAgentMemory";
-import * as m53 from "../takeoffAgentPass";
-import * as m54 from "../takeoffAgentReading";
-import * as m55 from "../takeoffAuth";
-import * as m56 from "../takeoffCatalog";
-import * as m57 from "../takeoffEstimates";
-import * as m58 from "../takeoffKits";
-import * as m59 from "../takeoffMaterials";
-import * as m60 from "../takeoffSettings";
-import * as m61 from "../takeoffWorkspaces";
-import * as m62 from "../takeoffs";
-import * as m63 from "../technicianActivity";
-import * as m64 from "../technicianPortal";
-import * as m65 from "../timeClock";
-import * as m66 from "../timeClockFiles";
-import * as m67 from "../timeClockHoraLegal";
-import * as m68 from "../timeClockLocation";
-import * as m69 from "../timeClockPunch";
-import * as m70 from "../timeClockSchedules";
-import * as m71 from "../timeClockSheet";
-import * as m72 from "../towers";
-import * as m73 from "../users";
-import * as m74 from "../visitReports";
-import * as m75 from "../visitRoutes";
-import * as m76 from "../whatsapp";
-import * as m77 from "../whatsappCases";
-import * as m78 from "../whatsappDrafts";
-import * as m79 from "../whatsappFollowUps";
+import * as m46 from "../serviceOrderImport";
+import * as m47 from "../serviceOrders";
+import * as m48 from "../serviceOrdersField";
+import * as m49 from "../sharepoint";
+import * as m50 from "../suppliers";
+import * as m51 from "../systems";
+import * as m52 from "../takeoffAgent";
+import * as m53 from "../takeoffAgentMemory";
+import * as m54 from "../takeoffAgentPass";
+import * as m55 from "../takeoffAgentReading";
+import * as m56 from "../takeoffAuth";
+import * as m57 from "../takeoffCatalog";
+import * as m58 from "../takeoffEstimates";
+import * as m59 from "../takeoffKits";
+import * as m60 from "../takeoffMaterials";
+import * as m61 from "../takeoffSettings";
+import * as m62 from "../takeoffWorkspaces";
+import * as m63 from "../takeoffs";
+import * as m64 from "../technicianActivity";
+import * as m65 from "../technicianPortal";
+import * as m66 from "../timeClock";
+import * as m67 from "../timeClockFiles";
+import * as m68 from "../timeClockHoraLegal";
+import * as m69 from "../timeClockLocation";
+import * as m70 from "../timeClockPunch";
+import * as m71 from "../timeClockSchedules";
+import * as m72 from "../timeClockSheet";
+import * as m73 from "../towers";
+import * as m74 from "../users";
+import * as m75 from "../visitReports";
+import * as m76 from "../visitRoutes";
+import * as m77 from "../whatsapp";
+import * as m78 from "../whatsappCases";
+import * as m79 from "../whatsappDrafts";
+import * as m80 from "../whatsappFollowUps";
 
 export type AccessHint =
   | { kind: "public" }
@@ -139,40 +140,41 @@ export const MODULES: Record<string, Record<string, unknown>> = {
   repairQuotes: m43,
   reports: m44,
   serviceOrderForms: m45,
-  serviceOrders: m46,
-  serviceOrdersField: m47,
-  sharepoint: m48,
-  suppliers: m49,
-  systems: m50,
-  takeoffAgent: m51,
-  takeoffAgentMemory: m52,
-  takeoffAgentPass: m53,
-  takeoffAgentReading: m54,
-  takeoffAuth: m55,
-  takeoffCatalog: m56,
-  takeoffEstimates: m57,
-  takeoffKits: m58,
-  takeoffMaterials: m59,
-  takeoffSettings: m60,
-  takeoffWorkspaces: m61,
-  takeoffs: m62,
-  technicianActivity: m63,
-  technicianPortal: m64,
-  timeClock: m65,
-  timeClockFiles: m66,
-  timeClockHoraLegal: m67,
-  timeClockLocation: m68,
-  timeClockPunch: m69,
-  timeClockSchedules: m70,
-  timeClockSheet: m71,
-  towers: m72,
-  users: m73,
-  visitReports: m74,
-  visitRoutes: m75,
-  whatsapp: m76,
-  whatsappCases: m77,
-  whatsappDrafts: m78,
-  whatsappFollowUps: m79,
+  serviceOrderImport: m46,
+  serviceOrders: m47,
+  serviceOrdersField: m48,
+  sharepoint: m49,
+  suppliers: m50,
+  systems: m51,
+  takeoffAgent: m52,
+  takeoffAgentMemory: m53,
+  takeoffAgentPass: m54,
+  takeoffAgentReading: m55,
+  takeoffAuth: m56,
+  takeoffCatalog: m57,
+  takeoffEstimates: m58,
+  takeoffKits: m59,
+  takeoffMaterials: m60,
+  takeoffSettings: m61,
+  takeoffWorkspaces: m62,
+  takeoffs: m63,
+  technicianActivity: m64,
+  technicianPortal: m65,
+  timeClock: m66,
+  timeClockFiles: m67,
+  timeClockHoraLegal: m68,
+  timeClockLocation: m69,
+  timeClockPunch: m70,
+  timeClockSchedules: m71,
+  timeClockSheet: m72,
+  towers: m73,
+  users: m74,
+  visitReports: m75,
+  visitRoutes: m76,
+  whatsapp: m77,
+  whatsappCases: m78,
+  whatsappDrafts: m79,
+  whatsappFollowUps: m80,
 };
 
 export const ACCESS_HINTS: Record<string, AccessHint> = {
@@ -591,6 +593,8 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "serviceOrderForms:installDefaults": { kind: "permission", permission: "ordens.write" },
   "serviceOrderForms:list": { kind: "permission", permission: "ordens.read" },
   "serviceOrderForms:save": { kind: "permission", permission: "ordens.write" },
+  "serviceOrderImport:check": { kind: "permission", permission: "ordens.read" },
+  "serviceOrderImport:run": { kind: "permission", permission: "ordens.write" },
   "serviceOrders:cancel": { kind: "permission", permission: "ordens.write" },
   "serviceOrders:create": { kind: "permission", permission: "ordens.write" },
   "serviceOrders:get": { kind: "anyPermission", permissions: ["ordens.read","ordens.campo"] },

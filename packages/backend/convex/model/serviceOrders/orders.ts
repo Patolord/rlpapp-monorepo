@@ -14,6 +14,7 @@ import {
   signature,
   visitPoint,
 } from "../../schema/serviceOrders";
+import { externalRefOf, externalRefReturnFields } from "../kernel/externalRef";
 import { formRowValidator, toFormRow } from "./forms";
 
 // Leitura e numeração das OS, usadas pelo escritório e pelo app do técnico.
@@ -43,6 +44,8 @@ export const orderRowValidator = v.object({
   planId: v.union(v.id("maintenancePlans"), v.null()),
   competence: v.union(v.string(), v.null()),
   reportSentAt: v.union(v.number(), v.null()),
+  // De onde veio uma visita importada ("AUVO") e o número dela lá.
+  ...externalRefReturnFields,
 });
 export type OrderRow = Infer<typeof orderRowValidator>;
 
@@ -148,6 +151,16 @@ export async function userName(
   return name;
 }
 
+/** Quem atendeu; numa visita importada, pode ser alguém sem usuário no app. */
+export async function technicianNameOf(
+  ctx: QueryCtx,
+  names: UserNames,
+  order: Pick<Doc<"serviceOrders">, "technicianId" | "importedTechnician">
+): Promise<string | null> {
+  if (order.technicianId) return await userName(ctx, names, order.technicianId);
+  return order.importedTechnician ?? null;
+}
+
 export async function toOrderRow(
   ctx: QueryCtx,
   order: Doc<"serviceOrders">,
@@ -165,7 +178,7 @@ export async function toOrderRow(
     address: order.address ?? null,
     description: order.description ?? null,
     technicianId: order.technicianId ?? null,
-    technicianName: order.technicianId ? await userName(ctx, names, order.technicianId) : null,
+    technicianName: await technicianNameOf(ctx, names, order),
     date: order.date,
     scheduledFor: order.scheduledFor ?? null,
     checkIn: order.checkIn ?? null,
@@ -176,6 +189,7 @@ export async function toOrderRow(
     planId: order.planId ?? null,
     competence: order.competence ?? null,
     reportSentAt: order.reportSent?.at ?? null,
+    ...externalRefOf(order),
   };
 }
 

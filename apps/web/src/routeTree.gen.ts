@@ -94,6 +94,7 @@ import { Route as EngenhariaOrcamentosReparoQuoteIdRouteImport } from './routes/
 import { Route as EngenhariaOrdensServicoIndexRouteImport } from './routes/engenharia/ordens-servico/index'
 import { Route as EngenhariaOrdensServicoOrderIdRouteImport } from './routes/engenharia/ordens-servico/$orderId'
 import { Route as EngenhariaOrdensServicoFormulariosRouteImport } from './routes/engenharia/ordens-servico/formularios'
+import { Route as EngenhariaOrdensServicoImportarRouteImport } from './routes/engenharia/ordens-servico/importar'
 import { Route as EngenhariaPmocIndexRouteImport } from './routes/engenharia/pmoc/index'
 import { Route as EngenhariaPreventivasIndexRouteImport } from './routes/engenharia/preventivas/index'
 import { Route as EngenhariaQrTokenRouteImport } from './routes/engenharia/qr/$token'
@@ -588,6 +589,12 @@ const EngenhariaOrdensServicoFormulariosRoute =
     path: '/ordens-servico/formularios',
     getParentRoute: () => EngenhariaRouteRoute,
   } as any)
+const EngenhariaOrdensServicoImportarRoute =
+  EngenhariaOrdensServicoImportarRouteImport.update({
+    id: '/ordens-servico/importar',
+    path: '/ordens-servico/importar',
+    getParentRoute: () => EngenhariaRouteRoute,
+  } as any)
 const EngenhariaPmocIndexRoute = EngenhariaPmocIndexRouteImport.update({
   id: '/pmoc/',
   path: '/pmoc/',
@@ -968,6 +975,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/orcamentos-reparo/$quoteId': typeof EngenhariaOrcamentosReparoQuoteIdRoute
   '/engenharia/ordens-servico/$orderId': typeof EngenhariaOrdensServicoOrderIdRoute
   '/engenharia/ordens-servico/formularios': typeof EngenhariaOrdensServicoFormulariosRoute
+  '/engenharia/ordens-servico/importar': typeof EngenhariaOrdensServicoImportarRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
   '/engenharia/relatorios/$projectId': typeof EngenhariaRelatoriosProjectIdRouteWithChildren
   '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
@@ -1094,6 +1102,7 @@ export interface FileRoutesByTo {
   '/engenharia/orcamentos-reparo/$quoteId': typeof EngenhariaOrcamentosReparoQuoteIdRoute
   '/engenharia/ordens-servico/$orderId': typeof EngenhariaOrdensServicoOrderIdRoute
   '/engenharia/ordens-servico/formularios': typeof EngenhariaOrdensServicoFormulariosRoute
+  '/engenharia/ordens-servico/importar': typeof EngenhariaOrdensServicoImportarRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
   '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
   '/qr-operador/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
@@ -1234,6 +1243,7 @@ export interface FileRoutesById {
   '/engenharia/orcamentos-reparo/$quoteId': typeof EngenhariaOrcamentosReparoQuoteIdRoute
   '/engenharia/ordens-servico/$orderId': typeof EngenhariaOrdensServicoOrderIdRoute
   '/engenharia/ordens-servico/formularios': typeof EngenhariaOrdensServicoFormulariosRoute
+  '/engenharia/ordens-servico/importar': typeof EngenhariaOrdensServicoImportarRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
   '/engenharia/relatorios/$projectId': typeof EngenhariaRelatoriosProjectIdRouteWithChildren
   '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
@@ -1377,6 +1387,7 @@ export interface FileRouteTypes {
     | '/engenharia/orcamentos-reparo/$quoteId'
     | '/engenharia/ordens-servico/$orderId'
     | '/engenharia/ordens-servico/formularios'
+    | '/engenharia/ordens-servico/importar'
     | '/engenharia/qr/$token'
     | '/engenharia/relatorios/$projectId'
     | '/orcamentos/propostas/$takeoffId'
@@ -1503,6 +1514,7 @@ export interface FileRouteTypes {
     | '/engenharia/orcamentos-reparo/$quoteId'
     | '/engenharia/ordens-servico/$orderId'
     | '/engenharia/ordens-servico/formularios'
+    | '/engenharia/ordens-servico/importar'
     | '/engenharia/qr/$token'
     | '/orcamentos/propostas/$takeoffId'
     | '/qr-operador/estoque/$obraSlug'
@@ -1642,6 +1654,7 @@ export interface FileRouteTypes {
     | '/engenharia/orcamentos-reparo/$quoteId'
     | '/engenharia/ordens-servico/$orderId'
     | '/engenharia/ordens-servico/formularios'
+    | '/engenharia/ordens-servico/importar'
     | '/engenharia/qr/$token'
     | '/engenharia/relatorios/$projectId'
     | '/orcamentos/propostas/$takeoffId'
@@ -2349,6 +2362,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EngenhariaOrdensServicoFormulariosRouteImport
       parentRoute: typeof EngenhariaRouteRoute
     }
+    '/engenharia/ordens-servico/importar': {
+      id: '/engenharia/ordens-servico/importar'
+      path: '/ordens-servico/importar'
+      fullPath: '/engenharia/ordens-servico/importar'
+      preLoaderRoute: typeof EngenhariaOrdensServicoImportarRouteImport
+      parentRoute: typeof EngenhariaRouteRoute
+    }
     '/engenharia/pmoc/': {
       id: '/engenharia/pmoc/'
       path: '/pmoc'
@@ -2956,6 +2976,7 @@ interface EngenhariaRouteRouteChildren {
   EngenhariaOrcamentosReparoQuoteIdRoute: typeof EngenhariaOrcamentosReparoQuoteIdRoute
   EngenhariaOrdensServicoOrderIdRoute: typeof EngenhariaOrdensServicoOrderIdRoute
   EngenhariaOrdensServicoFormulariosRoute: typeof EngenhariaOrdensServicoFormulariosRoute
+  EngenhariaOrdensServicoImportarRoute: typeof EngenhariaOrdensServicoImportarRoute
   EngenhariaQrTokenRoute: typeof EngenhariaQrTokenRoute
   EngenhariaLocaisIndexRoute: typeof EngenhariaLocaisIndexRoute
   EngenhariaOrcamentosReparoIndexRoute: typeof EngenhariaOrcamentosReparoIndexRoute
@@ -2986,6 +3007,8 @@ const EngenhariaRouteRouteChildren: EngenhariaRouteRouteChildren = {
   EngenhariaOrdensServicoOrderIdRoute: EngenhariaOrdensServicoOrderIdRoute,
   EngenhariaOrdensServicoFormulariosRoute:
     EngenhariaOrdensServicoFormulariosRoute,
+  EngenhariaOrdensServicoImportarRoute:
+    EngenhariaOrdensServicoImportarRoute,
   EngenhariaQrTokenRoute: EngenhariaQrTokenRoute,
   EngenhariaLocaisIndexRoute: EngenhariaLocaisIndexRoute,
   EngenhariaOrcamentosReparoIndexRoute: EngenhariaOrcamentosReparoIndexRoute,

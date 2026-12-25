@@ -65,7 +65,9 @@ function VisitLocation({ order }: { order: ServiceOrderDetail }) {
         </LazyMapFrame>
       ) : (
         <p className="text-sm text-muted-foreground">
-          O celular não conseguiu ler a posição nesta visita.
+          {order.externalSource
+            ? "A planilha do Auvo não traz a posição do check-in."
+            : "O celular não conseguiu ler a posição nesta visita."}
         </p>
       )}
     </section>
@@ -106,6 +108,9 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
               </Badge>
               {order.pendingOpen ? <Badge variant="danger">Pendência</Badge> : null}
               {order.reportSentAt ? <Badge variant="muted">Relatório enviado</Badge> : null}
+              {order.externalSource === "AUVO" ? (
+                <Badge variant="muted">Auvo, tarefa {order.externalId}</Badge>
+              ) : null}
             </div>
             <p className="truncate text-sm text-muted-foreground">
               {order.siteId ? (
@@ -119,7 +124,7 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
               ) : (
                 order.customerName
               )}{" "}
-              · aberta por {order.createdByName} em{" "}
+              · {order.externalSource ? "importada" : "aberta"} por {order.createdByName} em{" "}
               {shortDateTime(order.createdAt)}
             </p>
           </div>
@@ -173,7 +178,11 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
       ) : null}
       {order.customerId === null ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm print:hidden">
-          <span>O técnico digitou o nome do cliente: esta OS ainda não está no cadastro dele.</span>
+          <span>
+            {order.externalSource
+              ? "O cliente veio só com o nome do Auvo: esta OS ainda não está no cadastro dele."
+              : "O técnico digitou o nome do cliente: esta OS ainda não está no cadastro dele."}
+          </span>
           {canWrite ? (
             <Button size="sm" variant="outline" onClick={() => setDialog("link")}>
               Vincular cliente
@@ -183,7 +192,14 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
       ) : null}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] print:block">
-        <ServiceOrderReport order={order} />
+        <ServiceOrderReport
+          // "Aberta no local" não vale para o que veio do Auvo sem hora marcada.
+          order={
+            order.externalSource && order.scheduledFor === null
+              ? { ...order, scheduledFor: undefined }
+              : order
+          }
+        />
         <div className="space-y-5 print:hidden">
           {order.siteNotes ? (
             <section className="space-y-1 rounded-xl border bg-card p-4">

@@ -110,6 +110,13 @@ export const SCREENS = [
     web: { path: "/engenharia/ordens-servico/formularios" },
   },
   {
+    key: "engenharia.importar_auvo",
+    label: "Importar visitas do Auvo",
+    area: "engenharia",
+    access: ["ordens.write"],
+    web: { path: "/engenharia/ordens-servico/importar" },
+  },
+  {
     key: "engenharia.locais",
     label: "Locais",
     area: "engenharia",

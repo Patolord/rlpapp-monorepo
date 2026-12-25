@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { serviceOrderOutcome, serviceOrderType } from "../../schema/serviceOrders";
-import { userName, type UserNames } from "./orders";
+import { technicianNameOf, type UserNames } from "./orders";
 import { listPlanEquipment } from "./plans";
 import { siteOptionValidator, sitesOfCustomer, toSiteOption } from "./sites";
 
@@ -85,7 +85,7 @@ export async function customerHistory(
       type: order.type,
       date: order.date,
       siteId: order.siteId ?? null,
-      technicianName: order.technicianId ? await userName(ctx, names, order.technicianId) : null,
+      technicianName: await technicianNameOf(ctx, names, order),
       mine: order.technicianId === user._id,
       minutes: minutesAtCustomer(order),
       outcome: order.outcome ?? null,
