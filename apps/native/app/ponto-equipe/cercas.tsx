@@ -41,9 +41,10 @@ export default function CercasScreen() {
 
   function open(worksite: Worksite) {
     setEditing(worksite);
-    setLatitude(worksite.geofence ? String(worksite.geofence.latitude) : "");
-    setLongitude(worksite.geofence ? String(worksite.geofence.longitude) : "");
-    setRadius(String(worksite.geofence?.radiusMeters ?? DEFAULT_RADIUS_METERS));
+    const start = worksite.geofence ?? worksite.suggestion;
+    setLatitude(start ? String(start.latitude) : "");
+    setLongitude(start ? String(start.longitude) : "");
+    setRadius(String(start?.radiusMeters ?? DEFAULT_RADIUS_METERS));
   }
 
   async function fillFromMyLocation() {
@@ -153,6 +154,18 @@ export default function CercasScreen() {
           <Field label="Latitude" value={latitude} onChangeText={setLatitude} keyboardType="numbers-and-punctuation" error={latitude && lat === null ? "Latitude inválida" : undefined} />
           <Field label="Longitude" value={longitude} onChangeText={setLongitude} keyboardType="numbers-and-punctuation" error={longitude && lng === null ? "Longitude inválida" : undefined} />
           <Field label="Raio (metros)" value={radius} onChangeText={(v) => setRadius(v.replace(/\D/g, ""))} keyboardType="number-pad" error={radius && !radiusValid ? "Informe o raio em metros" : undefined} />
+          {editing?.suggestion ? (
+            <Text style={[type.bodySm, { color: colors.warning }]}>
+              {editing.suggestion.approximate
+                ? "Posição sugerida só pela rua. Na obra, use sua localização."
+                : "Posição sugerida pelo endereço. Confira antes de salvar."}
+            </Text>
+          ) : null}
+          {editing && editing.overlaps.length > 0 ? (
+            <Text style={[type.bodySm, { color: colors.warning }]}>
+              No mesmo lugar que {editing.overlaps.join(", ")}: a marcação conta só para uma das obras.
+            </Text>
+          ) : null}
           <Text style={[type.bodySm, { color: colors.textSecondary }]}>
             Quem marcar o ponto dentro desta área conta como presente nesta obra.
           </Text>

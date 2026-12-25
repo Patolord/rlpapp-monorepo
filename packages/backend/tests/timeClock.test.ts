@@ -277,6 +277,49 @@ describe("timeClock: configurações", () => {
     expect(worksites.find((w) => w.projectId === projectA)?.geofence).toBeNull();
   });
 
+  test("a obra sem cerca recebe a sugestão pela posição no mapa, até alguém salvar", async () => {
+    const { t, hr, projectA } = await seed();
+    const [exact, street, completed, twin] = await t.run(async (ctx) => {
+      const base = { floors: [], createdAt: 1 };
+      const at = { latitude: -23.9, longitude: -46.7, source: "geocoded" as const, updatedAt: 1 };
+      return [
+        await ctx.db.insert("projects", { ...base, name: "No número", location: at }),
+        await ctx.db.insert("projects", {
+          ...base,
+          name: "Só a rua",
+          location: { ...at, latitude: -23.7, approximate: true },
+        }),
+        await ctx.db.insert("projects", {
+          ...base,
+          name: "Entregue",
+          status: "completed",
+          location: { ...at, latitude: -23.8 },
+        }),
+        await ctx.db.insert("projects", { ...base, name: "Mesmo prédio", location: at }),
+      ];
+    });
+    const worksite = async (id: Id<"projects">) =>
+      (await hr.query(api.timeClock.listWorksites, {})).find((w) => w.projectId === id)!;
+
+    expect(await worksite(exact)).toMatchObject({
+      geofence: null,
+      suggestion: { latitude: -23.9, longitude: -46.7, radiusMeters: 150, approximate: false },
+      overlaps: [],
+    });
+    expect((await worksite(street)).suggestion?.approximate).toBe(true);
+    expect((await worksite(completed)).suggestion).toBeNull();
+    // Sugestão não controla nada: só a cerca salva conta.
+    expect((await t.run((ctx) => ctx.db.get("projects", exact)))?.geofence).toBeUndefined();
+
+    await hr.mutation(api.timeClock.setProjectGeofence, {
+      projectId: exact,
+      geofence: { latitude: -23.9, longitude: -46.7, radiusMeters: 150 },
+    });
+    expect((await worksite(exact)).suggestion).toBeNull();
+    expect((await worksite(twin)).overlaps).toEqual(["No número"]);
+    expect((await worksite(projectA)).overlaps).toEqual([]);
+  });
+
   test("RH libera e retira o ponto de um usuário sem mexer nos outros acessos", async () => {
     const { t, hr } = await seed();
     const diegoId = await userIdOf(t, "diego");

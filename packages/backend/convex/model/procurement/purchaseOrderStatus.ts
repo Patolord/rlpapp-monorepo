@@ -9,6 +9,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import {
+  assertDisciplineInformed,
   assertPurchaseOrderDate,
   assertStatusFields,
   cleanText,
@@ -250,6 +251,7 @@ export async function setPurchaseOrderStatus(
     );
   }
   await requireOpenProject(ctx, order.projectId);
+  assertDisciplineInformed({ ...order, status: input.status });
   const now = Date.now();
   const at = input.at ?? now;
   assertPurchaseOrderDate("A data informada", at, now);

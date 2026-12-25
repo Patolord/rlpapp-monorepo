@@ -282,6 +282,15 @@ there). It may be executed by another team, whose work the field technician
 only follows. Not the takeoff desktop's Discipline tab itself, though one can
 be linked to it.
 
+### Budget discipline
+UI: "Disciplina" of a purchase order. Code: `DISCIPLINES`, `disciplineOf`
+(`@rlpapp/shared/compras/disciplines`).
+The fixed list RLP splits budgets and purchases by, following the tabs of the
+budget workbook, so what was bought can be compared with what was budgeted. A
+material or a service ("Dutos", "Cobre") is not one: it serves several. An
+order issued from 01/01/2027 needs one to leave draft.
+Avoid: confusing it with a Project discipline, whose name is free on each project.
+
 ### Service stage
 UI: "Etapa" ("Etapas registradas"). Code: `serviceStages` (`outcome`:
 `continues` / `concluded`).

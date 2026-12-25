@@ -36,7 +36,7 @@ describe("lista de compras", () => {
       lines: [
         { sheet: "Exaustão", description: "Duto 200", unit: "m", materialId: undefined, quantity: 4 },
       ],
-      values: { discipline: "Exaustão", description: "Duto 200", amount: "400,00" },
+      values: { discipline: "exhaust", description: "Duto 200", amount: "400,00" },
     });
   });
 

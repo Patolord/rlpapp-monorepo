@@ -242,7 +242,7 @@ call mutation '{
   "path": "purchaseOrders:upsert",
   "args": {
     "number": "26.37838CO", "projectLegacyNumber": 1779,
-    "supplierNameRaw": "Dufrio", "discipline": "VRF",
+    "supplierNameRaw": "Dufrio", "discipline": "ac",
     "description": "Condensadoras e evaporadoras",
     "amountCents": 12500000, "billing": "direct", "deliveryLocation": "obra",
     "issuedAt": 1773154800000, "authorizedAt": 1773241200000, "authorizedBy": "Rodrigo",
@@ -251,6 +251,11 @@ call mutation '{
   }
 }'
 ```
+
+`discipline` é uma da lista: `ac`, `ac_infra`, `exhaust`, `pressurization`, `outside_air`,
+`fire_detection`, `electrical` ou `general` (o nome em português ou o da aba do orçamento também
+serve). A OC emitida a partir de 01/01/2027 só sai do rascunho com ela; a carga da planilha guarda o
+texto que não estiver na lista.
 
 `warnings` avisa sem impedir: o mesmo número em outra obra, entrega antes da emissão. A carga da
 planilha vai em lotes de até 100 com `purchaseOrders:bulkUpsert` (`{ "items": [...] }`, os mesmos

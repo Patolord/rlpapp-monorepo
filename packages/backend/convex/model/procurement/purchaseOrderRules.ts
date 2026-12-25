@@ -1,6 +1,12 @@
 import {
+  DISCIPLINE_LABELS,
+  disciplineOf,
+  DISCIPLINES,
+} from "@rlpapp/shared/compras/disciplines";
+import {
   brasiliaYearOf,
   parsePurchaseOrderNumber,
+  PURCHASE_ORDER_APP_CUTOFF,
   PURCHASE_ORDER_EARLIEST_DATE,
   PURCHASE_ORDER_MAX_FUTURE_MS,
   type PurchaseOrderStatus,
@@ -107,6 +113,40 @@ export function cleanText(
     throw ruleViolation(`${label} deve ter até ${max} caracteres`);
   }
   return trimmed;
+}
+
+const disciplineNames = DISCIPLINES.map((key) => `"${DISCIPLINE_LABELS[key]}"`).join(", ");
+
+/**
+ * A chave da disciplina informada. `keepUnknown`: a carga da planilha guarda o
+ * texto que não está na lista, em vez de perder a OC por causa dele.
+ */
+export function readDiscipline(
+  value: string,
+  options: { keepUnknown: boolean }
+): string | undefined {
+  const text = cleanText(value, "A disciplina", 80);
+  if (!text) return undefined;
+  const discipline = disciplineOf(text);
+  if (discipline) return discipline;
+  if (options.keepUnknown) return text;
+  throw ruleViolation(`Disciplina "${text}" não está na lista: use ${disciplineNames}`);
+}
+
+/**
+ * A OC emitida no app precisa da disciplina para sair do rascunho: é por ela
+ * que o comprado se compara com o orçado. As de antes da data de corte vieram
+ * da planilha, que não tinha a lista.
+ */
+export function assertDisciplineInformed(order: {
+  number: string;
+  status: PurchaseOrderStatus;
+  issuedAt: number;
+  discipline?: string;
+}): void {
+  if (order.status === "draft" || order.status === "cancelled") return;
+  if (order.issuedAt < PURCHASE_ORDER_APP_CUTOFF || disciplineOf(order.discipline)) return;
+  throw ruleViolation(`Informe a disciplina da OC ${order.number}: ${disciplineNames}`);
 }
 
 export function cleanNotes(value: string | null | undefined): string | undefined {

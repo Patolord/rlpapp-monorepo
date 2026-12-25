@@ -139,6 +139,7 @@ import type * as model_hr_employeeLogin from "../model/hr/employeeLogin.js";
 import type * as model_hr_employeePonto from "../model/hr/employeePonto.js";
 import type * as model_hr_employeeRecord from "../model/hr/employeeRecord.js";
 import type * as model_hr_employees from "../model/hr/employees.js";
+import type * as model_hr_geofenceSuggestions from "../model/hr/geofenceSuggestions.js";
 import type * as model_hr_inService from "../model/hr/inService.js";
 import type * as model_hr_payroll from "../model/hr/payroll.js";
 import type * as model_hr_payrollLines from "../model/hr/payrollLines.js";
@@ -513,6 +514,7 @@ declare const fullApi: ApiFromModules<{
   "model/hr/employeePonto": typeof model_hr_employeePonto;
   "model/hr/employeeRecord": typeof model_hr_employeeRecord;
   "model/hr/employees": typeof model_hr_employees;
+  "model/hr/geofenceSuggestions": typeof model_hr_geofenceSuggestions;
   "model/hr/inService": typeof model_hr_inService;
   "model/hr/payroll": typeof model_hr_payroll;
   "model/hr/payrollLines": typeof model_hr_payrollLines;

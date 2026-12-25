@@ -81,7 +81,7 @@ export function draftOrder(
       quantity,
     })),
     values: {
-      discipline: disciplines.size === 1 && discipline ? DISCIPLINE_LABELS[discipline] : "",
+      discipline: disciplines.size === 1 && discipline ? discipline : "",
       description: description.slice(0, 300),
       amount: total ? centsToAmountInput(total) : "",
     },

@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { DISCIPLINE_LABELS, DISCIPLINES } from "@rlpapp/shared/compras/disciplines";
 import {
   PURCHASE_ORDER_BILLING_LABELS,
   PURCHASE_ORDER_BILLINGS,
@@ -66,7 +67,6 @@ export function PurchaseOrderFormDialog({
   onOpenChange,
   projectId,
   order,
-  disciplineSuggestions = [],
   draft,
   onCreated,
 }: {
@@ -75,7 +75,6 @@ export function PurchaseOrderFormDialog({
   /** Obra da OC nova (ignorado na edição); sem ela, o formulário pede a obra. */
   projectId?: Id<"projects">;
   order?: EditablePurchaseOrder;
-  disciplineSuggestions?: string[];
   /** OC nova a partir da lista de compras: já preenchida, e baixa os itens de lá. */
   draft?: OrderDraft;
   onCreated?: (purchaseOrderId: Id<"purchaseOrders">) => void;
@@ -97,7 +96,6 @@ export function PurchaseOrderFormDialog({
           <PurchaseOrderForm
             projectId={projectId}
             order={order}
-            disciplineSuggestions={disciplineSuggestions}
             draft={draft}
             onDone={(purchaseOrderId) => {
               onOpenChange(false);
@@ -114,14 +112,12 @@ export function PurchaseOrderFormDialog({
 function PurchaseOrderForm({
   projectId,
   order,
-  disciplineSuggestions,
   draft,
   onDone,
   onCancel,
 }: {
   projectId?: Id<"projects">;
   order?: EditablePurchaseOrder;
-  disciplineSuggestions: string[];
   draft?: OrderDraft;
   onDone: (purchaseOrderId?: Id<"purchaseOrders">) => void;
   onCancel: () => void;
@@ -284,17 +280,28 @@ function PurchaseOrderForm({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="po-discipline">Disciplina</Label>
-          <Input
-            id="po-discipline"
-            list="po-discipline-suggestions"
+          <Select
             value={form.discipline}
-            onChange={(e) => set({ discipline: e.target.value })}
-          />
-          <datalist id="po-discipline-suggestions">
-            {disciplineSuggestions.map((d) => (
-              <option key={d} value={d} />
-            ))}
-          </datalist>
+            onValueChange={(v) =>
+              set({ discipline: (v ?? "") as PurchaseOrderFormValues["discipline"] })
+            }
+          >
+            <SelectTrigger id="po-discipline" className="w-full">
+              <SelectValue placeholder="Selecionar…" />
+            </SelectTrigger>
+            <SelectContent>
+              {DISCIPLINES.map((discipline) => (
+                <SelectItem key={discipline} value={discipline}>
+                  {DISCIPLINE_LABELS[discipline]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {order?.discipline && !form.discipline ? (
+            <p className="text-xs text-muted-foreground">
+              Na planilha: “{order.discipline}”. Escolha a disciplina da lista.
+            </p>
+          ) : null}
         </div>
       </div>
 

@@ -27,6 +27,7 @@ import {
   isHistoricalPurchaseOrder,
 } from "./purchaseOrderAuthorization";
 import {
+  assertDisciplineInformed,
   assertIssuedYearMatchesNumber,
   assertPurchaseOrderAmount,
   assertPurchaseOrderDate,
@@ -37,6 +38,7 @@ import {
   cleanText,
   MAX_REPLACEMENTS_PER_ORDER,
   purchaseOrderWarnings,
+  readDiscipline,
   readPurchaseOrderNumber,
   requireOpenProject,
   resolvePurchaseOrderProject,
@@ -324,6 +326,11 @@ async function preparePurchaseOrder(
     }
   }
 
+  const discipline = pick(input.discipline, existing?.discipline, (value) =>
+    readDiscipline(value, { keepUnknown: historicalLoad })
+  );
+  assertDisciplineInformed({ number: parsed.number, status, issuedAt, discipline });
+
   const externalRef = readExternalRef(input) ?? {
     externalSource: existing?.externalSource,
     externalId: existing?.externalId,
@@ -334,9 +341,7 @@ async function preparePurchaseOrder(
     sequence: parsed.sequence,
     projectId: project._id,
     ...(await resolveSupplier(ctx, input, existing)),
-    discipline: pick(input.discipline, existing?.discipline, (value) =>
-      cleanText(value, "A disciplina", 80)
-    ),
+    discipline,
     description: pick(input.description, existing?.description, (value) =>
       cleanText(value, "A descrição da OC", 1000)
     ),
