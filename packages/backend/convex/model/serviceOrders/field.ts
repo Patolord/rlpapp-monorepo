@@ -27,6 +27,7 @@ import {
 import { notifyOrder, officeContacts } from "./notices";
 import { nextOrderNumber, orderLabel, orderRowValidator, toOrderRows } from "./orders";
 import { equipmentRowValidator, listPlanEquipment } from "./plans";
+import { routineVisitAt } from "./recurringVisits";
 
 // OS pelo app do técnico. O aparelho pode estar sem sinal: a visita chega
 // inteira depois, com o `clientId` que ele gerou, e reenviar não duplica.
@@ -160,17 +161,23 @@ async function resolveVisitOrder(
   }
   const now = Date.now();
   const scheduled = visit.orderId ? await ctx.db.get("serviceOrders", visit.orderId) : null;
-  if (scheduled && acceptsVisit(scheduled, user)) {
-    await ctx.db.patch("serviceOrders", scheduled._id, {
+  // Preventiva aberta no local: se a rotina já tinha agendado, é aquela.
+  const routineVisit =
+    !visit.orderId && visit.customerId && visit.type === "preventive"
+      ? await routineVisitAt(ctx, visit.customerId, user._id, checkIn.at)
+      : null;
+  const accepted = scheduled && acceptsVisit(scheduled, user) ? scheduled : routineVisit;
+  if (accepted) {
+    await ctx.db.patch("serviceOrders", accepted._id, {
       clientId: visit.clientId,
       technicianId: user._id,
       checkIn,
       date: checkIn.at,
       updatedAt: now,
       // A cancelada continua cancelada até a visita ser concluída de fato.
-      ...(scheduled.status === "scheduled" ? { status: "in_progress" as const } : {}),
+      ...(accepted.status === "scheduled" ? { status: "in_progress" as const } : {}),
     });
-    return (await ctx.db.get("serviceOrders", scheduled._id))!;
+    return (await ctx.db.get("serviceOrders", accepted._id))!;
   }
 
   const customerId = scheduled?.customerId ?? visit.customerId;
@@ -193,6 +200,7 @@ async function resolveVisitOrder(
     date: checkIn.at,
     checkIn,
     planId: scheduled?.planId,
+    routineId: scheduled?.routineId,
     competence: scheduled?.competence,
     formId: scheduled?.formId,
     pendingOpen: false,
@@ -344,6 +352,9 @@ export async function completeVisit(
     customerSignature: cleanSignature(input.customerSignature),
     updatedAt: now,
   });
+  if (order.routineId) {
+    await ctx.db.patch("maintenanceRoutines", order.routineId, { lastVisitAt: checkIn.at });
+  }
   await logAudit(ctx, user, {
     action: "service_order.complete",
     tableName: "serviceOrders",

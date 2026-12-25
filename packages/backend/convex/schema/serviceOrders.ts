@@ -67,17 +67,19 @@ export const signature = v.object({
   name: v.optional(v.string()),
 });
 
+export const maintenanceFrequency = v.union(
+  v.literal("monthly"),
+  v.literal("bimonthly"),
+  v.literal("quarterly"),
+  v.literal("four_monthly"),
+  v.literal("semiannual"),
+  v.literal("annual")
+);
+
 export const pmocActivity = v.object({
   id: v.string(),
   label: v.string(),
-  frequency: v.union(
-    v.literal("monthly"),
-    v.literal("bimonthly"),
-    v.literal("quarterly"),
-    v.literal("four_monthly"),
-    v.literal("semiannual"),
-    v.literal("annual")
-  ),
+  frequency: maintenanceFrequency,
 });
 
 export const pmocActivityResult = v.object({
@@ -130,8 +132,10 @@ export const serviceOrdersTables = {
     pendingResolvedByUserId: v.optional(v.id("users")),
     technicianSignature: v.optional(signature),
     customerSignature: v.optional(signature),
-    // Visita de PMOC: o plano e o mês a que ela responde ("2026-12").
+    // Visita agendada sozinha: o plano de PMOC ou a rotina de preventiva que a
+    // criou e o mês a que ela responde ("2026-12").
     planId: v.optional(v.id("maintenancePlans")),
+    routineId: v.optional(v.id("maintenanceRoutines")),
     competence: v.optional(v.string()),
     canceledAt: v.optional(v.number()),
     cancelReason: v.optional(v.string()),
@@ -145,7 +149,8 @@ export const serviceOrdersTables = {
     .index("by_technicianId_and_status_and_date", ["technicianId", "status", "date"])
     .index("by_customerId_and_date", ["customerId", "date"])
     .index("by_pendingOpen_and_date", ["pendingOpen", "date"])
-    .index("by_planId_and_competence", ["planId", "competence"]),
+    .index("by_planId_and_competence", ["planId", "competence"])
+    .index("by_routineId_and_competence", ["routineId", "competence"]),
 
   // Conversa da OS entre o escritório e o técnico.
   serviceOrderMessages: defineTable({
@@ -205,4 +210,27 @@ export const serviceOrdersTables = {
     note: v.optional(v.string()),
     photoIds: v.array(v.id("_storage")),
   }).index("by_orderId", ["orderId"]),
+
+  // Rotina de preventiva: a visita que se repete num cliente fora do PMOC.
+  maintenanceRoutines: defineTable({
+    customerId: v.id("customers"),
+    // Unidade ou serviço, quando o cliente tem mais de uma rotina.
+    name: v.optional(v.string()),
+    address: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    frequency: maintenanceFrequency,
+    visitDay: v.number(),
+    technicianId: v.optional(v.id("users")),
+    startCompetence: v.string(),
+    // Último mês do contrato; ausente: sem prazo.
+    endCompetence: v.optional(v.string()),
+    active: v.boolean(),
+    // Check-in da última visita concluída.
+    lastVisitAt: v.optional(v.number()),
+    createdByUserId: v.id("users"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_active", ["active"])
+    .index("by_customerId", ["customerId"]),
 };

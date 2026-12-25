@@ -58,6 +58,7 @@ import type * as lib_rbac from "../lib/rbac.js";
 import type * as lib_takeoffAuth from "../lib/takeoffAuth.js";
 import type * as maintenanceLogs from "../maintenanceLogs.js";
 import type * as maintenancePlans from "../maintenancePlans.js";
+import type * as maintenanceRoutines from "../maintenanceRoutines.js";
 import type * as materialCaptures from "../materialCaptures.js";
 import type * as materialLookup from "../materialLookup.js";
 import type * as materials from "../materials.js";
@@ -249,6 +250,7 @@ import type * as model_procurement_takeoffValidators from "../model/procurement/
 import type * as model_procurement_takeoffWorkspacePdf from "../model/procurement/takeoffWorkspacePdf.js";
 import type * as model_procurement_takeoffWorkspaces from "../model/procurement/takeoffWorkspaces.js";
 import type * as model_procurement_takeoffs from "../model/procurement/takeoffs.js";
+import type * as model_serviceOrders_attention from "../model/serviceOrders/attention.js";
 import type * as model_serviceOrders_customerHistory from "../model/serviceOrders/customerHistory.js";
 import type * as model_serviceOrders_field from "../model/serviceOrders/field.js";
 import type * as model_serviceOrders_forms from "../model/serviceOrders/forms.js";
@@ -257,8 +259,9 @@ import type * as model_serviceOrders_messages from "../model/serviceOrders/messa
 import type * as model_serviceOrders_notices from "../model/serviceOrders/notices.js";
 import type * as model_serviceOrders_office from "../model/serviceOrders/office.js";
 import type * as model_serviceOrders_orders from "../model/serviceOrders/orders.js";
-import type * as model_serviceOrders_planVisits from "../model/serviceOrders/planVisits.js";
 import type * as model_serviceOrders_plans from "../model/serviceOrders/plans.js";
+import type * as model_serviceOrders_recurringVisits from "../model/serviceOrders/recurringVisits.js";
+import type * as model_serviceOrders_routines from "../model/serviceOrders/routines.js";
 import type * as model_sharepoint_files from "../model/sharepoint/files.js";
 import type * as model_sharepoint_graph from "../model/sharepoint/graph.js";
 import type * as model_sharepoint_libraries from "../model/sharepoint/libraries.js";
@@ -405,6 +408,7 @@ declare const fullApi: ApiFromModules<{
   "lib/takeoffAuth": typeof lib_takeoffAuth;
   maintenanceLogs: typeof maintenanceLogs;
   maintenancePlans: typeof maintenancePlans;
+  maintenanceRoutines: typeof maintenanceRoutines;
   materialCaptures: typeof materialCaptures;
   materialLookup: typeof materialLookup;
   materials: typeof materials;
@@ -596,6 +600,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffWorkspacePdf": typeof model_procurement_takeoffWorkspacePdf;
   "model/procurement/takeoffWorkspaces": typeof model_procurement_takeoffWorkspaces;
   "model/procurement/takeoffs": typeof model_procurement_takeoffs;
+  "model/serviceOrders/attention": typeof model_serviceOrders_attention;
   "model/serviceOrders/customerHistory": typeof model_serviceOrders_customerHistory;
   "model/serviceOrders/field": typeof model_serviceOrders_field;
   "model/serviceOrders/forms": typeof model_serviceOrders_forms;
@@ -604,8 +609,9 @@ declare const fullApi: ApiFromModules<{
   "model/serviceOrders/notices": typeof model_serviceOrders_notices;
   "model/serviceOrders/office": typeof model_serviceOrders_office;
   "model/serviceOrders/orders": typeof model_serviceOrders_orders;
-  "model/serviceOrders/planVisits": typeof model_serviceOrders_planVisits;
   "model/serviceOrders/plans": typeof model_serviceOrders_plans;
+  "model/serviceOrders/recurringVisits": typeof model_serviceOrders_recurringVisits;
+  "model/serviceOrders/routines": typeof model_serviceOrders_routines;
   "model/sharepoint/files": typeof model_sharepoint_files;
   "model/sharepoint/graph": typeof model_sharepoint_graph;
   "model/sharepoint/libraries": typeof model_sharepoint_libraries;

@@ -51,7 +51,7 @@ domain's model functions.
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
-| `serviceOrders` | Ordens de serviço (OS) de manutenção, formulários, check-ins e PMOC | notifications |
+| `serviceOrders` | Ordens de serviço (OS) de manutenção, formulários, check-ins, rotinas de preventiva e PMOC | notifications |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
 | `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot, o vínculo com cliente e obra e os atendimentos com protocolo | engineering, contracts, procurement, inventory, serviceOrders, notifications |
 
@@ -314,6 +314,14 @@ Avoid: the equipment startup checklist (`checklistTemplates`).
 UI: "Conversa" of the OS. Code: `serviceOrderMessages`.
 Messages between the office and the technician about one service order. Never
 reaches the customer; that is Atendimentos.
+
+### Maintenance routine
+UI: "Rotina de preventiva", menu "Preventivas". Code: `maintenanceRoutines`.
+How often one customer gets a preventive visit outside PMOC: interval, day of
+the month, technician and, if there is one, the last month of the contract. It
+generates service orders ahead of time (`routineId`, `competence`), on working
+days. A preventive visit the technician opens on arrival takes over the one
+the routine had scheduled.
 
 ### Maintenance plan (PMOC)
 UI: "Plano de PMOC". Code: `maintenancePlans`.
