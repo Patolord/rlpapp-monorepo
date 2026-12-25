@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { defaultReportPeriod, reportByEquipment, type PlanReportVisit } from "./pmoc";
+import { defaultReportPeriod, reportByEquipment, type ReportedVisit } from "./pmoc";
 
 test("período do relatório: últimos 12 meses do plano, sem sair da vigência", () => {
   const plan = { startCompetence: "2025-01", endCompetence: "2026-12" };
@@ -22,7 +22,7 @@ test("junta os meses por equipamento e mantém atividade que saiu do plano", () 
           note: competence === "2026-02" ? "Trocar filtro" : null,
         },
       ],
-    }) as unknown as PlanReportVisit;
+    }) as unknown as ReportedVisit;
   const [report] = reportByEquipment(
     [{ id: "a1", label: "Filtros", frequency: "monthly" }],
     [visit("2026-01", "a1", "Filtros"), visit("2026-02", "velha", "Antiga")]
@@ -49,7 +49,7 @@ test("atividade com o texto alterado no plano: o mês antigo mantém o que foi c
           note: null,
         },
       ],
-    }) as unknown as PlanReportVisit;
+    }) as unknown as ReportedVisit;
   const [report] = reportByEquipment(
     [
       { id: "a0", label: "Medir corrente", frequency: "monthly" },

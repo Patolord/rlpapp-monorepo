@@ -83,6 +83,7 @@ const MAINTENANCE_SCREENS = [
   "engenharia.locais",
   "engenharia.preventivas",
   "engenharia.pmoc",
+  "engenharia.paginas_clientes",
 ] as const satisfies readonly ScreenKey[];
 
 const ENGENHARIA_MENU: MenuPlan = [

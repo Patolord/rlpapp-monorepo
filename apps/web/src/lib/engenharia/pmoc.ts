@@ -3,7 +3,9 @@ import { competencesBetween, type PmocResult } from "@rlpapp/shared/manutencao/p
 import type { FunctionReturnType } from "convex/server";
 
 export type PlanDetail = NonNullable<FunctionReturnType<typeof api.maintenancePlans.get>>;
-export type PlanReportVisit = FunctionReturnType<typeof api.maintenancePlans.report>[number];
+/** O que o relatório imprime do plano e das visitas, no escritório e na página do cliente. */
+export type ReportedPlan = NonNullable<FunctionReturnType<typeof api.customerPages.plan>>;
+export type ReportedVisit = FunctionReturnType<typeof api.customerPages.planVisits>[number];
 
 export function currentCompetence(now: Date = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -26,7 +28,7 @@ export type EquipmentReport = {
  */
 export function reportByEquipment(
   activities: PlanDetail["activities"],
-  visits: PlanReportVisit[]
+  visits: ReportedVisit[]
 ): EquipmentReport[] {
   const reports = new Map<string, EquipmentReport>();
   for (const { order, checks } of visits) {

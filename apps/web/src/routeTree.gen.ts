@@ -72,6 +72,7 @@ import { Route as TakeoffConectarRouteImport } from './routes/takeoff/conectar'
 import { Route as DotwellKnownOauthProtectedResourceMcpRouteImport } from './routes/[.]well-known/oauth-protected-resource/mcp'
 import { Route as BackofficeClientesIndexRouteImport } from './routes/backoffice/clientes/index'
 import { Route as BackofficeEmpreiteirosIndexRouteImport } from './routes/backoffice/empreiteiros/index'
+import { Route as ClienteTokenIndexRouteImport } from './routes/cliente/$token.index'
 import { Route as ComprasCotacoesIndexRouteImport } from './routes/compras/cotacoes/index'
 import { Route as ComprasCotacoesSemanaRouteImport } from './routes/compras/cotacoes/$semana'
 import { Route as ComprasEventosPrecoIndexRouteImport } from './routes/compras/eventos-preco/index'
@@ -89,6 +90,7 @@ import { Route as EngenhariaObrasObraSlugRouteImport } from './routes/engenharia
 import { Route as EngenhariaOrdensServicoIndexRouteImport } from './routes/engenharia/ordens-servico/index'
 import { Route as EngenhariaOrdensServicoOrderIdRouteImport } from './routes/engenharia/ordens-servico/$orderId'
 import { Route as EngenhariaOrdensServicoFormulariosRouteImport } from './routes/engenharia/ordens-servico/formularios'
+import { Route as EngenhariaPaginasClientesIndexRouteImport } from './routes/engenharia/paginas-clientes/index'
 import { Route as EngenhariaPmocIndexRouteImport } from './routes/engenharia/pmoc/index'
 import { Route as EngenhariaPreventivasIndexRouteImport } from './routes/engenharia/preventivas/index'
 import { Route as EngenhariaQrTokenRouteImport } from './routes/engenharia/qr/$token'
@@ -111,6 +113,8 @@ import { Route as TakeoffPainelGeraisRouteImport } from './routes/takeoff/_paine
 import { Route as TakeoffPainelIaRouteImport } from './routes/takeoff/_painel/ia'
 import { Route as TakeoffPainelVrfRouteImport } from './routes/takeoff/_painel/vrf'
 import { Route as TakeoffAppWorkspaceIdRouteImport } from './routes/takeoff/app.$workspaceId'
+import { Route as ClienteTokenPmocPlanIdRouteImport } from './routes/cliente/$token.pmoc.$planId'
+import { Route as ClienteTokenVisitaOrderIdRouteImport } from './routes/cliente/$token.visita.$orderId'
 import { Route as EngenhariaObrasObraSlugIndexRouteImport } from './routes/engenharia/obras/$obraSlug.index'
 import { Route as EngenhariaObrasObraSlugAssistenteRouteImport } from './routes/engenharia/obras/$obraSlug.assistente'
 import { Route as EngenhariaObrasObraSlugComprasRouteImport } from './routes/engenharia/obras/$obraSlug.compras'
@@ -463,6 +467,11 @@ const BackofficeEmpreiteirosIndexRoute =
     path: '/empreiteiros/',
     getParentRoute: () => BackofficeRouteRoute,
   } as any)
+const ClienteTokenIndexRoute = ClienteTokenIndexRouteImport.update({
+  id: '/cliente/$token/',
+  path: '/cliente/$token/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ComprasCotacoesIndexRoute = ComprasCotacoesIndexRouteImport.update({
   id: '/cotacoes/',
   path: '/cotacoes/',
@@ -552,6 +561,12 @@ const EngenhariaOrdensServicoFormulariosRoute =
   EngenhariaOrdensServicoFormulariosRouteImport.update({
     id: '/ordens-servico/formularios',
     path: '/ordens-servico/formularios',
+    getParentRoute: () => EngenhariaRouteRoute,
+  } as any)
+const EngenhariaPaginasClientesIndexRoute =
+  EngenhariaPaginasClientesIndexRouteImport.update({
+    id: '/paginas-clientes/',
+    path: '/paginas-clientes/',
     getParentRoute: () => EngenhariaRouteRoute,
   } as any)
 const EngenhariaPmocIndexRoute = EngenhariaPmocIndexRouteImport.update({
@@ -668,6 +683,17 @@ const TakeoffAppWorkspaceIdRoute = TakeoffAppWorkspaceIdRouteImport.update({
   path: '/takeoff/app/$workspaceId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClienteTokenPmocPlanIdRoute = ClienteTokenPmocPlanIdRouteImport.update({
+  id: '/cliente/$token/pmoc/$planId',
+  path: '/cliente/$token/pmoc/$planId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClienteTokenVisitaOrderIdRoute =
+  ClienteTokenVisitaOrderIdRouteImport.update({
+    id: '/cliente/$token/visita/$orderId',
+    path: '/cliente/$token/visita/$orderId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const EngenhariaObrasObraSlugIndexRoute =
   EngenhariaObrasObraSlugIndexRouteImport.update({
     id: '/',
@@ -935,6 +961,7 @@ export interface FileRoutesByFullPath {
   '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes/': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros/': typeof BackofficeEmpreiteirosIndexRoute
+  '/cliente/$token/': typeof ClienteTokenIndexRoute
   '/compras/cotacoes/': typeof ComprasCotacoesIndexRoute
   '/compras/eventos-preco/': typeof ComprasEventosPrecoIndexRoute
   '/compras/fila-revisao/': typeof ComprasFilaRevisaoIndexRoute
@@ -945,6 +972,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/locais/': typeof EngenhariaLocaisIndexRoute
   '/engenharia/obras/': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico/': typeof EngenhariaOrdensServicoIndexRoute
+  '/engenharia/paginas-clientes/': typeof EngenhariaPaginasClientesIndexRoute
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
@@ -952,6 +980,8 @@ export interface FileRoutesByFullPath {
   '/rh/folha/': typeof RhFolhaIndexRoute
   '/rh/funcionarios/': typeof RhFuncionariosIndexRoute
   '/rh/ponto/': typeof RhPontoIndexRoute
+  '/cliente/$token/pmoc/$planId': typeof ClienteTokenPmocPlanIdRoute
+  '/cliente/$token/visita/$orderId': typeof ClienteTokenVisitaOrderIdRoute
   '/engenharia/obras/$obraSlug/assistente': typeof EngenhariaObrasObraSlugAssistenteRoute
   '/engenharia/obras/$obraSlug/compras': typeof EngenhariaObrasObraSlugComprasRoute
   '/engenharia/obras/$obraSlug/contratos': typeof EngenhariaObrasObraSlugContratosRoute
@@ -1052,6 +1082,7 @@ export interface FileRoutesByTo {
   '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros': typeof BackofficeEmpreiteirosIndexRoute
+  '/cliente/$token': typeof ClienteTokenIndexRoute
   '/compras/cotacoes': typeof ComprasCotacoesIndexRoute
   '/compras/eventos-preco': typeof ComprasEventosPrecoIndexRoute
   '/compras/fila-revisao': typeof ComprasFilaRevisaoIndexRoute
@@ -1062,6 +1093,7 @@ export interface FileRoutesByTo {
   '/engenharia/locais': typeof EngenhariaLocaisIndexRoute
   '/engenharia/obras': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico': typeof EngenhariaOrdensServicoIndexRoute
+  '/engenharia/paginas-clientes': typeof EngenhariaPaginasClientesIndexRoute
   '/engenharia/pmoc': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios': typeof EngenhariaRelatoriosIndexRoute
@@ -1069,6 +1101,8 @@ export interface FileRoutesByTo {
   '/rh/folha': typeof RhFolhaIndexRoute
   '/rh/funcionarios': typeof RhFuncionariosIndexRoute
   '/rh/ponto': typeof RhPontoIndexRoute
+  '/cliente/$token/pmoc/$planId': typeof ClienteTokenPmocPlanIdRoute
+  '/cliente/$token/visita/$orderId': typeof ClienteTokenVisitaOrderIdRoute
   '/engenharia/obras/$obraSlug/assistente': typeof EngenhariaObrasObraSlugAssistenteRoute
   '/engenharia/obras/$obraSlug/compras': typeof EngenhariaObrasObraSlugComprasRoute
   '/engenharia/obras/$obraSlug/contratos': typeof EngenhariaObrasObraSlugContratosRoute
@@ -1187,6 +1221,7 @@ export interface FileRoutesById {
   '/takeoff/app/$workspaceId': typeof TakeoffAppWorkspaceIdRoute
   '/backoffice/clientes/': typeof BackofficeClientesIndexRoute
   '/backoffice/empreiteiros/': typeof BackofficeEmpreiteirosIndexRoute
+  '/cliente/$token/': typeof ClienteTokenIndexRoute
   '/compras/cotacoes/': typeof ComprasCotacoesIndexRoute
   '/compras/eventos-preco/': typeof ComprasEventosPrecoIndexRoute
   '/compras/fila-revisao/': typeof ComprasFilaRevisaoIndexRoute
@@ -1197,6 +1232,7 @@ export interface FileRoutesById {
   '/engenharia/locais/': typeof EngenhariaLocaisIndexRoute
   '/engenharia/obras/': typeof EngenhariaObrasIndexRoute
   '/engenharia/ordens-servico/': typeof EngenhariaOrdensServicoIndexRoute
+  '/engenharia/paginas-clientes/': typeof EngenhariaPaginasClientesIndexRoute
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
@@ -1204,6 +1240,8 @@ export interface FileRoutesById {
   '/rh/folha/': typeof RhFolhaIndexRoute
   '/rh/funcionarios/': typeof RhFuncionariosIndexRoute
   '/rh/ponto/': typeof RhPontoIndexRoute
+  '/cliente/$token/pmoc/$planId': typeof ClienteTokenPmocPlanIdRoute
+  '/cliente/$token/visita/$orderId': typeof ClienteTokenVisitaOrderIdRoute
   '/engenharia/obras/$obraSlug/assistente': typeof EngenhariaObrasObraSlugAssistenteRoute
   '/engenharia/obras/$obraSlug/compras': typeof EngenhariaObrasObraSlugComprasRoute
   '/engenharia/obras/$obraSlug/contratos': typeof EngenhariaObrasObraSlugContratosRoute
@@ -1323,6 +1361,7 @@ export interface FileRouteTypes {
     | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes/'
     | '/backoffice/empreiteiros/'
+    | '/cliente/$token/'
     | '/compras/cotacoes/'
     | '/compras/eventos-preco/'
     | '/compras/fila-revisao/'
@@ -1333,6 +1372,7 @@ export interface FileRouteTypes {
     | '/engenharia/locais/'
     | '/engenharia/obras/'
     | '/engenharia/ordens-servico/'
+    | '/engenharia/paginas-clientes/'
     | '/engenharia/pmoc/'
     | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
@@ -1340,6 +1380,8 @@ export interface FileRouteTypes {
     | '/rh/folha/'
     | '/rh/funcionarios/'
     | '/rh/ponto/'
+    | '/cliente/$token/pmoc/$planId'
+    | '/cliente/$token/visita/$orderId'
     | '/engenharia/obras/$obraSlug/assistente'
     | '/engenharia/obras/$obraSlug/compras'
     | '/engenharia/obras/$obraSlug/contratos'
@@ -1440,6 +1482,7 @@ export interface FileRouteTypes {
     | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes'
     | '/backoffice/empreiteiros'
+    | '/cliente/$token'
     | '/compras/cotacoes'
     | '/compras/eventos-preco'
     | '/compras/fila-revisao'
@@ -1450,6 +1493,7 @@ export interface FileRouteTypes {
     | '/engenharia/locais'
     | '/engenharia/obras'
     | '/engenharia/ordens-servico'
+    | '/engenharia/paginas-clientes'
     | '/engenharia/pmoc'
     | '/engenharia/preventivas'
     | '/engenharia/relatorios'
@@ -1457,6 +1501,8 @@ export interface FileRouteTypes {
     | '/rh/folha'
     | '/rh/funcionarios'
     | '/rh/ponto'
+    | '/cliente/$token/pmoc/$planId'
+    | '/cliente/$token/visita/$orderId'
     | '/engenharia/obras/$obraSlug/assistente'
     | '/engenharia/obras/$obraSlug/compras'
     | '/engenharia/obras/$obraSlug/contratos'
@@ -1574,6 +1620,7 @@ export interface FileRouteTypes {
     | '/takeoff/app/$workspaceId'
     | '/backoffice/clientes/'
     | '/backoffice/empreiteiros/'
+    | '/cliente/$token/'
     | '/compras/cotacoes/'
     | '/compras/eventos-preco/'
     | '/compras/fila-revisao/'
@@ -1584,6 +1631,7 @@ export interface FileRouteTypes {
     | '/engenharia/locais/'
     | '/engenharia/obras/'
     | '/engenharia/ordens-servico/'
+    | '/engenharia/paginas-clientes/'
     | '/engenharia/pmoc/'
     | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
@@ -1591,6 +1639,8 @@ export interface FileRouteTypes {
     | '/rh/folha/'
     | '/rh/funcionarios/'
     | '/rh/ponto/'
+    | '/cliente/$token/pmoc/$planId'
+    | '/cliente/$token/visita/$orderId'
     | '/engenharia/obras/$obraSlug/assistente'
     | '/engenharia/obras/$obraSlug/compras'
     | '/engenharia/obras/$obraSlug/contratos'
@@ -1659,7 +1709,10 @@ export interface RootRouteChildren {
   QrOperadorEstoqueObraSlugRoute: typeof QrOperadorEstoqueObraSlugRoute
   QrOperadorObrasObraSlugRoute: typeof QrOperadorObrasObraSlugRouteWithChildren
   TakeoffAppWorkspaceIdRoute: typeof TakeoffAppWorkspaceIdRoute
+  ClienteTokenIndexRoute: typeof ClienteTokenIndexRoute
   QrOperadorEstoqueIndexRoute: typeof QrOperadorEstoqueIndexRoute
+  ClienteTokenPmocPlanIdRoute: typeof ClienteTokenPmocPlanIdRoute
+  ClienteTokenVisitaOrderIdRoute: typeof ClienteTokenVisitaOrderIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2105,6 +2158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BackofficeEmpreiteirosIndexRouteImport
       parentRoute: typeof BackofficeRouteRoute
     }
+    '/cliente/$token/': {
+      id: '/cliente/$token/'
+      path: '/cliente/$token'
+      fullPath: '/cliente/$token/'
+      preLoaderRoute: typeof ClienteTokenIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/compras/cotacoes/': {
       id: '/compras/cotacoes/'
       path: '/cotacoes'
@@ -2222,6 +2282,13 @@ declare module '@tanstack/react-router' {
       path: '/ordens-servico/formularios'
       fullPath: '/engenharia/ordens-servico/formularios'
       preLoaderRoute: typeof EngenhariaOrdensServicoFormulariosRouteImport
+      parentRoute: typeof EngenhariaRouteRoute
+    }
+    '/engenharia/paginas-clientes/': {
+      id: '/engenharia/paginas-clientes/'
+      path: '/paginas-clientes'
+      fullPath: '/engenharia/paginas-clientes/'
+      preLoaderRoute: typeof EngenhariaPaginasClientesIndexRouteImport
       parentRoute: typeof EngenhariaRouteRoute
     }
     '/engenharia/pmoc/': {
@@ -2376,6 +2443,20 @@ declare module '@tanstack/react-router' {
       path: '/takeoff/app/$workspaceId'
       fullPath: '/takeoff/app/$workspaceId'
       preLoaderRoute: typeof TakeoffAppWorkspaceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cliente/$token/pmoc/$planId': {
+      id: '/cliente/$token/pmoc/$planId'
+      path: '/cliente/$token/pmoc/$planId'
+      fullPath: '/cliente/$token/pmoc/$planId'
+      preLoaderRoute: typeof ClienteTokenPmocPlanIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cliente/$token/visita/$orderId': {
+      id: '/cliente/$token/visita/$orderId'
+      path: '/cliente/$token/visita/$orderId'
+      fullPath: '/cliente/$token/visita/$orderId'
+      preLoaderRoute: typeof ClienteTokenVisitaOrderIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/engenharia/obras/$obraSlug/': {
@@ -2819,6 +2900,7 @@ interface EngenhariaRouteRouteChildren {
   EngenhariaQrTokenRoute: typeof EngenhariaQrTokenRoute
   EngenhariaLocaisIndexRoute: typeof EngenhariaLocaisIndexRoute
   EngenhariaOrdensServicoIndexRoute: typeof EngenhariaOrdensServicoIndexRoute
+  EngenhariaPaginasClientesIndexRoute: typeof EngenhariaPaginasClientesIndexRoute
   EngenhariaPmocIndexRoute: typeof EngenhariaPmocIndexRoute
   EngenhariaPreventivasIndexRoute: typeof EngenhariaPreventivasIndexRoute
   EngenhariaPmocPlanIdRelatorioRoute: typeof EngenhariaPmocPlanIdRelatorioRoute
@@ -2846,6 +2928,7 @@ const EngenhariaRouteRouteChildren: EngenhariaRouteRouteChildren = {
   EngenhariaQrTokenRoute: EngenhariaQrTokenRoute,
   EngenhariaLocaisIndexRoute: EngenhariaLocaisIndexRoute,
   EngenhariaOrdensServicoIndexRoute: EngenhariaOrdensServicoIndexRoute,
+  EngenhariaPaginasClientesIndexRoute: EngenhariaPaginasClientesIndexRoute,
   EngenhariaPmocIndexRoute: EngenhariaPmocIndexRoute,
   EngenhariaPreventivasIndexRoute: EngenhariaPreventivasIndexRoute,
   EngenhariaPmocPlanIdRelatorioRoute: EngenhariaPmocPlanIdRelatorioRoute,
@@ -3023,7 +3106,10 @@ const rootRouteChildren: RootRouteChildren = {
   QrOperadorEstoqueObraSlugRoute: QrOperadorEstoqueObraSlugRoute,
   QrOperadorObrasObraSlugRoute: QrOperadorObrasObraSlugRouteWithChildren,
   TakeoffAppWorkspaceIdRoute: TakeoffAppWorkspaceIdRoute,
+  ClienteTokenIndexRoute: ClienteTokenIndexRoute,
   QrOperadorEstoqueIndexRoute: QrOperadorEstoqueIndexRoute,
+  ClienteTokenPmocPlanIdRoute: ClienteTokenPmocPlanIdRoute,
+  ClienteTokenVisitaOrderIdRoute: ClienteTokenVisitaOrderIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
