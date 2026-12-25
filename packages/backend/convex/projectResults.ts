@@ -6,6 +6,7 @@ import {
   publishedBudgetValidator,
   saveProjectBudget,
 } from "./model/results/budget";
+import { disciplineResultValidator, listDisciplineResults } from "./model/results/disciplineBudget";
 import {
   addProjectExpense,
   listProjectExpenses,
@@ -29,6 +30,13 @@ export const getProject = resultadoQuery({
   args: { projectId: v.id("projects") },
   returns: projectResultValidator,
   handler: (ctx, { projectId }) => getProjectResult(ctx, projectId),
+});
+
+/** Orçado e comprado por disciplina, nas obras que vieram de uma proposta aprovada. */
+export const byDiscipline = resultadoQuery({
+  args: { projectId: v.id("projects") },
+  returns: v.array(disciplineResultValidator),
+  handler: (ctx, { projectId }) => listDisciplineResults(ctx, projectId),
 });
 
 /** Todas as obras não arquivadas, da que mais perdeu lucro para a que mais ganhou. */

@@ -1082,6 +1082,17 @@ export const procurementTables = {
     .index("by_status_and_expectedDeliveryAt", ["status", "expectedDeliveryAt"])
     .index("by_supersedesId", ["supersedesId"])
     .index("by_externalSource_and_externalId", ["externalSource", "externalId"]),
+  // O que cada OC compra da lista de compras da obra. A OC lançada sem a lista
+  // não tem linhas. `itemKey` identifica o item da lista (`shoppingItemKey`).
+  purchaseOrderLines: defineTable({
+    purchaseOrderId: v.id("purchaseOrders"),
+    itemKey: v.string(),
+    sheet: v.string(),
+    description: v.string(),
+    unit: v.optional(v.string()),
+    materialId: v.optional(v.id("materials")),
+    quantity: v.number(),
+  }).index("by_purchaseOrderId", ["purchaseOrderId"]),
   // Proposals sent by the RLP Takeoff desktop app (`takeoffMaterials.proposeAsUser`).
   // One row per clientId so the app can retry the call safely.
   takeoffMaterialProposals: defineTable({

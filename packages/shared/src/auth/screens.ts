@@ -293,7 +293,18 @@ export const SCREENS = [
     label: "Quadro de orçamentos",
     area: "orcamentos",
     access: ["orcamentos.quadro.read"],
-    web: { path: "/orcamentos", menu: true },
+    web: { path: "/orcamentos", menu: true, exact: true },
+  },
+  {
+    key: "orcamentos.propostas",
+    label: "Propostas",
+    area: "orcamentos",
+    access: ["contratos.read"],
+    web: {
+      path: "/orcamentos/propostas",
+      menu: true,
+      details: ["/orcamentos/propostas/$takeoffId"],
+    },
   },
 
   // Compras. No celular, quem lê o catálogo (engenharia) consulta materiais,

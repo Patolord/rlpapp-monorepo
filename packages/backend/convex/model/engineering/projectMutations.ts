@@ -504,6 +504,14 @@ export async function archiveProject(
   });
 }
 
+/** O número da obra arquivada por engano volta a ficar livre para a próxima. */
+export async function releaseLegacyNumber(
+  ctx: MutationCtx,
+  projectId: Id<"projects">
+): Promise<void> {
+  await ctx.db.patch("projects", projectId, { legacyNumber: undefined });
+}
+
 export async function restoreProject(
   ctx: MutationCtx,
   user: Doc<"users">,

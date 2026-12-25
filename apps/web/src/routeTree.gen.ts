@@ -99,6 +99,8 @@ import { Route as EngenhariaPreventivasIndexRouteImport } from './routes/engenha
 import { Route as EngenhariaQrTokenRouteImport } from './routes/engenharia/qr/$token'
 import { Route as EngenhariaRelatoriosIndexRouteImport } from './routes/engenharia/relatorios/index'
 import { Route as EngenhariaRelatoriosProjectIdRouteImport } from './routes/engenharia/relatorios/$projectId'
+import { Route as OrcamentosPropostasIndexRouteImport } from './routes/orcamentos/propostas/index'
+import { Route as OrcamentosPropostasTakeoffIdRouteImport } from './routes/orcamentos/propostas/$takeoffId'
 import { Route as QrOperadorEstoqueIndexRouteImport } from './routes/qr-operador_.estoque.index'
 import { Route as QrOperadorEstoqueObraSlugRouteImport } from './routes/qr-operador_.estoque.$obraSlug'
 import { Route as QrOperadorObrasObraSlugRouteImport } from './routes/qr-operador_.obras.$obraSlug'
@@ -614,6 +616,18 @@ const EngenhariaRelatoriosProjectIdRoute =
     path: '/$projectId',
     getParentRoute: () => EngenhariaRelatoriosRouteRoute,
   } as any)
+const OrcamentosPropostasIndexRoute =
+  OrcamentosPropostasIndexRouteImport.update({
+    id: '/propostas/',
+    path: '/propostas/',
+    getParentRoute: () => OrcamentosRouteRoute,
+  } as any)
+const OrcamentosPropostasTakeoffIdRoute =
+  OrcamentosPropostasTakeoffIdRouteImport.update({
+    id: '/propostas/$takeoffId',
+    path: '/propostas/$takeoffId',
+    getParentRoute: () => OrcamentosRouteRoute,
+  } as any)
 const QrOperadorEstoqueIndexRoute = QrOperadorEstoqueIndexRouteImport.update({
   id: '/qr-operador_/estoque/',
   path: '/qr-operador/estoque/',
@@ -956,6 +970,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/ordens-servico/formularios': typeof EngenhariaOrdensServicoFormulariosRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
   '/engenharia/relatorios/$projectId': typeof EngenhariaRelatoriosProjectIdRouteWithChildren
+  '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
   '/qr-operador/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
   '/qr-operador/obras/$obraSlug': typeof QrOperadorObrasObraSlugRouteWithChildren
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
@@ -985,6 +1000,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
+  '/orcamentos/propostas/': typeof OrcamentosPropostasIndexRoute
   '/qr-operador/estoque/': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha/': typeof RhFolhaIndexRoute
   '/rh/funcionarios/': typeof RhFuncionariosIndexRoute
@@ -1079,6 +1095,7 @@ export interface FileRoutesByTo {
   '/engenharia/ordens-servico/$orderId': typeof EngenhariaOrdensServicoOrderIdRoute
   '/engenharia/ordens-servico/formularios': typeof EngenhariaOrdensServicoFormulariosRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
+  '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
   '/qr-operador/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
@@ -1107,6 +1124,7 @@ export interface FileRoutesByTo {
   '/engenharia/pmoc': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios': typeof EngenhariaRelatoriosIndexRoute
+  '/orcamentos/propostas': typeof OrcamentosPropostasIndexRoute
   '/qr-operador/estoque': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha': typeof RhFolhaIndexRoute
   '/rh/funcionarios': typeof RhFuncionariosIndexRoute
@@ -1218,6 +1236,7 @@ export interface FileRoutesById {
   '/engenharia/ordens-servico/formularios': typeof EngenhariaOrdensServicoFormulariosRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
   '/engenharia/relatorios/$projectId': typeof EngenhariaRelatoriosProjectIdRouteWithChildren
+  '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
   '/qr-operador_/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
   '/qr-operador_/obras/$obraSlug': typeof QrOperadorObrasObraSlugRouteWithChildren
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
@@ -1247,6 +1266,7 @@ export interface FileRoutesById {
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
+  '/orcamentos/propostas/': typeof OrcamentosPropostasIndexRoute
   '/qr-operador_/estoque/': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha/': typeof RhFolhaIndexRoute
   '/rh/funcionarios/': typeof RhFuncionariosIndexRoute
@@ -1359,6 +1379,7 @@ export interface FileRouteTypes {
     | '/engenharia/ordens-servico/formularios'
     | '/engenharia/qr/$token'
     | '/engenharia/relatorios/$projectId'
+    | '/orcamentos/propostas/$takeoffId'
     | '/qr-operador/estoque/$obraSlug'
     | '/qr-operador/obras/$obraSlug'
     | '/rh/ponto/configuracoes'
@@ -1388,6 +1409,7 @@ export interface FileRouteTypes {
     | '/engenharia/pmoc/'
     | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
+    | '/orcamentos/propostas/'
     | '/qr-operador/estoque/'
     | '/rh/folha/'
     | '/rh/funcionarios/'
@@ -1482,6 +1504,7 @@ export interface FileRouteTypes {
     | '/engenharia/ordens-servico/$orderId'
     | '/engenharia/ordens-servico/formularios'
     | '/engenharia/qr/$token'
+    | '/orcamentos/propostas/$takeoffId'
     | '/qr-operador/estoque/$obraSlug'
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
@@ -1510,6 +1533,7 @@ export interface FileRouteTypes {
     | '/engenharia/pmoc'
     | '/engenharia/preventivas'
     | '/engenharia/relatorios'
+    | '/orcamentos/propostas'
     | '/qr-operador/estoque'
     | '/rh/folha'
     | '/rh/funcionarios'
@@ -1620,6 +1644,7 @@ export interface FileRouteTypes {
     | '/engenharia/ordens-servico/formularios'
     | '/engenharia/qr/$token'
     | '/engenharia/relatorios/$projectId'
+    | '/orcamentos/propostas/$takeoffId'
     | '/qr-operador_/estoque/$obraSlug'
     | '/qr-operador_/obras/$obraSlug'
     | '/rh/ponto/configuracoes'
@@ -1649,6 +1674,7 @@ export interface FileRouteTypes {
     | '/engenharia/pmoc/'
     | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
+    | '/orcamentos/propostas/'
     | '/qr-operador_/estoque/'
     | '/rh/folha/'
     | '/rh/funcionarios/'
@@ -2358,6 +2384,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EngenhariaRelatoriosProjectIdRouteImport
       parentRoute: typeof EngenhariaRelatoriosRouteRoute
     }
+    '/orcamentos/propostas/': {
+      id: '/orcamentos/propostas/'
+      path: '/propostas'
+      fullPath: '/orcamentos/propostas/'
+      preLoaderRoute: typeof OrcamentosPropostasIndexRouteImport
+      parentRoute: typeof OrcamentosRouteRoute
+    }
+    '/orcamentos/propostas/$takeoffId': {
+      id: '/orcamentos/propostas/$takeoffId'
+      path: '/propostas/$takeoffId'
+      fullPath: '/orcamentos/propostas/$takeoffId'
+      preLoaderRoute: typeof OrcamentosPropostasTakeoffIdRouteImport
+      parentRoute: typeof OrcamentosRouteRoute
+    }
     '/qr-operador_/estoque/': {
       id: '/qr-operador_/estoque/'
       path: '/qr-operador/estoque'
@@ -3002,10 +3042,14 @@ const MapaRouteRouteWithChildren = MapaRouteRoute._addFileChildren(
 
 interface OrcamentosRouteRouteChildren {
   OrcamentosIndexRoute: typeof OrcamentosIndexRoute
+  OrcamentosPropostasTakeoffIdRoute: typeof OrcamentosPropostasTakeoffIdRoute
+  OrcamentosPropostasIndexRoute: typeof OrcamentosPropostasIndexRoute
 }
 
 const OrcamentosRouteRouteChildren: OrcamentosRouteRouteChildren = {
   OrcamentosIndexRoute: OrcamentosIndexRoute,
+  OrcamentosPropostasTakeoffIdRoute: OrcamentosPropostasTakeoffIdRoute,
+  OrcamentosPropostasIndexRoute: OrcamentosPropostasIndexRoute,
 }
 
 const OrcamentosRouteRouteWithChildren = OrcamentosRouteRoute._addFileChildren(

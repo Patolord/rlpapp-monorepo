@@ -82,6 +82,8 @@ export const COPIED_TABLES = [
   "priceEvents",
   "quoteProposals",
   "purchaseOrders",
+  "purchaseOrderLines",
+  "clientProposals",
   "takeoffMaterialProposals",
   "materialAliases",
   "takeoffWorkspaces",
@@ -98,6 +100,7 @@ export const SKIPPED_TABLES = {
   cashEntries: "caixa da empresa",
   cashPaymentPlans: "caixa da empresa",
   projectBudgets: "custo e lucro das obras: só a diretoria vê",
+  projectDisciplineBudgets: "custo e lucro das obras: só a diretoria vê",
   projectExpenses: "custo e lucro das obras: só a diretoria vê",
   // credenciais: valeriam contra a API do staging
   agentTokens: "credencial",

@@ -45,6 +45,7 @@ import {
   type PurchaseOrderFormValues,
 } from "@/lib/compras/purchase-order-form";
 import { getErrorMessage } from "@/lib/errors";
+import type { OrderDraft } from "@/lib/compras/shopping-list";
 import { toDateInput } from "@/lib/quote-weeks";
 
 /** Valor do Select para "fornecedor fora do cadastro". */
@@ -66,6 +67,7 @@ export function PurchaseOrderFormDialog({
   onOpenChange,
   projectId,
   order,
+  draft,
   onCreated,
 }: {
   open: boolean;
@@ -73,6 +75,8 @@ export function PurchaseOrderFormDialog({
   /** Obra da OC nova (ignorado na edição); sem ela, o formulário pede a obra. */
   projectId?: Id<"projects">;
   order?: EditablePurchaseOrder;
+  /** OC nova a partir da lista de compras: já preenchida, e baixa os itens de lá. */
+  draft?: OrderDraft;
   onCreated?: (purchaseOrderId: Id<"purchaseOrders">) => void;
 }) {
   return (
@@ -83,13 +87,16 @@ export function PurchaseOrderFormDialog({
           <DialogDescription>
             {order
               ? "Autorização, entrega e nota fiscal mudam pelas ações da OC."
-              : "Deixe o número em branco para o app dar o próximo da sequência."}
+              : draft
+                ? `Compra ${draft.lines.length === 1 ? "1 item" : `${draft.lines.length} itens`} da lista. O valor é o custo orçado: troque pelo que o fornecedor fechou.`
+                : "Deixe o número em branco para o app dar o próximo da sequência."}
           </DialogDescription>
         </DialogHeader>
         {open ? (
           <PurchaseOrderForm
             projectId={projectId}
             order={order}
+            draft={draft}
             onDone={(purchaseOrderId) => {
               onOpenChange(false);
               if (!order && purchaseOrderId) onCreated?.(purchaseOrderId);
@@ -105,11 +112,13 @@ export function PurchaseOrderFormDialog({
 function PurchaseOrderForm({
   projectId,
   order,
+  draft,
   onDone,
   onCancel,
 }: {
   projectId?: Id<"projects">;
   order?: EditablePurchaseOrder;
+  draft?: OrderDraft;
   onDone: (purchaseOrderId?: Id<"purchaseOrders">) => void;
   onCancel: () => void;
 }) {
@@ -119,7 +128,9 @@ function PurchaseOrderForm({
   const uploadOrderPdf = useUploadPurchaseOrderPdf();
 
   const [initial] = useState<PurchaseOrderFormValues>(() =>
-    order ? purchaseOrderFormFromOrder(order) : emptyPurchaseOrderForm(toDateInput(Date.now()))
+    order
+      ? purchaseOrderFormFromOrder(order)
+      : { ...emptyPurchaseOrderForm(toDateInput(Date.now())), ...draft?.values }
   );
   const [form, setForm] = useState(initial);
   const [file, setFile] = useState<File | null>(null);
@@ -169,6 +180,7 @@ function PurchaseOrderForm({
         const result = await createOrder({
           projectId: targetProjectId,
           ...toCreateArgs(parsed.value),
+          lines: draft?.lines,
         });
         await attachPdf(result.purchaseOrderId, result.number);
         toast.success(`OC ${result.number} emitida`);
