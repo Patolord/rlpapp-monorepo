@@ -262,9 +262,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "servicos.read":
     "Disciplinas das obras e as etapas que a equipe de campo registra pelo app.",
   "servicos.write": "Definir as disciplinas de cada obra e conferir as etapas registradas.",
-  "ordens.read": "Ordens de serviço de manutenção, check-ins, rotinas de preventiva e planos de PMOC.",
+  "ordens.read": "Ordens de serviço de manutenção, check-ins, rotinas de preventiva, orçamentos de reparo (com preços) e planos de PMOC.",
   "ordens.write":
-    "Abrir, agendar e cancelar ordens de serviço; editar formulários, rotinas de preventiva e planos de PMOC.",
+    "Abrir, agendar e cancelar ordens de serviço; pôr preço e enviar orçamentos de reparo; editar formulários, rotinas de preventiva e planos de PMOC.",
   "ordens.campo":
     "No app, abre e atende ordens de serviço: check-in, formulário, fotos, assinaturas e a lista de clientes (nome e endereço).",
   "orcamentos.write":

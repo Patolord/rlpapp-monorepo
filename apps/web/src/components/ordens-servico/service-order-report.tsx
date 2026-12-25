@@ -203,6 +203,26 @@ export function ServiceOrderReport({ order }: { order: VisitReport }) {
         </Section>
       ) : null}
 
+      {order.problems.length > 0 ? (
+        <Section title="Problemas encontrados">
+          <div className="space-y-4">
+            {order.problems.map((problem, index) => (
+              <div key={index} className="break-inside-avoid space-y-1.5">
+                {problem.equipment || problem.stopped ? (
+                  <p className="font-semibold">
+                    {[problem.equipment, problem.stopped ? "Equipamento parado" : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                ) : null}
+                <p className="whitespace-pre-wrap">{problem.description}</p>
+                <Photos photos={problem.photos} />
+              </div>
+            ))}
+          </div>
+        </Section>
+      ) : null}
+
       {order.pendingNote ? (
         <Section title="O que ficou pendente">
           <p className="whitespace-pre-wrap">{order.pendingNote}</p>

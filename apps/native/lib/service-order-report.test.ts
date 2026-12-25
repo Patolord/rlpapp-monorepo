@@ -20,6 +20,7 @@ const order = (extra: Partial<ServiceOrderDetail>) =>
     form: null,
     answers: [],
     equipmentChecks: [],
+    problems: [],
     customerSignature: null,
     ...extra,
   }) as unknown as ServiceOrderDetail;
@@ -45,6 +46,15 @@ describe("orderReportText", () => {
     expect(text).toContain("*Preventiva mensal*\n- Limpeza dos filtros: Sim");
     expect(text).not.toContain("Fotos");
     expect(text).toContain("Pendência: Falta o capacitor");
+  });
+
+  test("problema encontrado vai com a máquina", () => {
+    const text = orderReportText(
+      order({
+        problems: [{ equipment: "AC-03", description: "Compressor travado", stopped: true, photos: [] }],
+      })
+    );
+    expect(text).toContain("*Problemas encontrados*\n- AC-03: Compressor travado");
   });
 
   test("equipamento mostra o que não foi feito; pendência resolvida não vai", () => {

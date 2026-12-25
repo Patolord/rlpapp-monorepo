@@ -11,7 +11,8 @@ import { AppButton, EmptyState, Field, LoadingState, Surface } from "@/component
 import { answeredCount } from "@/lib/service-visit-form";
 import { updateVisit, type VisitEquipmentCheck } from "@/lib/service-visits";
 import { colors, fieldContent, fonts, radius, space, type } from "@/lib/field-theme";
-import { ChecksIcon } from "@/lib/icons";
+import { newProblemId, withNewProblem } from "@/lib/found-problems";
+import { ChecksIcon, WarningIcon } from "@/lib/icons";
 import { useServiceVisit } from "@/lib/use-service-visits";
 
 const RESULTS: PmocResult[] = ["yes", "no", "na"];
@@ -50,6 +51,13 @@ export function EquipmentCheckView({ clientId, equipmentId }: { clientId: string
       ...current,
       results: { ...Object.fromEntries(activities.map(({ id }) => [id, "yes" as const])), ...current.results },
     }));
+  }
+
+  function handleProblem() {
+    const id = newProblemId();
+    const label = [item.tag, item.environment ?? item.description].filter(Boolean).join(" · ");
+    updateVisit(clientId, (current) => withNewProblem(current, id, label));
+    router.push(`/os/visita/${clientId}/problema/${id}` as Href);
   }
 
   return (
@@ -127,6 +135,14 @@ export function EquipmentCheckView({ clientId, equipmentId }: { clientId: string
         label="Fotos do equipamento (opcional)"
         photos={check.photos}
         onChange={(photos) => change((current) => ({ ...current, photos }))}
+      />
+
+      <AppButton
+        label="Relatar problema neste equipamento"
+        variant="secondary"
+        block
+        icon={<WarningIcon size={24} color={colors.primary} weight="bold" />}
+        onPress={handleProblem}
       />
 
       {next ? (

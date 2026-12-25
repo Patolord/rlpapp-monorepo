@@ -11,6 +11,7 @@ import { SignatureField } from "@/components/ordens-servico/signature-field";
 import { Banner, ChoiceGroup, ConfirmDialog, Field, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { colors, fieldContent, fonts, space } from "@/lib/field-theme";
+import { foundProblems } from "@/lib/found-problems";
 import { CameraIcon, ClipboardTextIcon, SignOutIcon, SnowflakeIcon, WarningIcon } from "@/lib/icons";
 import {
   answeredQuestions,
@@ -56,6 +57,7 @@ export function VisitCheckout({
   const questions = answeredQuestions(visit);
   const unanswered = shown ? Object.keys(shown.questions).length : 0;
   const photos = visitPhotos(visit).length;
+  const found = foundProblems(visit).length;
 
   function handleFinish() {
     onAttempt();
@@ -118,6 +120,16 @@ export function VisitCheckout({
             onPress={onReview}
           />
         ) : null}
+        {found > 0 ? (
+          <SummaryRow
+            icon={WarningIcon}
+            title="Problemas a reparar"
+            value={String(found)}
+            done={!shown?.found}
+            missing={Boolean(shown?.found)}
+            onPress={onReview}
+          />
+        ) : null}
         <SummaryRow
           icon={CameraIcon}
           title="Fotos"
@@ -173,7 +185,7 @@ export function VisitCheckout({
             tone="danger"
             icon={<WarningIcon size={24} color={colors.danger} weight="fill" />}
             title="Ainda não dá para fazer o check-out"
-            detail={problemSummary(unanswered, shown.photos ?? shown.equipment)}
+            detail={problemSummary(unanswered, shown.photos ?? shown.equipment ?? shown.found)}
           />
         ) : null}
       </KeyboardAwareScrollView>

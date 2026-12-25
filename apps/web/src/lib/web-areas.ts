@@ -92,7 +92,12 @@ const ENGENHARIA_MENU: MenuPlan = [
   {
     key: "manutencao",
     label: "Manutenção",
-    screens: ["engenharia.ordens", "engenharia.preventivas", "engenharia.pmoc"],
+    screens: [
+      "engenharia.ordens",
+      "engenharia.preventivas",
+      "engenharia.orcamentosReparo",
+      "engenharia.pmoc",
+    ],
   },
   {
     key: "contratos",

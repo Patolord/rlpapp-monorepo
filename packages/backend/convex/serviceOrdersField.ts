@@ -18,6 +18,7 @@ import {
   serviceOrderType,
   signature,
   visitPoint,
+  visitProblem,
 } from "./schema/serviceOrders";
 
 // Ordens de serviço pelo app do técnico (acesso `ordens.campo`).
@@ -84,6 +85,7 @@ export const complete = ordensCampoMutation({
     formId: v.optional(v.id("serviceOrderForms")),
     answers: v.array(formAnswer),
     equipmentChecks: v.array(equipmentCheckInput),
+    problems: v.optional(v.array(visitProblem)),
     report: v.optional(v.string()),
     outcome: serviceOrderOutcome,
     pendingNote: v.optional(v.string()),

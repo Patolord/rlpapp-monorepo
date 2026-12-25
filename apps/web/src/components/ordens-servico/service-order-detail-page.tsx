@@ -22,6 +22,8 @@ import {
 } from "@/lib/engenharia/service-orders";
 import { runWithToast } from "@/lib/errors";
 
+import { OrderRepairQuotes } from "@/components/orcamentos-reparo/order-repair-quotes";
+
 import { CustomerReportDialog } from "./customer-report-dialog";
 import { ServiceOrderChat } from "./service-order-chat";
 import { CancelServiceOrderDialog, LinkCustomerDialog } from "./service-order-dialogs";
@@ -171,6 +173,7 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] print:block">
         <ServiceOrderReport order={order} />
         <div className="space-y-5 print:hidden">
+          <OrderRepairQuotes orderId={id} canCreate={canWrite && order.status === "completed"} />
           <ServiceOrderChat orderId={id} canWrite={canWrite} />
           <VisitLocation order={order} />
         </div>

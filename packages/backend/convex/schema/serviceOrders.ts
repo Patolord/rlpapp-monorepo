@@ -67,6 +67,24 @@ export const signature = v.object({
   name: v.optional(v.string()),
 });
 
+// Problema que o técnico achou na visita, para virar orçamento de reparo.
+export const visitProblem = v.object({
+  description: v.string(),
+  // Qual máquina, como o técnico a identificou.
+  equipment: v.optional(v.string()),
+  // O equipamento está parado: o reparo é urgente.
+  stopped: v.boolean(),
+  photoIds: v.array(v.id("_storage")),
+});
+
+export const repairQuoteItem = v.object({
+  description: v.string(),
+  quantity: v.number(),
+  unit: v.string(),
+  // Preço de venda; `null` enquanto o escritório não pôs preço.
+  unitCents: v.union(v.number(), v.null()),
+});
+
 export const reportChannel = v.union(v.literal("whatsapp"), v.literal("email"));
 
 export const reportSent = v.object({
@@ -134,6 +152,7 @@ export const serviceOrdersTables = {
     answers: v.optional(v.array(formAnswer)),
     report: v.optional(v.string()),
     outcome: v.optional(serviceOrderOutcome),
+    problems: v.optional(v.array(visitProblem)),
     pendingNote: v.optional(v.string()),
     // true: terminou com pendência que o escritório ainda não resolveu.
     pendingOpen: v.boolean(),
@@ -146,6 +165,8 @@ export const serviceOrdersTables = {
     planId: v.optional(v.id("maintenancePlans")),
     routineId: v.optional(v.id("maintenanceRoutines")),
     competence: v.optional(v.string()),
+    // OS aberta quando o cliente aprovou este orçamento de reparo.
+    repairQuoteId: v.optional(v.id("repairQuotes")),
     // Link do relatório para o cliente: quem tem o token abre sem entrar no app.
     reportToken: v.optional(v.string()),
     // Quando alguém do escritório disse que mandou, por onde e para quem.
@@ -165,6 +186,52 @@ export const serviceOrdersTables = {
     .index("by_planId_and_competence", ["planId", "competence"])
     .index("by_routineId_and_competence", ["routineId", "competence"])
     .index("by_reportToken", ["reportToken"]),
+
+  // Orçamento de reparo, sempre de uma visita: o técnico relata o problema, o
+  // escritório põe preço, o cliente aprova pelo link e a OS do reparo se abre.
+  // A situação é calculada dos fatos (`repairQuoteStatus`), nunca gravada.
+  repairQuotes: defineTable({
+    number: v.number(),
+    orderId: v.id("serviceOrders"),
+    customerId: v.optional(v.id("customers")),
+    customerName: v.string(),
+    address: v.optional(v.string()),
+    // O que o cliente lê sobre o problema e as fotos que ele vê.
+    problem: v.string(),
+    photoIds: v.array(v.id("_storage")),
+    // Copiado do problema: equipamento parado vai para o topo da fila.
+    stopped: v.boolean(),
+    items: v.array(repairQuoteItem),
+    // Prazo, garantia e pagamento, como o cliente lê.
+    terms: v.optional(v.string()),
+    validDays: v.number(),
+    // Quem do escritório responde pelo orçamento: o último que mexeu nele.
+    ownerId: v.optional(v.id("users")),
+    // Link de aprovação: quem tem o token abre sem entrar no app.
+    token: v.optional(v.string()),
+    validUntil: v.optional(v.number()),
+    sent: v.optional(reportSent),
+    decision: v.optional(
+      v.object({
+        at: v.number(),
+        approved: v.boolean(),
+        name: v.string(),
+        reason: v.optional(v.string()),
+        // Preenchido quando o escritório registrou a resposta; ausente: pelo link.
+        byUserId: v.optional(v.id("users")),
+      })
+    ),
+    repairOrderId: v.optional(v.id("serviceOrders")),
+    discardedAt: v.optional(v.number()),
+    createdByUserId: v.id("users"),
+    createdAt: v.number(),
+    // Muda a cada edição: o cliente só aprova a versão que está vendo.
+    updatedAt: v.number(),
+  })
+    .index("by_number", ["number"])
+    .index("by_orderId", ["orderId"])
+    .index("by_customerId", ["customerId"])
+    .index("by_token", ["token"]),
 
   // Onde fica cada endereço visitado, para ordenar o dia do técnico pela rota.
   // Vem do GPS do check-in ou, antes da primeira visita, da busca do endereço.

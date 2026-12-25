@@ -188,6 +188,17 @@ export const SCREENS = [
     web: { path: "/engenharia/preventivas", menu: true },
   },
   {
+    key: "engenharia.orcamentosReparo",
+    label: "Orçamentos de reparo",
+    area: "engenharia",
+    access: ["ordens.read"],
+    web: {
+      path: "/engenharia/orcamentos-reparo",
+      details: ["/engenharia/orcamentos-reparo/$quoteId"],
+      menu: true,
+    },
+  },
+  {
     key: "engenharia.pmoc",
     label: "PMOC",
     area: "engenharia",
@@ -610,6 +621,7 @@ export const SCREENS = [
         "/os/[orderId]/conversa",
         "/os/visita/[clientId]",
         "/os/visita/[clientId]/equipamento/[equipmentId]",
+        "/os/visita/[clientId]/problema/[problemId]",
       ],
     },
   },
