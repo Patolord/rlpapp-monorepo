@@ -30,6 +30,26 @@ export default [
               message:
                 "Use useToast para ação concluída, Banner para a situação da tela e ConfirmDialog para o que não tem volta (@/components/ui).",
             },
+            {
+              name: "@expo-google-fonts/inter",
+              message:
+                'O índice embute os 18 arquivos da fonte (6 MB). Importe só o peso: "@expo-google-fonts/inter/400Regular".',
+            },
+            {
+              name: "@expo-google-fonts/manrope",
+              message:
+                'O índice embute todos os pesos da fonte. Importe só o peso: "@expo-google-fonts/manrope/700Bold".',
+            },
+            ...["expo-symbols", "expo-router/unstable-native-tabs"].map((name) => ({
+              name,
+              message:
+                "As fontes de ícone que ele usa no Android ficam fora do app (metro.config.js). Use lucide-react-native ou phosphor-react-native.",
+            })),
+            ...["@clerk/expo/native", "@clerk/expo/google", "@clerk/expo/apple"].map((name) => ({
+              name,
+              message:
+                "O módulo nativo do Clerk fica fora do app (expo.autolinking.exclude no package.json). O login é a tela própria, em app/(auth).",
+            })),
           ],
         },
       ],
