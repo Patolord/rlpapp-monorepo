@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { disciplineOf } from "@rlpapp/shared/compras/disciplines";
 import { DAY_MS, weekStartOf } from "@rlpapp/shared/compras/priceReference";
 import {
   countedPurchaseOrders,
@@ -52,6 +53,7 @@ export const purchaseOrderItemValidator = v.object({
   supplierName: v.string(),
   /** Nome como está na OC, quando o fornecedor não está no cadastro. */
   supplierNameRaw: v.union(v.string(), v.null()),
+  /** Chave da disciplina, ou o texto da planilha que não está na lista. */
   discipline: v.union(v.string(), v.null()),
   description: v.union(v.string(), v.null()),
   amountCents: v.number(),
@@ -136,7 +138,7 @@ async function toItem(
     supplierId: order.supplierId ?? null,
     supplierName: supplier?.name ?? order.supplierNameRaw ?? "Fornecedor não informado",
     supplierNameRaw: order.supplierNameRaw ?? null,
-    discipline: order.discipline ?? null,
+    discipline: disciplineOf(order.discipline) ?? order.discipline ?? null,
     description: order.description ?? null,
     amountCents: order.amountCents,
     billing: order.billing ?? null,

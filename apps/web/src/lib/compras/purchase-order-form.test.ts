@@ -9,13 +9,14 @@ import {
   toUpdatePatch,
   type ParsedPurchaseOrderForm,
   type PurchaseOrderFormSource,
+  type PurchaseOrderFormValues,
 } from "./purchase-order-form";
 
-const filled = {
+const filled: PurchaseOrderFormValues = {
   ...emptyPurchaseOrderForm("2026-12-10"),
   amount: "1.234,56",
   supplierNameRaw: "  Frigelar  ",
-  discipline: "Elétrica",
+  discipline: "electrical",
 };
 
 function parsed(values = filled): ParsedPurchaseOrderForm {
@@ -28,7 +29,7 @@ const source: PurchaseOrderFormSource = {
   number: "26.37838CO",
   supplierId: null,
   supplierNameRaw: "Frigelar",
-  discipline: "Elétrica",
+  discipline: "electrical",
   description: null,
   amountCents: 123456,
   billing: "direct",
@@ -103,6 +104,18 @@ describe("formulário de OC", () => {
     expect(toUpdatePatch(initial, parsed({ ...form, supplierId: "sup1" }))).toEqual({
       supplierId: "sup1",
       supplierNameRaw: null,
+    });
+  });
+
+  test("disciplina da planilha fora da lista só muda quando alguém escolhe uma", () => {
+    const form = purchaseOrderFormFromOrder({ ...source, discipline: "Dutos" });
+    expect(form.discipline).toBe("");
+    const initial = parsed(form);
+    expect(toUpdatePatch(initial, parsed({ ...form, notes: "Conferida" }))).toEqual({
+      notes: "Conferida",
+    });
+    expect(toUpdatePatch(initial, parsed({ ...form, discipline: "exhaust" }))).toEqual({
+      discipline: "exhaust",
     });
   });
 
