@@ -4,6 +4,8 @@
  * Reviewable edits and deletions of existing takeoff entries live in updateTools.ts / deleteTools.ts; the agent
  * still cannot change prices, save the file or send the budget.
  */
+
+import { rankCatalog } from "@rlpapp/takeoff-core/catalogMatch";
 import { mergeCatalog } from "../catalog";
 import { dist, polygonArea } from "../geom";
 import { kitRun } from "../kitRun";
@@ -36,7 +38,6 @@ import {
   str,
   stringList,
 } from "./args";
-import { rankCatalog } from "./catalogMatch";
 import { SNAP_SCHEMA, type SnapTally, snapShapes, snapSource } from "./drawnLines";
 import {
   addAiMeasurements,

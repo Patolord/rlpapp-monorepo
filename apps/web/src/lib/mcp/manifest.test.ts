@@ -59,6 +59,9 @@ describe("manifesto de ferramentas", () => {
         "archive_takeoff_workspace",
         "restore_takeoff_workspace",
         "attach_takeoff_workspace_pdf",
+        "submit_takeoff_quantities",
+        "get_takeoff_budget",
+        "export_takeoff_xlsx",
         "list_takeoffs",
         "create_takeoff",
       ])
@@ -68,9 +71,12 @@ describe("manifesto de ferramentas", () => {
       "takeoffWorkspaces:archive",
       "takeoffWorkspaces:attachPdf",
       "takeoffWorkspaces:create",
+      "takeoffWorkspaces:exportXlsx",
       "takeoffWorkspaces:get",
+      "takeoffWorkspaces:getBudget",
       "takeoffWorkspaces:list",
       "takeoffWorkspaces:restore",
+      "takeoffWorkspaces:submitQuantities",
       "takeoffWorkspaces:update",
     ]);
     expect(web.some((tool) => tool.function.includes("generateUploadUrl"))).toBe(false);

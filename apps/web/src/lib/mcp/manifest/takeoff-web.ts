@@ -99,4 +99,50 @@ export const TAKEOFF_WEB_TOOLS: readonly ToolSpec[] = [
         "https URL of the PDF (SharePoint downloadUrl, or another HTTPS download link). Do not pass localhost or private IPs. Max 32 MiB. The UI upload path accepts 100 MiB.",
     },
   },
+  {
+    name: "submit_takeoff_quantities",
+    function: "takeoffWorkspaces:submitQuantities",
+    title: "Submit takeoff quantities",
+    description:
+      "Send what you read on the attached drawings: page scales, rooms, budget lines with their marks, and questions for the estimator. Send WHERE things are, never a length: the app measures from the page scale. Never send a price: a line takes the company catalog's price, and a line the catalog does not have stays unpriced and is reported. Coordinates are PDF points ([x, y], 72 per inch) from the TOP-LEFT corner of the page as displayed; pages count from 1. Everything lands as suggestions a person reviews in /takeoff/app. All or nothing: if anything is wrong nothing is saved and the error lists every problem. Safe to repeat: a mark of the same line in the same place is skipped, not doubled. To correct earlier marks, resend the line with replacePending: true. Send big takeoffs in several calls, one after the other (one tab or floor each). Someone with the workspace open in the editor must reload to see the result. Rectangular duct networks and VRF systems are priced by run in the editor and cannot be sent here. Returns each line with quantity, unit price, total and, when off catalog, similar materials; the totals; and openDecisions. Requires takeoff.use and a full_access agent token.",
+    fieldDescriptions: {
+      workspaceId: "Takeoff Web workspace id.",
+      scales:
+        "Scale of each page used: drawing (id or file name), page, and either ratio (50 for 1:50) or calibrate ({a, b, meters}: the two ends of a written dimension, the reliable way). A length on a page with no scale counts as zero and is reported.",
+      rooms:
+        "Optional outlines (at least 3 points) of rooms on a page. Marks inside an outline belong to that room when they do not name one.",
+      lines:
+        "Budget lines. materialId (from search_material_catalog) or name (exact catalog name or SKU; or a descriptive name in Portuguese plus unit when the catalog has none). discipline = budget tab, e.g. \"Exaustão\", \"Infra AC\", \"AC Áreas Comuns\"; one per system. group = section, e.g. \"Tubulações\". marks: drawing, page, points, room (room or floor name, the section in the Excel), repeat (identical floors drawn once), verticalMeters (rise or drop of a run in metres), label. For a line counted in pieces every point is one piece; for one in metres points is one run; for one in m² one outline. quantity: only for what has no place on the drawing (a total from a table); it replaces the quantity sent before and is reported as unmarked.",
+      questions:
+        "What the drawings do not settle, in Portuguese: text, assumption (what you used meanwhile) and line (name of the budget line). The answers come back in get_takeoff_budget.",
+      replacePending:
+        "true: first take back the unreviewed marks of the lines in this call. A line of yours sent with no marks is then removed. Marks a person already reviewed are never touched.",
+    },
+  },
+  {
+    name: "get_takeoff_budget",
+    function: "takeoffWorkspaces:getBudget",
+    title: "Get takeoff budget",
+    description:
+      "The budget of a Takeoff Web workspace as the Excel prints it: tabs, sections (rooms or item groups), lines with quantity, unit prices (R$) and totals; the scale of each page; openDecisions (unpriced lines, old prices, pages without scale, marks without room, questions, suggestions waiting for review) and the estimator's answers to earlier questions. Use disciplines or totalsOnly on big takeoffs. Requires takeoff.use.",
+    readOnly: true,
+    fieldDescriptions: {
+      disciplines: "Only these tabs, by name. Omit for all.",
+      sectionsBy: "\"local\" (rooms) or \"grupo\" (item groups). Defaults to the workspace's setting.",
+      totalsOnly: "true: section totals without their lines.",
+    },
+  },
+  {
+    name: "export_takeoff_xlsx",
+    function: "takeoffWorkspaces:exportXlsx",
+    title: "Export takeoff to Excel",
+    description:
+      "Generate the RLP \"Planilha Orçamentária\" workbook (.xlsx, same layout and formulas as the editor's export) and return a download url valid for one hour, with fileName, totals and openDecisions. Tell the person about the openDecisions with the file: unreviewed suggestions and unpriced lines are in it as they stand. Anyone with the url can download it; treat it as confidential. Requires takeoff.use.",
+    readOnly: true,
+    fieldDescriptions: {
+      disciplines: "Only these tabs, by name. Omit for all.",
+      sectionsBy: "\"local\" (rooms) or \"grupo\" (item groups). Defaults to the workspace's setting.",
+      prices: "false leaves the prices blank: a quantity list for a supplier quote.",
+    },
+  },
 ];
