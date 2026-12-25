@@ -12,11 +12,8 @@
   "apps/takeoff/src/lib/catalog.ts": 950,
   "apps/takeoff/src/lib/files.ts": 900,
   "apps/takeoff/src/lib/labelLayout.ts": 800,
-  "apps/takeoff/src/lib/quantities.ts": 750,
   "apps/takeoff/src/lib/report/plan.ts": 1300,
   "apps/takeoff/src/lib/report/write.ts": 1500,
-  "apps/takeoff/src/lib/types.ts": 1000,
-  "apps/takeoff/src/lib/xlsxBudgetWriter.ts": 850,
   "apps/takeoff/src/store/items.ts": 700,
   "apps/web/src/components/compras/material-detail-sheet.tsx": 650,
   "packages/backend/convex/migrations.ts": 1250,
@@ -28,5 +25,8 @@
   "packages/backend/convex/schema/procurement.ts": 1200,
   "packages/shared/src/auth/permissions.ts": 950,
   "packages/shared/src/auth/screens.ts": 800,
+  "packages/takeoff-core/src/quantities.ts": 750,
+  "packages/takeoff-core/src/types.ts": 800,
+  "packages/takeoff-core/src/xlsxBudgetWriter.ts": 850,
   "packages/upcraft-ponto/src/logic/pontoDay.ts": 900
 }

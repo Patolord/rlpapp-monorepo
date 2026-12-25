@@ -15,6 +15,11 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { hasPermission } from "../../lib/rbac";
+import {
+  type GeofenceSuggestion,
+  overlappingWorksites,
+  suggestGeofence,
+} from "./geofenceSuggestions";
 import { linkedEmployee, pushEmployeeToPonto } from "./employeePonto";
 import { clearLiveLocation, loginOf, syncClockPerson } from "./ponto";
 import { listNoticeTimes } from "./timeClockLocation";
@@ -27,6 +32,10 @@ export type TimeClockWorksite = {
   address: string | null;
   status: string | null;
   geofence: ProjectGeofence | null;
+  /** Cerca sugerida pela posição da obra, para uma pessoa conferir. */
+  suggestion: GeofenceSuggestion | null;
+  /** Outras obras com cerca no mesmo lugar. */
+  overlaps: string[];
 };
 
 export type SetProjectGeofenceInput = {
@@ -61,18 +70,24 @@ export type SetSharesLocationInput = { userId: Id<"users">; enabled: boolean };
 // Cercas das obras
 // ---------------------------------------------------------------------------
 
-/** Obras ativas e a cerca do ponto de cada uma (sem cerca: `geofence` nulo). */
+/** Obras ativas e a cerca do ponto de cada uma (sem cerca: `geofence` nulo e a sugestão). */
 export async function listTimeClockWorksites(ctx: QueryCtx): Promise<TimeClockWorksite[]> {
   const projects = await ctx.db.query("projects").withIndex("by_name").take(1000);
   return projects
     .filter((project) => !project.archivedAt)
-    .map((project) => ({
-      projectId: project._id,
-      name: project.name,
-      address: project.address ?? null,
-      status: project.status ?? null,
-      geofence: project.geofence ?? null,
-    }));
+    .map((project) => {
+      const suggestion = suggestGeofence(project);
+      const area = project.geofence ?? suggestion;
+      return {
+        projectId: project._id,
+        name: project.name,
+        address: project.address ?? null,
+        status: project.status ?? null,
+        geofence: project.geofence ?? null,
+        suggestion,
+        overlaps: area ? overlappingWorksites(area, project._id, projects) : [],
+      };
+    });
 }
 
 /** Define (ou remove, com `geofence: null`) a cerca do ponto de uma obra. */
