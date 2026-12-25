@@ -69,7 +69,7 @@ const DIRETORIA_MENU: MenuPlan = [
   {
     key: "dinheiro",
     label: "Compras e custos",
-    screens: ["compras.ordens", "orcamentos.quadro", "rh.folha"],
+    screens: ["financeiro.caixa", "compras.ordens", "orcamentos.quadro", "rh.folha"],
   },
   {
     key: "administracao",

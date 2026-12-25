@@ -1,6 +1,7 @@
 import { defineSchema } from "convex/server";
 import { aiTables } from "./schema/ai";
 import { budgetBoardTables } from "./schema/budgetBoard";
+import { cashflowTables } from "./schema/cashflow";
 import { contractsTables } from "./schema/contracts";
 import { engineeringTables } from "./schema/engineering";
 import { fieldServicesTables } from "./schema/fieldServices";
@@ -20,6 +21,7 @@ export default defineSchema({
   ...fieldServicesTables,
   ...serviceOrdersTables,
   ...contractsTables,
+  ...cashflowTables,
   ...budgetBoardTables,
   ...procurementTables,
   ...inventoryTables,

@@ -47,7 +47,9 @@ export type NotificationKind =
   | "N25"
   | "N26"
   // Manutenção: conferência semanal (atrasadas, sem técnico, contratos a renovar).
-  | "N27";
+  | "N27"
+  // Caixa: conferência semanal (semana apertada, saldo desatualizado).
+  | "N28";
 
 /** Destinos que o app sabe abrir (A3 §5). */
 export type NotificationTarget =
@@ -70,7 +72,9 @@ export type NotificationTarget =
   // Só no web: Atendimentos, aberto em `params.caseId`.
   | "atendimento"
   // Só no web: Manutenção → Preventivas (`params.fila` = a aba da tela).
-  | "preventivas";
+  | "preventivas"
+  // Só no web: Financeiro → Caixa.
+  | "caixa";
 
 export type NotificationInput = {
   kind: NotificationKind;

@@ -48,6 +48,7 @@ domain's model functions.
 | `procurement` | Compras: materiais, fornecedores, preços, takeoffs, App Takeoff | engineering, notifications |
 | `inventory` | Estoque: locais, movimentações, saldos, reposição, pedidos de obra | engineering, procurement, notifications |
 | `hr` | RH: funcionários, folha de pagamento e a ligação do app com o ponto (componente `@upcraft/ponto`) | notifications |
+| `cashflow` | Financeiro → Caixa: saldo, contas a pagar e a receber e a previsão de 90 dias | contracts, engineering, hr, notifications |
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
@@ -984,6 +985,53 @@ record that they acknowledged it (one row per person and notice version, never
 deleted). It is evidence that the person was informed, not consent: the legal
 basis of the live location is the employer's legitimate interest. A change in
 the meaning of the text bumps the version and asks everyone again.
+
+## Cash flow
+
+Only the directors see it by default (`caixa.read`, `caixa.write`); the payroll
+appears as one total, without names.
+
+### Cash forecast
+UI: "Caixa" (Financeiro). Code: `cashflow.forecast`, `projectCash`
+(`@rlpapp/shared/financeiro/cashflow`).
+The bank balance of each of the next 90 days, computed on read and never
+stored: medições to receive, purchase orders, contractors, payroll, taxes and
+cash entries. What is still to be measured is an expected movement
+(`expected`, "previstas"), drawn apart from what is already owed.
+
+### Tight week
+UI: "Semana apertada", "Falta" (`short`), "Depende das medições" (`depends`).
+Code: `CashWeek.status`, `model/cashflow/weeklyCheck.ts`.
+A week whose worst day is below the minimum balance. `short` stays below it
+even with the expected medições; `depends` only closes with them. The directors
+are told on Mondays.
+
+### Bank balance
+UI: "Saldo". Code: `cashBalances`.
+The sum of every account at the end of a day, typed by a person. The newest one
+is where the forecast starts: what was paid up to that day is already in it.
+
+### Cash entry
+UI: "Lançamento", "Contas lançadas à mão". Code: `cashEntries`.
+Money in or out that has no record elsewhere in the app: rent, a loan, the
+monthly fee of a maintenance contract. Once or every month.
+
+### Payment plan
+UI: "Parcelas". Code: `cashPaymentPlans`.
+When a purchase order or a contractor's contract is paid, in one or more
+installments (`installments`). Without one, a purchase order is assumed to be
+paid `payableDays` after delivery, and a contractor waits in the review list.
+
+### Cash settings
+UI: "Ajustes". Code: `cashSettings`.
+The minimum balance, the payroll charges and revenue tax percentages, and the
+default terms. A blank one is unknown, not zero: the screen says it is missing.
+
+### Cash review
+UI: "Fora da conta, para conferir". Code: `review` in `cashflow.forecast`.
+Amounts owed but left out of the forecast until a person confirms: late
+receivables, purchase orders past the assumed date, contracts with no
+installments.
 
 ## Assistant
 

@@ -13,6 +13,7 @@ import {
   Settings,
   ShoppingCart,
   Users,
+  Wallet,
   Warehouse,
   Briefcase,
   Layers,
@@ -84,6 +85,11 @@ const AREA_DESTINATIONS: Record<DepartmentArea, Omit<Destination, "key" | "to">>
     description: "Quadro dos orçamentos: para fazer, em andamento e responsáveis.",
     icon: FolderKanban,
   },
+  financeiro: {
+    label: "Financeiro",
+    description: "Caixa dos próximos 90 dias.",
+    icon: Wallet,
+  },
   takeoff: {
     label: "App Takeoff",
     description: "Kits, pesos, marcas VRF e parâmetros do app desktop.",
@@ -104,6 +110,7 @@ const AREA_ORDER: DepartmentArea[] = [
   "estoque",
   "rh",
   "backoffice",
+  "financeiro",
   "takeoff",
   "configuracoes",
 ];

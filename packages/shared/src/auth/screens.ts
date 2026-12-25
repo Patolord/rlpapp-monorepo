@@ -29,6 +29,7 @@ export const SCREEN_AREAS = [
   { key: "orcamentos", label: "Orçamentos" },
   { key: "compras", label: "Compras" },
   { key: "estoque", label: "Estoque" },
+  { key: "financeiro", label: "Financeiro" },
   { key: "rh", label: "Recursos Humanos" },
   { key: "backoffice", label: "Backoffice" },
   { key: "takeoff", label: "App Takeoff" },
@@ -438,6 +439,15 @@ export const SCREENS = [
     area: "estoque",
     access: ["estoque.central.read"],
     web: { path: "/estoque/etiquetas", menu: true },
+  },
+
+  // Financeiro
+  {
+    key: "financeiro.caixa",
+    label: "Caixa",
+    area: "financeiro",
+    access: ["caixa.read"],
+    web: { path: "/financeiro/caixa", menu: true },
   },
 
   // Recursos Humanos

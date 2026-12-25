@@ -14,6 +14,7 @@
     "./compras/priceFreshness": "./src/compras/priceFreshness.ts",
     "./compras/purchaseOrderRows": "./src/compras/purchaseOrderRows.ts",
     "./compras/priceReference": "./src/compras/priceReference.ts",
+    "./financeiro/cashflow": "./src/financeiro/cashflow.ts",
     "./compras/purchaseOrders": "./src/compras/purchaseOrders.ts",
     "./engenharia/aiIntents": "./src/engenharia/aiIntents.ts",
     "./engenharia/ducts": "./src/engenharia/ducts.ts",

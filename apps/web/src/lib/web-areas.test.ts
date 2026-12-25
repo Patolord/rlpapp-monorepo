@@ -77,7 +77,12 @@ describe("webMenu", () => {
     expect(menu("diretoria", user(["director"]))).toEqual({
       "": ["Painel", "Equipe e ponto", "Mapa"],
       Obras: ["Obras", "Contratos", "Medições"],
-      "Compras e custos": ["Ordens de compra", "Quadro de orçamentos", "Folha de pagamento"],
+      "Compras e custos": [
+        "Caixa",
+        "Ordens de compra",
+        "Quadro de orçamentos",
+        "Folha de pagamento",
+      ],
       Administração: ["Usuários", "Telas e acessos"],
     });
   });
@@ -131,6 +136,7 @@ describe("webMenu", () => {
       "Medições",
       "Quadro de orçamentos",
     ]);
+    expect(menu("escritorio", user(["rh"], ["caixa.read"])).Financeiro).toEqual(["Caixa"]);
     const withPayroll = user(["engenharia"], ["rh.folha.read"]);
     expect(menu("escritorio", withPayroll)["Recursos Humanos"]).toEqual([
       "Folha de pagamento",

@@ -414,6 +414,10 @@ export const materialRequestsMutation = permissionMutation("estoque.solicitacoes
 /** Regras de compatibilidade. */
 export const inventoryRulesMutation = permissionMutation("estoque.rules");
 
+// Caixa: saldo, contas a pagar e a receber e a previsão (só a diretoria, por padrão)
+export const caixaQuery = permissionQuery("caixa.read");
+export const caixaMutation = permissionMutation("caixa.write");
+
 // Recursos humanos
 export const funcionariosQuery = permissionQuery("rh.funcionarios.read");
 export const funcionariosMutation = permissionMutation("rh.funcionarios.write");

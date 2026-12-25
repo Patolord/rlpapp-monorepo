@@ -2,6 +2,7 @@ import type { NotificationTarget } from "@rlpapp/backend/notifications";
 import { can } from "@rlpapp/shared/auth/permissions";
 import type { Href } from "expo-router";
 import {
+  Banknote,
   Bell,
   Building2,
   ClipboardCheck,
@@ -34,6 +35,7 @@ export type NotificationCategory =
   | "medicoes"
   | "ordens_servico"
   | "atendimentos"
+  | "financeiro"
   | "andamento";
 
 export const CATEGORY_META: Record<NotificationCategory, { label: string; description: string; icon: LucideIcon }> = {
@@ -46,6 +48,7 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
   medicoes: { label: "Medições", description: "Medição aprovada ou paga (só na central)", icon: Ruler },
   ordens_servico: { label: "Ordens de serviço", description: "OS designada, mensagem na conversa e pendência deixada na visita", icon: Wrench },
   atendimentos: { label: "Atendimentos", description: "Atendimento com protocolo recebido, com prazo vencido ou encerrado", icon: MessagesSquare },
+  financeiro: { label: "Caixa", description: "Semana apertada nos próximos 90 dias e saldo desatualizado", icon: Banknote },
   andamento: { label: "Andamento da obra", description: "Resumo semanal", icon: Bell },
 };
 
@@ -65,12 +68,14 @@ export const PROFILE_CATEGORIES: Record<Profile, NotificationCategory[]> = {
  * Categorias com push da pessoa: as do perfil e as que dependem do acesso dela,
  * os lembretes do ponto para quem bate ponto (`ponto.registrar`) e as ordens de
  * serviço para quem as atende ou acompanha (`ordens.campo`, `ordens.read`) e os
- * atendimentos para quem pode ser responsável por um (`atendimentos.write`).
+ * atendimentos para quem pode ser responsável por um (`atendimentos.write`) e o
+ * caixa para quem o vê (`caixa.read`).
  */
 export function pushCategoriesFor(profile: Profile, user: CurrentUser): NotificationCategory[] {
   const categories = new Set(PROFILE_CATEGORIES[profile]);
   if (can(user, "ordens.campo") || can(user, "ordens.read")) categories.add("ordens_servico");
   if (can(user, "atendimentos.write")) categories.add("atendimentos");
+  if (can(user, "caixa.read")) categories.add("financeiro");
   if (can(user, "ponto.registrar")) categories.add("ponto");
   return [...categories];
 }
@@ -97,6 +102,8 @@ export function webUrlForNotification(target: string, params: Record<string, str
       return `${WEB_URL}/atendimentos${params?.caseId ? `?atendimento=${encodeURIComponent(params.caseId)}` : ""}`;
     case "preventivas":
       return `${WEB_URL}/engenharia/preventivas${params?.fila ? `?fila=${encodeURIComponent(params.fila)}` : ""}`;
+    case "caixa":
+      return `${WEB_URL}/financeiro/caixa`;
     default:
       return null;
   }
@@ -178,6 +185,7 @@ export function hrefForNotification(
     case "ordens_compra":
     case "atendimento":
     case "preventivas":
+    case "caixa":
       // Só no web (webUrlForNotification).
       return null;
     default:

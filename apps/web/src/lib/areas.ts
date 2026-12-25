@@ -19,7 +19,8 @@ export type DepartmentArea =
   | "configuracoes"
   | "takeoff"
   | "orcamentos"
-  | "atendimentos";
+  | "atendimentos"
+  | "financeiro";
 
 /**
  * Permissões (qualquer uma) que abrem cada área do dashboard. Espelha o que
@@ -48,6 +49,8 @@ export const AREA_PERMISSIONS: Record<DepartmentArea, Permission[]> = {
   orcamentos: ["orcamentos.quadro.read"],
   // WhatsApp / Atendimentos (Chatwoot).
   atendimentos: ["atendimentos.read"],
+  // Caixa: só a diretoria, ou quem recebeu a permissão.
+  financeiro: ["caixa.read"],
 };
 
 /**
@@ -71,6 +74,7 @@ export const AREA_PATHS: Record<DepartmentArea, string> = {
   takeoff: "/takeoff/dutos",
   orcamentos: "/orcamentos",
   atendimentos: "/atendimentos",
+  financeiro: "/financeiro/caixa",
 };
 
 const OFFICE_AREAS = ["engenharia", "estoque", "compras", "rh", "backoffice"] as const;
@@ -109,6 +113,7 @@ export function resolveHomePath(user: ScreenUser): string {
   if (office) return AREA_PATHS[office];
   if (can(user, ...AREA_PERMISSIONS.orcamentos)) return AREA_PATHS.orcamentos;
   if (can(user, ...AREA_PERMISSIONS.atendimentos)) return AREA_PATHS.atendimentos;
+  if (can(user, ...AREA_PERMISSIONS.financeiro)) return AREA_PATHS.financeiro;
   if (can(user, "takeoff.config")) return AREA_PATHS.takeoff;
   if (can(user, "takeoff.use")) return "/takeoff/app";
   if (!user.isStaff && user.roles.includes("client")) return "/portal";
