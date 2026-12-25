@@ -2,9 +2,10 @@ import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { Camera, ImagePlus, X } from "lucide-react-native";
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 
-import { colors, control, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 interface PhotoPickerProps {
   uris: string[];
@@ -14,6 +15,8 @@ interface PhotoPickerProps {
 
 /** Câmera ou galeria, com miniaturas removíveis. Permissão negada vira aviso no lugar. */
 export function PhotoPicker({ uris, onUrisChange, label }: PhotoPickerProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [denied, setDenied] = useState<null | "camera" | "library">(null);
 
   async function takePhoto() {
@@ -94,7 +97,7 @@ export function PhotoPicker({ uris, onUrisChange, label }: PhotoPickerProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, control, type, face }) => ({
   wrap: { gap: space.md },
   buttons: { flexDirection: "row", gap: space.sm },
   button: {
@@ -110,9 +113,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   pressed: { backgroundColor: colors.surfacePressed },
-  buttonText: { ...type.label, color: colors.text, fontWeight: "600" },
+  buttonText: { ...type.label, color: colors.text, ...face.strong },
   denied: { ...type.bodySm, color: colors.destructive },
-  link: { color: colors.primary, fontWeight: "600" },
+  link: { color: colors.primary, ...face.strong },
   thumbs: { gap: space.sm, paddingTop: 6, paddingRight: 6 },
   thumb: { width: 88, height: 88, borderRadius: radius.sm },
   remove: {
@@ -126,4 +129,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

@@ -1,7 +1,8 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { colors, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 import { Surface } from "./surface";
 
@@ -11,6 +12,8 @@ export function KeyValueList({
 }: {
   items: { label: string; value: React.ReactNode | string | null | undefined }[];
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const rows = items.filter((item) => item.value !== null && item.value !== undefined && item.value !== "");
   if (rows.length === 0) return null;
   return (
@@ -31,7 +34,7 @@ export function KeyValueList({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   row: { paddingHorizontal: space.lg, paddingVertical: 12, gap: 2 },
   border: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.divider },
-});
+}));

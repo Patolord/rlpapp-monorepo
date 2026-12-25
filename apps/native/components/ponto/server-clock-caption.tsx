@@ -2,13 +2,14 @@ import { Text } from "react-native";
 
 import { formatDateKey, toBrtDateKey, toBrtTimeLabel } from "@/lib/brt-date";
 import type { ServerClockState } from "@/lib/server-clock";
-import { colors, type } from "@/lib/theme";
+import { useTheme } from "@/lib/look";
 
 /**
  * Abaixo do relógio da tela de marcação: diz se a hora mostrada foi conferida
  * com o servidor nesta abertura do app. A marcação nunca depende disso.
  */
 export function ServerClockCaption({ state }: { state: ServerClockState }) {
+  const { colors, type } = useTheme();
   if (state.confirmed) {
     return (
       <Text style={[type.caption, { color: colors.textMuted }]}>Conferido com o servidor</Text>

@@ -57,17 +57,20 @@ export type VisitProblems = {
   photos?: string;
 };
 
+function formAnswers(visit: ServiceVisit): FormAnswer[] {
+  return Object.entries(visit.answers).map(([questionId, answer]) => ({
+    questionId,
+    text: answer.text,
+    options: answer.options,
+    photoIds: photoKeys(answer.photos),
+  }));
+}
+
 /** O que impede o check-out, com a mensagem no campo certo. */
 export function visitProblems(visit: ServiceVisit): VisitProblems {
   const problems: VisitProblems = { questions: {} };
   if (visit.form) {
-    const answers: FormAnswer[] = Object.entries(visit.answers).map(([questionId, answer]) => ({
-      questionId,
-      text: answer.text,
-      options: answer.options,
-      photoIds: photoKeys(answer.photos),
-    }));
-    for (const question of missingAnswers(visit.form.questions, answers)) {
+    for (const question of missingAnswers(visit.form.questions, formAnswers(visit))) {
       problems.questions[question.id] = question.kind === "photo" ? "Tire ao menos uma foto" : "Falta responder";
     }
   }
@@ -99,6 +102,38 @@ export function visitProblems(visit: ServiceVisit): VisitProblems {
 
 export function hasProblems({ questions, ...others }: VisitProblems): boolean {
   return Object.keys(questions).length > 0 || Object.values(others).some(Boolean);
+}
+
+/** Quantos equipamentos do plano já foram conferidos por inteiro; `null` se não há o que conferir. */
+export function checkedEquipment(visit: ServiceVisit): { done: number; total: number } | null {
+  if (!visit.pmoc) return null;
+  const { activities, equipment } = visit.pmoc;
+  if (!hasChecksDue(activities, equipment)) return null;
+  const done = equipment.filter((item) => answeredCount(visit.equipment[item._id], activities) === activities.length);
+  return { done: done.length, total: equipment.length };
+}
+
+/** Perguntas do formulário já respondidas; `null` sem formulário. */
+export function answeredQuestions(visit: ServiceVisit): { done: number; total: number } | null {
+  const questions = visit.form?.questions ?? [];
+  if (questions.length === 0) return null;
+  const open = missingAnswers(
+    questions.map((question) => ({ ...question, required: true })),
+    formAnswers(visit)
+  );
+  return { done: questions.length - open.length, total: questions.length };
+}
+
+/** O próximo equipamento a conferir, na ordem do plano. */
+export function nextEquipment(visit: ServiceVisit) {
+  if (!visit.pmoc) return undefined;
+  const { activities, equipment } = visit.pmoc;
+  return equipment.find((item) => answeredCount(visit.equipment[item._id], activities) < activities.length);
+}
+
+/** Sem conferência nem formulário, o relato é o único registro da visita. */
+export function reportRequired(visit: ServiceVisit): boolean {
+  return visit.pmoc ? !hasChecksDue(visit.pmoc.activities, visit.pmoc.equipment) : !visit.form;
 }
 
 /** Equipamentos do plano sem nenhuma conferência, para avisar antes do check-out. */

@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { StageCard, type StageRow } from "@/components/campo/stage-card";
 import { stageCompanionsLine, stageDate } from "@/components/campo/stage-people";
 import { AppButton } from "@/components/ui";
-import { colors, space, type } from "@/lib/theme";
+import { colors, space, type } from "@/lib/field-theme";
 
 /** Quantas etapas aparecem antes do "Ver todas": o resto da tela são os outros registros. */
 const COLLAPSED = 5;

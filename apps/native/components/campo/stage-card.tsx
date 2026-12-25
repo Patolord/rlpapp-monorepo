@@ -1,12 +1,12 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { Image } from "expo-image";
-import { ChevronRight } from "lucide-react-native";
 import React from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Pill, Surface } from "@/components/ui";
-import { colors, radius, space, type } from "@/lib/theme";
+import { colors, radius, space, type } from "@/lib/field-theme";
+import { CaretRightIcon } from "@/lib/icons";
 
 /** Etapa de um serviço como o backend devolve (`fieldServices.getService` / `listMine`). */
 export type StageRow = FunctionReturnType<typeof api.fieldServices.listMine>[number];
@@ -43,7 +43,7 @@ export function StageCard({
           {stage.description}
         </Text>
         {reviewed ? <Pill label="Conferido" tone="success" /> : null}
-        {onPress ? <ChevronRight size={20} color={colors.icon} /> : null}
+        {onPress ? <CaretRightIcon size={20} color={colors.icon} weight="bold" /> : null}
       </View>
       <Text style={[type.bodySm, { color: colors.textSecondary }]}>{line}</Text>
       {pending ? <Text style={[type.bodySm, { color: colors.text }]}>Falta: {pending}</Text> : null}

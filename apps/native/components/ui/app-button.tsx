@@ -2,14 +2,14 @@ import React from "react";
 import {
   ActivityIndicator,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
 
-import { colors, control, fonts, radius, shadow, space } from "@/lib/theme";
+import { themedStyles, useLook, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
 // AppButton: o botão do design system.
@@ -52,15 +52,22 @@ export function AppButton({
   style,
   accessibilityLabel,
 }: AppButtonProps) {
+  const { colors, control, shadow, face } = useTheme();
+  const field = useLook() === "field";
+  const styles = useStyles();
   const isDisabled = disabled || loading;
   const height = size === "sm" ? control.heightSm : control.height;
-  const fontSize = size === "sm" ? 14 : 16;
 
   const palette = {
     primary: { bg: colors.primary, bgPressed: colors.primaryPressed, fg: colors.onPrimary, border: "transparent" },
-    secondary: { bg: colors.surface, bgPressed: colors.surfacePressed, fg: colors.text, border: colors.controlBorder },
+    // No campo não há contorno: o fundo suave separa o botão do cartão e da tela.
+    secondary: field
+      ? { bg: colors.primarySoft, bgPressed: colors.surfacePressed, fg: colors.primary, border: "transparent" }
+      : { bg: colors.surface, bgPressed: colors.surfacePressed, fg: colors.text, border: colors.controlBorder },
     ghost: { bg: "transparent", bgPressed: colors.surfaceMuted, fg: colors.primary, border: "transparent" },
-    danger: { bg: colors.surface, bgPressed: colors.dangerSoft, fg: colors.destructive, border: colors.controlBorder },
+    danger: field
+      ? { bg: colors.dangerSoft, bgPressed: colors.dangerSoft, fg: colors.destructive, border: "transparent" }
+      : { bg: colors.surface, bgPressed: colors.dangerSoft, fg: colors.destructive, border: colors.controlBorder },
   }[variant];
 
   const disabledLook = disabled && !loading;
@@ -89,7 +96,7 @@ export function AppButton({
     >
       <View style={styles.content}>
         {loading ? <ActivityIndicator size="small" color={fg} /> : icon}
-        <Text style={[styles.label, { color: fg, fontSize }]} numberOfLines={1}>
+        <Text style={[size === "sm" ? face.buttonSm : face.button, { color: fg }]} numberOfLines={1}>
           {loading && loadingLabel ? loadingLabel : label}
         </Text>
         {!loading && trailing ? trailing : null}
@@ -98,7 +105,7 @@ export function AppButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ radius }) => ({
   base: {
     borderRadius: radius.sm,
     flexDirection: "row",
@@ -112,8 +119,4 @@ const styles = StyleSheet.create({
     gap: space.sm,
     flexShrink: 1,
   },
-  label: {
-    fontFamily: fonts.medium,
-    letterSpacing: -0.1,
-  },
-});
+}));

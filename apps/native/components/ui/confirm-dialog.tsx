@@ -1,7 +1,8 @@
 import React from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 import { AppButton } from "./app-button";
 
@@ -29,6 +30,8 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
       <View style={styles.wrap}>
@@ -54,7 +57,7 @@ export function ConfirmDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius }) => ({
   wrap: {
     flex: 1,
     alignItems: "center",
@@ -78,4 +81,4 @@ const styles = StyleSheet.create({
     gap: space.md,
     marginTop: space.sm,
   },
-});
+}));

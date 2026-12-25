@@ -1,8 +1,9 @@
 import type { LucideIcon } from "lucide-react-native";
 import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, ScrollView, Text, type StyleProp, type ViewStyle } from "react-native";
 
-import { colors, radius, space } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
 // Chips: horizontal, scrollable segmented filter / sub-navigation.
@@ -20,6 +21,8 @@ export function Chips<K extends string>({
   onChange: (key: K) => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <ScrollView
       horizontal
@@ -57,7 +60,7 @@ export function Chips<K extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ radius, control, face }) => ({
   row: {
     paddingHorizontal: space.screen,
     gap: space.sm,
@@ -66,13 +69,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: 36,
+    height: control.chip,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
     borderWidth: 1,
   },
   label: {
-    fontSize: 14,
-    fontWeight: "500",
+    ...face.chip,
   },
-});
+}));

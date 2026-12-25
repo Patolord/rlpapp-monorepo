@@ -17,6 +17,8 @@ export const OUTCOME_TONE: Record<ServiceOrderOutcome, Tone> = {
   return_needed: "warning",
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function dayStart(at: number): number {
   return new Date(at).setHours(0, 0, 0, 0);
 }
@@ -102,4 +104,64 @@ export function dateTimeLabel(at: number): string {
 
 export function hourLabel(at: number): string {
   return new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+const capitalize = (label: string) => label.charAt(0).toUpperCase() + label.slice(1);
+
+/** Dia curto, sem o ponto da abreviação: "Seg". */
+function weekdayLabel(at: number): string {
+  return capitalize(new Date(at).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""));
+}
+
+/** O que a linha da agenda diz antes do cliente: a hora, se for hoje; o dia da semana; ou a data. */
+export function whenLabel(at: number, now: number): string {
+  const days = Math.round(Math.abs(dayStart(at) - dayStart(now)) / DAY_MS);
+  if (days === 0) return hourLabel(at);
+  return days < 7 ? weekdayLabel(at) : new Date(at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
+/** Tempo no cliente: "45 min", "1h 20min". */
+export function durationLabel(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  if (hours === 0) return `${minutes} min`;
+  return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}min`;
+}
+
+type Customer = { _id: string; name: string; address: string | null };
+
+const searchable = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Clientes com o nome ou o endereço digitado, sem ligar para acentos. */
+export function findCustomers<Item extends Customer>(customers: readonly Item[], term: string): Item[] {
+  const words = searchable(term).split(/\s+/).filter(Boolean);
+  return customers.filter((customer) => {
+    const text = searchable(`${customer.name} ${customer.address ?? ""}`);
+    return words.every((word) => text.includes(word));
+  });
+}
+
+const LAST_CUSTOMERS = 4;
+
+/** Os últimos clientes atendidos, sem repetir. Recebe as visitas da mais nova para a mais antiga. */
+export function lastCustomers<Item extends Customer>(
+  recent: readonly { customerId: string | null }[],
+  customers: readonly Item[]
+): Item[] {
+  const ids = [...new Set(recent.map((order) => order.customerId))];
+  return ids.flatMap((id) => customers.find((customer) => customer._id === id) ?? []).slice(0, LAST_CUSTOMERS);
+}
+
+/** As próximas visitas separadas por dia: "Amanhã", "Sex., 25/12". Recebe a lista já em ordem. */
+export function groupByDay<Order extends { date: number }>(
+  orders: readonly Order[],
+  now: number
+): { label: string; orders: Order[] }[] {
+  const days = new Map<number, Order[]>();
+  for (const order of orders) {
+    const day = dayStart(order.date);
+    days.set(day, [...(days.get(day) ?? []), order]);
+  }
+  const tomorrow = new Date(dayStart(now)).setDate(new Date(now).getDate() + 1);
+  return [...days].map(([day, list]) => ({ label: day === tomorrow ? "Amanhã" : capitalize(dayLabel(day)), orders: list }));
 }

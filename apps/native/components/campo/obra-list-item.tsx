@@ -19,7 +19,8 @@ export function ObraListItem({ project, onPress, highlight }: ObraListItemProps)
       title={obraTitle(project)}
       subtitle={obraSubtitle(project)}
       onPress={onPress}
-      highlight={highlight}
+      state={highlight ? "active" : "plain"}
+      tall
     />
   );
 }

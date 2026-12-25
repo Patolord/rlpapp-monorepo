@@ -1,7 +1,8 @@
 import React from "react";
-import { ActivityIndicator, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { colors, space, tone as toneColors, type, type Tone } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space, type Tone } from "@/lib/theme";
 
 import { AppButton } from "./app-button";
 import { Surface } from "./surface";
@@ -29,6 +30,8 @@ export function EmptyState({
   tone?: Tone;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type, tone: toneColors } = useTheme();
+  const styles = useStyles();
   const tc = toneColors[t];
   return (
     <Surface style={[styles.empty, style]}>
@@ -60,6 +63,8 @@ export function LoadingState({
   label?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const text = message ?? label;
   return (
     <View style={[styles.loading, style]}>
@@ -69,7 +74,7 @@ export function LoadingState({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(() => ({
   empty: {
     alignItems: "center",
     gap: space.sm,
@@ -94,4 +99,4 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: space.xxl,
   },
-});
+}));

@@ -249,6 +249,7 @@ import type * as model_procurement_takeoffValidators from "../model/procurement/
 import type * as model_procurement_takeoffWorkspacePdf from "../model/procurement/takeoffWorkspacePdf.js";
 import type * as model_procurement_takeoffWorkspaces from "../model/procurement/takeoffWorkspaces.js";
 import type * as model_procurement_takeoffs from "../model/procurement/takeoffs.js";
+import type * as model_serviceOrders_customerHistory from "../model/serviceOrders/customerHistory.js";
 import type * as model_serviceOrders_field from "../model/serviceOrders/field.js";
 import type * as model_serviceOrders_forms from "../model/serviceOrders/forms.js";
 import type * as model_serviceOrders_input from "../model/serviceOrders/input.js";
@@ -595,6 +596,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffWorkspacePdf": typeof model_procurement_takeoffWorkspacePdf;
   "model/procurement/takeoffWorkspaces": typeof model_procurement_takeoffWorkspaces;
   "model/procurement/takeoffs": typeof model_procurement_takeoffs;
+  "model/serviceOrders/customerHistory": typeof model_serviceOrders_customerHistory;
   "model/serviceOrders/field": typeof model_serviceOrders_field;
   "model/serviceOrders/forms": typeof model_serviceOrders_forms;
   "model/serviceOrders/input": typeof model_serviceOrders_input;

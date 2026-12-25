@@ -4,13 +4,14 @@ import { useMutation } from "convex/react";
 import * as Haptics from "expo-haptics";
 import { Building2, CheckCircle2, CloudOff } from "lucide-react-native";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { PhotoPicker } from "@/components/engenharia/photo-picker";
 import { AppButton, Banner, ChoiceGroup, EmptyState, Field, Surface, useToast } from "@/components/ui";
 import { EQUIPMENT_STATUS_LABELS, EQUIPMENT_STATUS_TONE, type EquipmentStatus } from "@/lib/equipment-status";
 import { addPendingRecord, newPendingId } from "@/lib/offline-queue";
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 import { uploadPhotos } from "@/lib/upload-photos";
 import { useOnline } from "@/lib/use-online";
 import { getErrorMessage } from "@/lib/errors";
@@ -30,6 +31,8 @@ interface EquipmentFormProps {
 
 /** Cadastrar equipamento numa etiqueta livre (ficha C6). Sem sinal, vai para a fila. */
 export function EquipmentForm({ qrToken, project, onSuccess }: EquipmentFormProps) {
+  const { colors, type, face } = useTheme();
+  const styles = useStyles();
   const registerForQr = useMutation(api.qrCodes.registerForQr);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
   const registerThumb = useMutation(api.photoThumbs.register);
@@ -123,7 +126,7 @@ export function EquipmentForm({ qrToken, project, onSuccess }: EquipmentFormProp
         <View style={styles.note}>
           <Building2 size={16} color={colors.icon} />
           <Text style={[type.bodySm, { color: colors.textSecondary, flex: 1 }]}>
-            A etiqueta fica vinculada à obra <Text style={{ color: colors.text, fontWeight: "600" }}>{project.name}</Text>.
+            A etiqueta fica vinculada à obra <Text style={{ color: colors.text, ...face.strong }}>{project.name}</Text>.
           </Text>
         </View>
       ) : null}
@@ -158,7 +161,7 @@ export function EquipmentForm({ qrToken, project, onSuccess }: EquipmentFormProp
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, type }) => ({
   card: { gap: space.xl },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm },
   offline: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -166,4 +169,4 @@ const styles = StyleSheet.create({
   block: { gap: 6 },
   label: { ...type.label, color: colors.text },
   error: { ...type.bodySm, color: colors.destructive },
-});
+}));

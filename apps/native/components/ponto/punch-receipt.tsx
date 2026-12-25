@@ -3,13 +3,14 @@ import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
 import { PUNCH_FLAG_LABELS } from "@upcraft/ponto/punchFlags";
 import type { FunctionReturnType } from "convex/server";
 import { CheckCircle2 } from "lucide-react-native";
-import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, Text, View } from "react-native";
 
 import { ComprovantePdfButton, ComprovanteRows } from "@/components/ponto/punch-comprovante";
 
 import { AppButton } from "@/components/ui";
 import { formatDateKey } from "@/lib/brt-date";
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 export type Receipt = FunctionReturnType<typeof api.timeClockPunch.register>;
 
@@ -25,6 +26,8 @@ export const GEOFENCE_LABEL = {
  * o mesmo comprovante fica em Minhas marcações.
  */
 export function ReceiptModal({ receipt, onClose }: { receipt: Receipt | null; onClose: () => void }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   return (
     <Modal visible={receipt !== null} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -77,7 +80,7 @@ export function ReceiptModal({ receipt, onClose }: { receipt: Receipt | null; on
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius }) => ({
   backdrop: {
     flex: 1,
     backgroundColor: colors.overlay,
@@ -95,4 +98,4 @@ const styles = StyleSheet.create({
     alignItems: "stretch",
   },
   receiptIcon: { alignItems: "center" },
-});
+}));

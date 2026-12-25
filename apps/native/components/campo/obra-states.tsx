@@ -1,10 +1,10 @@
 import { useRouter, type Href } from "expo-router";
-import { ShieldAlert, WifiOff } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 
 import type { FieldObra } from "@/components/campo/obra";
 import { EmptyState, LoadingState } from "@/components/ui";
-import { colors, space } from "@/lib/theme";
+import { colors, space } from "@/lib/field-theme";
+import { WarningIcon, WifiSlashIcon } from "@/lib/icons";
 import { useOnline } from "@/lib/use-online";
 
 /** Tela inteira para dados que dependem de internet e ainda não chegaram. */
@@ -13,7 +13,7 @@ export function OfflineState({ description }: { description: string }) {
     <View style={styles.centered}>
       <EmptyState
         tone="warning"
-        icon={<WifiOff size={30} color={colors.warning} strokeWidth={1.8} />}
+        icon={<WifiSlashIcon size={30} color={colors.warning} weight="fill" />}
         title="Sem conexão"
         description={description}
       />
@@ -50,7 +50,7 @@ export function ObraUnavailable({
       <View style={styles.centered}>
         <EmptyState
           tone="neutral"
-          icon={<ShieldAlert size={30} color={colors.textSecondary} strokeWidth={1.8} />}
+          icon={<WarningIcon size={30} color={colors.textSecondary} weight="fill" />}
           title="Obra não encontrada"
           description="Esta obra não existe mais ou foi arquivada."
           actionLabel="Voltar para minhas obras"
@@ -64,7 +64,7 @@ export function ObraUnavailable({
     <View style={styles.centered}>
       <EmptyState
         tone="warning"
-        icon={<ShieldAlert size={30} color={colors.warning} strokeWidth={1.8} />}
+        icon={<WarningIcon size={30} color={colors.warning} weight="fill" />}
         title={deniedTitle}
         description={deniedDescription}
       />

@@ -10,6 +10,10 @@
       // instâncias diferentes do pacote (peers do pnpm).
       "convex/*": [
         "./node_modules/convex/dist/esm-types/*/index.d.ts"
+      ],
+      // Os ícones são importados do fonte (`lib/icons.ts`); os tipos, do pacote compilado.
+      "phosphor-react-native/src/icons/*": [
+        "./node_modules/phosphor-react-native/lib/typescript/icons/*.d.ts"
       ]
     }
   },

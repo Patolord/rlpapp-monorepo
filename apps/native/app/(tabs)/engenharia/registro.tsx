@@ -5,13 +5,14 @@ import { usePaginatedQuery, useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
 import { Building2, ChevronRight, History } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, ScrollView, Text, View } from "react-native";
 
 import { PendingBanner } from "@/components/campo/pending-banner";
 import { StatusBadge } from "@/components/engenharia/status-badge";
 import { EmptyState, LoadingState, Pill, PickerField, Sheet, Surface } from "@/components/ui";
 import { formatShortDateTime } from "@/lib/format";
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 type ProjectRow = FunctionReturnType<typeof api.technicianActivity.listMineProjects>[number];
 
@@ -21,6 +22,8 @@ type ProjectRow = FunctionReturnType<typeof api.technicianActivity.listMineProje
  * para o técnico.
  */
 export default function MeusRegistrosScreen() {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const users = useQuery(api.technicianActivity.listActivityUsers, {});
   const [userId, setUserId] = useState<string | null>(null);
@@ -83,6 +86,8 @@ export default function MeusRegistrosScreen() {
 }
 
 function ProjectActivity({ projectId, userId, onOpen }: { projectId: Id<"projects"> | null; userId?: Id<"users">; onOpen: (token: string) => void }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const { results, status, loadMore } = usePaginatedQuery(api.technicianActivity.listMineForProject, { projectId, userId }, { initialNumItems: 30 });
   if (status === "LoadingFirstPage") return <LoadingState />;
   return (
@@ -115,10 +120,10 @@ function ProjectActivity({ projectId, userId, onOpen }: { projectId: Id<"project
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius }) => ({
   list: { padding: space.screen, paddingBottom: 48, gap: space.sm },
   header: { gap: space.md, marginBottom: space.xs },
   row: { flexDirection: "row", alignItems: "center", gap: space.md },
   tile: { width: 40, height: 40, borderRadius: radius.sm, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
-});
+}));

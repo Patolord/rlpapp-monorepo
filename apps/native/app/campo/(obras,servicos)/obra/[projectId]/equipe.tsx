@@ -1,14 +1,17 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { useLocalSearchParams } from "expo-router";
-import { Users } from "lucide-react-native";
-import { ScrollView, StyleSheet } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 
+import { BigRow, IconBox, type FieldIcon } from "@/components/campo/field-ui";
 import { obraSubtitle, useFieldObra } from "@/components/campo/obra";
 import { ObraUnavailable, OfflineState } from "@/components/campo/obra-states";
 import { OfflineBanner } from "@/components/campo/offline-banner";
-import { EmptyState, KeyValueList, ListRow, LoadingState, SectionTitle, screenStyles } from "@/components/ui";
-import { colors, space } from "@/lib/theme";
+import { PersonAvatar } from "@/components/campo/person-avatar";
+import { EmptyState, LoadingState, Surface } from "@/components/ui";
+import { colors, fieldContent, space, type } from "@/lib/field-theme";
+import { BuildingsIcon, MapPinIcon, UsersThreeIcon } from "@/lib/icons";
+import { mapsSearchUrl, openUrl } from "@/lib/links";
 import { useOnline } from "@/lib/use-online";
 
 /** Quem está na obra e os dados dela (cliente, endereço, engenharia responsável). */
@@ -39,44 +42,72 @@ export default function CampoObraEquipeScreen() {
     );
   }
 
-  const obraData = [
-    { label: "Cliente", value: obraSubtitle(obra) },
-    { label: "Endereço", value: obra.address },
-    { label: "Engenharia responsável", value: team.responsibleName },
-  ];
+  const client = obraSubtitle(obra);
+  const { address } = obra;
 
   return (
-    <ScrollView contentContainerStyle={[screenStyles.content, styles.content]} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={fieldContent} showsVerticalScrollIndicator={false}>
       <OfflineBanner detail="A equipe pode estar desatualizada." />
 
-      <SectionTitle title="Equipe na obra" style={styles.section} />
       {team.members.length === 0 ? (
         <EmptyState
-          icon={<Users size={30} color={colors.primary} strokeWidth={1.8} />}
+          icon={<UsersThreeIcon size={30} color={colors.primary} weight="fill" />}
           title="Ninguém atribuído a esta obra"
         />
-      ) : (
-        team.members.map((member) => (
-          <ListRow
-            key={member._id}
-            title={member.isMe ? `${member.name} (você)` : member.name}
-            subtitle={member.leader ? "Técnico líder" : "Ajudante"}
-            chevron={false}
-          />
-        ))
-      )}
+      ) : null}
+      {team.members.map((member) => (
+        <PersonRow
+          key={member._id}
+          name={member.name}
+          role={member.leader ? "Técnico líder" : "Ajudante"}
+          isMe={member.isMe}
+        />
+      ))}
+      {team.responsibleName ? (
+        <PersonRow name={team.responsibleName} role="Engenharia responsável" />
+      ) : null}
 
-      {obraData.some((item) => item.value) ? (
-        <>
-          <SectionTitle title="Obra" style={styles.section} />
-          <KeyValueList items={obraData} />
-        </>
+      {client || address ? (
+        <Surface style={styles.data}>
+          {client ? <DataRow icon={BuildingsIcon} text={client} /> : null}
+          {address ? (
+            <DataRow icon={MapPinIcon} text={address} label="Abrir o endereço no mapa" onPress={() => openUrl(mapsSearchUrl(address))} />
+          ) : null}
+        </Surface>
       ) : null}
     </ScrollView>
   );
 }
 
+function PersonRow({ name, role, isMe }: { name: string; role: string; isMe?: boolean }) {
+  return (
+    <BigRow
+      tall
+      leading={<PersonAvatar name={name} />}
+      title={name}
+      subtitle={role}
+      trailing={isMe ? <Text style={[type.bodyStrong, { color: colors.primary }]}>Você</Text> : null}
+    />
+  );
+}
+
+function DataRow({ icon, text, label, onPress }: { icon: FieldIcon; text: string; label?: string; onPress?: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={label ? `${text}. ${label}` : undefined}
+      style={styles.dataRow}
+    >
+      <IconBox icon={icon} size={48} />
+      <Text style={[type.bodyStrong, styles.dataText]}>{text}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  content: { paddingTop: space.sm },
-  section: { paddingHorizontal: 0, paddingTop: space.md, paddingBottom: 0 },
+  data: { gap: space.md },
+  dataRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  dataText: { flex: 1, minWidth: 0, color: colors.text },
 });

@@ -2,7 +2,6 @@ import { ArrowLeft, Menu } from "lucide-react-native";
 import React from "react";
 import {
   Pressable,
-  StyleSheet,
   Text,
   View,
   type StyleProp,
@@ -10,7 +9,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colors, control, radius, shadow, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { radius, space } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
 // Screen: the canvas every screen sits on. Handles background + safe-area.
@@ -28,6 +28,7 @@ export function Screen({
   edges?: Edge[];
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -53,7 +54,7 @@ export function IconButton({
   onPress,
   label,
   tone = "surface",
-  size = control.icon,
+  size: customSize,
   disabled,
   style,
 }: {
@@ -65,6 +66,9 @@ export function IconButton({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, radius, control, shadow } = useTheme();
+  const size = customSize ?? control.icon;
+  const styles = useStyles();
   const bg =
     tone === "primary" ? colors.primary : tone === "ghost" ? "transparent" : colors.surface;
   return (
@@ -81,7 +85,7 @@ export function IconButton({
           height: size,
           borderRadius: radius.sm,
           backgroundColor: pressed && tone === "surface" ? colors.surfacePressed : bg,
-          borderWidth: tone === "surface" ? 1 : 0,
+          borderWidth: tone === "surface" ? control.outline : 0,
           ...(tone === "surface" ? shadow.xs : null),
           opacity: disabled ? 0.5 : pressed && tone !== "surface" ? 0.85 : 1,
         },
@@ -114,6 +118,8 @@ export function ScreenHeader({
   large?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const leading = onBack ? (
     <IconButton
       label="Voltar"
@@ -166,6 +172,8 @@ export function SectionTitle({
   onAction?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.section, style]}>
       <Text style={[type.eyebrow, { color: colors.text }]} accessibilityRole="header">
@@ -180,7 +188,7 @@ export function SectionTitle({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -218,7 +226,7 @@ const styles = StyleSheet.create({
     paddingTop: space.lg,
     paddingBottom: space.sm,
   },
-});
+}));
 
 export const screenStyles = {
   /** Default content gutter — use on FlatList/ScrollView contentContainerStyle. */

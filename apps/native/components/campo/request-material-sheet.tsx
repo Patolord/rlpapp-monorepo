@@ -1,14 +1,14 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
-import { Trash2 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AppButton, IconButton, QuantityStepper, SearchField, Sheet, Surface, useToast } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { formatMaterialLabel } from "@/lib/format";
-import { colors, radius, space, type } from "@/lib/theme";
+import { colors, radius, space, type } from "@/lib/field-theme";
+import { TrashIcon } from "@/lib/icons";
 
 export type CatalogMaterial = {
   materialId: Id<"materials">;
@@ -215,7 +215,7 @@ export function RequestMaterialSheet({
                 size={36}
                 tone="ghost"
                 onPress={() => setLines((current) => current.filter((item) => item.materialId !== line.materialId))}
-                icon={<Trash2 size={18} color={colors.danger} strokeWidth={2} />}
+                icon={<TrashIcon size={18} color={colors.danger} weight="fill" />}
               />
             </Surface>
           ))}

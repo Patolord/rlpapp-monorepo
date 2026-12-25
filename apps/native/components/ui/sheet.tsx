@@ -4,7 +4,8 @@ import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "r
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 import { IconButton } from "./screen";
 
@@ -30,6 +31,8 @@ export function Sheet({
   footer?: React.ReactNode;
   maxHeight?: number;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
@@ -78,7 +81,7 @@ export function Sheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius }) => ({
   backdropWrap: {
     flex: 1,
     justifyContent: "flex-end",
@@ -119,4 +122,4 @@ const styles = StyleSheet.create({
     paddingTop: space.md,
     gap: space.md,
   },
-});
+}));

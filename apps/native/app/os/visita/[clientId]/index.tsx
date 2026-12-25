@@ -1,10 +1,10 @@
 import { useAuth } from "@clerk/expo";
 import { Stack, useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { MessageCircle } from "lucide-react-native";
 
 import { VisitView } from "@/components/ordens-servico/visit-view";
 import { IconButton } from "@/components/ui";
-import { colors } from "@/lib/theme";
+import { colors } from "@/lib/field-theme";
+import { ChatCircleDotsIcon } from "@/lib/icons";
 import { useServiceVisit } from "@/lib/use-service-visits";
 
 export default function VisitScreen() {
@@ -21,8 +21,7 @@ export default function VisitScreen() {
             ? () => (
                 <IconButton
                   label="Conversa da OS"
-                  tone="ghost"
-                  icon={<MessageCircle size={22} color={colors.primary} />}
+                  icon={<ChatCircleDotsIcon size={26} color={colors.text} weight="fill" />}
                   onPress={() => router.push(`/os/${orderId}/conversa` as Href)}
                 />
               )

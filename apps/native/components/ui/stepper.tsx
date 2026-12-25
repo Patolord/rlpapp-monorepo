@@ -1,7 +1,8 @@
 import { Minus, Plus } from "lucide-react-native";
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { colors, space } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 import { IconButton } from "./screen";
 
@@ -19,6 +20,8 @@ export function QuantityStepper({
   min?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.row, style]}>
       <IconButton
@@ -39,7 +42,7 @@ export function QuantityStepper({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, face }) => ({
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -51,8 +54,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 30,
     lineHeight: 36,
-    fontWeight: "600",
+    ...face.strong,
     color: colors.text,
     fontVariant: ["tabular-nums"],
   },
-});
+}));

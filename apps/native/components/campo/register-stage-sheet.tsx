@@ -10,14 +10,14 @@ import { firstName } from "@/components/campo/stage-people";
 import { PhotoPicker } from "@/components/engenharia/photo-picker";
 import { AppButton, Banner, ChoiceChips, ChoiceGroup, Field, Sheet, useToast, type ChoiceOption } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
-import { colors, type } from "@/lib/theme";
+import { colors, type } from "@/lib/field-theme";
 import { uploadPhotos } from "@/lib/upload-photos";
 import { useOnline } from "@/lib/use-online";
 
 type Outcome = "continues" | "concluded";
 
 const OUTCOME_OPTIONS: ChoiceOption<Outcome>[] = [
-  { value: "continues", label: "Continua depois" },
+  { value: "continues", label: "Continua" },
   { value: "concluded", label: "Concluído" },
 ];
 

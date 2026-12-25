@@ -1,5 +1,4 @@
 import { useRouter, type Href } from "expo-router";
-import { Building2, Search, WifiOff } from "lucide-react-native";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 
 import { BigAction } from "@/components/campo/field-ui";
@@ -7,7 +6,8 @@ import { ObraListItem } from "@/components/campo/obra-list-item";
 import { PendingBanner } from "@/components/campo/pending-banner";
 import type { useMyObras } from "@/components/campo/use-my-obras";
 import { Banner, EmptyState, LoadingState } from "@/components/ui";
-import { colors, space, type } from "@/lib/theme";
+import { colors, fieldContent, space, type } from "@/lib/field-theme";
+import { BuildingsIcon, MagnifyingGlassIcon, WifiSlashIcon } from "@/lib/icons";
 
 /** Obras do técnico, para ele dizer em qual está. A atual vem primeiro, em destaque. */
 export function MyObrasList({ mine, onChosen }: { mine: ReturnType<typeof useMyObras>; onChosen: () => void }) {
@@ -21,7 +21,7 @@ export function MyObrasList({ mine, onChosen }: { mine: ReturnType<typeof useMyO
         <PendingBanner onPress={openPending} />
         {unavailable ? (
           <View style={styles.offline}>
-            <WifiOff size={40} color={colors.icon} />
+            <WifiSlashIcon size={40} color={colors.icon} weight="fill" />
             <Text style={styles.offlineText}>Sem internet. Abra o app com sinal uma vez.</Text>
           </View>
         ) : (
@@ -45,7 +45,7 @@ export function MyObrasList({ mine, onChosen }: { mine: ReturnType<typeof useMyO
           {fromCache ? (
             <Banner
               tone="warning"
-              icon={<WifiOff size={18} color={colors.warning} />}
+              icon={<WifiSlashIcon size={18} color={colors.warning} weight="fill" />}
               title="Sem conexão"
               detail="Mostrando a lista salva no aparelho."
             />
@@ -63,7 +63,7 @@ export function MyObrasList({ mine, onChosen }: { mine: ReturnType<typeof useMyO
       )}
       ListEmptyComponent={
         <EmptyState
-          icon={<Building2 size={28} color={colors.primary} />}
+          icon={<BuildingsIcon size={28} color={colors.primary} weight="fill" />}
           title="Nenhuma obra na sua lista"
           description="Quando a engenharia incluir você numa obra, ela aparece aqui. Para uma obra fora da lista, use Outra obra."
         />
@@ -71,12 +71,11 @@ export function MyObrasList({ mine, onChosen }: { mine: ReturnType<typeof useMyO
       ListFooterComponent={
         <View style={styles.footer}>
           <BigAction
-            variant="secondary"
+            variant="soft"
             size="md"
             label="Outra obra"
-            icon={<Search size={22} color={colors.text} strokeWidth={2.2} />}
+            icon={MagnifyingGlassIcon}
             onPress={() => router.push("/campo/outras-obras" as Href)}
-            style={styles.otherObra}
           />
         </View>
       }
@@ -85,12 +84,11 @@ export function MyObrasList({ mine, onChosen }: { mine: ReturnType<typeof useMyO
 }
 
 const styles = StyleSheet.create({
-  centered: { flex: 1, padding: space.lg, gap: space.lg },
+  centered: { flex: 1, ...fieldContent },
   offline: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, paddingHorizontal: space.xl },
   offlineText: { ...type.body, textAlign: "center", color: colors.textSecondary },
-  list: { padding: space.lg, paddingBottom: 48, gap: space.md },
+  list: fieldContent,
   header: { gap: space.md },
   question: { ...type.title, color: colors.text },
   footer: { gap: space.lg, paddingTop: space.sm },
-  otherObra: { borderStyle: "dashed", borderWidth: 2, borderColor: colors.borderStrong },
 });

@@ -3,11 +3,11 @@ import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { inventoryRequestDisplayStatus, requestItemProgressLabel } from "@rlpapp/shared/estoque/requests";
 import { useMutation, useQuery } from "convex/react";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { Package, PackagePlus, ShieldAlert } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { obraTitle, useFieldObra } from "@/components/campo/obra";
+import { BigAction } from "@/components/campo/field-ui";
+import { useFieldObra } from "@/components/campo/obra";
 import { REQUEST_STATUS } from "@/components/estoque/labels";
 import { RequestMaterialSheet, type DraftLine } from "@/components/campo/request-material-sheet";
 import {
@@ -22,7 +22,8 @@ import {
 } from "@/components/ui";
 import { getErrorMessage } from "@/lib/errors";
 import { formatShortDateTime, formatMaterialLabel, formatQty } from "@/lib/format";
-import { colors, space, type, type Tone } from "@/lib/theme";
+import { colors, fieldContent, space, type, type Tone } from "@/lib/field-theme";
+import { PackageIcon, WarningIcon } from "@/lib/icons";
 import { useOnline } from "@/lib/use-online";
 
 function stockVisual(quantity: number, sentQuantity: number): { label: string; tone: Tone } {
@@ -79,7 +80,7 @@ export default function CampoObraEstoqueScreen() {
       <View style={styles.centered}>
         <EmptyState
           tone="warning"
-          icon={<ShieldAlert size={30} color={colors.warning} strokeWidth={1.8} />}
+          icon={<WarningIcon size={30} color={colors.warning} weight="fill" />}
           title="Sem conexão"
           description="O estoque da obra precisa de internet para carregar."
         />
@@ -92,7 +93,7 @@ export default function CampoObraEstoqueScreen() {
       <View style={styles.centered}>
         <EmptyState
           tone="neutral"
-          icon={<ShieldAlert size={30} color={colors.textSecondary} strokeWidth={1.8} />}
+          icon={<WarningIcon size={30} color={colors.textSecondary} weight="fill" />}
           title="Obra não encontrada"
           description="Esta obra não existe mais ou foi arquivada."
           actionLabel="Voltar para minhas obras"
@@ -107,7 +108,7 @@ export default function CampoObraEstoqueScreen() {
       <View style={styles.centered}>
         <EmptyState
           tone="warning"
-          icon={<ShieldAlert size={30} color={colors.warning} strokeWidth={1.8} />}
+          icon={<WarningIcon size={30} color={colors.warning} weight="fill" />}
           title="Sem acesso ao estoque"
           description="O estoque desta obra só fica disponível para técnicos atribuídos a ela. Peça à engenharia para liberar."
         />
@@ -120,21 +121,13 @@ export default function CampoObraEstoqueScreen() {
       {balances === undefined || requests === undefined ? (
         <LoadingState message="Carregando estoque..." />
       ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <Text style={[type.bodySm, { color: colors.textSecondary }]} numberOfLines={2}>
-            {obraTitle(obra)}
-          </Text>
-          <AppButton
-            label="Pedir material"
-            size="lg"
-            icon={<PackagePlus size={24} color={colors.onPrimary} strokeWidth={2} />}
-            onPress={() => openRequest()}
-          />
+        <ScrollView contentContainerStyle={fieldContent} showsVerticalScrollIndicator={false}>
+          <BigAction label="Pedir material" icon={PackageIcon} onPress={() => openRequest()} />
 
           <SectionTitle title="Materiais na obra" style={styles.section} />
           {balances.length === 0 ? (
             <EmptyState
-              icon={<Package size={30} color={colors.primary} strokeWidth={1.8} />}
+              icon={<PackageIcon size={30} color={colors.primary} weight="fill" />}
               title="Sem materiais ainda"
               description="Esta obra ainda não recebeu materiais."
             />
@@ -248,14 +241,8 @@ export default function CampoObraEstoqueScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: space.screen,
-    paddingTop: space.lg,
-    paddingBottom: space.xxl * 2,
-    gap: space.md,
-  },
   centered: { flex: 1, justifyContent: "center", paddingHorizontal: space.screen },
-  section: { paddingHorizontal: 0, paddingTop: space.md },
+  section: { paddingHorizontal: 0, paddingTop: space.md, paddingBottom: 0 },
   balanceTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.md },
   row: { flexDirection: "row", gap: space.md },
 });

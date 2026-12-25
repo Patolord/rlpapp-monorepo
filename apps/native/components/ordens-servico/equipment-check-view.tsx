@@ -1,16 +1,17 @@
 import { useAuth } from "@clerk/expo";
 import { PMOC_FREQUENCY_LABELS, PMOC_RESULT_LABELS, type PmocResult } from "@rlpapp/shared/manutencao/pmoc";
-import { useRouter, type Href } from "expo-router";
-import { CheckCheck } from "lucide-react-native";
+import { Stack, useRouter, type Href } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DeepCard, DeepProgress } from "@/components/campo/field-ui";
 import { VisitPhotosField } from "@/components/ordens-servico/visit-photos-field";
 import { AppButton, EmptyState, Field, LoadingState, Surface } from "@/components/ui";
 import { answeredCount } from "@/lib/service-visit-form";
 import { updateVisit, type VisitEquipmentCheck } from "@/lib/service-visits";
-import { colors, radius, space, type } from "@/lib/theme";
+import { colors, fieldContent, fonts, radius, space, type } from "@/lib/field-theme";
+import { ChecksIcon } from "@/lib/icons";
 import { useServiceVisit } from "@/lib/use-service-visits";
 
 const RESULTS: PmocResult[] = ["yes", "no", "na"];
@@ -57,17 +58,24 @@ export function EquipmentCheckView({ clientId, equipmentId }: { clientId: string
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}
     >
-      <Surface style={styles.head}>
-        <Text style={[type.heading, { color: colors.text }]}>{item.tag}</Text>
-        <Text style={styles.meta}>{[item.description, item.environment, item.capacity].filter(Boolean).join(" · ")}</Text>
-      </Surface>
+      <Stack.Screen options={{ title: item.environment ?? item.tag }} />
+      <DeepCard style={styles.head}>
+        <View style={styles.headTop}>
+          <Text style={styles.count}>
+            {activities.length - missing} de {activities.length}
+          </Text>
+          <Text style={styles.tag}>{item.tag}</Text>
+        </View>
+        <DeepProgress done={activities.length - missing} total={activities.length} />
+        <Text style={styles.headMeta}>{[item.description, item.capacity].filter(Boolean).join(" · ")}</Text>
+      </DeepCard>
 
       {missing > 0 ? (
         <AppButton
           label={missing === activities.length ? "Marcar tudo como Sim" : `Marcar as ${missing} que faltam como Sim`}
           variant="secondary"
           block
-          icon={<CheckCheck size={18} color={colors.text} />}
+          icon={<ChecksIcon size={24} color={colors.primary} weight="bold" />}
           onPress={markRestAsYes}
         />
       ) : null}
@@ -139,22 +147,24 @@ export function EquipmentCheckView({ clientId, equipmentId }: { clientId: string
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.screen, gap: space.lg },
+  content: fieldContent,
   empty: { margin: space.screen },
-  head: { gap: space.xs },
+  head: { gap: space.md },
+  headTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
+  count: { fontSize: 29, lineHeight: 35, fontFamily: fonts.heavy, color: colors.onDeep },
+  tag: { flexShrink: 1, fontSize: 18, lineHeight: 23, fontFamily: fonts.heavy, color: colors.onDeepSoft },
+  headMeta: { ...type.bodySm, color: colors.onDeepSoft },
   meta: { ...type.bodySm, color: colors.textSecondary },
   activity: { padding: space.lg, gap: space.sm },
   border: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.divider },
   results: { flexDirection: "row", gap: space.sm },
   result: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 56,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.controlBorder,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceMuted,
   },
-  selected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  selected: { backgroundColor: colors.primary },
 });

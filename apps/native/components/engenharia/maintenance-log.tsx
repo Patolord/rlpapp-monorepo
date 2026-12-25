@@ -4,14 +4,15 @@ import { useMutation } from "convex/react";
 import { Image } from "expo-image";
 import { CheckCircle2, ImagePlus, XCircle } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { PhotoPicker } from "@/components/engenharia/photo-picker";
 import { StatusBadge } from "@/components/engenharia/status-badge";
 import { AppButton, Pill, Surface } from "@/components/ui";
 import type { EquipmentStatus } from "@/lib/equipment-status";
 import { getMaintenanceLogTypeLabel, type MaintenanceLogType } from "@rlpapp/shared/engenharia/equipment";
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 import { uploadPhotos } from "@/lib/upload-photos";
 
 interface MaintenanceLogProps {
@@ -35,6 +36,8 @@ interface MaintenanceLogProps {
 }
 
 function TestItem({ label, passed }: { label: string; passed: boolean }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.test} accessibilityLabel={`${label}: ${passed ? "conforme" : "não conforme"}`}>
       {passed ? <CheckCircle2 size={16} color={colors.success} /> : <XCircle size={16} color={colors.destructive} />}
@@ -45,6 +48,8 @@ function TestItem({ label, passed }: { label: string; passed: boolean }) {
 
 /** Um serviço no histórico do equipamento (ficha C5). */
 export function MaintenanceLogCard({ log }: MaintenanceLogProps) {
+  const { colors, type, face } = useTheme();
+  const styles = useStyles();
   const [adding, setAdding] = useState(false);
   const [newPhotos, setNewPhotos] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -144,14 +149,14 @@ export function MaintenanceLogCard({ log }: MaintenanceLogProps) {
       ) : (
         <Pressable onPress={() => setAdding(true)} accessibilityRole="button" style={styles.addLink} hitSlop={6}>
           <ImagePlus size={16} color={colors.primary} />
-          <Text style={[type.label, { color: colors.primary, fontWeight: "600" }]}>Adicionar fotos</Text>
+          <Text style={[type.label, { color: colors.primary, ...face.strong }]}>Adicionar fotos</Text>
         </Pressable>
       )}
     </Surface>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius }) => ({
   card: { gap: space.md },
   head: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
@@ -162,4 +167,4 @@ const styles = StyleSheet.create({
   add: { gap: space.md, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: space.md },
   addActions: { flexDirection: "row", gap: space.sm },
   addLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 36 },
-});
+}));

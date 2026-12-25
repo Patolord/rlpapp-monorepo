@@ -1,7 +1,8 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { colors, radius, shadow, space, tone as toneColors, type, type Tone } from "@/lib/theme";
+import { themedStyles, useLook, useTheme } from "@/lib/look";
+import { space, type Tone } from "@/lib/theme";
 
 // ---------------------------------------------------------------------------
 // Banner: situação da tela que continua (sem conexão, sincronização com erro,
@@ -25,9 +26,13 @@ export function Banner({
   onAction?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors, type, tone: toneColors } = useTheme();
+  const styles = useStyles();
   const tc = toneColors[t];
+  // No campo a cor do aviso preenche o cartão, para ser vista de longe.
+  const filled = useLook() === "field" ? { backgroundColor: tc.bg } : null;
   return (
-    <View style={[styles.banner, style]} accessibilityRole="summary">
+    <View style={[styles.banner, filled, style]} accessibilityRole="summary">
       {icon ? <View style={styles.icon}>{icon}</View> : <View style={[styles.dot, { backgroundColor: tc.dot }]} />}
       <View style={styles.text}>
         <Text style={[type.label, styles.title]}>{title}</Text>
@@ -42,13 +47,13 @@ export function Banner({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, control, face, shadow }) => ({
   banner: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: space.md,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: control.outline,
     borderColor: colors.border,
     backgroundColor: colors.surface,
     paddingHorizontal: 14,
@@ -58,5 +63,5 @@ const styles = StyleSheet.create({
   icon: { paddingTop: 1 },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
   text: { flex: 1, gap: 2, minWidth: 0 },
-  title: { color: colors.text, fontWeight: "600" },
-});
+  title: { color: colors.text, ...face.strong },
+}));

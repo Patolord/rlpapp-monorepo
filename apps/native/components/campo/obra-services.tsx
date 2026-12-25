@@ -2,25 +2,17 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
-import { ClipboardList } from "lucide-react-native";
-import { ScrollView, StyleSheet, Text } from "react-native";
+import { ScrollView } from "react-native";
 
-import { BigRow, StatusPill } from "@/components/campo/field-ui";
-import { obraTitle, useFieldObra } from "@/components/campo/obra";
+import { BigRow, GroupTitle, IconBox } from "@/components/campo/field-ui";
+import { useFieldObra } from "@/components/campo/obra";
 import { ObraUnavailable, OfflineState } from "@/components/campo/obra-states";
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { disciplineStatus } from "@/components/campo/service-status";
-import { EmptyState, ListRow, LoadingState, SectionTitle, screenStyles } from "@/components/ui";
-import { colors, space, type } from "@/lib/theme";
+import { EmptyState, LoadingState } from "@/components/ui";
+import { colors, fieldContent } from "@/lib/field-theme";
+import { CircleIcon, ClipboardTextIcon, PlayIcon } from "@/lib/icons";
 import { useOnline } from "@/lib/use-online";
-
-export function lastStageLine(lastStage: { description: string; location: string | null } | null): string {
-  if (!lastStage) return "Nenhuma etapa registrada";
-  // O local vem antes: a linha corta na segunda linha e a descrição pode ser longa.
-  return lastStage.location
-    ? `Última etapa: ${lastStage.location} · ${lastStage.description}`
-    : `Última etapa: ${lastStage.description}`;
-}
 
 /** Serviços da obra: as disciplinas da equipe e, à parte, as de outras equipes. */
 export function ObraServices({ projectId: identifier }: { projectId: string }) {
@@ -62,48 +54,49 @@ export function ObraServices({ projectId: identifier }: { projectId: string }) {
   const others = disciplines.filter((discipline) => !discipline.fieldTeam);
 
   return (
-    <ScrollView contentContainerStyle={[screenStyles.content, styles.content]} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={fieldContent} showsVerticalScrollIndicator={false}>
       <OfflineBanner detail="A lista pode estar desatualizada." />
-      <Text style={[type.bodySm, { color: colors.textSecondary }]} numberOfLines={2}>
-        {obraTitle(obra)}
-      </Text>
 
       {disciplines.length === 0 ? (
         <EmptyState
-          icon={<ClipboardList size={30} color={colors.primary} strokeWidth={1.8} />}
+          icon={<ClipboardTextIcon size={30} color={colors.primary} weight="fill" />}
           title="Nenhuma disciplina definida"
           description="A engenharia define as disciplinas desta obra."
         />
       ) : null}
 
-      {team.length > 0 ? <SectionTitle title="Disciplinas da equipe" style={styles.section} /> : null}
       {team.map((discipline) => {
         const status = disciplineStatus(discipline.stageCount);
         return (
           <BigRow
             key={discipline._id}
+            tall
+            leading={
+              <IconBox
+                size={56}
+                icon={status.started ? PlayIcon : CircleIcon}
+                weight={status.started ? "fill" : "bold"}
+                tone={status.tone}
+                solid={status.started}
+              />
+            }
             title={discipline.name}
-            subtitle={lastStageLine(discipline.lastStage)}
-            trailing={<StatusPill label={status.label} tone={status.tone} />}
+            subtitle={status.label}
+            subtitleTone={status.tone}
             onPress={() => openDiscipline(discipline._id)}
           />
         );
       })}
 
-      {others.length > 0 ? <SectionTitle title="Outras disciplinas da obra" style={styles.section} /> : null}
+      {others.length > 0 ? <GroupTitle title="Outras equipes" /> : null}
       {others.map((discipline) => (
-        <ListRow
+        <BigRow
           key={discipline._id}
           title={discipline.name}
-          subtitle="Outra equipe · só para acompanhar"
+          subtitle="Só para acompanhar"
           onPress={() => openDiscipline(discipline._id)}
         />
       ))}
     </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { paddingTop: space.lg },
-  section: { paddingHorizontal: 0, paddingTop: space.md, paddingBottom: 0 },
-});

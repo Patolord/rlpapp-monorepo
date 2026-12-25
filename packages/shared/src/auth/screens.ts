@@ -584,6 +584,7 @@ export const SCREENS = [
         "/campo/hoje",
         "/campo/os",
         "/os/nova",
+        "/os/cliente/[customerId]",
         "/os/[orderId]",
         "/os/[orderId]/conversa",
         "/os/visita/[clientId]",
@@ -693,7 +694,7 @@ export const SCREENS = [
     label: "Mais",
     area: "conta",
     access: "todos",
-    native: { path: "/(tabs)/mais", details: ["/campo/mais"] },
+    native: { path: "/(tabs)/mais", details: ["/campo/mais", "/campo/conta"] },
   },
 ] as const satisfies readonly Screen[];
 

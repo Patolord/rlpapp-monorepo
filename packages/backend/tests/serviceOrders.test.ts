@@ -281,6 +281,46 @@ describe("OS: acesso", () => {
   });
 });
 
+describe("OS: histórico do cliente", () => {
+  test("o técnico vê o que os colegas fizeram e deixaram pendente, em resumo", async () => {
+    const t = setup();
+    const { asTech, asOther, asOutsider, customerId } = await seed(t);
+    const at = (days: number) => ({
+      customerId,
+      checkIn: point(NOW - days * 24 * HOUR),
+      checkOut: point(NOW - days * 24 * HOUR + 1.5 * HOUR),
+    });
+    await asOther.mutation(
+      api.serviceOrdersField.complete,
+      visit("visita-antiga", { ...at(60), outcome: "pending", pendingNote: "Falta a placa" })
+    );
+    for (let day = 1; day <= 11; day++) {
+      await asTech.mutation(api.serviceOrdersField.complete, visit(`visita-dia-${day}`, at(day)));
+    }
+    // Aberta agora: ainda não é histórico.
+    await asTech.mutation(api.serviceOrdersField.checkIn, {
+      clientId: "visita-agora",
+      type: "call",
+      customerId,
+      checkIn: point(NOW),
+    });
+
+    const customer = await asTech.query(api.serviceOrdersField.customer, { customerId });
+    expect(customer).toMatchObject({ name: "ETC Escritórios", address: "Rua A, 10", units: [] });
+    expect(customer!.visits).toHaveLength(11);
+    expect(customer!.visits[0]).toMatchObject({ mine: true, minutes: 90, report: "Troca do capacitor" });
+    expect(customer!.visits[10]).toMatchObject({
+      mine: false,
+      technicianName: "Outro",
+      pendingOpen: true,
+      pendingNote: "Falta a placa",
+    });
+    await expect(
+      asOutsider.query(api.serviceOrdersField.customer, { customerId })
+    ).rejects.toThrow();
+  });
+});
+
 describe("OS: conversa e pendências", () => {
   test("mensagem avisa o outro lado", async () => {
     const t = setup();

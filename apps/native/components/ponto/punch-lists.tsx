@@ -1,7 +1,7 @@
 import { PUNCH_ROLE_LABEL } from "@upcraft/ponto/pontoDay";
 import { CloudOff, CloudUpload, RefreshCw, Trash2 } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { ComprovanteSheet } from "@/components/ponto/punch-comprovante";
 import { GEOFENCE_LABEL } from "@/components/ponto/punch-receipt";
@@ -13,10 +13,13 @@ import {
   requestPunchSync,
   type PendingPunch,
 } from "@/lib/punch-queue";
-import { colors, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 /** Marcações guardadas no aparelho, esperando conexão. */
 export function PendingPunchList({ pending, online }: { pending: PendingPunch[]; online: boolean }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const [discard, setDiscard] = useState<PendingPunch | null>(null);
   if (pending.length === 0) return null;
   return (
@@ -86,6 +89,8 @@ export function TodayPunchList({
   punches: PunchContext["punches"];
   onOpenHistory: () => void;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const [receiptOf, setReceiptOf] = useState<PunchContext["punches"][number]["_id"] | null>(null);
   return (
     <>
@@ -143,7 +148,7 @@ export function TodayPunchList({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, type }) => ({
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -152,4 +157,4 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   time: { ...type.heading, color: colors.text, width: 56, fontVariant: ["tabular-nums"] },
-});
+}));

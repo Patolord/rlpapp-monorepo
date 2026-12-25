@@ -7,12 +7,13 @@ import {
 } from "@upcraft/ponto/pontoDay";
 import { Minus, Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { MISSED_REASON_MAX_LENGTH } from "@upcraft/ponto/missedRequests";
 
 import { AppButton, Field, Sheet } from "@/components/ui";
-import { colors, radius, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 
 const STEP_MINUTES = 5;
 
@@ -35,6 +36,8 @@ export function PunchPromptSheet({
   onChoose: (option: PunchPromptOption, reason: string) => void;
   onClose: () => void;
 }) {
+  const { colors, type } = useTheme();
+  const styles = useStyles();
   const [missed, setMissed] = useState<MissedPunch[]>([]);
   const [reason, setReason] = useState("");
   useEffect(() => {
@@ -124,6 +127,8 @@ function StepButton({
   onPress: () => void;
   children: React.ReactNode;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -137,7 +142,7 @@ function StepButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, radius, type }) => ({
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -162,4 +167,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

@@ -1,4 +1,4 @@
-import type { Tone } from "@/lib/theme";
+import type { Tone } from "@/lib/field-theme";
 
 /** Situação de um serviço (disciplina + local): a da última etapa registrada. */
 export type ServiceStatus = "todo" | "waiting" | "concluded";
@@ -10,8 +10,8 @@ export const SERVICE_STATUS: Record<ServiceStatus, { label: string; tone: Tone }
 };
 
 /** Disciplina na lista da obra: sem etapa ainda ou já com trabalho registrado. */
-export function disciplineStatus(stageCount: number): { label: string; tone: Tone } {
-  return stageCount === 0 ? SERVICE_STATUS.todo : SERVICE_STATUS.waiting;
+export function disciplineStatus(stageCount: number): { label: string; tone: Tone; started: boolean } {
+  return stageCount === 0 ? { ...SERVICE_STATUS.todo, started: false } : { ...SERVICE_STATUS.waiting, started: true };
 }
 
 /** Nome do local na tela; a etapa sem local vale para a disciplina inteira. */

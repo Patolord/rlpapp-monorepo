@@ -4,14 +4,15 @@ import { useMutation } from "convex/react";
 import * as Haptics from "expo-haptics";
 import { CloudOff, Plus, User } from "lucide-react-native";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { PhotoPicker } from "@/components/engenharia/photo-picker";
 import { AppButton, Banner, ChoiceChips, ChoiceGroup, Field, Surface, useToast } from "@/components/ui";
 import { EQUIPMENT_STATUS_LABELS, EQUIPMENT_STATUS_TONE, type EquipmentStatus } from "@/lib/equipment-status";
 import { MAINTENANCE_LOG_TYPE_OPTIONS, type MaintenanceLogType } from "@rlpapp/shared/engenharia/equipment";
 import { addPendingRecord, newPendingId } from "@/lib/offline-queue";
-import { colors, space, type } from "@/lib/theme";
+import { themedStyles, useTheme } from "@/lib/look";
+import { space } from "@/lib/theme";
 import { uploadPhotos } from "@/lib/upload-photos";
 import { useOnline } from "@/lib/use-online";
 import { getErrorMessage } from "@/lib/errors";
@@ -50,6 +51,8 @@ interface MaintenanceFormProps {
 
 /** Registrar instalação ou manutenção (ficha C7). Sem sinal, vai para a fila. */
 export function MaintenanceForm({ equipmentId, qrToken, technicianName, onQueued }: MaintenanceFormProps) {
+  const { colors, type, face } = useTheme();
+  const styles = useStyles();
   const createLog = useMutation(api.maintenanceLogs.create);
   const generateUploadUrl = useMutation(api.maintenanceLogs.generateUploadUrl);
   const registerThumb = useMutation(api.photoThumbs.register);
@@ -152,7 +155,7 @@ export function MaintenanceForm({ equipmentId, qrToken, technicianName, onQueued
   if (!open) {
     return (
       <AppButton
-        label="Registrar instalação ou manutenção"
+        label="Registrar serviço"
         block
         icon={<Plus size={20} color={colors.onPrimary} />}
         onPress={() => setOpen(true)}
@@ -178,7 +181,7 @@ export function MaintenanceForm({ equipmentId, qrToken, technicianName, onQueued
         <View style={styles.responsible}>
           <User size={16} color={colors.icon} />
           <Text style={[type.bodySm, { color: colors.textSecondary }]}>
-            Responsável: <Text style={{ color: colors.text, fontWeight: "600" }}>{technicianName}</Text>
+            Responsável: <Text style={{ color: colors.text, ...face.strong }}>{technicianName}</Text>
           </Text>
         </View>
       ) : null}
@@ -252,7 +255,7 @@ export function MaintenanceForm({ equipmentId, qrToken, technicianName, onQueued
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, type }) => ({
   card: { gap: space.xl, borderColor: colors.primary },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm },
   offline: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -261,4 +264,4 @@ const styles = StyleSheet.create({
   label: { ...type.label, color: colors.text },
   error: { ...type.bodySm, color: colors.destructive },
   actions: { flexDirection: "row", gap: space.sm },
-});
+}));

@@ -2,18 +2,19 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { Stack, useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { ClipboardList, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { BigRow, StatusPill } from "@/components/campo/field-ui";
+import { BigAction, FootBar } from "@/components/campo/field-ui";
+import { LocationRow } from "@/components/campo/location-row";
 import { useFieldObra } from "@/components/campo/obra";
 import { ObraUnavailable, OfflineState } from "@/components/campo/obra-states";
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { RegisterStageSheet } from "@/components/campo/register-stage-sheet";
-import { SERVICE_STATUS, serviceLocationLabel } from "@/components/campo/service-status";
-import { AppButton, Banner, Chips, EmptyState, LoadingState, screenStyles, type ChipItem } from "@/components/ui";
-import { colors, space, type } from "@/lib/theme";
+import { serviceLocationLabel } from "@/components/campo/service-status";
+import { Banner, Chips, EmptyState, LoadingState, type ChipItem } from "@/components/ui";
+import { colors, fieldContent, space, type } from "@/lib/field-theme";
+import { CameraIcon, ClipboardTextIcon } from "@/lib/icons";
 import { useOnline } from "@/lib/use-online";
 
 type Filter = "all" | "open" | "concluded";
@@ -23,6 +24,9 @@ const FILTERS: ChipItem<Filter>[] = [
   { key: "open", label: "A fazer" },
   { key: "concluded", label: "Concluídos" },
 ];
+
+/** A partir de quantos locais a lista ganha o filtro. */
+const FILTER_FROM = 8;
 
 /** Uma disciplina da obra: os serviços dela (um por local) e o registro de etapa. */
 export default function CampoObraDisciplinaScreen() {
@@ -63,7 +67,7 @@ export default function CampoObraDisciplinaScreen() {
       <View style={styles.centered}>
         <EmptyState
           tone="neutral"
-          icon={<ClipboardList size={30} color={colors.textSecondary} strokeWidth={1.8} />}
+          icon={<ClipboardTextIcon size={30} color={colors.textSecondary} weight="fill" />}
           title="Disciplina não encontrada"
           description="Ela foi removida desta obra pela engenharia."
           actionLabel="Voltar"
@@ -73,8 +77,9 @@ export default function CampoObraDisciplinaScreen() {
     );
   }
 
+  const filtering = discipline.services.length > FILTER_FROM;
   const services = discipline.services.filter((service) => {
-    if (filter === "all") return true;
+    if (!filtering || filter === "all") return true;
     return filter === "concluded" ? service.status === "concluded" : service.status !== "concluded";
   });
 
@@ -88,50 +93,46 @@ export default function CampoObraDisciplinaScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: discipline.name }} />
-      <ScrollView contentContainerStyle={[screenStyles.content, styles.content]} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={fieldContent} showsVerticalScrollIndicator={false}>
         <OfflineBanner detail="A lista pode estar desatualizada." />
 
-        {discipline.fieldTeam ? (
-          <AppButton
-            label="Registrar etapa"
-            size="lg"
-            icon={<Plus size={22} color={colors.onPrimary} strokeWidth={2.2} />}
-            onPress={() => setSheetOpen(true)}
-          />
-        ) : (
+        {discipline.fieldTeam ? null : (
           <Banner tone="info" title="Disciplina de outra equipe" detail="Aqui você só acompanha o andamento." />
         )}
 
         {discipline.services.length === 0 ? (
           <EmptyState
-            icon={<ClipboardList size={30} color={colors.primary} strokeWidth={1.8} />}
+            icon={<ClipboardTextIcon size={30} color={colors.primary} weight="fill" />}
             title="Nenhum serviço ainda"
             description={discipline.fieldTeam ? "Registre a primeira etapa desta disciplina." : undefined}
           />
         ) : (
           <>
-            <Chips<Filter> items={FILTERS} active={filter} onChange={setFilter} style={styles.chips} />
+            {/* Em lista curta, tudo cabe na tela e o filtro só atrapalha. */}
+            {discipline.services.length > FILTER_FROM ? (
+              <Chips<Filter> items={FILTERS} active={filter} onChange={setFilter} style={styles.chips} />
+            ) : null}
             {services.length === 0 ? (
               <Text style={[type.bodySm, styles.noMatch]}>Nenhum serviço neste filtro.</Text>
             ) : null}
-            {services.map((service) => {
-              const status = SERVICE_STATUS[service.status];
-              return (
-                <BigRow
-                  key={service.locationKey}
-                  title={serviceLocationLabel(service.location)}
-                  subtitle={
-                    service.status === "waiting" && service.pendingNote ? `Aguarda: ${service.pendingNote}` : null
-                  }
-                  trailing={<StatusPill label={status.label} tone={status.tone} />}
-                  onPress={() => openService(service.locationKey)}
-                />
-              );
-            })}
+            {services.map((service) => (
+              <LocationRow
+                key={service.locationKey}
+                location={serviceLocationLabel(service.location)}
+                status={service.status}
+                pendingNote={service.pendingNote}
+                onPress={() => openService(service.locationKey)}
+              />
+            ))}
           </>
         )}
       </ScrollView>
 
+      {discipline.fieldTeam ? (
+        <FootBar>
+          <BigAction label="Registrar etapa" icon={CameraIcon} onPress={() => setSheetOpen(true)} />
+        </FootBar>
+      ) : null}
       {discipline.fieldTeam ? (
         <RegisterStageSheet
           open={sheetOpen}
@@ -148,7 +149,6 @@ export default function CampoObraDisciplinaScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingTop: space.lg },
   centered: { flex: 1, justifyContent: "center", paddingHorizontal: space.screen },
   chips: { paddingHorizontal: 0 },
   noMatch: { color: colors.textSecondaryOnBg, paddingVertical: space.md },
