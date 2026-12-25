@@ -11,6 +11,7 @@ import { isValidTimestamp } from "../kernel/timestamp";
 import { cleanBlock, cleanLine } from "./input";
 import { notifyAssigned, notifyCanceled } from "./notices";
 import { wantPlace } from "./places";
+import { BACK_TO_DRAFT } from "./repairQuoteContent";
 import { rememberVisit, resolveSite, siteAfterEdit } from "./sites";
 import {
   loadOrder,
@@ -295,7 +296,14 @@ export async function linkCustomer(
     .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
     .take(MAX_QUOTES_PER_ORDER);
   for (const quote of quotes) {
+    // O que o cliente respondeu fica no nome de quem respondeu.
+    if (quote.customerId === customer._id || quote.decision) continue;
     await ctx.db.patch("repairQuotes", quote._id, {
+      // Aprovado para outro cliente: precisa de nova aprovação e de outro link.
+      ...(quote.customerId && {
+        ...BACK_TO_DRAFT,
+        updatedAt: Math.max(Date.now(), quote.updatedAt + 1),
+      }),
       customerId: customer._id,
       customerName: customer.name,
       address: quote.address ?? customer.address,

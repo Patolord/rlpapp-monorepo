@@ -4,6 +4,7 @@ import {
   repairQuoteName,
   repairQuotePriceCents,
   repairQuoteStatus,
+  type RepairQuotePricing,
   type RepairQuoteStatus,
 } from "@rlpapp/shared/manutencao/repairQuotes";
 import type { FunctionReturnType } from "convex/server";
@@ -142,6 +143,11 @@ export function parsePrice(text: string): number | null {
   }
 }
 
+/** Digitado, mas não é um valor: salvar assim apagaria o que estava gravado. */
+export function isUnreadablePrice(text: string): boolean {
+  return text.trim() !== "" && parsePrice(text) === null;
+}
+
 /** O item como vai para o servidor; o preço em branco ou ilegível fica por preencher. */
 export function fromItemDraft(draft: ItemDraft): QuoteItem {
   const quantity = parseQuantity(draft.quantity);
@@ -157,6 +163,13 @@ export function fromItemDraft(draft: ItemDraft): QuoteItem {
 /** Linha em branco que a pessoa adicionou e não usou. */
 export function isBlankItem(draft: ItemDraft): boolean {
   return !draft.description.trim() && !draft.price.trim();
+}
+
+/** Os itens que vão para o servidor. Com preço fechado eles não aparecem: os pela metade ficam de fora. */
+export function filledItems(drafts: readonly ItemDraft[], pricing: RepairQuotePricing): QuoteItem[] {
+  const filled = drafts.filter((draft) => !isBlankItem(draft)).map(fromItemDraft);
+  if (pricing === "items") return filled;
+  return filled.filter((item) => item.description.trim() && item.unit.trim() && item.quantity > 0);
 }
 
 // ---------------------------------------------------------------------------

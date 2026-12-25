@@ -57,8 +57,10 @@ async function quoteByToken(ctx: QueryCtx, token: string): Promise<RepairQuote |
     .query("repairQuotes")
     .withIndex("by_token", (q) => q.eq("token", token))
     .first();
+  if (!quote || quote.discardedAt !== undefined) return null;
   // Alterado depois de o link sair: só volta a abrir quando for aprovado de novo.
-  return quote?.cleared && quote.discardedAt === undefined ? quote : null;
+  // Já respondido, o cliente continua vendo o que respondeu.
+  return quote.cleared || quote.decision ? quote : null;
 }
 
 export async function openPublicQuote(

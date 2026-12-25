@@ -15,8 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   emptyItem,
-  fromItemDraft,
-  isBlankItem,
+  filledItems,
+  isUnreadablePrice,
   parsePrice,
   priceText,
   toItemDraft,
@@ -97,7 +97,7 @@ export function QuoteEditor({
   const setText = (key: keyof typeof texts, value: string) =>
     setTexts((current) => ({ ...current, [key]: value }));
 
-  const filled = items.filter((item) => !isBlankItem(item)).map(fromItemDraft);
+  const filled = filledItems(items, pricing);
   const unpriced = filled.filter((item) => item.unitCents === null).length;
   const closedCents = parsePrice(closedPrice);
   const total = repairQuotePriceCents({ pricing, closedCents, items: filled });
@@ -126,6 +126,11 @@ export function QuoteEditor({
 
   /** Salva e, se pedido, segue com o que foi salvo. */
   async function run(next?: (revision: number) => Promise<unknown>): Promise<boolean> {
+    const prices = pricing === "closed" ? [closedPrice] : items.map((item) => item.price);
+    if ([...prices, ...Object.values(costs)].some(isUnreadablePrice)) {
+      toast.error("Um dos valores não foi entendido. Escreva só o número, como 350,00.");
+      return false;
+    }
     setSaving(true);
     try {
       const revision = await save({

@@ -210,6 +210,39 @@ describe("preparo e envio", () => {
     expect((await detail(s, quote._id)).hasCustomer).toBe(true);
   });
 
+  test("trocar o cliente na OS derruba a aprovação e o link; o já respondido não muda", async () => {
+    const s = await seed(setup());
+    const { quoteId, token, page } = await linked(s);
+    const { orderId } = (await list(s)).quotes[0];
+    const otherId = await s.t.run((ctx) =>
+      ctx.db.insert("customers", {
+        name: "Outra Clínica",
+        nameNormalized: "outra clinica",
+        active: true,
+        createdAt: NOW,
+      })
+    );
+    const link = (customerId: Id<"customers">) =>
+      s.asOffice.mutation(api.serviceOrders.linkToCustomer, { orderId: orderId!, customerId });
+
+    await link(s.customerId);
+    expect(await s.t.query(api.repairQuotes.open, { token })).not.toBeNull();
+
+    await link(otherId);
+    expect(await s.t.query(api.repairQuotes.open, { token })).toBeNull();
+    const moved = await detail(s, quoteId);
+    expect(moved).toMatchObject({ customerName: "Outra Clínica", cleared: null });
+    expect(moved.revision).toBeGreaterThan(page.revision);
+    await expect(s.asOffice.mutation(api.repairQuotes.createLink, { quoteId })).rejects.toThrow(
+      "Falta a aprovação"
+    );
+
+    await clear(s, quoteId);
+    await s.asOffice.mutation(api.repairQuotes.answer, { quoteId, approved: true, name: "Ana" });
+    await link(s.customerId);
+    expect(await detail(s, quoteId)).toMatchObject({ customerName: "Outra Clínica" });
+  });
+
   test("foto de fora da visita não vai para o cliente", async () => {
     const s = await seed(setup());
     await visit(s);
@@ -321,6 +354,27 @@ describe("aprovação da diretoria ou da engenharia", () => {
     await expect(
       s.asOffice.mutation(api.repairQuotes.answer, { quoteId, approved: true, name: "Ana" })
     ).rejects.toThrow(missing);
+  });
+
+  test("orçamento de antes desta regra: o respondido segue aberto; o sem resposta, não", async () => {
+    const s = await seed(setup());
+    const { quoteId, token } = await linked(s);
+    await s.asOffice.mutation(api.repairQuotes.markSent, { quoteId, channel: "whatsapp" });
+    const withoutClearance = () =>
+      s.t.run((ctx) => ctx.db.patch("repairQuotes", quoteId, { cleared: undefined }));
+    await withoutClearance();
+    expect(await s.t.query(api.repairQuotes.open, { token })).toBeNull();
+    await expect(s.asOffice.mutation(api.repairQuotes.createLink, { quoteId })).rejects.toThrow();
+
+    await s.t.run(async (ctx) => {
+      const byUserId = (await ctx.db.get("repairQuotes", quoteId))!.createdByUserId;
+      await ctx.db.patch("repairQuotes", quoteId, { cleared: { at: NOW, byUserId } });
+    });
+    await s.asOffice.mutation(api.repairQuotes.answer, { quoteId, approved: true, name: "Ana" });
+    await withoutClearance();
+    expect(await s.t.query(api.repairQuotes.open, { token })).toMatchObject({
+      decision: { approved: true, name: "Ana" },
+    });
   });
 
   test("quem só gerencia as OS e a administração não aprovam; engenharia e diretoria, sim", async () => {

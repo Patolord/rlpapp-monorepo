@@ -23,8 +23,9 @@ import { getErrorMessage } from "@/lib/errors";
 /** Orçamento de um pedido que chegou sem visita. */
 export function NewQuoteDialog({ onClose }: { onClose: () => void }) {
   const [customer, setCustomer] = useState<PickedCustomer | null>(null);
+  const [saving, setSaving] = useState(false);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Novo orçamento de reparo</DialogTitle>
@@ -34,25 +35,45 @@ export function NewQuoteDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         <div className="space-y-2">
           <Label htmlFor="new-quote-customer">Cliente</Label>
-          <CustomerPicker id="new-quote-customer" value={customer} onChange={setCustomer} />
+          <CustomerPicker
+            id="new-quote-customer"
+            value={customer}
+            onChange={(next) => !saving && setCustomer(next)}
+          />
         </div>
         {customer ? (
-          <RequestForm key={customer._id} customer={customer} onClose={onClose} />
+          <RequestForm
+            key={customer._id}
+            customer={customer}
+            saving={saving}
+            onSavingChange={setSaving}
+            onClose={onClose}
+          />
         ) : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function RequestForm({ customer, onClose }: { customer: PickedCustomer; onClose: () => void }) {
+function RequestForm({
+  customer,
+  saving,
+  onSavingChange,
+  onClose,
+}: {
+  customer: PickedCustomer;
+  /** Enquanto abre, o diálogo não fecha nem troca de cliente. */
+  saving: boolean;
+  onSavingChange: (saving: boolean) => void;
+  onClose: () => void;
+}) {
   const create = useMutation(api.repairQuotes.createForCustomer);
   const navigate = useNavigate();
   const choice = useSiteChoice(customer);
   const [problem, setProblem] = useState("");
-  const [saving, setSaving] = useState(false);
 
   async function handleCreate() {
-    setSaving(true);
+    onSavingChange(true);
     try {
       const quoteId = await create({
         customerId: customer._id,
@@ -63,7 +84,7 @@ function RequestForm({ customer, onClose }: { customer: PickedCustomer; onClose:
       await navigate({ to: "/engenharia/orcamentos-reparo/$quoteId", params: { quoteId } });
     } catch (error) {
       toast.error(getErrorMessage(error, "Não foi possível abrir o orçamento"));
-      setSaving(false);
+      onSavingChange(false);
     }
   }
 

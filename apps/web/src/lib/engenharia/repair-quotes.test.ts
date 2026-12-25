@@ -2,7 +2,9 @@ import { describe, expect, test } from "vitest";
 
 import {
   emptyItem,
+  filledItems,
   fromItemDraft,
+  isUnreadablePrice,
   repairQueues,
   repairQuoteMessage,
   toItemDraft,
@@ -111,4 +113,16 @@ test("sem visita, a mensagem leva o serviço, o preço fechado e o número da RL
   expect(text).not.toContain("visita");
   expect(text).toContain("Trocar o compressor");
   expect(text.replace(/\u00a0/g, " ")).toContain("R$ 980,00 (orçamento 27.00001PRC)");
+});
+
+test("com preço fechado, item escondido pela metade não impede de salvar", () => {
+  const whole = { ...emptyItem(), description: "Compressor", price: "100" };
+  const half = { ...emptyItem(), price: "50" };
+  expect(filledItems([whole, half, emptyItem()], "closed")).toHaveLength(1);
+  expect(filledItems([whole, half, emptyItem()], "items")).toHaveLength(2);
+});
+
+test("valor ilegível não é o mesmo que em branco", () => {
+  expect(["", " ", "0", "1.350,00"].filter(isUnreadablePrice)).toEqual([]);
+  expect(["-", "abc", "-5"].filter(isUnreadablePrice)).toHaveLength(3);
 });

@@ -96,3 +96,12 @@ export function cleanCosts(
   if (costs && !Object.values(costs).every(isPrice)) throw ruleViolation("Custo inválido");
   return costs;
 }
+
+/** De volta ao preparo: a aprovação interna cai e o link que saiu para de abrir. */
+export const BACK_TO_DRAFT = {
+  token: undefined,
+  submitted: undefined,
+  cleared: undefined,
+  validUntil: undefined,
+  sent: undefined,
+};

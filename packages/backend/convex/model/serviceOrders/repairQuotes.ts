@@ -32,6 +32,7 @@ import { newPublicToken } from "./publicToken";
 import { customerRecipients, recipientsValidator } from "./recipients";
 import { startOfDay } from "./recurringVisits";
 import {
+  BACK_TO_DRAFT,
   cleanContent,
   cleanCosts,
   cleanItems,
@@ -465,7 +466,7 @@ export async function createApprovalLink(
   const quote = await loadQuote(ctx, quoteId);
   const now = Date.now();
   const status = statusOf(quote, now);
-  if (quote.token && status === "sent") return quote.token;
+  if (quote.token && quote.cleared && status === "sent") return quote.token;
   requireUnsent(quote);
   requireReady(quote);
   requireCleared(quote);
@@ -508,11 +509,7 @@ export async function reopenQuote(
     throw ruleViolation("O cliente já aprovou. Faça outro orçamento para mudar o combinado.");
   }
   await ctx.db.patch("repairQuotes", quoteId, {
-    token: undefined,
-    submitted: undefined,
-    cleared: undefined,
-    validUntil: undefined,
-    sent: undefined,
+    ...BACK_TO_DRAFT,
     decision: undefined,
     discardedAt: undefined,
     ownerId: user._id,
@@ -558,7 +555,7 @@ export async function sentQuotesOfCustomer(ctx: QueryCtx, customerId: Id<"custom
   const rows = [];
   for (const quote of quotes) {
     const { token, sent, decision, discardedAt } = quote;
-    if (!token || !quote.cleared || discardedAt !== undefined || !(sent || decision)) continue;
+    if (!token || discardedAt !== undefined || !(decision || (sent && quote.cleared))) continue;
     rows.push({
       number: quote.number,
       siteId: (await visitOf(ctx, quote))?.siteId ?? quote.siteId ?? null,
