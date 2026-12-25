@@ -618,14 +618,14 @@ Os PRs passam pelo CI normal; revise e faça merge como qualquer outro. No PR do
 
 ### Vercel: quando cada app builda
 
-Dois projetos da Vercel apontam para este repositório: `rlpapp-web` (`apps/web`) e `rlpapp-internal-agent` (`apps/internal-agent`). O build do web também roda `npx convex deploy`, então é ele que publica o backend do Convex (preview por branch, staging no `staging`, produção no `production`). O time está no plano grátis, com **100 deployments por dia** somando todos os projetos.
+Dois projetos da Vercel apontam para este repositório: `rlpapp-web` (`apps/web`) e `rlpapp-internal-agent` (`apps/internal-agent`). O build do web também roda `npx convex deploy`, então é ele que publica o backend do Convex (preview por branch, staging no `staging`, produção no commit de release do `master`). O time está no plano grátis, com **100 deployments por dia** somando todos os projetos.
 
 A cada push, dois filtros decidem se um projeto builda:
 
 1. **"Skip deployment" da Vercel** (Settings → Build and Deployment → Root Directory, ligado nos dois). Usa o grafo do workspace pnpm (dependências `workspace:*` declaradas nos `package.json`) e pula o projeto antes de criar o deployment; esses pulos **não contam** no limite diário. Só que qualquer arquivo fora de `apps/*` e `packages/*` (`README.md`, `AGENTS.md`, `docs/`, `.github/`, `scripts/`…) conta como mudança global e libera os dois.
-2. **Ignored Build Step** (`ignoreCommand` em cada `vercel.json`): [`scripts/vercel-ignore-build.sh`](scripts/vercel-ignore-build.sh), que roda `turbo query affected` para o app. O app builda se mudou algo nele, num pacote de que ele depende (para o web: `packages/backend`, `shared`, `ui`, `env`, `config`), nas dependências dele no `pnpm-lock.yaml`, no `turbo.json`, no `package.json` ou no `pnpm-workspace.yaml` da raiz. A base é o último deployment com sucesso do projeto no branch (`VERCEL_GIT_PREVIOUS_SHA`); em preview, se o branch saiu do `master` depois desse deployment (branch reaproveitado depois de um merge), a base passa a ser esse ponto do `master`, porque o que já está no `master` não pede preview. Sem base, produção builda sempre e preview compara com o ponto em que o branch saiu do `master` (ou builda, se não der para descobrir). Um build cancelado aqui **conta** no limite (mas não gasta minutos de build nem cria preview no Convex).
+2. **Ignored Build Step** (`ignoreCommand` em cada `vercel.json`): [`scripts/vercel-ignore-build.sh`](scripts/vercel-ignore-build.sh), que roda `turbo query affected` para o app. O app builda se mudou algo nele, num pacote de que ele depende (para o web: `packages/backend`, `shared`, `ui`, `env`, `config`), nas dependências dele no `pnpm-lock.yaml`, no `turbo.json`, no `package.json` ou no `pnpm-workspace.yaml` da raiz. A base é o último deployment com sucesso do projeto no branch (`VERCEL_GIT_PREVIOUS_SHA`); em preview, se o branch saiu do `master` depois desse deployment (branch reaproveitado depois de um merge), a base passa a ser esse ponto do `master`, porque o que já está no `master` não pede preview. Produção não usa essa comparação: só builda o commit de release (ver [Releases](#releases)). Sem base, preview compara com o ponto em que o branch saiu do `master` (ou builda, se não der para descobrir). Um build cancelado aqui **conta** no limite (mas não gasta minutos de build nem cria preview no Convex).
 
-**Previews só do web.** O internal-agent não faz deployment de preview: o `vercel.json` dele tem `"git": {"deploymentEnabled": {"**": false, "master": true, "production": true}}`, então só esses dois criam deployment nele, e o do `master` é pulado pelo Ignored Build Step (quando um branch casa com mais de uma regra, vale a que for `true`). Antes, cada push de qualquer PR com arquivo fora de `apps/*`/`packages/*` criava um deployment nele, quase sempre cancelado, e todos contavam no limite.
+**Previews só do web.** O internal-agent não faz deployment de preview: o `vercel.json` dele tem `"git": {"deploymentEnabled": {"**": false, "master": true}}`, então só o `master` cria deployment nele (quando um branch casa com mais de uma regra, vale a que for `true`). Antes, cada push de qualquer PR com arquivo fora de `apps/*`/`packages/*` criava um deployment nele, quase sempre cancelado, e todos contavam no limite.
 
 **Pushes custam deployments.** Cada push num branch que mexe no web (ou no backend, shared, ui, env) é um build de preview do web e um deployment de preview no Convex. Junte os commits e faça push quando o trabalho estiver pronto para revisão, não a cada commit (vale para agentes também: ver `AGENTS.md`).
 
@@ -635,16 +635,16 @@ Para forçar um build que o script pularia: Redeploy no dashboard desmarcando "U
 
 O merge no `master` não chega à produção. Para publicar o que está no staging: Actions → **Release** → Run workflow (`release.yml`). Ele:
 
-1. confere que o commit do staging está no `master`, com o CI verde e publicado no staging sem erro;
-2. move o branch `production` para esse commit; a Vercel publica o backend no Convex de produção e o web em `app.rlpeng.com.br`;
+1. confere que o staging está igual ao `master`, com o CI verde e publicado no staging sem erro;
+2. cria no `master` o commit `Release app-v…`, que só muda o `release.json`. É o único tipo de commit que a Vercel builda para produção: o backend vai para o Convex de produção e o web para `app.rlpeng.com.br`;
 3. espera a produção ficar no ar e só então cria a tag `app-vAAAA.MM.DD` e a release no GitHub, com a lista de PRs;
 4. com `mobile` diferente de `nenhum`, gera o app e envia às lojas (precisa do secret `EXPO_TOKEN`).
 
-Com `dry_run`, só confere e lista o que entraria. Se o deploy falhar, a versão anterior continua no ar e nenhuma tag é criada: corrija no `master` e rode de novo, ou faça Redeploy na Vercel e repita a release.
+Com `dry_run`, só confere e lista o que entraria. Se o deploy falhar, a versão anterior continua no ar e nenhuma tag é criada: corrija no `master` e rode de novo, ou faça Redeploy na Vercel e rode a release outra vez, que ela retoma de onde parou.
 
 **Voltar atrás.** Na Vercel, Instant Rollback volta só o web. O backend e os dados não voltam: a correção é um PR novo, que passa pelo staging e sai em outra release.
 
-**Configuração:** nos dois projetos da Vercel, Settings → Environments → Production → Branch Tracking é `production`. Ninguém faz push nesse branch à mão.
+Não mude o `release.json` num PR: o merge publicaria em produção.
 
 ### Staging
 
@@ -658,7 +658,7 @@ Com `dry_run`, só confere e lista o que entraria. Se o deploy falhar, a versão
 
 **Publicar.** Cada push no branch `staging` builda o web e publica o backend no deployment de staging (é o mesmo `npx convex deploy` do `vercel.json`; a chave do branch decide o destino). O branch é só de deploy: não recebe PR. Quem o move é o workflow `staging.yml`: a cada merge no `master`, ou por Actions → **Staging** → Run workflow, com qualquer branch, para testar algo antes do merge (fica lá até o próximo merge no `master`).
 
-O Ignored Build Step trata o `staging` como produção: compara com o último deployment do próprio staging e, sem essa base (force push), builda sempre. Como o banco é persistente, um schema que não aceita os dados que já estão lá faz o deploy falhar, do mesmo jeito que em produção; é para isso que o staging serve. Para recomeçar, rode o seed de novo.
+O Ignored Build Step não compara o `staging` com o `master`: compara com o último deployment do próprio staging e, sem essa base (force push), builda sempre. Como o banco é persistente, um schema que não aceita os dados que já estão lá faz o deploy falhar, do mesmo jeito que em produção; é para isso que o staging serve. Para recomeçar, rode o seed de novo.
 
 **Configuração** (já feita; para refazer ou conferir):
 

@@ -1,7 +1,7 @@
 // Conferências da release (.github/workflows/release.yml). Só lê o git e a API do GitHub.
 //
 //   node release.mjs check               o commit do staging pode ir para produção?
-//   node release.mjs wait <sha> <desde>  espera a Vercel publicar o commit em produção
+//   node release.mjs wait <sha>          espera a Vercel publicar o commit em produção
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -42,36 +42,51 @@ export function deploymentState(statuses) {
   return "pending";
 }
 
-/** O mais recente do commit no ambiente; `since` descarta os anteriores a esta release. */
-function webDeployment(environment, sha, since = "") {
-  const [deployment] = api("deployments", { environment: `${environment} – ${VERCEL_PROJECT}`, sha })
-    .filter((item) => item.created_at >= since);
-  return deployment ? deploymentState(api(`deployments/${deployment.id}/statuses`)) : "pending";
+/** Produção não aceita "pulado": o commit de release tem de ter sido buildado. */
+export function productionState(statuses) {
+  if (statuses.some((status) => status.state === "success")) return "live";
+  return statuses[0] && statuses[0].state !== "pending" ? "failed" : "pending";
 }
 
-const isAncestor = (a, b) => {
-  try {
-    git("merge-base", "--is-ancestor", a, b);
-    return true;
-  } catch {
-    return false;
-  }
-};
+/** Status do deployment mais recente do commit no ambiente. */
+function webStatuses(environment, sha) {
+  const [deployment] = api("deployments", { environment: `${environment} – ${VERCEL_PROJECT}`, sha });
+  return deployment ? api(`deployments/${deployment.id}/statuses`) : [];
+}
+
+/** Versão do release.json, se foi este commit que o mudou. */
+function releaseVersion(sha) {
+  if (!git("diff", "--name-only", `${sha}^`, sha, "--", ":/release.json")) return null;
+  return JSON.parse(git("show", `${sha}:release.json`)).version;
+}
+
+function output(values) {
+  if (!process.env.GITHUB_OUTPUT) return;
+  const lines = Object.entries(values).map(([key, value]) => `${key}=${value}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
+}
 
 function check() {
-  const refs = git("for-each-ref", "--format=%(refname:short)", "refs/remotes/origin").split("\n");
-  if (!refs.includes("origin/staging")) throw new ReleaseError("O branch staging não existe.");
+  const master = git("rev-parse", "origin/master");
+  const tags = git("tag", "--list", "app-v*", "--sort=-creatordate").split("\n").filter(Boolean);
+  const previous = tags[0] ?? "";
+
+  // O último commit já é uma release: publicada, ou parada num deploy que falhou.
+  const version = releaseVersion(master);
+  if (version && tags.includes(version)) {
+    throw new ReleaseError(`Nada novo no master desde ${version}.`);
+  }
+  if (version) {
+    console.log(`Retomando ${version}: o commit já está no master, falta a produção ficar no ar.`);
+    return output({ sha: master, tag: version, previous, resume: true });
+  }
+
   const sha = git("rev-parse", "origin/staging");
   const short = sha.slice(0, 8);
-
-  if (!isAncestor(sha, "origin/master")) {
+  if (sha !== master) {
     throw new ReleaseError(
-      `O staging está com ${short}, que não entrou no master. Rode Actions → Staging no master e teste de novo.`
+      `O staging (${short}) não está igual ao master (${master.slice(0, 8)}). Rode Actions → Staging no master e teste de novo.`
     );
-  }
-  const live = refs.includes("origin/production") ? git("rev-parse", "origin/production") : null;
-  if (live && !isAncestor(live, sha)) {
-    throw new ReleaseError(`A produção (${live.slice(0, 8)}) está à frente do staging (${short}).`);
   }
   const { check_runs: checks } = api(`commits/${sha}/check-runs`, { check_name: CI_CHECK });
   if (checks[0]?.conclusion !== "success") {
@@ -79,7 +94,7 @@ function check() {
       `O CI de ${short} não está verde (${checks[0]?.conclusion ?? checks[0]?.status ?? "não rodou"}).`
     );
   }
-  const staging = webDeployment("Preview", sha);
+  const staging = deploymentState(webStatuses("Preview", sha));
   if (staging !== "live") {
     throw new ReleaseError(
       staging === "failed"
@@ -88,41 +103,34 @@ function check() {
     );
   }
 
-  const tags = git("tag", "--list", "app-v*", "--sort=-creatordate").split("\n").filter(Boolean);
-  const released = tags.find((tag) => git("rev-list", "-n1", tag) === sha);
-  if (released) throw new ReleaseError(`${short} já foi publicado como ${released}.`);
   const tag = nextTag(tags, new Date());
-  const previous = tags[0] ?? "";
-  const range = previous || live;
-  const commits = range ? git("log", "--first-parent", "--format=- %s", `${range}..${sha}`) : "";
+  const commits = previous ? git("log", "--first-parent", "--format=- %s", `${previous}..${sha}`) : "";
   const summary = `## ${tag} (${short})\n\n${commits || "Sem release anterior para comparar."}\n`;
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-  if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `sha=${sha}\ntag=${tag}\nprevious=${previous}\n`);
-  }
+  output({ sha, tag, previous, resume: false });
 }
 
 /** Um build que falha pode aparecer só no status do commit, sem deployment no GitHub. */
-function buildFailed(sha, since) {
+function buildFailed(sha) {
   const status = api(`commits/${sha}/status`).statuses.find(
     (item) => item.context === `Vercel – ${VERCEL_PROJECT}`
   );
-  return !!status && status.updated_at >= since && ["failure", "error"].includes(status.state);
+  return !!status && ["failure", "error"].includes(status.state);
 }
 
-async function wait(sha, since) {
+async function wait(sha) {
   const deadline = Date.now() + WAIT_MINUTES * 60_000;
   while (Date.now() < deadline) {
-    const state = webDeployment("Production", sha, since);
+    const state = productionState(webStatuses("Production", sha));
     if (state === "live") return console.log("Produção no ar.");
-    if (state === "failed" || buildFailed(sha, since)) {
+    if (state === "failed" || buildFailed(sha)) {
       throw new ReleaseError("O deploy de produção falhou. A versão anterior continua no ar; veja o log na Vercel.");
     }
     await new Promise((resolve) => setTimeout(resolve, 15_000));
   }
   throw new ReleaseError(
-    `A Vercel não publicou em ${WAIT_MINUTES} minutos. Confira se o Production Branch do ${VERCEL_PROJECT} é "production".`
+    `A Vercel não publicou em ${WAIT_MINUTES} minutos. Veja o deployment de ${sha.slice(0, 8)} no projeto ${VERCEL_PROJECT}.`
   );
 }
 
