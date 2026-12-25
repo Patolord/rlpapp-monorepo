@@ -395,7 +395,8 @@ Para um agente de IA, o caminho recomendado é o servidor MCP do app web (`/mcp`
 token `rlp_…`: as ferramentas são curadas, descritas e validadas, e ids de storage e URLs de
 upload nunca aparecem. As funções desta página têm ferramentas próprias lá: `upsert_contract`,
 `upsert_measurement`, `set_measurement_billing`, `upsert_quote_proposal`, `upsert_supplier`,
-`set_equipment_startup` e `attach_project_document_pdf`.
+`set_equipment_startup`, `upsert_purchase_order` e `attach_project_document_pdf`. Com
+`/mcp?areas=obras,compras` o agente carrega só as ferramentas dessas áreas.
 
 `attach_project_document_pdf` (`projectDocuments:attachPdf`) cadastra o documento de obra numa
 chamada só: recebe o PDF em `contentBase64` (até 3,5 MiB) ou por `sourceUrl` https (até 32 MiB,

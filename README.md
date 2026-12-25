@@ -460,17 +460,19 @@ Contrato completo (endpoints, erros, descoberta de funções, receitas para auto
 
 O app web expõe um servidor MCP **2026-07-28** em `/mcp` (Streamable HTTP, stateless, com fallback para clientes de 2025). Claude Code, Claude Desktop, Cursor ou qualquer cliente MCP se conectam a ele de duas formas:
 
-1. **Token de agente (recomendado).** Cada usuário interno cria os seus em **Minha conta → Agentes (MCP)** (`/conta/agentes`) e configura o cliente com `Authorization: Bearer rlp_…`. O token age em nome do dono, com os mesmos acessos e permissões, e pode ser `read_only` (só consultas) ou `full_access` (também grava). Revogar vale na hora.
+1. **Token de agente (recomendado, sem configuração na Vercel).** Cada usuário interno cria os seus em **Minha conta → Agentes (MCP)** (`/conta/agentes`) e configura o cliente com `Authorization: Bearer rlp_…`. O token age em nome do dono, com os mesmos acessos e permissões, e pode ser `read_only` (só consultas) ou `full_access` (também grava). Revogar vale na hora.
 2. **OAuth do Clerk** com o scope `rlp:engineering:read` (fluxo original; ver "Clerk: scope e clientes OAuth"). Conexões OAuth são sempre somente-leitura: só existe o escopo de leitura.
 
 Tokens não gerenciam tokens: criar, renomear e revogar exigem uma sessão humana no app (um token vazado não consegue se perpetuar criando outro). A verificação no Convex tem timeout de 5 s; se o backend não responder, o `/mcp` devolve 503 em vez de 401.
 
-Em ambos os casos a credencial **não** vai para o Convex: a rota verifica o bearer, emite um JWT de delegação RS256 curto (`aud: convex`, `sub` = Clerk user ID; com token de agente, também as claims `agent_token.id` / `agent_token.permission`) e as funções existentes continuam sendo a fonte de verdade do RBAC. `lib/agentTokens.ts` (backend) rejeita centralmente tokens revogados e tokens somente-leitura em mutations.
+Com token de agente, o Convex confere o token (`POST /agent-tokens/verify`) e devolve um JWT curto do dono, assinado com a mesma `API_JWT_PRIVATE_KEY` da API HTTP e com as claims `agent_token.id` / `agent_token.permission`; a rota chama as funções com ele. Com OAuth, a rota emite um JWT de delegação RS256 (`aud: convex`, `sub` = Clerk user ID). Nos dois casos as funções existentes continuam sendo a fonte de verdade do RBAC. `lib/agentTokens.ts` (backend) rejeita centralmente tokens revogados e tokens somente-leitura em mutations.
 
 ### Ferramentas
 
+**Carregar só o que o agente usa.** São mais de 260 ferramentas, e a definição de cada uma ocupa contexto do modelo em toda conversa (a lista inteira passa de 230 mil caracteres). `?areas=` na URL limita às áreas escolhidas: `https://app.rlpeng.com.br/mcp?areas=obras,compras`. Áreas: `obras`, `manutencao`, `clientes`, `contratos`, `orcamentos`, `takeoff`, `compras`, `estoque`, `rh`, `painel`, `equipe` e `arquivos`. Isso é economia, não controle de acesso: o que o agente pode fazer depende só do dono do token e da permissão dele.
+
 - **6 ferramentas de engenharia embutidas** (`list_projects`, `resolve_project`, `get_project_overview`, `get_project_hierarchy`, `get_equipment`, `get_project_report`), que removem tokens de QR e ids de storage da resposta.
-- **~190 ferramentas curadas** geradas a partir do catálogo de funções (`apps/web/src/lib/mcp/manifest.ts`): obras, torres/andares/ambientes/sistemas, unidades, equipamentos planejados, checklists, clientes, empreiteiros, contratos, medições, documentos (`attach_project_document_pdf` cadastra o PDF por `contentBase64` ou `sourceUrl`, como no Takeoff Web), materiais (incluindo duplicatas e merge), fornecedores, preços, takeoffs de compras, **Takeoff Web** (`list_takeoff_workspaces`, `get_takeoff_workspace`, `create_takeoff_workspace`, `update_takeoff_workspace`, `archive_takeoff_workspace` / `restore_takeoff_workspace`, `attach_takeoff_workspace_pdf`: workspaces de plantas PDF em `/takeoff/app`, tabela `takeoffWorkspaces` — não confundir com `list_takeoffs` / `create_takeoff`, que são as listas de materiais de compras), estimativas rápidas do App Takeoff (`estimate_split_installation`, `estimate_bathroom_exhaust`: as mesmas calculadoras do app desktop, com preços do catálogo e BDI), estoque (movimentos, políticas de estoque, regras), requisições, funcionários, folha (linhas, fechamento, empréstimos), ponto, arquivos do SharePoint e os próprios tokens. O schema de entrada de cada uma vem do validador real da função Convex (`exportArgs()`), servido por `mcpCatalog.list`; só aparecem as funções que o usuário pode chamar, e tokens `read_only` só veem queries (e as actions marcadas `readOnly` no manifesto).
+- **Ferramentas curadas** geradas a partir do catálogo de funções (`apps/web/src/lib/mcp/manifest.ts`): obras, torres/andares/ambientes/sistemas, unidades, equipamentos planejados, checklists, clientes, empreiteiros, contratos, medições, documentos (`attach_project_document_pdf` cadastra o PDF por `contentBase64` ou `sourceUrl`, como no Takeoff Web), materiais (incluindo duplicatas e merge), fornecedores, preços, takeoffs de compras, **Takeoff Web** (`list_takeoff_workspaces`, `get_takeoff_workspace`, `create_takeoff_workspace`, `update_takeoff_workspace`, `archive_takeoff_workspace` / `restore_takeoff_workspace`, `attach_takeoff_workspace_pdf`: workspaces de plantas PDF em `/takeoff/app`, tabela `takeoffWorkspaces` — não confundir com `list_takeoffs` / `create_takeoff`, que são as listas de materiais de compras), estimativas rápidas do App Takeoff (`estimate_split_installation`, `estimate_bathroom_exhaust`: as mesmas calculadoras do app desktop, com preços do catálogo e BDI), estoque (movimentos, políticas de estoque, regras), requisições, funcionários, folha (linhas, fechamento, empréstimos), ponto, ordens de serviço e planos de PMOC, ordens de compra, quadro de orçamentos, arquivos do SharePoint e os próprios tokens. O schema de entrada de cada uma vem do validador real da função Convex (`exportArgs()`), servido por `mcpCatalog.list`; só aparecem as funções que o usuário pode chamar, e tokens `read_only` só veem queries (e as actions marcadas `readOnly` no manifesto).
 - **Takeoff Web (workspaces).** O dono do token precisa de `takeoff.use` (acesso App Takeoff). Escritas exigem token `full_access` (OAuth do Clerk continua somente-leitura). `create_takeoff_workspace` aceita `name`, `client`, `site`, `proposalNumber`, `estimator`, `system`; gera `externalId` se omitido (`update_takeoff_workspace` não altera `externalId`). Para anexar plantas, `attach_takeoff_workspace_pdf` recebe `contentBase64` (até 3,5 MiB) **ou** `sourceUrl` https (até 32 MiB — em geral o `downloadUrl` de `read_sharepoint_file`). Não há ferramenta de `generateUploadUrl` / `registerPdf`: ids de storage e URLs de upload não entram no MCP. A resposta de `get_takeoff_workspace` também omite esses campos. A URL da planta na resposta vale até o arquivo ser apagado.
 - **Arquivos do SharePoint** (`list_sharepoint_libraries`, `list_sharepoint_folder`, `read_sharepoint_file`, `save_sharepoint_file`, `create_sharepoint_folder`; backend em `packages/backend/convex/sharepoint.ts`): o app "RLP App - SharePoint (backend)" do Entra ID, com `Sites.Selected`, tem escrita no site Projetos e leitura no Publico; as pastas liberadas ficam em `convex/model/sharepoint/libraries.ts`, como caminhos a partir da raiz (`*` vale por qualquer nome, como o ano). Hoje: leitura e escrita em `z/Orçamentos/TRELLO` (orçamentos em andamento) e "Projetos Orçamento", no Projetos; leitura das propostas prontas em `*/Propostas/PRC`, no Publico. Exige as permissões `arquivos.read` / `arquivos.write` (diretoria e administração têm; os demais por ajuste individual) e as variáveis `MS_GRAPH_TENANT_ID`, `MS_GRAPH_CLIENT_ID` e `MS_GRAPH_CLIENT_SECRET` no deployment Convex (no Doppler `dev` já existem; produção usa um segredo próprio do app). Busca pelo Graph não funciona com `Sites.Selected`, então a listagem filtra por nome; não há apagar nem mover. Cada gravação entra na auditoria (`tableName: "sharepoint"`).
 - `whoami`, `search_functions` (busca em todas as funções públicas) e, com `MCP_ALLOW_RAW_CALLS=1` no app web, `call_function` (qualquer função pública por nome, com validação de argumentos).
@@ -490,6 +492,19 @@ claude mcp add --transport http rlp https://app.rlpeng.com.br/mcp \
   --header "Authorization: Bearer rlp_…"
 ```
 
+Grok pela API da xAI (`POST /v1/responses`), em `tools`:
+
+```json
+{
+  "type": "mcp",
+  "server_label": "rlp",
+  "server_url": "https://app.rlpeng.com.br/mcp?areas=obras,compras",
+  "authorization": "rlp_…"
+}
+```
+
+No Grok Bot, peça na conversa para adicionar um servidor MCP personalizado com essa URL e o cabeçalho `Authorization: Bearer rlp_…`.
+
 ```json
 {
   "mcpServers": {
@@ -503,7 +518,9 @@ claude mcp add --transport http rlp https://app.rlpeng.com.br/mcp \
 
 Em desenvolvimento a URL é `http://localhost:3001/mcp`. A página Agentes mostra estes trechos já preenchidos ao criar um token.
 
-### 1. Gerar o par de chaves de delegação
+### 1. Gerar o par de chaves de delegação (só para o OAuth)
+
+Tokens de agente não precisam destas etapas: basta a `API_JWT_PRIVATE_KEY` no Convex, a mesma da [API HTTP](#api-http-para-agentes-apiv1).
 
 ```bash
 pnpm --dir apps/web exec node --input-type=module -e "
@@ -523,15 +540,15 @@ console.log(dataUri);
 "
 ```
 
-### 2. Variáveis no Vercel (app web)
+### 2. Variáveis no Vercel (app web, só para o OAuth)
 
 | Variável | Exemplo |
 | --- | --- |
-| `MCP_RESOURCE_URL` | `https://app.rlpeng.com.br/mcp` |
+| `MCP_RESOURCE_URL` | opcional; `https://app.rlpeng.com.br/mcp`. Sem ela, a URL do host chamado |
 | `MCP_JWT_ISSUER` | `https://app.rlpeng.com.br/mcp` (issuer distinto do Clerk) |
 | `MCP_JWT_PRIVATE_KEY` | PKCS#8 PEM; no Vercel use `\n` escapado (saída do `JSON.stringify` acima) |
 | `MCP_JWT_KEY_ID` | `mcp-delegation` (opcional) |
-| `MCP_ALLOWED_HOSTS` | `app.rlpeng.com.br,localhost:3001` |
+| `MCP_ALLOWED_HOSTS` | opcional; troca a lista padrão (produção, staging, `localhost:3001` e os hosts da Vercel do deployment) |
 | `VITE_CONVEX_SITE_URL` | opcional; `https://<deployment>.convex.site`, onde fica `POST /agent-tokens/verify`. Derivada de `VITE_CONVEX_URL` quando ausente |
 | `MCP_ALLOW_RAW_CALLS` | opcional; `1` expõe `call_function` |
 | `VITE_CONVEX_URL` | URL do deployment Convex |
@@ -539,14 +556,14 @@ console.log(dataUri);
 
 A rota recusa `Host` fora da allow-list. Clientes MCP costumam omitir `Origin`; a ausência de `Origin` **não** é rejeitada.
 
-### 3. Variáveis no Convex Dashboard
+### 3. Variáveis no Convex Dashboard (só para o OAuth)
 
 | Variável | Valor |
 | --- | --- |
 | `MCP_JWT_ISSUER` | o mesmo `iss` da etapa 2 |
 | `MCP_JWT_JWKS` | data URI gerada na etapa 1 |
 
-O provider JWT customizado só é registrado quando as duas variáveis existem. `applicationID` / `aud` permanece `convex`. Tokens de agente não precisam de nada além disso: a verificação (`/agent-tokens/verify`) compara apenas o SHA-256 guardado em `agentTokens`.
+O provider JWT customizado só é registrado quando as duas variáveis existem. `applicationID` / `aud` permanece `convex`.
 
 ### 4. Clerk: scope e clientes OAuth (só para o fluxo OAuth)
 

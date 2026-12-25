@@ -1,6 +1,6 @@
 import { auth } from "@clerk/tanstack-react-start/server";
 import type { AuthInfo } from "@modelcontextprotocol/server";
-import { deriveConvexSiteUrl, getMcpEnv } from "@rlpapp/env/mcp";
+import { deriveConvexSiteUrl, getMcpEnv, mcpDelegation } from "@rlpapp/env/mcp";
 
 import {
   agentTokenAuthInfo,
@@ -9,7 +9,7 @@ import {
   type AgentTokenInfo,
   type AgentTokenUser,
 } from "./agent-token-auth";
-import { AGENT_WRITE_SCOPE } from "./constants";
+import { AGENT_TOKEN_PREFIX, AGENT_WRITE_SCOPE } from "./constants";
 
 export async function verifyMcpOAuthToken(
   _request: Request,
@@ -18,6 +18,7 @@ export async function verifyMcpOAuthToken(
   if (!bearerToken) return undefined;
 
   try {
+    if (!mcpDelegation(getMcpEnv())) return undefined;
     const clerkAuth = await auth({ acceptsToken: "oauth_token" });
     if (
       clerkAuth.tokenType !== "oauth_token" ||
@@ -66,6 +67,8 @@ export type McpPrincipal = {
   /** Presente quando a conexão autenticou com token de agente. */
   agentToken?: AgentTokenInfo;
   user?: AgentTokenUser;
+  /** JWT do Convex que veio com a verificação do token de agente. Nunca sai para o cliente. */
+  convexToken?: string;
 };
 
 /**
@@ -92,17 +95,21 @@ export function getPrincipal(
   if (!userId) return undefined;
   const agentToken = authInfo?.extra?.agentToken as AgentTokenInfo | undefined;
   const user = authInfo?.extra?.user as AgentTokenUser | undefined;
+  const convexToken = authInfo?.extra?.convexToken;
   return {
     userId,
     scopes: authInfo?.scopes ?? [],
     ...(agentToken ? { agentToken } : {}),
     ...(user ? { user } : {}),
+    ...(typeof convexToken === "string" ? { convexToken } : {}),
   };
 }
 
 export function readBearer(request: Request): string | undefined {
   const header = request.headers.get("authorization");
   if (!header) return undefined;
+  // Há clientes que mandam o token puro, sem "Bearer".
+  if (header.trim().startsWith(AGENT_TOKEN_PREFIX)) return header.trim();
   const match = /^Bearer\s+(.+)$/i.exec(header.trim());
   return match?.[1]?.trim() || undefined;
 }

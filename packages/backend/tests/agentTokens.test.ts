@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
@@ -21,6 +21,10 @@ function agentIdentity(
     "agent_token.permission": permission,
   };
 }
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("tokens de agente", () => {
   test("staff cria um token e vê só prefixo e metadados", async () => {
@@ -155,10 +159,41 @@ describe("tokens de agente", () => {
     expect(body).toMatchObject({
       token: { _id: created.id, name: "HTTP", permission: "full_access" },
       user: { clerkId: "eng1", roles: ["engenheiro", "takeoff"] },
+      convexToken: null,
     });
 
     const listed = await asEng.query(api.agentTokens.list, {});
     expect(listed[0]?.lastUsedAt).toBeTypeOf("number");
+  });
+
+  test("com a chave da API, /agent-tokens/verify devolve o JWT com que o /mcp age como o dono", async () => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    vi.stubEnv("API_JWT_PRIVATE_KEY", JSON.stringify({ ...jwk, kid: "test-key" }));
+    vi.stubEnv("CONVEX_SITE_URL", "https://some.convex.site");
+
+    const t = setup();
+    const asEng = await withUser(t, { clerkId: "eng1", role: "engenheiro" });
+    const created = await asEng.action(api.agentTokens.create, {
+      name: "Grok",
+      permission: "read_only",
+    });
+    const response = await t.fetch("/agent-tokens/verify", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${created.token}` },
+    });
+    const { convexToken } = (await response.json()) as { convexToken: string };
+    const payload: unknown = JSON.parse(
+      Buffer.from(convexToken.split(".")[1]!, "base64url").toString("utf8")
+    );
+    expect(payload).toMatchObject({
+      iss: "https://some.convex.site",
+      sub: "eng1",
+      agent_token: { id: created.id, permission: "read_only" },
+    });
   });
 
   test("a lista sempre mostra os tokens ativos, mesmo com muitos revogados depois", async () => {

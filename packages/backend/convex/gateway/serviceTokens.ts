@@ -8,7 +8,8 @@ import {
   looksLikeAgentToken,
 } from "../lib/agentTokens";
 import { json } from "./responses";
-import { readBearer } from "./callerAuth";
+import { isApiTokenSigningConfigured } from "../lib/apiCrypto";
+import { mintToken, readBearer } from "./callerAuth";
 
 // Endpoints chamados por serviços com token próprio: a busca de material do
 // assistente interno (MATERIAL_LOOKUP_TOKEN) e a verificação de tokens de
@@ -52,9 +53,10 @@ const handleMaterialLookup = httpAction(async (ctx, request) => {
 // O servidor MCP (apps/web, rota /mcp) recebe `Authorization: Bearer rlp_…`
 // de clientes como Claude e Cursor e chama este endpoint para saber a quem o
 // token pertence. Só o SHA-256 é comparado; a resposta é o mesmo que o dono
-// do token já poderia ver sobre si mesmo. Depois disso o servidor MCP emite
-// um JWT de delegação (sub = clerkId do dono, claims agent_token.*) e as
-// funções Convex aplicam o RBAC normal mais a política de lib/agentTokens.ts.
+// do token já poderia ver sobre si mesmo, mais o JWT curto da API /api/v1
+// (`convexToken`), com que o servidor MCP chama as funções como o dono: o RBAC
+// normal e a política de lib/agentTokens.ts valem. `convexToken` é null no
+// deployment sem API_JWT_PRIVATE_KEY.
 
 const AGENT_TOKEN_VERIFY_PATH = "/agent-tokens/verify";
 
@@ -85,7 +87,10 @@ const handleAgentTokenVerify = httpAction(async (ctx, request) => {
     id: verified.token._id,
     now,
   });
-  return json(verified);
+  const convexToken = isApiTokenSigningConfigured()
+    ? (await mintToken(verified)).token
+    : null;
+  return json({ ...verified, convexToken });
 });
 
 export function registerServiceTokenRoutes(http: HttpRouter): void {

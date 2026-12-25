@@ -311,12 +311,12 @@ function asFetch(handler: (request: Request) => Promise<Response>): FetchLike {
   };
 }
 
-async function connect(handler: (request: Request) => Promise<Response>) {
+async function connect(handler: (request: Request) => Promise<Response>, url = RESOURCE_URL) {
   const client = new Client(
     { name: "rlp-mcp-test", version: "1.0.0" },
     { versionNegotiation: { mode: "auto" } }
   );
-  const transport = new StreamableHTTPClientTransport(new URL(RESOURCE_URL), {
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
     fetch: asFetch(handler),
     requestInit: { headers: { Authorization: "Bearer rlp_token" } },
   });
@@ -410,6 +410,32 @@ describe("ferramentas derivadas do catálogo", () => {
       agent_token: { permission: "full_access" },
       user: { roles: ["engenheiro", "takeoff"] },
     });
+  });
+
+  test("?areas= carrega só as ferramentas das áreas pedidas", async () => {
+    const caller: ConvexCaller = { call: vi.fn(async () => []) };
+    const handler = buildHandler({ permission: "full_access", caller });
+    const client = await connect(handler, `${RESOURCE_URL}?areas=clientes,painel`);
+    clients.push(client);
+
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      "create_customer",
+      "get_director_overview",
+      "list_customers",
+      "search_functions",
+      "whoami",
+    ]);
+    expect(client.getInstructions()).toContain("clientes, painel");
+  });
+
+  test("área desconhecida volta 400 com as que existem", async () => {
+    const caller: ConvexCaller = { call: vi.fn(async () => []) };
+    const response = await buildHandler({ permission: "full_access", caller })(
+      new Request(`${RESOURCE_URL}?areas=obra`, { method: "POST" })
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toMatch(/Unknown areas: obra\..*obras, manutencao/);
   });
 
   test("chama a função pelo caminho com os argumentos, preenche server args e registra a chamada", async () => {
