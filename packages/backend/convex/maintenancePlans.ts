@@ -14,11 +14,17 @@ import {
   saveEquipment,
   updatePlan,
 } from "./model/serviceOrders/plans";
+import {
+  addInstalledToPlan,
+  installedOutsidePlans,
+  siteEquipmentValidator,
+} from "./model/serviceOrders/siteEquipment";
 import { pmocActivity } from "./schema/serviceOrders";
 
 // Planos de PMOC (Plano de Manutenção, Operação e Controle).
 
 const planFields = {
+  siteId: v.optional(v.id("maintenanceSites")),
   name: v.string(),
   address: v.optional(v.string()),
   startCompetence: v.string(),
@@ -87,6 +93,23 @@ export const saveEquipmentItem = ordensMutation({
   },
   returns: v.id("maintenancePlanEquipment"),
   handler: async (ctx, args) => await saveEquipment(ctx, ctx.user, args),
+});
+
+/** Máquinas que a obra instalou no local do plano e que ainda não estão em nenhum PMOC. */
+export const installedEquipment = ordensQuery({
+  args: { planId: v.id("maintenancePlans") },
+  returns: v.array(siteEquipmentValidator),
+  handler: async (ctx, args) => await installedOutsidePlans(ctx, args.planId),
+});
+
+/** Põe no plano máquinas instaladas pela obra. Devolve quantas entraram. */
+export const addInstalledEquipment = ordensMutation({
+  args: {
+    planId: v.id("maintenancePlans"),
+    projectEquipmentIds: v.array(v.id("projectEquipment")),
+  },
+  returns: v.number(),
+  handler: async (ctx, args) => await addInstalledToPlan(ctx, ctx.user, args),
 });
 
 /** Rotina diária: agenda as visitas de PMOC e de preventiva deste mês e do próximo. */

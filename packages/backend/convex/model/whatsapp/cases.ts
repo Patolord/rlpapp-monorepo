@@ -260,6 +260,7 @@ export async function createCaseOrder(
   input: {
     type: ServiceOrderType;
     customerId: Id<"customers">;
+    siteId?: Id<"maintenanceSites">;
     address?: string;
     description?: string;
     technicianId?: Id<"users">;

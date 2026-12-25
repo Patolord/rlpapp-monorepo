@@ -45,6 +45,7 @@ export const COPIED_TABLES = [
   "visitPlaces",
   "serviceOrderEquipmentChecks",
   "serviceOrderMessages",
+  "maintenanceSites",
   "maintenancePlans",
   "maintenanceRoutines",
   "maintenancePlanEquipment",

@@ -358,6 +358,12 @@ export const cadastrosQuery = permissionQuery("cadastros.read");
 export const cadastrosMutation = permissionMutation("cadastros.write");
 /** Listas para escolher cliente/empreiteiro: Backoffice ou quem vê obras. */
 export const cadastrosLookupQuery = anyPermissionQuery("cadastros.read", "obras.read");
+/** Clientes: também para quem cuida da manutenção, que pode não ver obras. */
+export const clientesLookupQuery = anyPermissionQuery(
+  "cadastros.read",
+  "obras.read",
+  "ordens.read"
+);
 
 // Compras e suprimentos
 /** Leitura compartilhada: materiais, fornecedores, preços, takeoffs. */

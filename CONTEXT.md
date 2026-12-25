@@ -327,9 +327,23 @@ UI: "Relatório para o cliente". Code: `serviceOrders.reportToken`, `reportSent`
 The finished visit as a page the customer opens from a link, without signing in.
 The system only prepares the message: a person sends it and marks it as sent.
 
+### Maintenance site
+UI: "Local", menu "Locais". Code: `maintenanceSites` (`siteId`).
+A building, store or floor that receives maintenance, for one customer. Visits,
+routines and PMOC plans belong to it. It exists with or without a project: most
+condominiums were never one. A finished project is handed over ("Entregar para
+manutenção", `handOverProject`): the project stays as it is and points to the
+site (`projects.maintenanceSiteId`), and what it installed shows up among the
+site's equipment. The site's customer can differ from the project's, because a
+construtora hires the project and the condomínio hires the maintenance. A
+customer's first site is created by itself, from the customer record. `notes`
+("Orientações para o técnico") never reach the customer.
+Avoid: "obra" (a construction project), "unidade"; `visitPlaces` is only where an
+address is on the map, and "Local de estoque" is a stock location.
+
 ### Maintenance routine
 UI: "Rotina de preventiva", menu "Preventivas". Code: `maintenanceRoutines`.
-How often one customer gets a preventive visit outside PMOC: interval, day of
+How often one site gets a preventive visit outside PMOC: interval, day of
 the month, technician and, if there is one, the last month of the contract. It
 generates service orders ahead of time (`routineId`, `competence`), on working
 days. A preventive visit the technician opens on arrival takes over the one
@@ -337,14 +351,14 @@ the routine had scheduled.
 
 ### Maintenance plan (PMOC)
 UI: "Plano de PMOC". Code: `maintenancePlans`.
-The Plano de Manutenção, Operação e Controle of one customer unit: term,
+The Plano de Manutenção, Operação e Controle of one site (or part of it, `name`): term,
 technical lead, activities with their frequency and the equipment covered. It
 generates one service order per month (its `competence`, "2026-12").
 
 ### Maintenance plan equipment
 UI: "Equipamentos" of a PMOC plan. Code: `maintenancePlanEquipment`.
-A machine in the customer's unit covered by the plan. Not a project's planned
-equipment (`projectEquipment`), which RLP installs.
+A machine in the customer's unit covered by the plan. When RLP installed it, `projectEquipmentId` points to the
+project's equipment, so nobody types it again.
 
 ### Equipment check
 UI: "Equipamentos conferidos". Code: `serviceOrderEquipmentChecks`.

@@ -24,6 +24,7 @@
     "./manutencao/route": "./src/manutencao/route.ts",
     "./manutencao/routines": "./src/manutencao/routines.ts",
     "./manutencao/serviceOrders": "./src/manutencao/serviceOrders.ts",
+    "./manutencao/sites": "./src/manutencao/sites.ts",
     "./errors": "./src/errors.ts",
     "./packedValue": "./src/packedValue.ts",
     "./estoque/movements": "./src/estoque/movements.ts",

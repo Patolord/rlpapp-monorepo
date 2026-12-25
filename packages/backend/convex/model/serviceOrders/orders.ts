@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { formatServiceOrderNumber } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { hasPermission } from "../../lib/rbac";
@@ -26,6 +27,8 @@ export const orderRowValidator = v.object({
   status: serviceOrderStatus,
   customerId: v.union(v.id("customers"), v.null()),
   customerName: v.string(),
+  siteId: v.union(v.id("maintenanceSites"), v.null()),
+  siteName: v.union(v.string(), v.null()),
   address: v.union(v.string(), v.null()),
   description: v.union(v.string(), v.null()),
   technicianId: v.union(v.id("users"), v.null()),
@@ -64,6 +67,8 @@ export const orderDetailValidator = v.object({
   customerSignature: v.union(signature, v.null()),
   equipmentChecks: v.array(equipmentCheckValidator),
   planName: v.union(v.string(), v.null()),
+  // Orientações do local para o técnico. Internas: não vão no relatório do cliente.
+  siteNotes: v.union(v.string(), v.null()),
   pendingResolvedAt: v.union(v.number(), v.null()),
   pendingResolvedByName: v.union(v.string(), v.null()),
   canceledAt: v.union(v.number(), v.null()),
@@ -73,8 +78,8 @@ export const orderDetailValidator = v.object({
 });
 export type OrderDetail = Infer<typeof orderDetailValidator>;
 
-export function orderLabel(order: Pick<Doc<"serviceOrders">, "number" | "customerName">): string {
-  return `${formatServiceOrderNumber(order.number)} · ${order.customerName}`;
+export function orderLabel(order: Pick<Doc<"serviceOrders">, "number" | "customerName" | "siteName">): string {
+  return `${formatServiceOrderNumber(order.number)} · ${visitTitle(order)}`;
 }
 
 /** Próximo número. Duas OS abertas ao mesmo tempo não repetem: o Convex refaz a que perdeu. */
@@ -147,6 +152,8 @@ export async function toOrderRow(
     status: order.status,
     customerId: order.customerId ?? null,
     customerName: order.customerName,
+    siteId: order.siteId ?? null,
+    siteName: order.siteName ?? null,
     address: order.address ?? null,
     description: order.description ?? null,
     technicianId: order.technicianId ?? null,
@@ -211,6 +218,7 @@ export async function toOrderDetail(
   const names: UserNames = new Map();
   const form = order.formId ? await ctx.db.get("serviceOrderForms", order.formId) : null;
   const plan = order.planId ? await ctx.db.get("maintenancePlans", order.planId) : null;
+  const site = order.siteId ? await ctx.db.get("maintenanceSites", order.siteId) : null;
   const answers = order.answers ?? [];
   const checks = await loadEquipmentChecks(ctx, order._id);
   const equipmentChecks: OrderDetail["equipmentChecks"] = [];
@@ -237,6 +245,7 @@ export async function toOrderDetail(
     customerSignature: order.customerSignature ?? null,
     equipmentChecks,
     planName: plan?.name ?? null,
+    siteNotes: site?.notes ?? null,
     pendingResolvedAt: order.pendingResolvedAt ?? null,
     pendingResolvedByName: order.pendingResolvedByUserId
       ? await userName(ctx, names, order.pendingResolvedByUserId)
