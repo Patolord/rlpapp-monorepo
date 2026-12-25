@@ -18,7 +18,8 @@ export default function OrdersLayout() {
     <FieldLook>
       <Stack screenOptions={fieldStackOptions}>
         <Stack.Screen name="index" options={{ title: "Ordens de serviço", headerRight: () => <NewOrderButton /> }} />
-        <Stack.Screen name="nova" options={{ title: "Abrir OS" }} />
+        <Stack.Screen name="nova" options={{ title: "Nova visita" }} />
+        <Stack.Screen name="cliente/[customerId]" options={{ title: "Cliente" }} />
         <Stack.Screen name="[orderId]/index" options={{ title: "Ordem de serviço" }} />
         <Stack.Screen name="[orderId]/conversa" options={{ title: "Conversa" }} />
         <Stack.Screen name="visita/[clientId]/index" options={{ title: "Visita" }} />

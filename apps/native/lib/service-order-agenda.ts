@@ -120,6 +120,38 @@ export function whenLabel(at: number, now: number): string {
   return days < 7 ? weekdayLabel(at) : new Date(at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
+/** Tempo no cliente: "45 min", "1h 20min". */
+export function durationLabel(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  if (hours === 0) return `${minutes} min`;
+  return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}min`;
+}
+
+type Customer = { _id: string; name: string; address: string | null };
+
+const searchable = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Clientes com o nome ou o endereço digitado, sem ligar para acentos. */
+export function findCustomers<Item extends Customer>(customers: readonly Item[], term: string): Item[] {
+  const words = searchable(term).split(/\s+/).filter(Boolean);
+  return customers.filter((customer) => {
+    const text = searchable(`${customer.name} ${customer.address ?? ""}`);
+    return words.every((word) => text.includes(word));
+  });
+}
+
+const LAST_CUSTOMERS = 4;
+
+/** Os últimos clientes atendidos, sem repetir. Recebe as visitas da mais nova para a mais antiga. */
+export function lastCustomers<Item extends Customer>(
+  recent: readonly { customerId: string | null }[],
+  customers: readonly Item[]
+): Item[] {
+  const ids = [...new Set(recent.map((order) => order.customerId))];
+  return ids.flatMap((id) => customers.find((customer) => customer._id === id) ?? []).slice(0, LAST_CUSTOMERS);
+}
+
 /** As próximas visitas separadas por dia: "Amanhã", "Sex., 25/12". Recebe a lista já em ordem. */
 export function groupByDay<Order extends { date: number }>(
   orders: readonly Order[],

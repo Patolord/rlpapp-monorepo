@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 70 módulos, 588 funções públicas.
+// 70 módulos, 589 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -530,6 +530,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "serviceOrdersField:catalog": { kind: "permission", permission: "ordens.campo" },
   "serviceOrdersField:checkIn": { kind: "permission", permission: "ordens.campo" },
   "serviceOrdersField:complete": { kind: "permission", permission: "ordens.campo" },
+  "serviceOrdersField:customer": { kind: "permission", permission: "ordens.campo" },
   "serviceOrdersField:generateUploadUrl": { kind: "permission", permission: "ordens.campo" },
   "sharepoint:createFolderAt": { kind: "permission", permission: "arquivos.write" },
   "sharepoint:listFolderContents": { kind: "permission", permission: "arquivos.read" },

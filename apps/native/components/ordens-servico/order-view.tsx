@@ -8,16 +8,17 @@ import {
   SERVICE_ORDER_TYPE_LABELS,
 } from "@rlpapp/shared/manutencao/serviceOrders";
 import { Stack, useRouter, type Href } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { OrderResult } from "@/components/ordens-servico/order-result";
 import { AppButton, Banner, EmptyState, KeyValueList, LoadingState, StatusBadge, Surface } from "@/components/ui";
 import { mapsSearchUrl, openUrl } from "@/lib/links";
-import { dateTimeLabel, dayLabel, isSameVisit, ORDER_STATUS_TONE } from "@/lib/service-order-agenda";
+import { dateTimeLabel, dayLabel, durationLabel, isSameVisit, ORDER_STATUS_TONE } from "@/lib/service-order-agenda";
+import { orderReportText } from "@/lib/service-order-report";
 import { colors, fieldContent, space, type } from "@/lib/field-theme";
-import { ChatCircleDotsIcon, FileTextIcon, MapPinIcon, NavigationArrowIcon } from "@/lib/icons";
+import { BuildingsIcon, ChatCircleDotsIcon, FileTextIcon, MapPinIcon, NavigationArrowIcon, PaperPlaneRightIcon } from "@/lib/icons";
 import { useCachedQuery } from "@/lib/use-cached-query";
 import { useFieldAgenda, useStartVisit } from "@/lib/use-field-orders";
 import { useServiceVisits } from "@/lib/use-service-visits";
@@ -50,7 +51,9 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
   }
 
   const visit = open ? visits?.find((item) => isSameVisit(open, item)) : undefined;
-  const address = order.address;
+  const { address, customerId, checkIn, checkOut } = order;
+  // A volta ao cliente começa por aqui: a tela dele mostra a pendência e abre a visita.
+  const returnVisit = order.status === "completed" && order.pendingOpen && customerId !== null;
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}>
@@ -82,12 +85,13 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
 
       <KeyValueList
         items={[
-          { label: "Data", value: order.checkIn ? null : dayLabel(order.date) },
+          { label: "Data", value: checkIn ? null : dayLabel(order.date) },
           { label: "Endereço", value: address },
           { label: "O que fazer", value: order.description },
           { label: "Técnico", value: order.technicianName },
-          { label: "Check-in", value: order.checkIn ? dateTimeLabel(order.checkIn.at) : null },
-          { label: "Check-out", value: order.checkOut ? dateTimeLabel(order.checkOut.at) : null },
+          { label: "Check-in", value: checkIn ? dateTimeLabel(checkIn.at) : null },
+          { label: "Check-out", value: checkOut ? dateTimeLabel(checkOut.at) : null },
+          { label: "Tempo no cliente", value: checkIn && checkOut ? durationLabel(checkOut.at - checkIn.at) : null },
         ]}
       />
 
@@ -114,6 +118,23 @@ export function OrderView({ orderId }: { orderId: Id<"serviceOrders"> }) {
           block
           icon={<NavigationArrowIcon size={22} color={colors.primary} weight="fill" />}
           onPress={() => openUrl(mapsSearchUrl(address))}
+        />
+      ) : null}
+      {detail?.status === "completed" ? (
+        <AppButton
+          label="Enviar o relatório"
+          block
+          icon={<PaperPlaneRightIcon size={22} color={colors.onPrimary} weight="fill" />}
+          onPress={() => void Share.share({ message: orderReportText(detail) })}
+        />
+      ) : null}
+      {customerId ? (
+        <AppButton
+          label={returnVisit ? "Voltar ao cliente" : "Histórico do cliente"}
+          variant="secondary"
+          block
+          icon={<BuildingsIcon size={22} color={colors.primary} weight="fill" />}
+          onPress={() => router.push(`/os/cliente/${customerId}` as Href)}
         />
       ) : null}
       <AppButton

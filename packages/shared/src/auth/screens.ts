@@ -584,6 +584,7 @@ export const SCREENS = [
         "/campo/hoje",
         "/campo/os",
         "/os/nova",
+        "/os/cliente/[customerId]",
         "/os/[orderId]",
         "/os/[orderId]/conversa",
         "/os/visita/[clientId]",

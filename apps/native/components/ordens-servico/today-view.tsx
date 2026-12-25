@@ -1,24 +1,24 @@
 import { useAuth } from "@clerk/expo";
 import { SERVICE_ORDER_TYPE_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
-import { useFocusEffect, useRouter, type Href } from "expo-router";
-import { useCallback, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRouter, type Href } from "expo-router";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { BigAction, BigRow, DeepCard, DeepProgress, StatusPill } from "@/components/campo/field-ui";
+import { BigAction, BigRow, DeepCard, DeepProgress, IconBox, StatusPill } from "@/components/campo/field-ui";
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { PendingBanner } from "@/components/campo/pending-banner";
 import { FieldHeader } from "@/components/navigation/field-header";
 import { BellButton } from "@/components/notifications/bell-button";
-import { EmptyState, LoadingState } from "@/components/ui";
+import { LoadingState } from "@/components/ui";
 import { colors, fieldContent, fonts, radius, space, type } from "@/lib/field-theme";
 import { plural } from "@/lib/format";
-import { CalendarCheckIcon, CaretRightIcon, NavigationArrowIcon, PlusIcon, WarningIcon } from "@/lib/icons";
+import { CaretRightIcon, NavigationArrowIcon, PlusIcon, WarningIcon } from "@/lib/icons";
 import { mapsSearchUrl, openUrl } from "@/lib/links";
-import { dayLabel, hourLabel, planDay, whenLabel } from "@/lib/service-order-agenda";
+import { dayLabel, durationLabel, hourLabel, planDay, whenLabel } from "@/lib/service-order-agenda";
 import { checkedEquipment } from "@/lib/service-visit-form";
 import type { OpenServiceOrder, ServiceVisit } from "@/lib/service-visits";
 import { cacheTimeLabel } from "@/lib/use-cached-query";
 import { useFieldAgenda, useStartVisit } from "@/lib/use-field-orders";
+import { useNow } from "@/lib/use-now";
 import { useServiceVisits } from "@/lib/use-service-visits";
 
 /** Tela inicial da área de Manutenção: para onde ir agora e o resto do dia. */
@@ -28,10 +28,14 @@ export function TodayView() {
   const { data: agenda, fromCache, cachedAt, cacheChecked } = useFieldAgenda();
   const visits = useServiceVisits(userId);
   const { starting, startOrder } = useStartVisit("push");
-  const now = useCurrentDay();
+  const now = useNow();
 
   const loading = visits === undefined || (agenda === undefined && !cacheChecked);
   const day = loading ? null : planDay(agenda ?? { open: [], recent: [] }, visits, now);
+  const pendingOrders = agenda?.recent.filter((order) => order.pendingOpen) ?? [];
+  const newVisit = () => router.push("/os/nova" as Href);
+  // Sem nada marcado nem em andamento, abrir a visita ao chegar é a ação da tela.
+  const free = day !== null && day.active.length === 0 && day.next === null;
   const openVisit = (clientId: string) => router.push(`/os/visita/${clientId}` as Href);
   const openOrder = (orderId: string) => router.push(`/os/${orderId}` as Href);
 
@@ -40,7 +44,7 @@ export function TodayView() {
       <FieldHeader title={day ? headline(day, now) : "Suas visitas"} right={<BellButton />} />
       <ScrollView contentContainerStyle={fieldContent} showsVerticalScrollIndicator={false}>
         {day?.active.map((visit) => (
-          <ActiveVisit key={visit.clientId} visit={visit} onContinue={() => openVisit(visit.clientId)} />
+          <ActiveVisit key={visit.clientId} visit={visit} now={now} onContinue={() => openVisit(visit.clientId)} />
         ))}
         {day && day.active.length > 0 ? null : day?.next ? (
           <NextCustomer
@@ -53,15 +57,31 @@ export function TodayView() {
         ) : loading ? (
           <LoadingState />
         ) : (
-          <EmptyState
-            icon={<CalendarCheckIcon size={26} color={colors.primary} weight="fill" />}
-            title={agenda ? "Nenhuma visita marcada" : "Agenda ainda não carregada"}
-            description={
-              agenda
-                ? "As ordens de serviço que o escritório marcar para você aparecem aqui."
-                : "Conecte à internet uma vez para baixar suas visitas."
-            }
-          />
+          <DeepCard>
+            <View>
+              <Text style={styles.client}>Chegou no cliente?</Text>
+              <Text style={styles.detail}>
+                {agenda ? "Nada marcado. Abra a visita na chegada." : "A agenda ainda não foi baixada neste aparelho."}
+              </Text>
+            </View>
+            <BigAction label="Nova visita" icon={PlusIcon} variant="onDeep" onPress={newVisit} />
+          </DeepCard>
+        )}
+
+        {day === null || free ? null : (
+          <View style={styles.pair}>
+            {day.late.length > 0 ? (
+              <BigAction
+                size="md"
+                variant="danger"
+                icon={WarningIcon}
+                label={plural(day.late.length, "atrasada")}
+                onPress={() => router.navigate("/campo/os" as Href)}
+                style={styles.grow}
+              />
+            ) : null}
+            <BigAction size="md" variant="soft" icon={PlusIcon} label="Nova visita" onPress={newVisit} style={styles.grow} />
+          </View>
         )}
 
         <OfflineBanner
@@ -105,41 +125,28 @@ export function TodayView() {
           />
         ))}
 
-        <View style={styles.pair}>
-          {day && day.late.length > 0 ? (
-            <BigAction
-              size="md"
-              variant="danger"
-              icon={WarningIcon}
-              label={plural(day.late.length, "atrasada")}
-              onPress={() => router.navigate("/campo/os" as Href)}
-              style={styles.grow}
-            />
-          ) : null}
-          <BigAction
-            size="md"
-            variant="soft"
-            icon={PlusIcon}
-            label="Abrir OS"
-            onPress={() => router.push("/os/nova" as Href)}
-            style={styles.grow}
+        {pendingOrders.length > 0 ? (
+          <BigRow
+            leading={<IconBox icon={WarningIcon} tone="warning" size={44} />}
+            title={plural(pendingOrders.length, "pendência aberta", "pendências abertas")}
+            onPress={() => router.navigate("/campo/os" as Href)}
           />
-        </View>
+        ) : null}
       </ScrollView>
     </View>
   );
 }
 
-function ActiveVisit({ visit, onContinue }: { visit: ServiceVisit; onContinue: () => void }) {
+function ActiveVisit({ visit, now, onContinue }: { visit: ServiceVisit; now: number; onContinue: () => void }) {
   const checked = checkedEquipment(visit);
   return (
     <DeepCard style={styles.active}>
-      <Text style={styles.activeHour} accessibilityLabel={`Check-in às ${hourLabel(visit.checkIn.at)}`}>
-        {hourLabel(visit.checkIn.at)}
+      <Text style={styles.activeHour} accessibilityLabel={`No cliente há ${durationLabel(now - visit.checkIn.at)}`}>
+        {durationLabel(now - visit.checkIn.at)}
       </Text>
       <View style={styles.texts}>
         <Text style={styles.client}>{visit.customerName}</Text>
-        {checked ? null : <Text style={styles.detail}>{SERVICE_ORDER_TYPE_LABELS[visit.type]}</Text>}
+        <Text style={styles.detail}>Check-in {hourLabel(visit.checkIn.at)}</Text>
       </View>
       {checked ? (
         <View style={styles.progress}>
@@ -225,21 +232,6 @@ function NextCustomer({
       </View>
     </DeepCard>
   );
-}
-
-/** Hora atual, refeita ao voltar para a tela ou para o app: a aba fica montada de um dia para o outro. */
-function useCurrentDay(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useFocusEffect(
-    useCallback(() => {
-      setNow(Date.now());
-      const subscription = AppState.addEventListener("change", (state) => {
-        if (state === "active") setNow(Date.now());
-      });
-      return () => subscription.remove();
-    }, [])
-  );
-  return now;
 }
 
 /** "4 visitas hoje". A próxima só conta se for de hoje. */

@@ -1,101 +1,96 @@
-import {
-  MANUAL_SERVICE_ORDER_TYPES,
-  SERVICE_ORDER_TYPE_LABELS,
-  type ServiceOrderType,
-} from "@rlpapp/shared/manutencao/serviceOrders";
-import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
+import { useRouter, type Href } from "expo-router";
 import { useMemo, useState } from "react";
-import { StyleSheet, Text } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { OfflineBanner } from "@/components/campo/offline-banner";
-import { AppButton, ChoiceGroup, Field, PickerField, useToast } from "@/components/ui";
-import { colors, fieldContent, space, type } from "@/lib/field-theme";
-import { MapPinIcon } from "@/lib/icons";
-import { useFieldCatalog, useStartVisit } from "@/lib/use-field-orders";
+import { BigRow, GroupTitle, IconBox } from "@/components/campo/field-ui";
+import { VisitStart } from "@/components/ordens-servico/visit-start";
+import { EmptyState, Field, LoadingState, SearchField } from "@/components/ui";
+import { colors, fieldContent, space } from "@/lib/field-theme";
+import { BuildingsIcon, PlusIcon } from "@/lib/icons";
+import { findCustomers, lastCustomers } from "@/lib/service-order-agenda";
+import { useFieldAgenda, useFieldCatalog } from "@/lib/use-field-orders";
 
-/** OS aberta pelo técnico no cliente: tipo, cliente e check-in. */
+/** Nova visita: quem é o cliente. Os últimos atendidos vêm primeiro; digitar busca em todos. */
 export function NewOrderView() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const toast = useToast();
-  const { data: catalog } = useFieldCatalog();
-  const { starting, startNew } = useStartVisit();
-  const [orderType, setOrderType] = useState<ServiceOrderType>("preventive");
-  const [customerId, setCustomerId] = useState<Id<"customers"> | null>(null);
-  const [typedName, setTypedName] = useState("");
-  const [address, setAddress] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const { data: catalog, cacheChecked } = useFieldCatalog();
+  const { data: agenda } = useFieldAgenda();
+  const [search, setSearch] = useState("");
+  const [typing, setTyping] = useState(false);
 
-  const options = useMemo(
-    () => (catalog?.customers ?? []).map((customer) => ({ value: customer._id, label: customer.name, description: customer.address })),
-    [catalog]
+  const customers = useMemo(() => catalog?.customers ?? [], [catalog]);
+  const recent = useMemo(() => lastCustomers(agenda?.recent ?? [], customers), [agenda, customers]);
+  const term = search.trim();
+  const found = useMemo(() => findCustomers(customers, term), [customers, term]);
+
+  if (typing) return <UnlistedCustomer initialName={term} />;
+  if (catalog === undefined && !cacheChecked) return <LoadingState />;
+
+  const row = (customer: (typeof customers)[number]) => (
+    <BigRow
+      key={customer._id}
+      title={customer.name}
+      subtitle={customer.address}
+      onPress={() => router.push(`/os/cliente/${customer._id}` as Href)}
+    />
   );
-  const customer = catalog?.customers.find((item) => item._id === customerId);
-  const customerName = customer?.name ?? typedName.trim();
-  const missingCustomer = submitted && !customerName ? "Escolha o cliente ou escreva o nome" : undefined;
-
-  function handleStart() {
-    setSubmitted(true);
-    if (!customerName) {
-      // O campo do cliente pode estar fora da tela, acima do botão.
-      toast.error("Escolha o cliente ou escreva o nome.");
-      return;
-    }
-    void startNew({
-      type: orderType,
-      customerId: customer?._id,
-      customerName,
-      address: customer ? (customer.address ?? undefined) : address.trim() || undefined,
-    });
-  }
 
   return (
-    <KeyboardAwareScrollView
-      bottomOffset={24}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}
-    >
-      <OfflineBanner detail="A OS fica salva no aparelho e envia sozinha quando o sinal voltar." />
-      <PickerField
-        label="Cliente"
-        value={customerId}
-        options={options}
-        onChange={setCustomerId}
-        placeholder="Escolher na lista"
-        searchable
-        clearable
-        loading={catalog === undefined}
-        error={missingCustomer}
-        emptyText="A lista de clientes ainda não foi baixada neste aparelho."
+    <View style={styles.screen}>
+      <View style={styles.search}>
+        <SearchField placeholder="Buscar cliente ou endereço" value={search} onChangeText={setSearch} />
+      </View>
+      <FlatList
+        data={found}
+        keyExtractor={(customer) => customer._id}
+        renderItem={({ item }) => row(item)}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.xxl }]}
+        ListHeaderComponent={
+          !term && recent.length > 0 ? (
+            <View style={styles.group}>
+              <GroupTitle title="Últimos atendidos" />
+              {recent.map(row)}
+              <GroupTitle title="Todos os clientes" />
+            </View>
+          ) : null
+        }
+        ListEmptyComponent={
+          <EmptyState
+            icon={<BuildingsIcon size={26} color={colors.primary} weight="fill" />}
+            title={term ? "Nenhum cliente com esse nome" : "Lista de clientes ainda não baixada"}
+            description={term ? undefined : "Conecte à internet uma vez, ou escreva o nome do cliente abaixo."}
+          />
+        }
+        ListFooterComponent={
+          <BigRow
+            title={term && found.length === 0 ? `Atender "${term}"` : "Cliente fora da lista"}
+            leading={<IconBox icon={PlusIcon} size={44} />}
+            onPress={() => setTyping(true)}
+          />
+        }
       />
-      {customerId === null ? (
-        <>
-          <Field label="Cliente fora da lista" value={typedName} onChangeText={setTypedName} placeholder="Nome do cliente" maxLength={120} />
-          <Field label="Endereço (opcional)" value={address} onChangeText={setAddress} maxLength={200} />
-        </>
-      ) : null}
-      <ChoiceGroup
-        label="Tipo de serviço"
-        value={orderType}
-        columns={1}
-        options={MANUAL_SERVICE_ORDER_TYPES.map((value) => ({ value, label: SERVICE_ORDER_TYPE_LABELS[value] }))}
-        onChange={setOrderType}
-      />
-      <AppButton
-        label="Fazer check-in"
-        loadingLabel="Marcando a localização…"
-        block
-        loading={starting}
-        icon={<MapPinIcon size={22} color={colors.onPrimary} weight="fill" />}
-        onPress={handleStart}
-      />
-      <Text style={styles.note}>O check-in guarda a hora e o local de chegada.</Text>
-    </KeyboardAwareScrollView>
+    </View>
+  );
+}
+
+/** Cliente ainda sem cadastro: vale o nome escrito, e o escritório vincula depois. */
+function UnlistedCustomer({ initialName }: { initialName: string }) {
+  const [name, setName] = useState(initialName);
+  const [address, setAddress] = useState("");
+  return (
+    <VisitStart customer={{ name, address }}>
+      <Field label="Cliente" value={name} onChangeText={setName} placeholder="Nome do cliente" maxLength={120} />
+      <Field label="Endereço (opcional)" value={address} onChangeText={setAddress} maxLength={200} />
+    </VisitStart>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { ...fieldContent, gap: space.xl },
-  note: { ...type.bodySm, color: colors.textSecondaryOnBg, textAlign: "center" },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  search: { paddingHorizontal: space.screen, paddingTop: space.sm, paddingBottom: space.xs },
+  list: { ...fieldContent, paddingTop: space.xs, gap: space.sm },
+  group: { gap: space.sm },
 });

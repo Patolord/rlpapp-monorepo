@@ -1,7 +1,6 @@
 import { useAuth } from "@clerk/expo";
 import { SERVICE_ORDER_OUTCOME_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
 import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -10,10 +9,11 @@ import { OfflineBanner } from "@/components/campo/offline-banner";
 import { EmptyState, IconButton, LoadingState } from "@/components/ui";
 import { colors, fieldContent, space, type, type Tone } from "@/lib/field-theme";
 import { CalendarCheckIcon, PlusIcon } from "@/lib/icons";
-import { groupAgenda, groupByDay, hourLabel, OUTCOME_TONE, whenLabel } from "@/lib/service-order-agenda";
+import { durationLabel, groupAgenda, groupByDay, hourLabel, OUTCOME_TONE, whenLabel } from "@/lib/service-order-agenda";
 import type { OpenServiceOrder } from "@/lib/service-visits";
 import { cacheTimeLabel } from "@/lib/use-cached-query";
 import { useFieldAgenda } from "@/lib/use-field-orders";
+import { useNow } from "@/lib/use-now";
 import { useServiceVisits } from "@/lib/use-service-visits";
 
 /** Botão do topo da agenda: visita que não estava marcada. */
@@ -21,7 +21,7 @@ export function NewOrderButton() {
   const router = useRouter();
   return (
     <IconButton
-      label="Abrir OS no local"
+      label="Nova visita"
       icon={<PlusIcon size={26} color={colors.text} weight="bold" />}
       onPress={() => router.push("/os/nova" as Href)}
     />
@@ -35,7 +35,7 @@ export function OrdersAgenda() {
   const { userId } = useAuth();
   const { data: agenda, fromCache, cachedAt, cacheChecked } = useFieldAgenda();
   const visits = useServiceVisits(userId);
-  const [now] = useState(() => Date.now());
+  const now = useNow();
 
   if (visits === undefined || (agenda === undefined && !cacheChecked)) return <LoadingState />;
 
@@ -43,6 +43,9 @@ export function OrdersAgenda() {
   const waiting = visits.filter((visit) => visit.finishedAt);
   const groups = groupAgenda(agenda?.open ?? [], visits, now);
   const recent = agenda?.recent ?? [];
+  // Fica à parte até o escritório resolver: é o que ainda pede uma volta ao cliente.
+  const pendingOrders = recent.filter((order) => order.pendingOpen);
+  const finished = recent.filter((order) => !order.pendingOpen);
   const nothingOpen =
     active.length + groups.started.length + groups.late.length + groups.today.length + groups.upcoming.length === 0;
 
@@ -73,6 +76,7 @@ export function OrdersAgenda() {
               state="active"
               when={hourLabel(visit.checkIn.at)}
               title={visit.customerName}
+              subtitle={durationLabel(now - visit.checkIn.at)}
               onPress={() => openVisit(visit)}
             />
           ))}
@@ -125,9 +129,23 @@ export function OrdersAgenda() {
         </Group>
       ) : null}
 
-      {recent.length > 0 ? (
+      {pendingOrders.length > 0 ? (
+        <Group title="Com pendência" tone="warning">
+          {pendingOrders.map((order) => (
+            <BigRow
+              key={order._id}
+              when={whenLabel(order.date, now)}
+              title={order.customerName}
+              subtitle={order.pendingNote}
+              subtitleTone="warning"
+              onPress={() => openOrder(order)}
+            />
+          ))}
+        </Group>
+      ) : null}
+      {finished.length > 0 ? (
         <Group title="Concluídas" tone="success">
-          {recent.map((order) => {
+          {finished.map((order) => {
             const pending = order.outcome !== null && order.outcome !== "done" ? order.outcome : null;
             return (
               <BigRow
@@ -135,6 +153,7 @@ export function OrdersAgenda() {
                 state={pending ? "plain" : "done"}
                 when={whenLabel(order.date, now)}
                 title={order.customerName}
+                subtitle={order.checkIn && order.checkOut ? durationLabel(order.checkOut.at - order.checkIn.at) : null}
                 trailing={
                   pending ? (
                     <StatusPill label={SERVICE_ORDER_OUTCOME_LABELS[pending]} tone={OUTCOME_TONE[pending]} />

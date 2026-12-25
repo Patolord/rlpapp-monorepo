@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { packable, packedArg, packedOr } from "./lib/packedResult";
 import { ordensCampoMutation, ordensCampoQuery } from "./lib/rbac";
+import { customerHistory, customerHistoryValidator } from "./model/serviceOrders/customerHistory";
 import {
   checkInVisit,
   completeVisit,
@@ -54,6 +55,13 @@ export const catalog = ordensCampoQuery({
     forms: v.array(formRowValidator),
   })),
   handler: async (ctx, { packed }) => packedOr(packed, await fieldCatalog(ctx)),
+});
+
+/** Um cliente antes do check-in: visitas anteriores, pendências e equipamentos. */
+export const customer = ordensCampoQuery({
+  args: { customerId: v.id("customers") },
+  returns: v.union(customerHistoryValidator, v.null()),
+  handler: async (ctx, { customerId }) => await customerHistory(ctx, ctx.user, customerId),
 });
 
 export const generateUploadUrl = ordensCampoMutation({

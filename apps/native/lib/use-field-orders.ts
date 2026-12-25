@@ -56,7 +56,7 @@ export function useStartVisit(open: "replace" | "push" = "replace") {
   // Dois toques seguidos não abrem duas visitas.
   const busy = useRef(false);
 
-  async function run(begin: (user: string) => Promise<ServiceVisit>) {
+  async function run(begin: (user: string) => Promise<ServiceVisit>, leave?: () => void) {
     if (busy.current || !userId) return;
     busy.current = true;
     setStarting(true);
@@ -65,6 +65,7 @@ export function useStartVisit(open: "replace" | "push" = "replace") {
       if (!visit.checkInSent && visit.checkIn.lat === undefined) {
         toast.show("Check-in feito sem a localização.");
       }
+      leave?.();
       router[open](`/os/visita/${visit.clientId}` as Href);
     } catch (error) {
       toast.error(getErrorMessage(error, "Não foi possível guardar o check-in no aparelho."));
@@ -98,15 +99,21 @@ export function useStartVisit(open: "replace" | "push" = "replace") {
   }
 
   function startNew(order: NewOrder) {
-    return run(async (user) =>
-      startVisit({
-        ...order,
-        clientId: newVisitClientId(),
-        userId: user,
-        checkIn: await readVisitPoint(),
-        checkInSent: false,
-        form: defaultFormFor(catalog?.forms ?? [], order.type),
-      })
+    // A busca e a tela do cliente saem da pilha: voltar da visita leva à agenda.
+    const leave = () => {
+      if (router.canDismiss()) router.dismissAll();
+    };
+    return run(
+      async (user) =>
+        startVisit({
+          ...order,
+          clientId: newVisitClientId(),
+          userId: user,
+          checkIn: await readVisitPoint(),
+          checkInSent: false,
+          form: defaultFormFor(catalog?.forms ?? [], order.type),
+        }),
+      leave
     );
   }
 

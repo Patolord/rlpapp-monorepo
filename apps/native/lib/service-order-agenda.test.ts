@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { groupByDay, planDay, whenLabel } from "./service-order-agenda";
+import { durationLabel, findCustomers, groupByDay, lastCustomers, planDay, whenLabel } from "./service-order-agenda";
 import type { OpenServiceOrder, ServiceVisit } from "./service-visits";
 
 const NOW = new Date(2026, 11, 22, 10, 0).getTime();
@@ -48,6 +48,25 @@ describe("planDay", () => {
   });
 });
 
+describe("clientes da nova visita", () => {
+  const customers = [
+    { _id: "c1", name: "Clínica Vida Nova", address: "Rua das Acácias, 77" },
+    { _id: "c2", name: "Padaria Real", address: null },
+    { _id: "c3", name: "Hotel Paineiras", address: "Rua do Lago, 15" },
+  ];
+
+  test("a busca ignora acento e a ordem das palavras, e olha o endereço", () => {
+    expect(ids(findCustomers(customers, "nova clinica"))).toEqual(["c1"]);
+    expect(ids(findCustomers(customers, "acacias"))).toEqual(["c1"]);
+    expect(findCustomers(customers, "")).toHaveLength(3);
+  });
+
+  test("os últimos atendidos não se repetem, e quem não tem cadastro fica de fora", () => {
+    const recent = ["c3", null, "c3", "c1", "arquivado"].map((customerId) => ({ customerId }));
+    expect(ids(lastCustomers(recent, customers))).toEqual(["c3", "c1"]);
+  });
+});
+
 describe("rótulos da agenda", () => {
   // 22/12/2026 é uma terça-feira.
   test("hoje mostra a hora; dias próximos, o dia da semana; os demais, a data", () => {
@@ -55,6 +74,10 @@ describe("rótulos da agenda", () => {
     expect(whenLabel(NOW - DAY, NOW)).toBe("Seg");
     expect(whenLabel(NOW + 2 * DAY, NOW)).toBe("Qui");
     expect(whenLabel(NOW - 7 * DAY, NOW)).toBe("15/12");
+  });
+
+  test("tempo no cliente", () => {
+    expect([0, 45, 60, 80].map((minutes) => durationLabel(minutes * 60_000))).toEqual(["0 min", "45 min", "1h", "1h 20min"]);
   });
 
   test("as próximas ficam separadas por dia, e o primeiro é Amanhã", () => {

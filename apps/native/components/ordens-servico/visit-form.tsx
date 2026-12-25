@@ -15,7 +15,7 @@ import { QuestionField } from "@/components/ordens-servico/question-field";
 import { VisitCheckout } from "@/components/ordens-servico/visit-checkout";
 import { AppButton, ConfirmDialog, Field, PickerField, Surface, useToast } from "@/components/ui";
 import { colors, fieldContent, fonts, space, type } from "@/lib/field-theme";
-import { hourLabel } from "@/lib/service-order-agenda";
+import { durationLabel, hourLabel } from "@/lib/service-order-agenda";
 import {
   answeredQuestions,
   checkedEquipment,
@@ -26,6 +26,7 @@ import {
 } from "@/lib/service-visit-form";
 import { isVisitSending } from "@/lib/service-visit-sync";
 import { removeVisit, updateVisit, type ServiceVisit, type VisitAnswer } from "@/lib/service-visits";
+import { useNow } from "@/lib/use-now";
 
 type CatalogForm = FunctionReturnType<typeof api.serviceOrdersField.catalog>["forms"][number];
 
@@ -198,6 +199,7 @@ function VisitWork({
 
 /** O avanço da visita: equipamentos conferidos, perguntas respondidas ou só a hora de chegada. */
 function VisitProgress({ visit }: { visit: ServiceVisit }) {
+  const now = useNow();
   const progress = checkedEquipment(visit) ?? answeredQuestions(visit);
   const arrival = `Check-in ${hourLabel(visit.checkIn.at)}${visit.checkIn.lat === undefined ? ", sem localização" : ""}`;
   return (
@@ -210,7 +212,7 @@ function VisitProgress({ visit }: { visit: ServiceVisit }) {
       </View>
       {progress ? <DeepProgress done={progress.done} total={progress.total} /> : null}
       <Text style={styles.arrival}>
-        {visit.orderNumber ? `${SERVICE_ORDER_TYPE_LABELS[visit.type]} · ${arrival}` : arrival}
+        {arrival} · {durationLabel(now - visit.checkIn.at)} no cliente
       </Text>
     </DeepCard>
   );
