@@ -95,6 +95,8 @@ export const SKIPPED_TABLES = {
   cashBalances: "caixa da empresa",
   cashEntries: "caixa da empresa",
   cashPaymentPlans: "caixa da empresa",
+  projectBudgets: "custo e lucro das obras: só a diretoria vê",
+  projectExpenses: "custo e lucro das obras: só a diretoria vê",
   // credenciais: valeriam contra a API do staging
   agentTokens: "credencial",
   takeoffAuthCodes: "credencial",

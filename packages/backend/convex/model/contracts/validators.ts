@@ -109,5 +109,8 @@ export const contractBillingOverviewValidator = v.object({
   medidoCents: v.number(),
   aprovadoCents: v.number(),
   pagoCents: v.number(),
+  /** Material faturado direto ao cliente, fora das medições. */
+  directBilledCents: v.number(),
+  /** O que falta medir: contratos − medido − faturado direto. */
   saldoCents: v.number(),
 });

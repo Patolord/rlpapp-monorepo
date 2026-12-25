@@ -113,6 +113,8 @@ export const PERMISSIONS = [
   "medicoes.read",
   "medicoes.write",
   "medicoes.aprovar",
+  "resultado.read",
+  "resultado.write",
   "documentos.read",
   "documentos.write",
   "servicos.read",
@@ -189,6 +191,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "medicoes.read": "Ver medições",
   "medicoes.write": "Lançar medições",
   "medicoes.aprovar": "Aprovar medições",
+  "resultado.read": "Ver resultado das obras",
+  "resultado.write": "Editar custo e despesas das obras",
   "documentos.read": "Ver documentos das obras",
   "documentos.write": "Gerenciar documentos das obras",
   "servicos.read": "Ver serviços de campo",
@@ -256,6 +260,8 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "medicoes.read": "Medições e progresso dos contratos.",
   "medicoes.write": "Criar, editar e excluir medições em rascunho.",
   "medicoes.aprovar": "Aprovar, marcar como paga e reabrir medições.",
+  "resultado.read": "Lucro previsto de cada obra: contrato, custo orçado, comprometido e o ranking das obras.",
+  "resultado.write": "Definir o custo orçado, o imposto e as despesas de cada obra.",
   "documentos.read": "Documentos anexados às obras (lado do escritório).",
   "documentos.write": "Enviar, editar e excluir documentos das obras.",
   "servicos.read":
@@ -353,6 +359,8 @@ export const PERMISSION_GROUPS: readonly {
       "medicoes.read",
       "medicoes.write",
       "medicoes.aprovar",
+      "resultado.read",
+      "resultado.write",
       "documentos.read",
       "documentos.write",
       "servicos.read",
@@ -464,6 +472,8 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "medicoes.read": ["obras.read"],
   "medicoes.write": ["medicoes.read"],
   "medicoes.aprovar": ["medicoes.write"],
+  "resultado.read": ["obras.read"],
+  "resultado.write": ["resultado.read"],
   "documentos.read": ["obras.read"],
   "documentos.write": ["documentos.read"],
   "servicos.read": ["obras.read"],
@@ -555,12 +565,15 @@ const ALL_ACCESS: readonly Permission[] = PERMISSIONS.filter(
 
 /**
  * O que é só da diretoria: a administração cuida do sistema, mas não aprova
- * compra nem vê o caixa. Outro usuário só as recebe por ajuste individual.
+ * compra nem vê o caixa e o lucro das obras. Outro usuário só recebe por ajuste
+ * individual.
  */
 export const DIRECTOR_ONLY_PERMISSIONS: readonly Permission[] = [
   "compras.autorizar",
   "caixa.read",
   "caixa.write",
+  "resultado.read",
+  "resultado.write",
 ];
 
 /** O que a administração recebe: o da diretoria menos as decisões da diretoria. */
@@ -629,6 +642,8 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "medicoes.read": "Seu usuário não tem acesso às medições",
   "medicoes.write": "Seu usuário não pode lançar medições",
   "medicoes.aprovar": "Seu usuário não pode aprovar medições",
+  "resultado.read": "Seu usuário não tem acesso ao resultado das obras",
+  "resultado.write": "Seu usuário não pode editar o custo das obras",
   "documentos.read": "Seu usuário não tem acesso aos documentos das obras",
   "documentos.write": "Seu usuário não pode gerenciar documentos das obras",
   "servicos.read": "Seu usuário não tem acesso aos serviços de campo",

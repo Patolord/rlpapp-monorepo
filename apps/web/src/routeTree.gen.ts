@@ -53,6 +53,7 @@ import { Route as EngenhariaObrasRouteRouteImport } from './routes/engenharia/ob
 import { Route as EngenhariaOrcamentosRouteImport } from './routes/engenharia/orcamentos'
 import { Route as EngenhariaPoliticaPrivacidadeRouteImport } from './routes/engenharia/politica-privacidade'
 import { Route as EngenhariaRelatoriosRouteRouteImport } from './routes/engenharia/relatorios/route'
+import { Route as EngenhariaResultadosRouteImport } from './routes/engenharia/resultados'
 import { Route as EngenhariaUsuariosRouteImport } from './routes/engenharia/usuarios'
 import { Route as EstoqueIndexRouteImport } from './routes/estoque/index'
 import { Route as EstoqueEtiquetasRouteImport } from './routes/estoque/etiquetas'
@@ -122,6 +123,7 @@ import { Route as EngenhariaObrasObraSlugMedicoesRouteImport } from './routes/en
 import { Route as EngenhariaObrasObraSlugOrcamentoRouteImport } from './routes/engenharia/obras/$obraSlug.orcamento'
 import { Route as EngenhariaObrasObraSlugPredioRouteImport } from './routes/engenharia/obras/$obraSlug.predio'
 import { Route as EngenhariaObrasObraSlugQrCodesRouteImport } from './routes/engenharia/obras/$obraSlug.qr-codes'
+import { Route as EngenhariaObrasObraSlugResultadoRouteImport } from './routes/engenharia/obras/$obraSlug.resultado'
 import { Route as EngenhariaObrasObraSlugServicosRouteImport } from './routes/engenharia/obras/$obraSlug.servicos'
 import { Route as EngenhariaPmocPlanIdIndexRouteImport } from './routes/engenharia/pmoc/$planId.index'
 import { Route as EngenhariaPmocPlanIdRelatorioRouteImport } from './routes/engenharia/pmoc/$planId.relatorio'
@@ -364,6 +366,11 @@ const EngenhariaRelatoriosRouteRoute =
     path: '/relatorios',
     getParentRoute: () => EngenhariaRouteRoute,
   } as any)
+const EngenhariaResultadosRoute = EngenhariaResultadosRouteImport.update({
+  id: '/resultados',
+  path: '/resultados',
+  getParentRoute: () => EngenhariaRouteRoute,
+} as any)
 const EngenhariaUsuariosRoute = EngenhariaUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -733,6 +740,12 @@ const EngenhariaObrasObraSlugQrCodesRoute =
     path: '/qr-codes',
     getParentRoute: () => EngenhariaObrasObraSlugRoute,
   } as any)
+const EngenhariaObrasObraSlugResultadoRoute =
+  EngenhariaObrasObraSlugResultadoRouteImport.update({
+    id: '/resultado',
+    path: '/resultado',
+    getParentRoute: () => EngenhariaObrasObraSlugRoute,
+  } as any)
 const EngenhariaObrasObraSlugServicosRoute =
   EngenhariaObrasObraSlugServicosRouteImport.update({
     id: '/servicos',
@@ -875,6 +888,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/medicoes': typeof EngenhariaMedicoesRoute
   '/engenharia/orcamentos': typeof EngenhariaOrcamentosRoute
   '/engenharia/politica-privacidade': typeof EngenhariaPoliticaPrivacidadeRoute
+  '/engenharia/resultados': typeof EngenhariaResultadosRoute
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
@@ -949,6 +963,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/obras/$obraSlug/orcamento': typeof EngenhariaObrasObraSlugOrcamentoRoute
   '/engenharia/obras/$obraSlug/predio': typeof EngenhariaObrasObraSlugPredioRoute
   '/engenharia/obras/$obraSlug/qr-codes': typeof EngenhariaObrasObraSlugQrCodesRoute
+  '/engenharia/obras/$obraSlug/resultado': typeof EngenhariaObrasObraSlugResultadoRoute
   '/engenharia/obras/$obraSlug/servicos': typeof EngenhariaObrasObraSlugServicosRoute
   '/engenharia/pmoc/$planId/relatorio': typeof EngenhariaPmocPlanIdRelatorioRoute
   '/engenharia/relatorios/$projectId/assistente': typeof EngenhariaRelatoriosProjectIdAssistenteRoute
@@ -993,6 +1008,7 @@ export interface FileRoutesByTo {
   '/engenharia/medicoes': typeof EngenhariaMedicoesRoute
   '/engenharia/orcamentos': typeof EngenhariaOrcamentosRoute
   '/engenharia/politica-privacidade': typeof EngenhariaPoliticaPrivacidadeRoute
+  '/engenharia/resultados': typeof EngenhariaResultadosRoute
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
@@ -1064,6 +1080,7 @@ export interface FileRoutesByTo {
   '/engenharia/obras/$obraSlug/orcamento': typeof EngenhariaObrasObraSlugOrcamentoRoute
   '/engenharia/obras/$obraSlug/predio': typeof EngenhariaObrasObraSlugPredioRoute
   '/engenharia/obras/$obraSlug/qr-codes': typeof EngenhariaObrasObraSlugQrCodesRoute
+  '/engenharia/obras/$obraSlug/resultado': typeof EngenhariaObrasObraSlugResultadoRoute
   '/engenharia/obras/$obraSlug/servicos': typeof EngenhariaObrasObraSlugServicosRoute
   '/engenharia/pmoc/$planId/relatorio': typeof EngenhariaPmocPlanIdRelatorioRoute
   '/engenharia/relatorios/$projectId/assistente': typeof EngenhariaRelatoriosProjectIdAssistenteRoute
@@ -1123,6 +1140,7 @@ export interface FileRoutesById {
   '/engenharia/medicoes': typeof EngenhariaMedicoesRoute
   '/engenharia/orcamentos': typeof EngenhariaOrcamentosRoute
   '/engenharia/politica-privacidade': typeof EngenhariaPoliticaPrivacidadeRoute
+  '/engenharia/resultados': typeof EngenhariaResultadosRoute
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
@@ -1197,6 +1215,7 @@ export interface FileRoutesById {
   '/engenharia/obras/$obraSlug/orcamento': typeof EngenhariaObrasObraSlugOrcamentoRoute
   '/engenharia/obras/$obraSlug/predio': typeof EngenhariaObrasObraSlugPredioRoute
   '/engenharia/obras/$obraSlug/qr-codes': typeof EngenhariaObrasObraSlugQrCodesRoute
+  '/engenharia/obras/$obraSlug/resultado': typeof EngenhariaObrasObraSlugResultadoRoute
   '/engenharia/obras/$obraSlug/servicos': typeof EngenhariaObrasObraSlugServicosRoute
   '/engenharia/pmoc/$planId/relatorio': typeof EngenhariaPmocPlanIdRelatorioRoute
   '/engenharia/relatorios/$projectId/assistente': typeof EngenhariaRelatoriosProjectIdAssistenteRoute
@@ -1257,6 +1276,7 @@ export interface FileRouteTypes {
     | '/engenharia/medicoes'
     | '/engenharia/orcamentos'
     | '/engenharia/politica-privacidade'
+    | '/engenharia/resultados'
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
@@ -1331,6 +1351,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/$obraSlug/orcamento'
     | '/engenharia/obras/$obraSlug/predio'
     | '/engenharia/obras/$obraSlug/qr-codes'
+    | '/engenharia/obras/$obraSlug/resultado'
     | '/engenharia/obras/$obraSlug/servicos'
     | '/engenharia/pmoc/$planId/relatorio'
     | '/engenharia/relatorios/$projectId/assistente'
@@ -1375,6 +1396,7 @@ export interface FileRouteTypes {
     | '/engenharia/medicoes'
     | '/engenharia/orcamentos'
     | '/engenharia/politica-privacidade'
+    | '/engenharia/resultados'
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
@@ -1446,6 +1468,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/$obraSlug/orcamento'
     | '/engenharia/obras/$obraSlug/predio'
     | '/engenharia/obras/$obraSlug/qr-codes'
+    | '/engenharia/obras/$obraSlug/resultado'
     | '/engenharia/obras/$obraSlug/servicos'
     | '/engenharia/pmoc/$planId/relatorio'
     | '/engenharia/relatorios/$projectId/assistente'
@@ -1504,6 +1527,7 @@ export interface FileRouteTypes {
     | '/engenharia/medicoes'
     | '/engenharia/orcamentos'
     | '/engenharia/politica-privacidade'
+    | '/engenharia/resultados'
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
@@ -1578,6 +1602,7 @@ export interface FileRouteTypes {
     | '/engenharia/obras/$obraSlug/orcamento'
     | '/engenharia/obras/$obraSlug/predio'
     | '/engenharia/obras/$obraSlug/qr-codes'
+    | '/engenharia/obras/$obraSlug/resultado'
     | '/engenharia/obras/$obraSlug/servicos'
     | '/engenharia/pmoc/$planId/relatorio'
     | '/engenharia/relatorios/$projectId/assistente'
@@ -1946,6 +1971,13 @@ declare module '@tanstack/react-router' {
       path: '/relatorios'
       fullPath: '/engenharia/relatorios'
       preLoaderRoute: typeof EngenhariaRelatoriosRouteRouteImport
+      parentRoute: typeof EngenhariaRouteRoute
+    }
+    '/engenharia/resultados': {
+      id: '/engenharia/resultados'
+      path: '/resultados'
+      fullPath: '/engenharia/resultados'
+      preLoaderRoute: typeof EngenhariaResultadosRouteImport
       parentRoute: typeof EngenhariaRouteRoute
     }
     '/engenharia/usuarios': {
@@ -2431,6 +2463,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EngenhariaObrasObraSlugQrCodesRouteImport
       parentRoute: typeof EngenhariaObrasObraSlugRoute
     }
+    '/engenharia/obras/$obraSlug/resultado': {
+      id: '/engenharia/obras/$obraSlug/resultado'
+      path: '/resultado'
+      fullPath: '/engenharia/obras/$obraSlug/resultado'
+      preLoaderRoute: typeof EngenhariaObrasObraSlugResultadoRouteImport
+      parentRoute: typeof EngenhariaObrasObraSlugRoute
+    }
     '/engenharia/obras/$obraSlug/servicos': {
       id: '/engenharia/obras/$obraSlug/servicos'
       path: '/servicos'
@@ -2665,6 +2704,7 @@ interface EngenhariaObrasObraSlugRouteChildren {
   EngenhariaObrasObraSlugOrcamentoRoute: typeof EngenhariaObrasObraSlugOrcamentoRoute
   EngenhariaObrasObraSlugPredioRoute: typeof EngenhariaObrasObraSlugPredioRoute
   EngenhariaObrasObraSlugQrCodesRoute: typeof EngenhariaObrasObraSlugQrCodesRoute
+  EngenhariaObrasObraSlugResultadoRoute: typeof EngenhariaObrasObraSlugResultadoRoute
   EngenhariaObrasObraSlugServicosRoute: typeof EngenhariaObrasObraSlugServicosRoute
   EngenhariaObrasObraSlugIndexRoute: typeof EngenhariaObrasObraSlugIndexRoute
 }
@@ -2686,6 +2726,8 @@ const EngenhariaObrasObraSlugRouteChildren: EngenhariaObrasObraSlugRouteChildren
       EngenhariaObrasObraSlugOrcamentoRoute,
     EngenhariaObrasObraSlugPredioRoute: EngenhariaObrasObraSlugPredioRoute,
     EngenhariaObrasObraSlugQrCodesRoute: EngenhariaObrasObraSlugQrCodesRoute,
+    EngenhariaObrasObraSlugResultadoRoute:
+      EngenhariaObrasObraSlugResultadoRoute,
     EngenhariaObrasObraSlugServicosRoute: EngenhariaObrasObraSlugServicosRoute,
     EngenhariaObrasObraSlugIndexRoute: EngenhariaObrasObraSlugIndexRoute,
   }
@@ -2768,6 +2810,7 @@ interface EngenhariaRouteRouteChildren {
   EngenhariaMedicoesRoute: typeof EngenhariaMedicoesRoute
   EngenhariaOrcamentosRoute: typeof EngenhariaOrcamentosRoute
   EngenhariaPoliticaPrivacidadeRoute: typeof EngenhariaPoliticaPrivacidadeRoute
+  EngenhariaResultadosRoute: typeof EngenhariaResultadosRoute
   EngenhariaUsuariosRoute: typeof EngenhariaUsuariosRoute
   EngenhariaIndexRoute: typeof EngenhariaIndexRoute
   EngenhariaEquipamentoIdRoute: typeof EngenhariaEquipamentoIdRoute
@@ -2791,6 +2834,7 @@ const EngenhariaRouteRouteChildren: EngenhariaRouteRouteChildren = {
   EngenhariaMedicoesRoute: EngenhariaMedicoesRoute,
   EngenhariaOrcamentosRoute: EngenhariaOrcamentosRoute,
   EngenhariaPoliticaPrivacidadeRoute: EngenhariaPoliticaPrivacidadeRoute,
+  EngenhariaResultadosRoute: EngenhariaResultadosRoute,
   EngenhariaUsuariosRoute: EngenhariaUsuariosRoute,
   EngenhariaIndexRoute: EngenhariaIndexRoute,
   EngenhariaEquipamentoIdRoute: EngenhariaEquipamentoIdRoute,

@@ -130,6 +130,21 @@ export const CONTRATOS_TOOLS: readonly ToolSpec[] = [
     name: "get_measurements_overview",
     function: "medicoes:getOverview",
     title: "Measurements overview",
-    description: "Per-project contract totals vs measured, approved and paid amounts (BRL cents).",
+    description:
+      "Per-project contract totals vs measured, billed directly to the customer, approved and paid amounts (BRL cents).",
+  },
+  {
+    name: "get_project_result",
+    function: "projectResults:getProject",
+    title: "Project result (expected profit)",
+    description:
+      "Contracts, tax, budgeted/committed/expected cost per line and expected profit of a project (BRL cents). `gaps` lists what is missing when profit is null.",
+  },
+  {
+    name: "rank_project_results",
+    function: "projectResults:ranking",
+    title: "Rank projects by profit variance",
+    description:
+      "All active projects ordered by how much expected profit fell below budget; incomplete projects come last.",
   },
 ];

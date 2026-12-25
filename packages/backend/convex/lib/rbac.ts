@@ -318,6 +318,10 @@ export const medicoesQuery = permissionQuery("medicoes.read");
 export const medicoesMutation = permissionMutation("medicoes.write");
 /** Aprovar, marcar como paga e reabrir (mudança de status). */
 export const medicoesAprovarMutation = permissionMutation("medicoes.aprovar");
+/** Lucro previsto das obras (só a diretoria, por padrão). */
+export const resultadoQuery = permissionQuery("resultado.read");
+/** Custo orçado, imposto e despesas de uma obra. */
+export const resultadoMutation = permissionMutation("resultado.write");
 export const documentosQuery = permissionQuery("documentos.read");
 export const documentosMutation = permissionMutation("documentos.write");
 /** Anexar um PDF por conteúdo ou URL (MCP): o download roda numa action. */

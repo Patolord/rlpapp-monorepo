@@ -78,6 +78,7 @@ function MedicoesOverviewPage() {
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Contratado</TableHead>
                   <TableHead className="text-right">Medido</TableHead>
+                  <TableHead className="text-right">Faturado direto</TableHead>
                   <TableHead className="text-right">Aprovado</TableHead>
                   <TableHead className="text-right">Pago</TableHead>
                   <TableHead className="text-right">Saldo</TableHead>
@@ -90,7 +91,8 @@ function MedicoesOverviewPage() {
                   const pct =
                     row.contractTotalCents > 0
                       ? Math.round(
-                          (row.medidoCents / row.contractTotalCents) * 100
+                          ((row.medidoCents + row.directBilledCents) / row.contractTotalCents) *
+                            100
                         )
                       : 0;
                   return (
@@ -133,6 +135,11 @@ function MedicoesOverviewPage() {
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatCurrency(row.medidoCents)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.directBilledCents > 0
+                          ? formatCurrency(row.directBilledCents)
+                          : "—"}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatCurrency(row.aprovadoCents)}

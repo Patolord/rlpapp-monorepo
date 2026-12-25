@@ -366,13 +366,14 @@ function ProjectShellLayout({
 // usaria queries que o backend negaria).
 const OBRA_MODULES: {
   /** Aba e tela `obra.<key>` do mapa de telas, que diz o nome e quem abre. */
-  key: "hub" | "predio" | "orcamento" | "contratos" | "medicoes" | "compras" | "estoque" | "documentos" | "servicos";
+  key: "hub" | "predio" | "orcamento" | "contratos" | "medicoes" | "resultado" | "compras" | "estoque" | "documentos" | "servicos";
   to:
     | "/engenharia/obras/$obraSlug"
     | "/engenharia/obras/$obraSlug/predio"
     | "/engenharia/obras/$obraSlug/orcamento"
     | "/engenharia/obras/$obraSlug/contratos"
     | "/engenharia/obras/$obraSlug/medicoes"
+    | "/engenharia/obras/$obraSlug/resultado"
     | "/engenharia/obras/$obraSlug/compras"
     | "/engenharia/obras/$obraSlug/estoque"
     | "/engenharia/obras/$obraSlug/documentos"
@@ -402,6 +403,11 @@ const OBRA_MODULES: {
   {
     key: "medicoes",
     to: "/engenharia/obras/$obraSlug/medicoes" as const,
+    match: "prefix" as const,
+  },
+  {
+    key: "resultado",
+    to: "/engenharia/obras/$obraSlug/resultado" as const,
     match: "prefix" as const,
   },
   {

@@ -79,6 +79,7 @@ describe("webMenu", () => {
       Obras: ["Obras", "Contratos", "Medições"],
       "Compras e custos": [
         "Caixa",
+        "Resultado das obras",
         "Ordens de compra",
         "Quadro de orçamentos",
         "Folha de pagamento",
