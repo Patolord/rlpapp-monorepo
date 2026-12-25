@@ -94,6 +94,11 @@ export const COPIED_TABLES = [
 
 /** Tabelas do schema que não vão para o staging, e por quê. */
 export const SKIPPED_TABLES = {
+  // caixa: saldo do banco e contas da empresa
+  cashSettings: "caixa da empresa",
+  cashBalances: "caixa da empresa",
+  cashEntries: "caixa da empresa",
+  cashPaymentPlans: "caixa da empresa",
   projectBudgets: "custo e lucro das obras: só a diretoria vê",
   projectDisciplineBudgets: "custo e lucro das obras: só a diretoria vê",
   projectExpenses: "custo e lucro das obras: só a diretoria vê",

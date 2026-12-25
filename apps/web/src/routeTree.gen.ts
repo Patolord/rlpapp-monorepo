@@ -20,6 +20,7 @@ import { Route as ConviteRouteImport } from './routes/convite'
 import { Route as EngenhariaRouteRouteImport } from './routes/engenharia/route'
 import { Route as EstoqueRouteRouteImport } from './routes/estoque/route'
 import { Route as ExcluirContaRouteImport } from './routes/excluir-conta'
+import { Route as FinanceiroRouteRouteImport } from './routes/financeiro/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MapaRouteRouteImport } from './routes/mapa/route'
 import { Route as McpRouteImport } from './routes/mcp'
@@ -57,6 +58,7 @@ import { Route as EngenhariaUsuariosRouteImport } from './routes/engenharia/usua
 import { Route as EstoqueIndexRouteImport } from './routes/estoque/index'
 import { Route as EstoqueEtiquetasRouteImport } from './routes/estoque/etiquetas'
 import { Route as EstoqueMovimentacaoRouteImport } from './routes/estoque/movimentacao'
+import { Route as FinanceiroCaixaRouteImport } from './routes/financeiro/caixa'
 import { Route as MapaIndexRouteImport } from './routes/mapa/index'
 import { Route as OrcamentoTokenRouteImport } from './routes/orcamento/$token'
 import { Route as OrcamentosIndexRouteImport } from './routes/orcamentos/index'
@@ -200,6 +202,11 @@ const EstoqueRouteRoute = EstoqueRouteRouteImport.update({
 const ExcluirContaRoute = ExcluirContaRouteImport.update({
   id: '/excluir-conta',
   path: '/excluir-conta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceiroRouteRoute = FinanceiroRouteRouteImport.update({
+  id: '/financeiro',
+  path: '/financeiro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -390,6 +397,11 @@ const EstoqueMovimentacaoRoute = EstoqueMovimentacaoRouteImport.update({
   id: '/movimentacao',
   path: '/movimentacao',
   getParentRoute: () => EstoqueRouteRoute,
+} as any)
+const FinanceiroCaixaRoute = FinanceiroCaixaRouteImport.update({
+  id: '/caixa',
+  path: '/caixa',
+  getParentRoute: () => FinanceiroRouteRoute,
 } as any)
 const MapaIndexRoute = MapaIndexRouteImport.update({
   id: '/',
@@ -893,6 +905,7 @@ export interface FileRoutesByFullPath {
   '/conta': typeof ContaRouteRouteWithChildren
   '/engenharia': typeof EngenhariaRouteRouteWithChildren
   '/estoque': typeof EstoqueRouteRouteWithChildren
+  '/financeiro': typeof FinanceiroRouteRouteWithChildren
   '/mapa': typeof MapaRouteRouteWithChildren
   '/orcamentos': typeof OrcamentosRouteRouteWithChildren
   '/rh': typeof RhRouteRouteWithChildren
@@ -925,6 +938,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
+  '/financeiro/caixa': typeof FinanceiroCaixaRoute
   '/orcamento/$token': typeof OrcamentoTokenRoute
   '/portal/$projectId': typeof PortalProjectIdRoute
   '/q/$token': typeof QTokenRoute
@@ -1024,6 +1038,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/financeiro': typeof FinanceiroRouteRouteWithChildren
   '/convite': typeof ConviteRoute
   '/excluir-conta': typeof ExcluirContaRoute
   '/login': typeof LoginRoute
@@ -1050,6 +1065,7 @@ export interface FileRoutesByTo {
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
+  '/financeiro/caixa': typeof FinanceiroCaixaRoute
   '/orcamento/$token': typeof OrcamentoTokenRoute
   '/portal/$projectId': typeof PortalProjectIdRoute
   '/q/$token': typeof QTokenRoute
@@ -1155,6 +1171,7 @@ export interface FileRoutesById {
   '/conta': typeof ContaRouteRouteWithChildren
   '/engenharia': typeof EngenhariaRouteRouteWithChildren
   '/estoque': typeof EstoqueRouteRouteWithChildren
+  '/financeiro': typeof FinanceiroRouteRouteWithChildren
   '/mapa': typeof MapaRouteRouteWithChildren
   '/orcamentos': typeof OrcamentosRouteRouteWithChildren
   '/rh': typeof RhRouteRouteWithChildren
@@ -1187,6 +1204,7 @@ export interface FileRoutesById {
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
+  '/financeiro/caixa': typeof FinanceiroCaixaRoute
   '/orcamento/$token': typeof OrcamentoTokenRoute
   '/portal/$projectId': typeof PortalProjectIdRoute
   '/q/$token': typeof QTokenRoute
@@ -1296,6 +1314,7 @@ export interface FileRouteTypes {
     | '/conta'
     | '/engenharia'
     | '/estoque'
+    | '/financeiro'
     | '/mapa'
     | '/orcamentos'
     | '/rh'
@@ -1328,6 +1347,7 @@ export interface FileRouteTypes {
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
+    | '/financeiro/caixa'
     | '/orcamento/$token'
     | '/portal/$projectId'
     | '/q/$token'
@@ -1427,6 +1447,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/financeiro'
     | '/convite'
     | '/excluir-conta'
     | '/login'
@@ -1453,6 +1474,7 @@ export interface FileRouteTypes {
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
+    | '/financeiro/caixa'
     | '/orcamento/$token'
     | '/portal/$projectId'
     | '/q/$token'
@@ -1557,6 +1579,7 @@ export interface FileRouteTypes {
     | '/conta'
     | '/engenharia'
     | '/estoque'
+    | '/financeiro'
     | '/mapa'
     | '/orcamentos'
     | '/rh'
@@ -1589,6 +1612,7 @@ export interface FileRouteTypes {
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
+    | '/financeiro/caixa'
     | '/orcamento/$token'
     | '/portal/$projectId'
     | '/q/$token'
@@ -1697,6 +1721,7 @@ export interface RootRouteChildren {
   ContaRouteRoute: typeof ContaRouteRouteWithChildren
   EngenhariaRouteRoute: typeof EngenhariaRouteRouteWithChildren
   EstoqueRouteRoute: typeof EstoqueRouteRouteWithChildren
+  FinanceiroRouteRoute: typeof FinanceiroRouteRouteWithChildren
   MapaRouteRoute: typeof MapaRouteRouteWithChildren
   OrcamentosRouteRoute: typeof OrcamentosRouteRouteWithChildren
   RhRouteRoute: typeof RhRouteRouteWithChildren
@@ -1804,6 +1829,13 @@ declare module '@tanstack/react-router' {
       path: '/excluir-conta'
       fullPath: '/excluir-conta'
       preLoaderRoute: typeof ExcluirContaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/financeiro': {
+      id: '/financeiro'
+      path: '/financeiro'
+      fullPath: '/financeiro'
+      preLoaderRoute: typeof FinanceiroRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -2064,6 +2096,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/estoque/movimentacao'
       preLoaderRoute: typeof EstoqueMovimentacaoRouteImport
       parentRoute: typeof EstoqueRouteRoute
+    }
+    '/financeiro/caixa': {
+      id: '/financeiro/caixa'
+      path: '/caixa'
+      fullPath: '/financeiro/caixa'
+      preLoaderRoute: typeof FinanceiroCaixaRouteImport
+      parentRoute: typeof FinanceiroRouteRoute
     }
     '/mapa/': {
       id: '/mapa/'
@@ -2977,6 +3016,18 @@ const EstoqueRouteRouteWithChildren = EstoqueRouteRoute._addFileChildren(
   EstoqueRouteRouteChildren,
 )
 
+interface FinanceiroRouteRouteChildren {
+  FinanceiroCaixaRoute: typeof FinanceiroCaixaRoute
+}
+
+const FinanceiroRouteRouteChildren: FinanceiroRouteRouteChildren = {
+  FinanceiroCaixaRoute: FinanceiroCaixaRoute,
+}
+
+const FinanceiroRouteRouteWithChildren = FinanceiroRouteRoute._addFileChildren(
+  FinanceiroRouteRouteChildren,
+)
+
 interface MapaRouteRouteChildren {
   MapaIndexRoute: typeof MapaIndexRoute
 }
@@ -3104,6 +3155,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContaRouteRoute: ContaRouteRouteWithChildren,
   EngenhariaRouteRoute: EngenhariaRouteRouteWithChildren,
   EstoqueRouteRoute: EstoqueRouteRouteWithChildren,
+  FinanceiroRouteRoute: FinanceiroRouteRouteWithChildren,
   MapaRouteRoute: MapaRouteRouteWithChildren,
   OrcamentosRouteRoute: OrcamentosRouteRouteWithChildren,
   RhRouteRoute: RhRouteRouteWithChildren,

@@ -416,6 +416,15 @@ export const SCREENS = [
     web: { path: "/estoque/etiquetas", menu: true },
   },
 
+  // Financeiro
+  {
+    key: "financeiro.caixa",
+    label: "Caixa",
+    area: "financeiro",
+    access: ["caixa.read"],
+    web: { path: "/financeiro/caixa", menu: true },
+  },
+
   // Recursos Humanos
   {
     key: "rh.folha",
