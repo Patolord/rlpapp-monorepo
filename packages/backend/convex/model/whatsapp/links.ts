@@ -82,6 +82,9 @@ export async function linkConversation(
     customerId,
     budgetCardId,
     projectId,
+    // Trocar de orçamento volta a acompanhar; mexer na obra ou no cliente, não.
+    followUpDismissedAt:
+      budgetCardId === existing?.budgetCardId ? existing?.followUpDismissedAt : undefined,
     linkedByUserId: user._id,
     updatedAt: now,
   };

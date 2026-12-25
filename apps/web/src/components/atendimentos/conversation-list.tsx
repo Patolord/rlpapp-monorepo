@@ -4,7 +4,7 @@ import {
   type ChatwootConversationStatus,
 } from "@rlpapp/shared/whatsapp/labels";
 import type { FunctionReturnType } from "convex/server";
-import { Clock3, FileText, Image as ImageIcon, Lock, Mic } from "lucide-react";
+import { Clock3, FileText, Image as ImageIcon, Lock, Mic, Sparkles } from "lucide-react";
 
 import { listTimeLabel } from "@/lib/atendimentos/chat-time";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,7 @@ function Preview({ conversation }: { conversation: Conversation }) {
 
 export function ConversationList({
   conversations,
+  draftedIds,
   selectedId,
   loading,
   onSelect,
@@ -47,6 +48,8 @@ export function ConversationList({
   onLoadMore,
 }: {
   conversations: Conversation[];
+  /** Conversas com rascunho de agente à espera de uma pessoa. */
+  draftedIds: ReadonlySet<number>;
   selectedId: number | null;
   loading: boolean;
   onSelect: (conversation: Conversation) => void;
@@ -67,6 +70,7 @@ export function ConversationList({
         const ts = conversation.lastActivityAt ?? conversation.createdAt;
         const unread = conversation.unreadCount;
         const selected = selectedId === conversation.id;
+        const drafted = draftedIds.has(conversation.id);
         const name = conversation.sender.name ?? conversation.sender.phoneNumber ?? "Sem nome";
         return (
           <li key={conversation.id}>
@@ -114,12 +118,21 @@ export function ConversationList({
                     </span>
                   ) : null}
                 </span>
-                {conversation.direct || conversation.awaitingReply || conversation.status !== "open" ? (
-                  <span className="flex min-w-0 items-center gap-2 text-[11.5px]">
+                {drafted ||
+                conversation.direct ||
+                conversation.awaitingReply ||
+                conversation.status !== "open" ? (
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[11.5px]">
                     {conversation.status === "open" && conversation.awaitingReply ? (
                       <span className="flex shrink-0 items-center gap-1 font-medium text-amber-700">
                         <Clock3 className="size-3" />
                         Aguardando retorno
+                      </span>
+                    ) : null}
+                    {drafted ? (
+                      <span className="flex shrink-0 items-center gap-1 font-medium text-primary">
+                        <Sparkles className="size-3" />
+                        Rascunho pronto
                       </span>
                     ) : null}
                     {conversation.direct ? (

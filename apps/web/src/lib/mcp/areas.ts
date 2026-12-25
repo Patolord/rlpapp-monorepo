@@ -16,6 +16,7 @@ export const TOOL_AREA_LABELS = {
   painel: "Painel e documentos",
   equipe: "Equipe",
   arquivos: "Arquivos do SharePoint",
+  atendimentos: "WhatsApp",
 } as const;
 
 export type ToolArea = keyof typeof TOOL_AREA_LABELS;

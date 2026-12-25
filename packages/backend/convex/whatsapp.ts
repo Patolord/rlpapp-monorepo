@@ -3,6 +3,7 @@ import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { type ActionCtx, internalMutation, internalQuery } from "./_generated/server";
 import { logAudit } from "./lib/audit";
+import { requirePersonInAction } from "./lib/agentTokens";
 import { ruleViolation } from "./lib/domainErrors";
 import {
   adminReadAction,
@@ -26,6 +27,7 @@ import {
 } from "./model/whatsapp/client";
 import { chatwootConfig } from "./model/whatsapp/request";
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
+import { AGENT_CANNOT_SEND_MESSAGE } from "./model/whatsapp/replyDrafts";
 import { linkConversation, registerContact, unlinkConversation } from "./model/whatsapp/links";
 import {
   listDirectContactIds,
@@ -44,6 +46,7 @@ import {
   scopedConversation,
   scopeAllowsInbox,
 } from "./model/whatsapp/scope";
+import { recordSentReply } from "./model/whatsapp/sent";
 import {
   sendableTemplates,
   sendTemplate,
@@ -267,16 +270,19 @@ export const sendAccountMessage = atendimentosWriteAction({
   args: { conversationId: v.number(), content: v.string() },
   returns: chatwootMessageValidator,
   handler: async (ctx, args) => {
+    await requirePersonInAction(ctx, AGENT_CANNOT_SEND_MESSAGE);
     const content = args.content.trim();
     if (!content) {
       throw ruleViolation("Escreva a mensagem antes de enviar.");
     }
     await requireConversationInScope(await scopeOf(ctx), args.conversationId);
+    const startedAt = Date.now();
     const sent = await sendMessage(args.conversationId, content);
     await ctx.runMutation(internal.whatsapp.recordSent, {
       conversationId: args.conversationId,
       messageId: sent.id,
       length: content.length,
+      startedAt,
     });
     return sent;
   },
@@ -306,6 +312,8 @@ export const sendTemplateMessage = atendimentosWriteAction({
   },
   returns: chatwootMessageValidator,
   handler: async (ctx, args) => {
+    await requirePersonInAction(ctx, AGENT_CANNOT_SEND_MESSAGE);
+    const startedAt = Date.now();
     const sent = await sendTemplate({
       ...args,
       inboxId: await templateInbox(ctx, args.conversationId),
@@ -314,6 +322,7 @@ export const sendTemplateMessage = atendimentosWriteAction({
       conversationId: args.conversationId,
       messageId: sent.id,
       length: sent.content?.length ?? 0,
+      startedAt,
       templateName: args.name,
     });
     return sent;
@@ -330,30 +339,17 @@ export const markAccountConversationRead = atendimentosMarkReadAction({
   },
 });
 
-/**
- * No Chatwoot toda resposta sai como o dono do token; a auditoria guarda quem
- * do rlpapp enviou.
- */
 export const recordSent = internalMutation({
   args: {
     conversationId: v.number(),
     messageId: v.number(),
     length: v.number(),
+    startedAt: v.number(),
     templateName: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    await logAudit(ctx, user, {
-      action: "create",
-      tableName: "whatsappMessages",
-      recordId: `${args.conversationId}:${args.messageId}`,
-      entityLabel: `Conversa ${args.conversationId}`,
-      details: args.templateName
-        ? `Modelo "${args.templateName}" enviado pelo WhatsApp`
-        : `Resposta enviada pelo WhatsApp (${args.length} caracteres)`,
-      source: "chatwoot",
-    });
+    await recordSentReply(ctx, await requireUser(ctx), args);
     return null;
   },
 });

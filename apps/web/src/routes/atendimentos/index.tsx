@@ -9,7 +9,7 @@ const route = getRouteApi("/atendimentos/");
 
 export const Route = createFileRoute("/atendimentos/")({
   validateSearch: (search: Record<string, unknown>): AtendimentosSearch => ({
-    aba: search.aba === "protocolos" ? "protocolos" : undefined,
+    aba: search.aba === "protocolos" || search.aba === "propostas" ? search.aba : undefined,
     atendimento: typeof search.atendimento === "string" ? search.atendimento : undefined,
   }),
   component: AtendimentosRoute,
