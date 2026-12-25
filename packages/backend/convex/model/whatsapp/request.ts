@@ -4,10 +4,18 @@ import { env } from "../../_generated/server";
 export const DEFAULT_CHATWOOT_BASE_URL = "https://chatwoot.upcraftcrew.com";
 export const DEFAULT_CHATWOOT_ACCOUNT_ID = "4";
 
-type ChatwootErrorCode = "CHATWOOT_NOT_CONFIGURED" | "CHATWOOT_SEND_DISABLED" | "CHATWOOT_ERROR";
+type ChatwootErrorCode =
+  | "CHATWOOT_NOT_CONFIGURED"
+  | "CHATWOOT_SEND_DISABLED"
+  | "CHATWOOT_NOT_FOUND"
+  | "CHATWOOT_ERROR";
 
 export function chatwootError(code: ChatwootErrorCode, message: string) {
   return new ConvexError({ code, message });
+}
+
+export function isChatwootNotFound(error: unknown): boolean {
+  return error instanceof ConvexError && asRecord(error.data)?.code === "CHATWOOT_NOT_FOUND";
 }
 
 export type ChatwootConfig = {
@@ -172,7 +180,10 @@ export async function chatwootRequest(
   if (!response.ok) {
     const record = isJson ? asRecord(parsed) : null;
     const detail = asString(record?.error) ?? asString(record?.message);
-    throw chatwootError("CHATWOOT_ERROR", chatwootStatusMessage(response.status, detail));
+    throw chatwootError(
+      response.status === 404 ? "CHATWOOT_NOT_FOUND" : "CHATWOOT_ERROR",
+      chatwootStatusMessage(response.status, detail)
+    );
   }
   if (text && !isJson) {
     throw chatwootError("CHATWOOT_ERROR", "O Chatwoot respondeu algo que não é JSON.");

@@ -14,6 +14,12 @@ export const whatsappCaseEventKind = v.union(
   v.literal("emailed")
 );
 
+export const whatsappDraftTemplate = v.object({
+  name: v.string(),
+  language: v.string(),
+  values: v.record(v.string(), v.string()),
+});
+
 export const whatsappTables = {
   // Vínculo, feito na tela, de uma conversa (e, se houver, do contato) do
   // Chatwoot com cliente, orçamento ou obra do rlpapp. Uma conversa tem no
@@ -27,13 +33,35 @@ export const whatsappTables = {
     customerId: v.optional(v.id("customers")),
     budgetCardId: v.optional(v.id("budgetCards")),
     projectId: v.optional(v.id("projects")),
+    // Proposta que alguém tirou da lista "Propostas" (retomar contato).
+    followUpDismissedAt: v.optional(v.number()),
     linkedByUserId: v.optional(v.id("users")),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_conversation", ["chatwootConversationId"])
     .index("by_contact", ["chatwootContactId"])
-    .index("by_phone", ["phoneNormalized"]),
+    .index("by_phone", ["phoneNormalized"])
+    .index("by_chatwootInboxId", ["chatwootInboxId"]),
+
+  // Resposta que um agente (token rlp_) deixou pronta para uma conversa. Só uma
+  // pessoa envia; a linha some quando ela responde ou descarta. Uma por conversa.
+  whatsappReplyDrafts: defineTable({
+    chatwootConversationId: v.number(),
+    chatwootInboxId: v.number(),
+    content: v.string(),
+    // Fora das 24 h o texto não sai: o rascunho aponta o modelo e os campos.
+    template: v.optional(whatsappDraftTemplate),
+    // Por que o agente respondeu assim; o cliente não vê.
+    note: v.optional(v.string()),
+    // Última mensagem que o agente conhecia: chegou outra, o rascunho pode ter envelhecido.
+    lastMessageId: v.optional(v.number()),
+    createdByUserId: v.id("users"),
+    agentTokenId: v.optional(v.id("agentTokens")),
+    createdAt: v.number(),
+  })
+    .index("by_conversation", ["chatwootConversationId"])
+    .index("by_chatwootInboxId", ["chatwootInboxId"]),
 
   // Contato do Chatwoot marcado como "Direto": conversa sem protocolo e fora
   // da contagem de quem aguarda retorno. A linha existe enquanto a marca vale.

@@ -296,11 +296,14 @@ import type * as model_whatsapp_client from "../model/whatsapp/client.js";
 import type * as model_whatsapp_context from "../model/whatsapp/context.js";
 import type * as model_whatsapp_conversations from "../model/whatsapp/conversations.js";
 import type * as model_whatsapp_directContacts from "../model/whatsapp/directContacts.js";
+import type * as model_whatsapp_followUps from "../model/whatsapp/followUps.js";
 import type * as model_whatsapp_links from "../model/whatsapp/links.js";
 import type * as model_whatsapp_match from "../model/whatsapp/match.js";
 import type * as model_whatsapp_metrics from "../model/whatsapp/metrics.js";
+import type * as model_whatsapp_replyDrafts from "../model/whatsapp/replyDrafts.js";
 import type * as model_whatsapp_request from "../model/whatsapp/request.js";
 import type * as model_whatsapp_scope from "../model/whatsapp/scope.js";
+import type * as model_whatsapp_sent from "../model/whatsapp/sent.js";
 import type * as model_whatsapp_templates from "../model/whatsapp/templates.js";
 import type * as model_whatsapp_validators from "../model/whatsapp/validators.js";
 import type * as notificationDigest from "../notificationDigest.js";
@@ -376,6 +379,8 @@ import type * as visitReports from "../visitReports.js";
 import type * as visitRoutes from "../visitRoutes.js";
 import type * as whatsapp from "../whatsapp.js";
 import type * as whatsappCases from "../whatsappCases.js";
+import type * as whatsappDrafts from "../whatsappDrafts.js";
+import type * as whatsappFollowUps from "../whatsappFollowUps.js";
 
 import type {
   ApiFromModules,
@@ -672,11 +677,14 @@ declare const fullApi: ApiFromModules<{
   "model/whatsapp/context": typeof model_whatsapp_context;
   "model/whatsapp/conversations": typeof model_whatsapp_conversations;
   "model/whatsapp/directContacts": typeof model_whatsapp_directContacts;
+  "model/whatsapp/followUps": typeof model_whatsapp_followUps;
   "model/whatsapp/links": typeof model_whatsapp_links;
   "model/whatsapp/match": typeof model_whatsapp_match;
   "model/whatsapp/metrics": typeof model_whatsapp_metrics;
+  "model/whatsapp/replyDrafts": typeof model_whatsapp_replyDrafts;
   "model/whatsapp/request": typeof model_whatsapp_request;
   "model/whatsapp/scope": typeof model_whatsapp_scope;
+  "model/whatsapp/sent": typeof model_whatsapp_sent;
   "model/whatsapp/templates": typeof model_whatsapp_templates;
   "model/whatsapp/validators": typeof model_whatsapp_validators;
   notificationDigest: typeof notificationDigest;
@@ -752,6 +760,8 @@ declare const fullApi: ApiFromModules<{
   visitRoutes: typeof visitRoutes;
   whatsapp: typeof whatsapp;
   whatsappCases: typeof whatsappCases;
+  whatsappDrafts: typeof whatsappDrafts;
+  whatsappFollowUps: typeof whatsappFollowUps;
 }>;
 
 /**

@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { ContactAvatar } from "./contact-avatar";
 import { isOutgoing, type Message, MessageBubble } from "./message-bubble";
+import { type ReplyDraft, ReplyDraftCard } from "./reply-draft";
 import { TemplateDialog } from "./template-dialog";
 
 type Conversation = FunctionReturnType<
@@ -68,6 +69,7 @@ export function ConversationThread({
   onRead,
   draft,
   onDraftChange,
+  agentDraft,
   contactOpen,
   onToggleContact,
   onBack,
@@ -80,6 +82,8 @@ export function ConversationThread({
   onRead: (conversationId: number) => void;
   draft: string;
   onDraftChange: (draft: string) => void;
+  /** Resposta que um agente deixou pronta para esta conversa. */
+  agentDraft: ReplyDraft | null;
   contactOpen: boolean;
   onToggleContact: () => void;
   onBack: () => void;
@@ -102,6 +106,10 @@ export function ConversationThread({
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
+  // O modelo do rascunho preenche a janela; pelo botão "Enviar modelo" ela abre vazia.
+  const [draftedTemplate, setDraftedTemplate] = useState<ReplyDraft["template"]>(null);
+  // "Usar" passa o texto para a caixa; o rascunho só sai do servidor no envio.
+  const [usedDraftId, setUsedDraftId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   // Só acompanha mensagens novas quem já está no fim; quem subiu para ler fica onde está.
   const followNewest = useRef(true);
@@ -204,6 +212,16 @@ export function ConversationThread({
     } finally {
       setSending(false);
     }
+  }
+
+  function applyAgentDraft(row: ReplyDraft) {
+    if (row.template) {
+      setDraftedTemplate(row.template);
+      setTemplateOpen(true);
+      return;
+    }
+    onDraftChange(draft.trim() ? `${draft.trimEnd()}\n\n${row.content}` : row.content);
+    setUsedDraftId(row._id);
   }
 
   const title = conversation.sender.name ?? conversation.sender.phoneNumber ?? "Conversa";
@@ -343,10 +361,27 @@ export function ConversationThread({
       {canWrite && sendEnabled !== false && !conversation.canReply ? (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 bg-[#f0f3f8] px-4 pt-2.5 text-xs text-amber-900">
           <p>O cliente não escreveu nas últimas 24 h. O WhatsApp só aceita um modelo aprovado.</p>
-          <Button type="button" size="sm" onClick={() => setTemplateOpen(true)}>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setDraftedTemplate(null);
+              setTemplateOpen(true);
+            }}
+          >
             Enviar modelo
           </Button>
         </div>
+      ) : null}
+      {agentDraft && canWrite && sendEnabled !== false && agentDraft._id !== usedDraftId ? (
+        <ReplyDraftCard
+          key={agentDraft._id}
+          draft={agentDraft}
+          stale={newestIncomingId !== null && newestIncomingId > (agentDraft.lastMessageId ?? 0)}
+          replyBlocked={!conversation.canReply}
+          sending={sending}
+          onUse={() => applyAgentDraft(agentDraft)}
+        />
       ) : null}
       <form
         className="flex shrink-0 items-end gap-2 bg-[#f0f3f8] px-3 py-2.5 md:px-4"
@@ -393,6 +428,7 @@ export function ConversationThread({
         <TemplateDialog
           conversationId={conversation.id}
           contactName={conversation.sender.name}
+          initial={draftedTemplate ?? undefined}
           onClose={() => setTemplateOpen(false)}
           onSent={(sent) => {
             followNewest.current = true;
