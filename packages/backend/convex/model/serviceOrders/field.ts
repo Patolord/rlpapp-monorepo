@@ -26,6 +26,7 @@ import {
 } from "./input";
 import { notifyOrder, officeContacts } from "./notices";
 import { nextOrderNumber, orderLabel, orderRowValidator, toOrderRows } from "./orders";
+import { hasFixedTime, placeValidator, placesOf, rememberVisitPlace } from "./places";
 import { equipmentRowValidator, listPlanEquipment } from "./plans";
 import { routineVisitAt } from "./recurringVisits";
 
@@ -54,6 +55,9 @@ export const openOrderValidator = v.object({
   clientId: v.union(v.string(), v.null()),
   // O que conferir numa visita de PMOC; vem junto para abrir sem sinal.
   pmoc: v.union(pmocVisitValidator, v.null()),
+  // Para ordenar o dia pela rota no aparelho, mesmo sem sinal.
+  position: v.union(placeValidator, v.null()),
+  fixedTime: v.boolean(),
 });
 
 export const equipmentCheckInput = v.object({
@@ -90,6 +94,7 @@ export async function myAgenda(ctx: QueryCtx, user: Doc<"users">) {
     ...(await byStatus("scheduled").take(OPEN_LIMIT)),
   ];
   const rows = await toOrderRows(ctx, openOrders);
+  const places = await placesOf(ctx, openOrders);
   const open: Infer<typeof openOrderValidator>[] = [];
   for (const [index, row] of rows.entries()) {
     const order = openOrders[index];
@@ -99,6 +104,8 @@ export async function myAgenda(ctx: QueryCtx, user: Doc<"users">) {
       form: form ? toFormRow(form) : null,
       clientId: order.clientId ?? null,
       pmoc: await pmocVisit(ctx, order),
+      position: places[index],
+      fixedTime: hasFixedTime(order),
     });
   }
   const recent = await byStatus("completed").order("desc").take(RECENT_LIMIT);
@@ -352,6 +359,7 @@ export async function completeVisit(
     customerSignature: cleanSignature(input.customerSignature),
     updatedAt: now,
   });
+  await rememberVisitPlace(ctx, order.address, checkIn);
   if (order.routineId) {
     await ctx.db.patch("maintenanceRoutines", order.routineId, { lastVisitAt: checkIn.at });
   }

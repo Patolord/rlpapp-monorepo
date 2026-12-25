@@ -4,6 +4,9 @@ import type { FunctionReturnType } from "convex/server";
 
 export type ServiceOrderRow = FunctionReturnType<typeof api.serviceOrders.list>["orders"][number];
 export type ServiceOrderDetail = NonNullable<FunctionReturnType<typeof api.serviceOrders.get>>;
+/** O que o relatório mostra: a OS inteira no escritório, ou só a parte do cliente no link. */
+export type VisitReport = NonNullable<FunctionReturnType<typeof api.visitReports.open>> &
+  Partial<Pick<ServiceOrderDetail, "scheduledFor" | "description" | "pendingResolvedByName">>;
 
 /** Mês de calendário (`month` de 0 a 11), no fuso de quem olha. */
 export type CalendarMonth = { year: number; month: number };

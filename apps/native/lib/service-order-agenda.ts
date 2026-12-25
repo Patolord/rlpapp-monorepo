@@ -1,5 +1,6 @@
 import type { Tone } from "@/lib/theme";
 import type { OpenServiceOrder, ServiceVisit } from "@/lib/service-visits";
+import { orderRoute, type RoutePoint } from "@rlpapp/shared/manutencao/route";
 import type { ServiceOrderOutcome, ServiceOrderStatus } from "@rlpapp/shared/manutencao/serviceOrders";
 
 // Agenda do técnico: junta o que o servidor mandou com as visitas do aparelho.
@@ -27,6 +28,32 @@ export function isSameVisit(order: { _id: string; clientId: string | null }, vis
   return visit.orderId === order._id || (order.clientId !== null && visit.clientId === order.clientId);
 }
 
+type Point = { at: number; lat?: number; lng?: number };
+
+/** Onde o técnico esteve por último hoje: é de lá que a rota continua. */
+export function lastSpot(points: readonly (Point | null)[], now: number): RoutePoint | null {
+  const today = points.filter((point): point is Point => point !== null && dayStart(point.at) === dayStart(now));
+  const last = today.sort((a, b) => b.at - a.at).find((point) => point.lat !== undefined && point.lng !== undefined);
+  return last ? { lat: last.lat!, lng: last.lng! } : null;
+}
+
+/** As visitas de um dia na ordem da rota. */
+export function inRoute<Order extends Pick<OpenServiceOrder, "address" | "date" | "position" | "fixedTime">>(
+  orders: readonly Order[],
+  from: RoutePoint | null = null,
+  now = 0
+): Order[] {
+  const stops = orders.map((order) => ({
+    order,
+    address: order.address,
+    date: order.date,
+    // A agenda guardada por uma versão anterior do app não tem estes dois: vale a hora.
+    position: order.position ?? null,
+    fixedTime: order.fixedTime ?? true,
+  }));
+  return orderRoute(stops, { from, now }).map((stop) => stop.order);
+}
+
 export type AgendaGroups = {
   /** Começadas em outro aparelho; as deste aparelho vêm das visitas. */
   started: OpenServiceOrder[];
@@ -35,7 +62,13 @@ export type AgendaGroups = {
   upcoming: OpenServiceOrder[];
 };
 
-export function groupAgenda(orders: readonly OpenServiceOrder[], visits: readonly ServiceVisit[], now: number): AgendaGroups {
+/** `from`: onde o técnico está; as de hoje saem na ordem da rota a partir dali. */
+export function groupAgenda(
+  orders: readonly OpenServiceOrder[],
+  visits: readonly ServiceVisit[],
+  now: number,
+  from: RoutePoint | null = null
+): AgendaGroups {
   const groups: AgendaGroups = { started: [], late: [], today: [], upcoming: [] };
   const today = dayStart(now);
   const rest = orders.filter((order) => !visits.some((visit) => isSameVisit(order, visit)));
@@ -46,6 +79,7 @@ export function groupAgenda(orders: readonly OpenServiceOrder[], visits: readonl
     else if (day === today) groups.today.push(order);
     else groups.upcoming.push(order);
   }
+  groups.today = inRoute(groups.today, from, now);
   return groups;
 }
 
@@ -61,36 +95,42 @@ export type DayPlan<Done> = {
   /** Concluídas hoje: as já recebidas pelo servidor e as que esperam o envio. */
   done: Done[];
   waiting: ServiceVisit[];
+  /** A vez de cada visita que falta hoje: 1 é a primeira do dia. */
+  turns: Map<string, number>;
 };
 
 /**
  * O dia do técnico de manutenção. A próxima visita é a que ele já começou em
- * outro aparelho, a de hoje mais cedo, a atrasada mais antiga ou, sem nada para
+ * outro aparelho, a primeira de hoje na rota, a atrasada mais antiga ou, sem nada para
  * hoje, a do próximo dia marcado.
  */
-export function planDay<Done extends { _id: string; date: number }>(
+export function planDay<Done extends { _id: string; date: number; checkIn?: Point | null }>(
   agenda: { open: readonly OpenServiceOrder[]; recent: readonly Done[] },
   visits: readonly ServiceVisit[],
   now: number
 ): DayPlan<Done> {
-  const { started, late, today, upcoming } = groupAgenda(agenda.open, visits, now);
+  const spots = [...agenda.recent.map((order) => order.checkIn ?? null), ...visits.map((visit) => visit.checkIn)];
+  const { started, late, today, upcoming } = groupAgenda(agenda.open, visits, now, lastSpot(spots, now));
   const active = visits.filter((visit) => !visit.finishedAt);
   const next = active.length > 0 ? null : (started[0] ?? today[0] ?? late[0] ?? upcoming[0] ?? null);
   const others = (orders: OpenServiceOrder[]) => orders.filter((order) => order !== next);
   const done = agenda.recent.filter((order) => dayStart(order.date) === dayStart(now));
+  const waiting = visits.filter(
+    (visit) =>
+      visit.finishedAt &&
+      dayStart(visit.checkIn.at) === dayStart(now) &&
+      // Já recebida, só falta o aparelho apagar a cópia.
+      !done.some((order) => order._id === visit.orderId)
+  );
+  const before = done.length + waiting.length + active.length + 1;
   return {
     active,
     next,
     rest: others([...started, ...today]),
     late: others(late),
     done,
-    waiting: visits.filter(
-      (visit) =>
-        visit.finishedAt &&
-        dayStart(visit.checkIn.at) === dayStart(now) &&
-        // Já recebida, só falta o aparelho apagar a cópia.
-        !done.some((order) => order._id === visit.orderId)
-    ),
+    waiting,
+    turns: new Map([...started, ...today].map((order, index) => [order._id, before + index])),
   };
 }
 
@@ -118,6 +158,11 @@ export function whenLabel(at: number, now: number): string {
   const days = Math.round(Math.abs(dayStart(at) - dayStart(now)) / DAY_MS);
   if (days === 0) return hourLabel(at);
   return days < 7 ? weekdayLabel(at) : new Date(at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
+/** O que vem antes do cliente numa visita da rota: a hora combinada ou, sem ela, a vez ("2ª"). */
+export function turnLabel(order: { date: number; fixedTime?: boolean }, turn: number, now: number): string {
+  return order.fixedTime === false ? `${turn}ª` : whenLabel(order.date, now);
 }
 
 /** Tempo no cliente: "45 min", "1h 20min". */

@@ -67,6 +67,15 @@ export const signature = v.object({
   name: v.optional(v.string()),
 });
 
+export const reportChannel = v.union(v.literal("whatsapp"), v.literal("email"));
+
+export const reportSent = v.object({
+  at: v.number(),
+  byUserId: v.id("users"),
+  channel: reportChannel,
+  to: v.optional(v.string()),
+});
+
 export const maintenanceFrequency = v.union(
   v.literal("monthly"),
   v.literal("bimonthly"),
@@ -137,6 +146,10 @@ export const serviceOrdersTables = {
     planId: v.optional(v.id("maintenancePlans")),
     routineId: v.optional(v.id("maintenanceRoutines")),
     competence: v.optional(v.string()),
+    // Link do relatório para o cliente: quem tem o token abre sem entrar no app.
+    reportToken: v.optional(v.string()),
+    // Quando alguém do escritório disse que mandou, por onde e para quem.
+    reportSent: v.optional(reportSent),
     canceledAt: v.optional(v.number()),
     cancelReason: v.optional(v.string()),
     createdByUserId: v.id("users"),
@@ -150,7 +163,30 @@ export const serviceOrdersTables = {
     .index("by_customerId_and_date", ["customerId", "date"])
     .index("by_pendingOpen_and_date", ["pendingOpen", "date"])
     .index("by_planId_and_competence", ["planId", "competence"])
-    .index("by_routineId_and_competence", ["routineId", "competence"]),
+    .index("by_routineId_and_competence", ["routineId", "competence"])
+    .index("by_reportToken", ["reportToken"]),
+
+  // Onde fica cada endereço visitado, para ordenar o dia do técnico pela rota.
+  // Vem do GPS do check-in ou, antes da primeira visita, da busca do endereço.
+  visitPlaces: defineTable({
+    // O endereço da OS em minúsculas e com espaços simples (`placeKey`).
+    key: v.string(),
+    address: v.string(),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("found"),
+      v.literal("not_found"),
+      v.literal("failed")
+    ),
+    source: v.optional(v.union(v.literal("visit"), v.literal("address"))),
+    lat: v.optional(v.number()),
+    lng: v.optional(v.number()),
+    // A busca chegou à rua (ou ao bairro), não ao número.
+    approximate: v.optional(v.boolean()),
+    checkedAt: v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_status", ["status"]),
 
   // Conversa da OS entre o escritório e o técnico.
   serviceOrderMessages: defineTable({

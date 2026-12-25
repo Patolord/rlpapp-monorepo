@@ -6,13 +6,14 @@ import { describe, expect, test } from "vitest";
 
 const ROUTES_DIR = path.resolve(import.meta.dirname, "../routes");
 
-/** Páginas sem lugar no mapa: entrada, convite e textos públicos. */
+/** Páginas sem lugar no mapa: entrada, convite, relatório do cliente e textos públicos. */
 const PUBLIC_ROUTES = [
   "/",
   "/convite",
   "/excluir-conta",
   "/login",
   "/politica-privacidade",
+  "/relatorio/$token",
   "/sign-in",
   "/sign-up",
   "/suporte",

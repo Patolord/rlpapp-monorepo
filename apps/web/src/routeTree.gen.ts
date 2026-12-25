@@ -63,6 +63,7 @@ import { Route as PortalProjectIdRouteImport } from './routes/portal/$projectId'
 import { Route as QTokenRouteImport } from './routes/q/$token'
 import { Route as QrOperadorOutrasObrasRouteImport } from './routes/qr-operador_.outras-obras'
 import { Route as QrOperadorPendentesRouteImport } from './routes/qr-operador_.pendentes'
+import { Route as RelatorioTokenRouteImport } from './routes/relatorio/$token'
 import { Route as RhIndexRouteImport } from './routes/rh/index'
 import { Route as RhPontoRouteRouteImport } from './routes/rh/ponto/route'
 import { Route as TakeoffPainelRouteImport } from './routes/takeoff/_painel'
@@ -409,6 +410,11 @@ const QrOperadorOutrasObrasRoute = QrOperadorOutrasObrasRouteImport.update({
 const QrOperadorPendentesRoute = QrOperadorPendentesRouteImport.update({
   id: '/qr-operador_/pendentes',
   path: '/qr-operador/pendentes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RelatorioTokenRoute = RelatorioTokenRouteImport.update({
+  id: '/relatorio/$token',
+  path: '/relatorio/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RhIndexRoute = RhIndexRouteImport.update({
@@ -863,6 +869,7 @@ export interface FileRoutesByFullPath {
   '/q/$token': typeof QTokenRoute
   '/qr-operador/outras-obras': typeof QrOperadorOutrasObrasRoute
   '/qr-operador/pendentes': typeof QrOperadorPendentesRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/takeoff': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app/': typeof AppIndexRoute
@@ -978,6 +985,7 @@ export interface FileRoutesByTo {
   '/q/$token': typeof QTokenRoute
   '/qr-operador/outras-obras': typeof QrOperadorOutrasObrasRoute
   '/qr-operador/pendentes': typeof QrOperadorPendentesRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/takeoff': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app': typeof AppIndexRoute
@@ -1105,6 +1113,7 @@ export interface FileRoutesById {
   '/q/$token': typeof QTokenRoute
   '/qr-operador_/outras-obras': typeof QrOperadorOutrasObrasRoute
   '/qr-operador_/pendentes': typeof QrOperadorPendentesRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/takeoff/_painel': typeof TakeoffPainelRouteWithChildren
   '/takeoff/conectar': typeof TakeoffConectarRoute
   '/app/': typeof AppIndexRoute
@@ -1236,6 +1245,7 @@ export interface FileRouteTypes {
     | '/q/$token'
     | '/qr-operador/outras-obras'
     | '/qr-operador/pendentes'
+    | '/relatorio/$token'
     | '/takeoff'
     | '/takeoff/conectar'
     | '/app/'
@@ -1351,6 +1361,7 @@ export interface FileRouteTypes {
     | '/q/$token'
     | '/qr-operador/outras-obras'
     | '/qr-operador/pendentes'
+    | '/relatorio/$token'
     | '/takeoff'
     | '/takeoff/conectar'
     | '/app'
@@ -1477,6 +1488,7 @@ export interface FileRouteTypes {
     | '/q/$token'
     | '/qr-operador_/outras-obras'
     | '/qr-operador_/pendentes'
+    | '/relatorio/$token'
     | '/takeoff/_painel'
     | '/takeoff/conectar'
     | '/app/'
@@ -1590,6 +1602,7 @@ export interface RootRouteChildren {
   QTokenRoute: typeof QTokenRoute
   QrOperadorOutrasObrasRoute: typeof QrOperadorOutrasObrasRoute
   QrOperadorPendentesRoute: typeof QrOperadorPendentesRoute
+  RelatorioTokenRoute: typeof RelatorioTokenRoute
   TakeoffPainelRoute: typeof TakeoffPainelRouteWithChildren
   TakeoffConectarRoute: typeof TakeoffConectarRoute
   PortalIndexRoute: typeof PortalIndexRoute
@@ -1978,6 +1991,13 @@ declare module '@tanstack/react-router' {
       path: '/qr-operador/pendentes'
       fullPath: '/qr-operador/pendentes'
       preLoaderRoute: typeof QrOperadorPendentesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/relatorio/$token': {
+      id: '/relatorio/$token'
+      path: '/relatorio/$token'
+      fullPath: '/relatorio/$token'
+      preLoaderRoute: typeof RelatorioTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rh/': {
@@ -2908,6 +2928,7 @@ const rootRouteChildren: RootRouteChildren = {
   QTokenRoute: QTokenRoute,
   QrOperadorOutrasObrasRoute: QrOperadorOutrasObrasRoute,
   QrOperadorPendentesRoute: QrOperadorPendentesRoute,
+  RelatorioTokenRoute: RelatorioTokenRoute,
   TakeoffPainelRoute: TakeoffPainelRouteWithChildren,
   TakeoffConectarRoute: TakeoffConectarRoute,
   PortalIndexRoute: PortalIndexRoute,

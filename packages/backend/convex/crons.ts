@@ -100,6 +100,16 @@ crons.cron(
   {},
 );
 
+// 08:30 UTC = 05:30 America/Sao_Paulo, depois de agendar: acha no mapa os
+// endereços das visitas da semana, para a rota do dia. OS aberta pelo escritório
+// busca o endereço na hora.
+crons.cron(
+  "manutencao: buscar enderecos das visitas",
+  "30 8 * * *",
+  internal.visitRoutes.requestMissing,
+  {},
+);
+
 // Segunda 11:15 UTC = 08:15 America/Sao_Paulo: conferência semanal da
 // manutenção (aviso N27 para quem tem ordens.write): visitas atrasadas, sem
 // técnico e contratos a renovar. Só avisa quando há algo a resolver.
