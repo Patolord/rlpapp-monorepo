@@ -12,6 +12,7 @@ import { BigAction, DeepCard, DeepProgress, FootBar } from "@/components/campo/f
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { BackButton } from "@/components/navigation/field-header";
 import { EquipmentList } from "@/components/ordens-servico/equipment-list";
+import { FoundProblemList } from "@/components/ordens-servico/found-problem-list";
 import { QuestionField } from "@/components/ordens-servico/question-field";
 import { VisitCheckout } from "@/components/ordens-servico/visit-checkout";
 import { AppButton, ConfirmDialog, Field, PickerField, Surface, useToast } from "@/components/ui";
@@ -162,6 +163,8 @@ function VisitWork({
             error={shown?.report}
           />
         ) : null}
+
+        <FoundProblemList visit={visit} error={shown?.found} />
 
         {visit.checkInSent ? null : (
           <AppButton label="Descartar esta visita" variant="ghost" block onPress={() => setDiscarding(true)} />

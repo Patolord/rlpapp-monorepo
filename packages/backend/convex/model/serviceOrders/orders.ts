@@ -49,7 +49,7 @@ export const orderRowValidator = v.object({
 });
 export type OrderRow = Infer<typeof orderRowValidator>;
 
-const photoValidator = v.object({ _id: v.id("_storage"), url: v.string() });
+export const photoValidator = v.object({ _id: v.id("_storage"), url: v.string() });
 
 export const equipmentCheckValidator = v.object({
   equipmentId: v.id("maintenancePlanEquipment"),
@@ -57,6 +57,13 @@ export const equipmentCheckValidator = v.object({
   environment: v.union(v.string(), v.null()),
   results: v.array(pmocActivityResult),
   note: v.union(v.string(), v.null()),
+  photos: v.array(photoValidator),
+});
+
+export const problemValidator = v.object({
+  description: v.string(),
+  equipment: v.union(v.string(), v.null()),
+  stopped: v.boolean(),
   photos: v.array(photoValidator),
 });
 
@@ -69,6 +76,7 @@ export const orderDetailValidator = v.object({
   technicianSignature: v.union(signature, v.null()),
   customerSignature: v.union(signature, v.null()),
   equipmentChecks: v.array(equipmentCheckValidator),
+  problems: v.array(problemValidator),
   planName: v.union(v.string(), v.null()),
   // Orientações do local para o técnico. Internas: não vão no relatório do cliente.
   siteNotes: v.union(v.string(), v.null()),
@@ -195,7 +203,7 @@ export async function toOrderRows(
   return rows;
 }
 
-async function photoLinks(ctx: QueryCtx, photoIds: Id<"_storage">[]) {
+export async function photoLinks(ctx: QueryCtx, photoIds: Id<"_storage">[]) {
   const photos = [];
   for (const photoId of photoIds) {
     const url = await ctx.storage.getUrl(photoId);
@@ -246,6 +254,15 @@ export async function toOrderDetail(
       photos: await photoLinks(ctx, check.photoIds),
     });
   }
+  const problems: OrderDetail["problems"] = [];
+  for (const { description, equipment, stopped, photoIds } of order.problems ?? []) {
+    problems.push({
+      description,
+      equipment: equipment ?? null,
+      stopped,
+      photos: await photoLinks(ctx, photoIds),
+    });
+  }
   return {
     ...(await toOrderRow(ctx, order, names)),
     form: form ? toFormRow(form) : null,
@@ -258,6 +275,7 @@ export async function toOrderDetail(
     technicianSignature: order.technicianSignature ?? null,
     customerSignature: order.customerSignature ?? null,
     equipmentChecks,
+    problems,
     planName: plan?.name ?? null,
     siteNotes: site?.notes ?? null,
     pendingResolvedAt: order.pendingResolvedAt ?? null,

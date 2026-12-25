@@ -1,6 +1,6 @@
 import type { Permission } from "./permissions";
 
-// O formato de uma tela no mapa; a lista fica em `screens.ts`.
+// O vocabulário do mapa de telas (`screens.ts`): seções, plataformas e quem abre.
 
 /** Seções do mapa, na ordem em que aparecem nos menus. */
 export const SCREEN_AREAS = [

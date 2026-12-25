@@ -27,6 +27,7 @@ import {
 const PERIOD_LIMIT = 1000;
 const PENDING_LIMIT = 300;
 const MAX_ACTIVE_USERS = 1000;
+const MAX_QUOTES_PER_ORDER = 20;
 
 export type OrderFilters = {
   from: number;
@@ -121,6 +122,8 @@ export async function createOrder(
     technicianId?: Id<"users">;
     scheduledFor: number;
     formId?: Id<"serviceOrderForms">;
+    /** OS do reparo que o cliente aprovou. */
+    repairQuoteId?: Id<"repairQuotes">;
   }
 ): Promise<Id<"serviceOrders">> {
   if (input.type === "pmoc") throw ruleViolation("A OS de PMOC sai do plano do cliente");
@@ -145,6 +148,7 @@ export async function createOrder(
     scheduledFor,
     date: scheduledFor,
     formId: input.formId,
+    repairQuoteId: input.repairQuoteId,
     pendingOpen: false,
     createdByUserId: user._id,
     createdAt: now,
@@ -286,6 +290,17 @@ export async function linkCustomer(
     address: order.address ?? site?.address ?? customer.address,
     updatedAt: Date.now(),
   });
+  const quotes = await ctx.db
+    .query("repairQuotes")
+    .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+    .take(MAX_QUOTES_PER_ORDER);
+  for (const quote of quotes) {
+    await ctx.db.patch("repairQuotes", quote._id, {
+      customerId: customer._id,
+      customerName: customer.name,
+      address: quote.address ?? customer.address,
+    });
+  }
   await logAudit(ctx, user, {
     action: "service_order.link_customer",
     tableName: "serviceOrders",

@@ -23,6 +23,8 @@ import {
 } from "@/lib/engenharia/service-orders";
 import { runWithToast } from "@/lib/errors";
 
+import { OrderRepairQuotes } from "@/components/orcamentos-reparo/order-repair-quotes";
+
 import { CustomerReportDialog } from "./customer-report-dialog";
 import { ServiceOrderChat } from "./service-order-chat";
 import { CancelServiceOrderDialog, LinkCustomerDialog } from "./service-order-dialogs";
@@ -205,6 +207,7 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
               <p className="text-sm whitespace-pre-line">{order.siteNotes}</p>
             </section>
           ) : null}
+          <OrderRepairQuotes orderId={id} canCreate={canWrite && order.status === "completed"} />
           <ServiceOrderChat orderId={id} canWrite={canWrite} />
           <VisitLocation order={order} />
         </div>
