@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 81 módulos, 661 funções públicas.
+// 81 módulos, 665 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -576,7 +576,9 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "quoteProposals:upsert": { kind: "permission", permission: "precos.write" },
   "quoteProposals:week": { kind: "permission", permission: "suprimentos.read" },
   "repairQuotes:answer": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:clear": { kind: "permission", permission: "ordens.write" },
   "repairQuotes:create": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:createForCustomer": { kind: "permission", permission: "ordens.write" },
   "repairQuotes:createLink": { kind: "permission", permission: "ordens.write" },
   "repairQuotes:decide": { kind: "public" },
   "repairQuotes:discard": { kind: "permission", permission: "ordens.write" },
@@ -588,6 +590,8 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "repairQuotes:open": { kind: "public" },
   "repairQuotes:reopen": { kind: "permission", permission: "ordens.write" },
   "repairQuotes:save": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:sendBack": { kind: "permission", permission: "ordens.write" },
+  "repairQuotes:submit": { kind: "permission", permission: "ordens.write" },
   "reports:getProjectReport": { kind: "permission", permission: "obras.read" },
   "serviceOrderForms:archive": { kind: "permission", permission: "ordens.write" },
   "serviceOrderForms:installDefaults": { kind: "permission", permission: "ordens.write" },

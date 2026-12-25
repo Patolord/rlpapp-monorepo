@@ -38,7 +38,7 @@ const ALL: Permission[] = [...PERMISSIONS];
 const ALL_ACCESS: Permission[] = ALL.filter(
   (permission) => !PERSONAL_PERMISSIONS.includes(permission)
 );
-/** O que a administração recebe: o da diretoria menos autorizar OC, o caixa e o resultado das obras. */
+/** O que a administração recebe: o da diretoria menos autorizar OC, aprovar orçamento de manutenção, o caixa e o resultado das obras. */
 const DIRECTOR_ONLY: Permission[] = [
   "compras.autorizar",
   "caixa.read",
@@ -47,7 +47,8 @@ const DIRECTOR_ONLY: Permission[] = [
   "resultado.write",
 ];
 const ADMIN_ACCESS: Permission[] = ALL_ACCESS.filter(
-  (permission) => !DIRECTOR_ONLY.includes(permission)
+  (permission) =>
+    !DIRECTOR_ONLY.includes(permission) && permission !== "ordens.orcamentos.aprovar"
 );
 const FULL_ACCESS_BY_ROLE = { director: ALL_ACCESS, admin: ADMIN_ACCESS } as const;
 
@@ -67,6 +68,7 @@ const ENGINEERING: Permission[] = [
   "servicos.write",
   "ordens.read",
   "ordens.write",
+  "ordens.orcamentos.aprovar",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",
@@ -221,7 +223,12 @@ describe("legado: cargo + departamento", () => {
       const expected = sorted(FULL_ACCESS_BY_ROLE[role]);
       expect(sorted(getPermissions({ role }))).toEqual(expected);
       for (const department of DEPARTMENTS) {
-        expect(sorted(getPermissions({ role, department }))).toEqual(expected);
+        // A engenharia soma o que só ela e a diretoria têm.
+        expect(sorted(getPermissions({ role, department }))).toEqual(
+          department === "engenharia"
+            ? union(FULL_ACCESS_BY_ROLE[role], ["ordens.orcamentos.aprovar"])
+            : expected
+        );
       }
     }
   });

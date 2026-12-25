@@ -1,7 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency } from "@rlpapp/shared/formatters";
-import { formatRepairQuoteNumber } from "@rlpapp/shared/manutencao/repairQuotes";
+import { repairQuoteName } from "@rlpapp/shared/manutencao/repairQuotes";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { HandCoins } from "lucide-react";
@@ -39,7 +39,7 @@ export function OrderRepairQuotes({
           params={{ quoteId: quote._id }}
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted"
         >
-          <span className="font-medium tabular-nums">{formatRepairQuoteNumber(quote.number)}</span>
+          <span className="font-medium tabular-nums">{repairQuoteName(quote)}</span>
           <span className="tabular-nums">
             {quote.totalCents > 0 ? formatCurrency(quote.totalCents) : "Sem preço"}
           </span>

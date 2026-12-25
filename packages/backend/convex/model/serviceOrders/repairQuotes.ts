@@ -1,8 +1,7 @@
-import { v, type Infer } from "convex/values";
+import { v, type Infer, type ObjectType } from "convex/values";
 import {
-  DEFAULT_VALID_DAYS,
-  formatRepairQuoteNumber,
-  quoteTotalCents,
+  repairQuoteName,
+  repairQuotePriceCents,
   repairQuoteStatus,
   type RepairQuoteStatus,
 } from "@rlpapp/shared/manutencao/repairQuotes";
@@ -10,7 +9,13 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { logAudit } from "../../lib/audit";
 import { notFound, ruleViolation } from "../../lib/domainErrors";
-import { repairQuoteItem, reportChannel, serviceOrderStatus } from "../../schema/serviceOrders";
+import {
+  repairQuoteCosts,
+  repairQuoteItem,
+  reportChannel,
+  serviceOrderStatus,
+  type repairQuoteContent,
+} from "../../schema/serviceOrders";
 import { activeUsersWithPermission, notify } from "../notifications/notify";
 import { cleanBlock, cleanLine } from "./input";
 import { listPendingOrders, resolvePending } from "./office";
@@ -26,18 +31,23 @@ import {
 import { newPublicToken } from "./publicToken";
 import { customerRecipients, recipientsValidator } from "./recipients";
 import { startOfDay } from "./recurringVisits";
+import {
+  BACK_TO_DRAFT,
+  cleanContent,
+  cleanCosts,
+  cleanItems,
+  shownContent,
+  shownContentValidator,
+} from "./repairQuoteContent";
 
 // Orçamento de reparo pelo lado do escritório. O problema relatado na visita já
 // chega como rascunho; o escritório põe preço e manda o link. A resposta do
 // cliente fica em `repairQuoteApproval.ts`.
 
 const LIST_LIMIT = 500;
-const MAX_QUOTES_PER_ORDER = 20;
-const MAX_ITEMS = 60;
-const MAX_PHOTOS = 30;
+export const MAX_QUOTES_PER_ORDER = 20;
+export const MAX_PHOTOS = 30;
 const MAX_VALID_DAYS = 180;
-/** Teto por item (R$ 10 milhões): acima disso é erro de digitação. */
-const MAX_ITEM_CENTS = 1_000_000_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type RepairQuote = Doc<"repairQuotes">;
@@ -45,13 +55,18 @@ export type RepairQuote = Doc<"repairQuotes">;
 export const quoteRowValidator = v.object({
   _id: v.id("repairQuotes"),
   number: v.number(),
-  orderId: v.id("serviceOrders"),
+  reference: v.union(v.string(), v.null()),
+  /** A visita de origem; `null` quando o cliente pediu sem visita. */
+  orderId: v.union(v.id("serviceOrders"), v.null()),
   customerName: v.string(),
   address: v.union(v.string(), v.null()),
   problem: v.string(),
+  service: v.union(v.string(), v.null()),
   stopped: v.boolean(),
   totalCents: v.number(),
   createdAt: v.number(),
+  submittedAt: v.union(v.number(), v.null()),
+  clearedAt: v.union(v.number(), v.null()),
   sentAt: v.union(v.number(), v.null()),
   validUntil: v.union(v.number(), v.null()),
   approved: v.union(v.boolean(), v.null()),
@@ -65,13 +80,17 @@ export function toQuoteRow(quote: RepairQuote): QuoteRow {
   return {
     _id: quote._id,
     number: quote.number,
-    orderId: quote.orderId,
+    reference: quote.reference ?? null,
+    orderId: quote.orderId ?? null,
     customerName: quote.customerName,
     address: quote.address ?? null,
     problem: quote.problem,
+    service: quote.service ?? null,
     stopped: quote.stopped,
-    totalCents: quoteTotalCents(quote.items),
+    totalCents: repairQuotePriceCents(quote),
     createdAt: quote.createdAt,
+    submittedAt: quote.submitted?.at ?? null,
+    clearedAt: quote.cleared?.at ?? null,
     sentAt: quote.sent?.at ?? null,
     validUntil: quote.validUntil ?? null,
     approved: quote.decision?.approved ?? null,
@@ -83,17 +102,31 @@ export function toQuoteRow(quote: RepairQuote): QuoteRow {
 
 export const quoteDetailValidator = v.object({
   ...quoteRowValidator.fields,
-  orderNumber: v.number(),
-  visitAt: v.number(),
-  technicianName: v.union(v.string(), v.null()),
+  ...shownContentValidator.fields,
+  visit: v.union(
+    v.object({
+      number: v.number(),
+      at: v.number(),
+      technicianName: v.union(v.string(), v.null()),
+    }),
+    v.null()
+  ),
   hasCustomer: v.boolean(),
   items: v.array(repairQuoteItem),
-  terms: v.union(v.string(), v.null()),
+  costs: v.union(repairQuoteCosts, v.null()),
   validDays: v.number(),
   /** Fotos da visita; `photoIds` são as que o cliente vê. */
   photos: v.array(photoValidator),
   photoIds: v.array(v.id("_storage")),
   hasLink: v.boolean(),
+  /** Versão que está na tela: aprovar outra é recusado. */
+  revision: v.number(),
+  submitted: v.union(v.object({ at: v.number(), byName: v.string() }), v.null()),
+  cleared: v.union(v.object({ at: v.number(), byName: v.string() }), v.null()),
+  returned: v.union(
+    v.object({ at: v.number(), byName: v.string(), note: v.string() }),
+    v.null()
+  ),
   sent: v.union(
     v.object({
       at: v.number(),
@@ -121,12 +154,17 @@ export const quoteDetailValidator = v.object({
   recipients: recipientsValidator,
 });
 
-export function quoteLabel(quote: Pick<RepairQuote, "number" | "customerName">): string {
-  return `${formatRepairQuoteNumber(quote.number)} · ${quote.customerName}`;
+export function quoteLabel(quote: Pick<RepairQuote, "number" | "reference" | "customerName">): string {
+  return `${repairQuoteName(quote)} · ${quote.customerName}`;
 }
 
 export function statusOf(quote: RepairQuote, now: number): RepairQuoteStatus {
   return repairQuoteStatus(toQuoteRow(quote), now);
+}
+
+/** Ainda não saiu: dá para alterar, mesmo já aprovado por dentro. */
+export function isUnsent(quote: RepairQuote): boolean {
+  return ["draft", "review", "ready"].includes(statusOf(quote, Date.now()));
 }
 
 export async function loadQuote(
@@ -138,7 +176,15 @@ export async function loadQuote(
   return quote;
 }
 
-async function quotesOfOrder(
+/** A visita que achou o problema, se houve uma. */
+export async function visitOf(
+  ctx: QueryCtx,
+  quote: RepairQuote
+): Promise<Doc<"serviceOrders"> | null> {
+  return quote.orderId ? await loadOrder(ctx, quote.orderId) : null;
+}
+
+export async function quotesOfOrder(
   ctx: QueryCtx,
   orderId: Id<"serviceOrders">
 ): Promise<RepairQuote[]> {
@@ -206,24 +252,39 @@ export async function getQuoteDetail(
 ): Promise<Infer<typeof quoteDetailValidator> | null> {
   const quote = await ctx.db.get("repairQuotes", quoteId);
   if (!quote) return null;
-  const order = await loadOrder(ctx, quote.orderId);
+  const visit = await visitOf(ctx, quote);
   const repairOrder = quote.repairOrderId
     ? await ctx.db.get("serviceOrders", quote.repairOrderId)
     : null;
   const names: UserNames = new Map();
-  const { sent, decision } = quote;
+  const { sent, decision, returned } = quote;
+  const signed = async (step: RepairQuote["cleared"]) =>
+    step ? { at: step.at, byName: await userName(ctx, names, step.byUserId) } : null;
   return {
     ...toQuoteRow(quote),
-    orderNumber: order.number,
-    visitAt: order.date,
-    technicianName: order.technicianId ? await userName(ctx, names, order.technicianId) : null,
+    ...shownContent(quote),
+    visit: visit && {
+      number: visit.number,
+      at: visit.date,
+      technicianName: visit.technicianId ? await userName(ctx, names, visit.technicianId) : null,
+    },
     hasCustomer: quote.customerId !== undefined,
     items: quote.items,
-    terms: quote.terms ?? null,
+    costs: quote.costs ?? null,
     validDays: quote.validDays,
-    photos: await photoLinks(ctx, await visitPhotoIds(ctx, order)),
+    photos: visit ? await photoLinks(ctx, await visitPhotoIds(ctx, visit)) : [],
     photoIds: quote.photoIds,
     hasLink: quote.token !== undefined,
+    revision: quote.updatedAt,
+    submitted: await signed(quote.submitted),
+    cleared: await signed(quote.cleared),
+    returned: returned
+      ? {
+          at: returned.at,
+          byName: await userName(ctx, names, returned.byUserId),
+          note: returned.note,
+        }
+      : null,
     sent: sent
       ? {
           at: sent.at,
@@ -269,7 +330,17 @@ export async function usedItems(
   return [...latest.values()].sort((a, b) => a.description.localeCompare(b.description, "pt-BR"));
 }
 
-type AuditAction = "create" | "update" | "link" | "sent" | "reopen" | "discard" | "decide";
+type AuditAction =
+  | "create"
+  | "update"
+  | "submit"
+  | "clear"
+  | "return"
+  | "link"
+  | "sent"
+  | "reopen"
+  | "discard"
+  | "decide";
 
 export async function auditQuote(
   ctx: MutationCtx,
@@ -292,11 +363,13 @@ export async function notifyQuote(
   ctx: MutationCtx,
   quote: RepairQuote,
   notice: { title: string; body: string },
-  actorId?: Id<"users">
+  actorId?: Id<"users">,
+  /** Ausente: todos que gerenciam as OS. */
+  recipients?: Id<"users">[]
 ): Promise<void> {
   await notify(
     ctx,
-    await activeUsersWithPermission(ctx, "ordens.write"),
+    recipients ?? (await activeUsersWithPermission(ctx, "ordens.write")),
     {
       ...notice,
       kind: "N30",
@@ -308,112 +381,10 @@ export async function notifyQuote(
   );
 }
 
-const firstLine = (text: string) => text.split("\n")[0].slice(0, 180).trim();
-
-/** Rascunho com o que a visita já diz: um item por problema, esperando o preço. */
-async function insertDraft(
-  ctx: MutationCtx,
-  user: Doc<"users">,
-  order: Doc<"serviceOrders">,
-  ownerId?: Id<"users">
-): Promise<RepairQuote> {
-  const problems = order.problems ?? [];
-  const texts =
-    problems.length > 0
-      ? problems.map(({ equipment, description }) =>
-          equipment ? `${equipment}: ${description}` : description
-        )
-      : [order.pendingNote ?? order.report ?? ""].filter(Boolean);
-  const last = await ctx.db.query("repairQuotes").withIndex("by_number").order("desc").first();
-  const now = Date.now();
-  const quoteId = await ctx.db.insert("repairQuotes", {
-    number: (last?.number ?? 0) + 1,
-    orderId: order._id,
-    customerId: order.customerId,
-    customerName: order.customerName,
-    address: order.address,
-    problem: texts.join("\n\n"),
-    photoIds: problems.flatMap((problem) => problem.photoIds).slice(0, MAX_PHOTOS),
-    stopped: problems.some((problem) => problem.stopped),
-    items: texts.map((text) => ({
-      description: `Reparo: ${firstLine(text)}`,
-      quantity: 1,
-      unit: "un",
-      unitCents: null,
-    })),
-    validDays: DEFAULT_VALID_DAYS,
-    ownerId,
-    createdByUserId: user._id,
-    createdAt: now,
-    updatedAt: now,
-  });
-  const quote = await loadQuote(ctx, quoteId);
-  await auditQuote(ctx, user, quote, "create", ownerId ? {} : { source: "campo" });
-  return quote;
-}
-
-/** Check-out com problema relatado: o rascunho nasce sozinho e o escritório é avisado. */
-export async function draftQuoteFromVisit(
-  ctx: MutationCtx,
-  user: Doc<"users">,
-  orderId: Id<"serviceOrders">
-): Promise<void> {
-  const quote = await insertDraft(ctx, user, await loadOrder(ctx, orderId));
-  await notifyQuote(
-    ctx,
-    quote,
-    {
-      title: quote.stopped ? "Equipamento parado: faça o orçamento" : "Problema encontrado: faça o orçamento",
-      body: `${quote.customerName}. ${quote.problem}`,
-    },
-    user._id
-  );
-}
-
-/** Orçamento de uma visita concluída, aberto pelo escritório. O que já está em preparo é devolvido. */
-export async function createQuote(
-  ctx: MutationCtx,
-  user: Doc<"users">,
-  orderId: Id<"serviceOrders">
-): Promise<Id<"repairQuotes">> {
-  const order = await loadOrder(ctx, orderId);
-  if (order.status !== "completed") {
-    throw ruleViolation("O orçamento de reparo sai de uma visita concluída");
-  }
-  const existing = await quotesOfOrder(ctx, orderId);
-  const draft = existing.find((quote) => statusOf(quote, Date.now()) === "draft");
-  if (draft) return draft._id;
-  if (existing.length >= MAX_QUOTES_PER_ORDER) {
-    throw ruleViolation("Esta visita já tem orçamentos demais");
-  }
-  return (await insertDraft(ctx, user, order, user._id))._id;
-}
-
-function requireDraft(quote: RepairQuote): void {
-  if (statusOf(quote, Date.now()) !== "draft") {
+export function requireUnsent(quote: RepairQuote): void {
+  if (!isUnsent(quote)) {
     throw ruleViolation("Este orçamento já saiu. Reabra para alterar.");
   }
-}
-
-function cleanItems(items: Infer<typeof repairQuoteItem>[]): Infer<typeof repairQuoteItem>[] {
-  if (items.length > MAX_ITEMS) throw ruleViolation(`Use até ${MAX_ITEMS} itens`);
-  return items.map((item) => {
-    const description = cleanLine(item.description, 200, "Item");
-    if (!description) throw ruleViolation("Descreva todos os itens");
-    if (!(item.quantity > 0 && item.quantity <= 100_000)) {
-      throw ruleViolation(`Quantidade inválida em "${description}"`);
-    }
-    const { unitCents } = item;
-    if (unitCents !== null && !(Number.isInteger(unitCents) && unitCents >= 0 && unitCents <= MAX_ITEM_CENTS)) {
-      throw ruleViolation(`Preço inválido em "${description}"`);
-    }
-    return {
-      description,
-      quantity: item.quantity,
-      unit: cleanLine(item.unit, 12, "Unidade") || "un",
-      unitCents,
-    };
-  });
 }
 
 export type QuoteInput = {
@@ -421,46 +392,64 @@ export type QuoteInput = {
   problem: string;
   items: Infer<typeof repairQuoteItem>[];
   photoIds: Id<"_storage">[];
-  terms?: string;
   validDays: number;
-};
+  costs?: Infer<typeof repairQuoteCosts>;
+} & ObjectType<typeof repairQuoteContent>;
 
 export async function saveQuote(
   ctx: MutationCtx,
   user: Doc<"users">,
   input: QuoteInput
-): Promise<void> {
+): Promise<number> {
   const quote = await loadQuote(ctx, input.quoteId);
-  requireDraft(quote);
+  requireUnsent(quote);
   if (!(Number.isInteger(input.validDays) && input.validDays >= 1 && input.validDays <= MAX_VALID_DAYS)) {
     throw ruleViolation(`A validade vai de 1 a ${MAX_VALID_DAYS} dias`);
   }
   // Só fotos desta visita: um id de outro lugar não vai parar no link do cliente.
-  const allowed = new Set(await visitPhotoIds(ctx, await loadOrder(ctx, quote.orderId)));
+  const visit = await visitOf(ctx, quote);
+  const allowed = new Set(visit ? await visitPhotoIds(ctx, visit) : []);
   const photoIds = [...new Set(input.photoIds)].filter((id) => allowed.has(id));
   if (photoIds.length > MAX_PHOTOS) throw ruleViolation(`Use até ${MAX_PHOTOS} fotos`);
+  const updatedAt = Math.max(Date.now(), quote.updatedAt + 1);
   await ctx.db.patch("repairQuotes", quote._id, {
     problem: cleanBlock(input.problem, 20_000, "Problema"),
     items: cleanItems(input.items),
     photoIds,
-    terms: cleanBlock(input.terms, 4000, "Condições") || undefined,
+    ...cleanContent(input),
+    costs: cleanCosts(input.costs),
     validDays: input.validDays,
     // O link que já existe passa a valer pelos dias novos.
     validUntil: quote.token ? validUntil(input.validDays, Date.now()) : undefined,
+    // A aprovação era do que estava escrito antes.
+    submitted: undefined,
+    cleared: undefined,
     ownerId: user._id,
-    updatedAt: Math.max(Date.now(), quote.updatedAt + 1),
+    updatedAt,
   });
   await auditQuote(ctx, user, quote, "update");
+  return updatedAt;
 }
 
 /** O orçamento está pronto para o cliente responder? */
 export function requireReady(quote: RepairQuote): void {
   if (!quote.customerId) throw ruleViolation("Vincule o cliente ao cadastro na OS da visita");
-  if (!quote.problem) throw ruleViolation("Escreva o problema encontrado");
-  if (quote.items.some((item) => item.unitCents === null)) {
-    throw ruleViolation("Ponha o preço em todos os itens");
+  if (quote.pricing === "closed") {
+    if (!quote.service) throw ruleViolation("Escreva o que será feito");
+  } else {
+    if (!quote.problem && !quote.service) throw ruleViolation("Escreva o problema encontrado");
+    if (quote.items.some((item) => item.unitCents === null)) {
+      throw ruleViolation("Ponha o preço em todos os itens");
+    }
   }
-  if (quoteTotalCents(quote.items) <= 0) throw ruleViolation("O total precisa ser maior que zero");
+  if (repairQuotePriceCents(quote) <= 0) throw ruleViolation("O preço precisa ser maior que zero");
+}
+
+/** Nada vai ao cliente, nem é dado por aceito, sem a diretoria ou a engenharia aprovar. */
+export function requireCleared(quote: RepairQuote): void {
+  if (!quote.cleared) {
+    throw ruleViolation("Falta a aprovação da diretoria ou da engenharia");
+  }
 }
 
 /** Fim do último dia de validade, contando a partir de hoje. */
@@ -477,9 +466,10 @@ export async function createApprovalLink(
   const quote = await loadQuote(ctx, quoteId);
   const now = Date.now();
   const status = statusOf(quote, now);
-  if (quote.token && status === "sent") return quote.token;
-  requireDraft(quote);
+  if (quote.token && quote.cleared && status === "sent") return quote.token;
+  requireUnsent(quote);
   requireReady(quote);
+  requireCleared(quote);
   const token = quote.token ?? newPublicToken();
   await ctx.db.patch("repairQuotes", quoteId, {
     token,
@@ -497,6 +487,7 @@ export async function markQuoteSent(
 ): Promise<void> {
   const quote = await loadQuote(ctx, input.quoteId);
   // O cliente pode ter respondido antes de a pessoa voltar para marcar o envio.
+  requireCleared(quote);
   if (!quote.token || quote.discardedAt !== undefined) {
     throw ruleViolation("Crie o link antes de marcar como enviado");
   }
@@ -518,9 +509,7 @@ export async function reopenQuote(
     throw ruleViolation("O cliente já aprovou. Faça outro orçamento para mudar o combinado.");
   }
   await ctx.db.patch("repairQuotes", quoteId, {
-    token: undefined,
-    validUntil: undefined,
-    sent: undefined,
+    ...BACK_TO_DRAFT,
     decision: undefined,
     discardedAt: undefined,
     ownerId: user._id,
@@ -552,7 +541,7 @@ export async function finishRepair(
   quoteId: Id<"repairQuotes">
 ): Promise<void> {
   const quote = await ctx.db.get("repairQuotes", quoteId);
-  const visit = quote ? await ctx.db.get("serviceOrders", quote.orderId) : null;
+  const visit = quote?.orderId ? await ctx.db.get("serviceOrders", quote.orderId) : null;
   if (visit) await resolvePending(ctx, user, visit._id);
 }
 
@@ -564,13 +553,14 @@ export async function sentQuotesOfCustomer(ctx: QueryCtx, customerId: Id<"custom
     .order("desc")
     .take(LIST_LIMIT);
   const rows = [];
-  for (const { token, sent, decision, discardedAt, ...quote } of quotes) {
-    if (!token || discardedAt !== undefined || !(sent || decision)) continue;
+  for (const quote of quotes) {
+    const { token, sent, decision, discardedAt } = quote;
+    if (!token || discardedAt !== undefined || !(decision || (sent && quote.cleared))) continue;
     rows.push({
       number: quote.number,
-      siteId: (await loadOrder(ctx, quote.orderId)).siteId ?? null,
-      problem: quote.problem,
-      totalCents: quoteTotalCents(quote.items),
+      siteId: (await visitOf(ctx, quote))?.siteId ?? quote.siteId ?? null,
+      problem: quote.problem || (quote.service ?? ""),
+      totalCents: repairQuotePriceCents(quote),
       sentAt: sent?.at ?? null,
       validUntil: quote.validUntil ?? null,
       approved: decision?.approved ?? null,

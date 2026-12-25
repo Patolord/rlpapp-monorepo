@@ -1,9 +1,10 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatCurrency } from "@rlpapp/shared/formatters";
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
-import { HandCoins } from "lucide-react";
+import { HandCoins, Plus } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { useCan } from "@/hooks/use-can";
 import { usePackedQuery } from "@/hooks/use-packed-query";
 import {
@@ -15,6 +16,7 @@ import {
 import { monthOf, monthRange } from "@/lib/engenharia/service-orders";
 import { cn } from "@/lib/utils";
 
+import { NewQuoteDialog } from "./new-quote-dialog";
 import { RepairQuotesTable } from "./repair-quotes-table";
 import { UnquotedTable } from "./unquoted-table";
 
@@ -26,6 +28,14 @@ const EMPTY: Record<RepairQueue, { title: string; description: string }> = {
   "sem-orcamento": {
     title: "Toda pendência já tem orçamento",
     description: "Aparecem aqui as visitas com pendência aberta que ninguém orçou.",
+  },
+  "para-aprovar": {
+    title: "Nada esperando aprovação",
+    description: "Todo orçamento passa pela diretoria ou pela engenharia antes de ir ao cliente.",
+  },
+  "para-enviar": {
+    title: "Nenhum orçamento liberado para enviar",
+    description: "Aparecem aqui os aprovados por dentro que ainda não foram ao cliente.",
   },
   aguardando: {
     title: "Nenhum orçamento esperando resposta",
@@ -63,6 +73,7 @@ export function RepairQuotesPage({
   const data = usePackedQuery(api.repairQuotes.list, {});
   const canWrite = useCan("ordens.write");
   const [now] = useState(() => Date.now());
+  const [creating, setCreating] = useState(false);
   if (data === undefined) return <LoadingState />;
 
   const queues = repairQueues(data.quotes, now);
@@ -70,26 +81,42 @@ export function RepairQuotesPage({
   const tabs: Array<{ value: RepairQueue; label: string; count: number }> = [
     { value: "a-preparar", label: "A preparar", count: queues["a-preparar"].length },
     { value: "sem-orcamento", label: "Pendências sem orçamento", count: data.unquoted.length },
+    { value: "para-aprovar", label: "Para aprovar", count: queues["para-aprovar"].length },
+    { value: "para-enviar", label: "Para enviar", count: queues["para-enviar"].length },
     { value: "aguardando", label: "Aguardando o cliente", count: queues.aguardando.length },
-    { value: "aprovados", label: "Aprovados", count: queues.aprovados.length },
+    { value: "aprovados", label: "Aprovados pelo cliente", count: queues.aprovados.length },
     { value: "perdidos", label: "Recusados", count: queues.perdidos.length },
   ];
   const quotes = queue === "sem-orcamento" ? [] : queues[queue];
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">Orçamentos de reparo</h1>
-        <p className="text-sm text-muted-foreground">
-          O que os técnicos acharam nas visitas, com preço, até o cliente aprovar e a OS se abrir.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Orçamentos de reparo</h1>
+          <p className="text-sm text-muted-foreground">
+            O que os técnicos acharam ou o cliente pediu, com preço, até a aprovação abrir a OS.
+          </p>
+        </div>
+        {canWrite ? (
+          <Button onClick={() => setCreating(true)}>
+            <Plus />
+            Novo orçamento
+          </Button>
+        ) : null}
       </div>
+      {creating ? <NewQuoteDialog onClose={() => setCreating(false)} /> : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label="A preparar"
           value={String(queues["a-preparar"].length + data.unquoted.length)}
           detail="Rascunhos e pendências sem orçamento"
+        />
+        <Stat
+          label="Para aprovar"
+          value={String(queues["para-aprovar"].length)}
+          detail="Esperam a diretoria ou a engenharia"
         />
         <Stat
           label="Aguardando o cliente"

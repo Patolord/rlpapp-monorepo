@@ -295,6 +295,9 @@ import type * as model_serviceOrders_plans from "../model/serviceOrders/plans.js
 import type * as model_serviceOrders_publicToken from "../model/serviceOrders/publicToken.js";
 import type * as model_serviceOrders_recipients from "../model/serviceOrders/recipients.js";
 import type * as model_serviceOrders_recurringVisits from "../model/serviceOrders/recurringVisits.js";
+import type * as model_serviceOrders_repairQuoteContent from "../model/serviceOrders/repairQuoteContent.js";
+import type * as model_serviceOrders_repairQuoteClearance from "../model/serviceOrders/repairQuoteClearance.js";
+import type * as model_serviceOrders_repairQuoteDrafts from "../model/serviceOrders/repairQuoteDrafts.js";
 import type * as model_serviceOrders_repairQuotes from "../model/serviceOrders/repairQuotes.js";
 import type * as model_serviceOrders_repairQuoteApproval from "../model/serviceOrders/repairQuoteApproval.js";
 import type * as model_serviceOrders_routines from "../model/serviceOrders/routines.js";
@@ -699,6 +702,9 @@ declare const fullApi: ApiFromModules<{
   "model/serviceOrders/publicToken": typeof model_serviceOrders_publicToken;
   "model/serviceOrders/recipients": typeof model_serviceOrders_recipients;
   "model/serviceOrders/recurringVisits": typeof model_serviceOrders_recurringVisits;
+  "model/serviceOrders/repairQuoteContent": typeof model_serviceOrders_repairQuoteContent;
+  "model/serviceOrders/repairQuoteClearance": typeof model_serviceOrders_repairQuoteClearance;
+  "model/serviceOrders/repairQuoteDrafts": typeof model_serviceOrders_repairQuoteDrafts;
   "model/serviceOrders/repairQuotes": typeof model_serviceOrders_repairQuotes;
   "model/serviceOrders/repairQuoteApproval": typeof model_serviceOrders_repairQuoteApproval;
   "model/serviceOrders/routines": typeof model_serviceOrders_routines;

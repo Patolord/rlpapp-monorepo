@@ -32,6 +32,11 @@ async function seed(t: TestConvex) {
     permissionGrants: ["ordens.campo"],
     name: "Técnico",
   });
+  const asEngineer = await withUser(t, {
+    clerkId: "engineer",
+    roles: ["engenharia"],
+    name: "Engenharia",
+  });
   const customerId = await t.run((ctx) =>
     ctx.db.insert("customers", {
       name: "Clínica Inventada",
@@ -43,9 +48,11 @@ async function seed(t: TestConvex) {
     })
   );
   const photoId = await t.run((ctx) => ctx.storage.store(new Blob(["foto"])));
-  return { t, asOffice, asTech, customerId, photoId };
+  return { t, asOffice, asEngineer, asTech, customerId, photoId };
 }
 type Seed = Awaited<ReturnType<typeof seed>>;
+
+type QuoteId = Id<"repairQuotes">;
 
 type Visit = Parameters<Seed["asTech"]["mutation"]>[1];
 const visit = ({ asTech, customerId, photoId }: Seed, extra: Partial<Visit> = {}) =>
@@ -80,6 +87,28 @@ const priced = (s: Seed, quoteId: Id<"repairQuotes">, unitCents: number | null =
     items: [{ description: "Compressor 18.000 BTU", quantity: 1.5, unit: "un", unitCents }],
     photoIds: [s.photoId],
     validDays: 10,
+    pricing: "items",
+  });
+
+/** O preço fechado, como a RLP vende. */
+const closed = (s: Seed, quoteId: QuoteId, extra: { service?: string; closedCents?: number } = {}) =>
+  s.asOffice.mutation(api.repairQuotes.save, {
+    quoteId,
+    problem: "",
+    items: [],
+    photoIds: [],
+    validDays: 15,
+    pricing: "closed",
+    service: "Trocar o compressor",
+    closedCents: 98_000,
+    ...extra,
+  });
+
+/** A engenharia aprova o que está gravado. */
+const clear = async (s: Seed, quoteId: QuoteId) =>
+  s.asEngineer.mutation(api.repairQuotes.clear, {
+    quoteId,
+    revision: (await detail(s, quoteId)).revision,
   });
 
 /** Visita com problema, orçamento com preço e link criado. */
@@ -87,6 +116,7 @@ async function linked(s: Seed) {
   await visit(s);
   const [{ _id: quoteId }] = (await list(s)).quotes;
   await priced(s, quoteId);
+  await clear(s, quoteId);
   const token = await s.asOffice.mutation(api.repairQuotes.createLink, { quoteId });
   const page = (await s.t.query(api.repairQuotes.open, { token }))!;
   return { quoteId, token, page };
@@ -108,10 +138,17 @@ describe("problema na visita", () => {
     ]);
     expect(await detail(s, quotes[0]._id)).toMatchObject({
       photoIds: [s.photoId],
-      items: [{ description: "Reparo: AC-03: Compressor travado", unitCents: null }],
+      items: [],
+      pricing: "closed",
+      closedCents: null,
+      service: "Reparo: AC-03: Compressor travado",
+      equipment: "AC-03",
+      visit: { technicianName: "Técnico" },
       hasCustomer: true,
     });
+    // Escritório e engenharia gerenciam as OS: um aviso para cada.
     expect((await notices(s.t)).map((notice) => notice.title)).toEqual([
+      "Equipamento parado: faça o orçamento",
       "Equipamento parado: faça o orçamento",
     ]);
   });
@@ -173,6 +210,39 @@ describe("preparo e envio", () => {
     expect((await detail(s, quote._id)).hasCustomer).toBe(true);
   });
 
+  test("trocar o cliente na OS derruba a aprovação e o link; o já respondido não muda", async () => {
+    const s = await seed(setup());
+    const { quoteId, token, page } = await linked(s);
+    const { orderId } = (await list(s)).quotes[0];
+    const otherId = await s.t.run((ctx) =>
+      ctx.db.insert("customers", {
+        name: "Outra Clínica",
+        nameNormalized: "outra clinica",
+        active: true,
+        createdAt: NOW,
+      })
+    );
+    const link = (customerId: Id<"customers">) =>
+      s.asOffice.mutation(api.serviceOrders.linkToCustomer, { orderId: orderId!, customerId });
+
+    await link(s.customerId);
+    expect(await s.t.query(api.repairQuotes.open, { token })).not.toBeNull();
+
+    await link(otherId);
+    expect(await s.t.query(api.repairQuotes.open, { token })).toBeNull();
+    const moved = await detail(s, quoteId);
+    expect(moved).toMatchObject({ customerName: "Outra Clínica", cleared: null });
+    expect(moved.revision).toBeGreaterThan(page.revision);
+    await expect(s.asOffice.mutation(api.repairQuotes.createLink, { quoteId })).rejects.toThrow(
+      "Falta a aprovação"
+    );
+
+    await clear(s, quoteId);
+    await s.asOffice.mutation(api.repairQuotes.answer, { quoteId, approved: true, name: "Ana" });
+    await link(s.customerId);
+    expect(await detail(s, quoteId)).toMatchObject({ customerName: "Outra Clínica" });
+  });
+
   test("foto de fora da visita não vai para o cliente", async () => {
     const s = await seed(setup());
     await visit(s);
@@ -184,6 +254,7 @@ describe("preparo e envio", () => {
       items: [],
       photoIds: [other],
       validDays: 10,
+      pricing: "closed",
     });
     expect((await detail(s, quoteId)).photoIds).toEqual([]);
   });
@@ -196,6 +267,7 @@ describe("preparo e envio", () => {
     await s.asOffice.mutation(api.repairQuotes.reopen, { quoteId });
     expect(await s.t.query(api.repairQuotes.open, { token })).toBeNull();
     await priced(s, quoteId, 100);
+    await clear(s, quoteId);
     expect(await s.asOffice.mutation(api.repairQuotes.createLink, { quoteId })).not.toBe(token);
   });
 
@@ -205,6 +277,157 @@ describe("preparo e envio", () => {
     expect(await s.asOffice.query(api.repairQuotes.items, {})).toEqual([
       { description: "Compressor 18.000 BTU", unit: "un", unitCents: 185_000 },
     ]);
+  });
+});
+
+describe("pedido sem visita", () => {
+  const create = (s: Seed) =>
+    s.asOffice.mutation(api.repairQuotes.createForCustomer, {
+      customerId: s.customerId,
+      problem: "Ar da recepção não gela",
+    });
+
+  test("preço fechado: exige o serviço e o valor, e o cliente não vê o custo", async () => {
+    const s = await seed(setup());
+    const quoteId = await create(s);
+    expect(await detail(s, quoteId)).toMatchObject({
+      orderId: null,
+      visit: null,
+      customerName: "Clínica Inventada",
+      address: "Rua Inventada, 100",
+      pricing: "closed",
+      payment: expect.stringContaining("5 dias"),
+    });
+    const submit = () => s.asOffice.mutation(api.repairQuotes.submit, { quoteId });
+    await closed(s, quoteId, { service: "" });
+    await expect(submit()).rejects.toThrow("o que será feito");
+    await closed(s, quoteId, { closedCents: undefined });
+    await expect(submit()).rejects.toThrow("maior que zero");
+    await s.asOffice.mutation(api.repairQuotes.save, {
+      quoteId,
+      reference: "27.00001PRC",
+      problem: "",
+      service: "Trocar o compressor",
+      items: [{ description: "Item interno", quantity: 1, unit: "un", unitCents: 1 }],
+      photoIds: [],
+      validDays: 15,
+      pricing: "closed",
+      closedCents: 98_000,
+      costs: { materialCents: 41_300, laborCents: 20_000, otherCents: 0 },
+    });
+    await clear(s, quoteId);
+    const token = await s.asOffice.mutation(api.repairQuotes.createLink, { quoteId });
+    const page = await s.t.query(api.repairQuotes.open, { token });
+    expect(page).toMatchObject({ reference: "27.00001PRC", closedCents: 98_000, items: [], visitAt: null });
+    expect(JSON.stringify(page)).not.toMatch(/41300|Item interno|costs/);
+  });
+
+  test("aprovado pelo cliente, abre a OS com o serviço", async () => {
+    const s = await seed(setup());
+    const quoteId = await create(s);
+    await closed(s, quoteId);
+    await clear(s, quoteId);
+    await s.asOffice.mutation(api.repairQuotes.answer, { quoteId, approved: true, name: "Ana" });
+    expect(await orders(s.t)).toMatchObject([
+      { type: "corrective", description: "Reparo aprovado por Ana.\n\nTrocar o compressor" },
+    ]);
+  });
+});
+
+describe("aprovação da diretoria ou da engenharia", () => {
+  async function submitted(s: Seed) {
+    await visit(s);
+    const [{ _id: quoteId }] = (await list(s)).quotes;
+    await closed(s, quoteId);
+    await s.asOffice.mutation(api.repairQuotes.submit, { quoteId });
+    return quoteId;
+  }
+
+  test("sem ela, nada sai nem é dado por aceito", async () => {
+    const s = await seed(setup());
+    const quoteId = await submitted(s);
+    const missing = "Falta a aprovação";
+    await expect(s.asOffice.mutation(api.repairQuotes.createLink, { quoteId })).rejects.toThrow(missing);
+    await expect(
+      s.asOffice.mutation(api.repairQuotes.markSent, { quoteId, channel: "email" })
+    ).rejects.toThrow(missing);
+    await expect(
+      s.asOffice.mutation(api.repairQuotes.answer, { quoteId, approved: true, name: "Ana" })
+    ).rejects.toThrow(missing);
+  });
+
+  test("orçamento de antes desta regra: o respondido segue aberto; o sem resposta, não", async () => {
+    const s = await seed(setup());
+    const { quoteId, token } = await linked(s);
+    await s.asOffice.mutation(api.repairQuotes.markSent, { quoteId, channel: "whatsapp" });
+    const withoutClearance = () =>
+      s.t.run((ctx) => ctx.db.patch("repairQuotes", quoteId, { cleared: undefined }));
+    await withoutClearance();
+    expect(await s.t.query(api.repairQuotes.open, { token })).toBeNull();
+    await expect(s.asOffice.mutation(api.repairQuotes.createLink, { quoteId })).rejects.toThrow();
+
+    await s.t.run(async (ctx) => {
+      const byUserId = (await ctx.db.get("repairQuotes", quoteId))!.createdByUserId;
+      await ctx.db.patch("repairQuotes", quoteId, { cleared: { at: NOW, byUserId } });
+    });
+    await s.asOffice.mutation(api.repairQuotes.answer, { quoteId, approved: true, name: "Ana" });
+    await withoutClearance();
+    expect(await s.t.query(api.repairQuotes.open, { token })).toMatchObject({
+      decision: { approved: true, name: "Ana" },
+    });
+  });
+
+  test("quem só gerencia as OS e a administração não aprovam; engenharia e diretoria, sim", async () => {
+    const s = await seed(setup());
+    const quoteId = await submitted(s);
+    const { revision } = await detail(s, quoteId);
+    const asAdmin = await withUser(s.t, { clerkId: "admin", roles: ["admin"], name: "Adm" });
+    const asDirector = await withUser(s.t, { clerkId: "dir", roles: ["director"], name: "Dir" });
+    for (const person of [s.asOffice, asAdmin]) {
+      await expect(
+        person.mutation(api.repairQuotes.clear, { quoteId, revision })
+      ).rejects.toThrow("Só a diretoria ou a engenharia");
+    }
+    await asDirector.mutation(api.repairQuotes.clear, { quoteId, revision });
+    expect((await detail(s, quoteId)).cleared).toMatchObject({ byName: "Dir" });
+  });
+
+  test("alterar depois de aprovado pede nova aprovação, e a versão velha não é aprovada", async () => {
+    const s = await seed(setup());
+    const quoteId = await submitted(s);
+    const { revision } = await detail(s, quoteId);
+    await clear(s, quoteId);
+    await closed(s, quoteId, { closedCents: 1 });
+    expect(await detail(s, quoteId)).toMatchObject({ cleared: null, submitted: null });
+    await expect(
+      s.asEngineer.mutation(api.repairQuotes.clear, { quoteId, revision })
+    ).rejects.toThrow("mudou");
+  });
+
+  test("devolver volta para preparo com o motivo; cada passo avisa a pessoa certa", async () => {
+    const s = await seed(setup());
+    const quoteId = await submitted(s);
+    const { revision } = await detail(s, quoteId);
+    await s.asEngineer.mutation(api.repairQuotes.sendBack, { quoteId, revision, note: "Rever o preço" });
+    expect(await detail(s, quoteId)).toMatchObject({
+      submitted: null,
+      returned: { byName: "Engenharia", note: "Rever o preço" },
+    });
+    await s.asOffice.mutation(api.repairQuotes.submit, { quoteId });
+    expect((await detail(s, quoteId)).returned).toBeNull();
+    await clear(s, quoteId);
+    const names = await s.t.run(async (ctx) =>
+      Promise.all(
+        (await ctx.db.query("notifications").take(50)).map(async (notice) => [
+          notice.title,
+          (await ctx.db.get("users", notice.userId))?.name,
+        ])
+      )
+    );
+    expect(names).toContainEqual(["Orçamento de reparo para aprovar", "Engenharia"]);
+    expect(names).not.toContainEqual(["Orçamento de reparo para aprovar", "Escritório"]);
+    expect(names).toContainEqual(["Orçamento devolvido para ajuste", "Escritório"]);
+    expect(names).toContainEqual(["Orçamento aprovado: pode enviar", "Escritório"]);
   });
 });
 
@@ -283,6 +506,10 @@ describe("resposta do cliente", () => {
     const approve = (revision: number, key = token) =>
       s.t.mutation(api.repairQuotes.decide, { token: key, revision, approved: true, name: "Ana" });
     await priced(s, quoteId, 999_900);
+    // Alterado e ainda sem nova aprovação da engenharia: o link não abre.
+    expect(await s.t.query(api.repairQuotes.open, { token })).toBeNull();
+    await expect(approve(page.revision)).rejects.toThrow("disponível");
+    await clear(s, quoteId);
     await expect(approve(page.revision)).rejects.toThrow("mudou");
     await expect(approve(page.revision, "0".repeat(64))).rejects.toThrow("disponível");
     const { revision, validUntil } = (await s.t.query(api.repairQuotes.open, { token }))!;
@@ -313,6 +540,7 @@ describe("resposta do cliente", () => {
     const visitId = await visit(s, { outcome: "pending", pendingNote: "AC-03 parado" });
     const [{ _id: quoteId }] = (await list(s)).quotes;
     await priced(s, quoteId);
+    await clear(s, quoteId);
     await s.asOffice.mutation(api.repairQuotes.answer, { quoteId, approved: true, name: "Ana" });
     const pendingOpen = async () =>
       (await s.t.run((ctx) => ctx.db.get("serviceOrders", visitId)))!.pendingOpen;
