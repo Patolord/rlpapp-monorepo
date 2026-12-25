@@ -1,4 +1,5 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
+import { cashDayLabel } from "@rlpapp/shared/financeiro/cashflow";
 import { useQuery } from "convex/react";
 import { useMemo } from "react";
 
@@ -46,6 +47,7 @@ export function DirectorHome() {
   const canSeePurchases = useCan("compras.read", "contratos.read");
   const canAuthorize = useCan("compras.autorizar");
   const canApproveMedicoes = useCan("medicoes.aprovar");
+  const canSeeCash = useCan("caixa.read");
 
   const currentUser = useQuery(api.users.getCurrentUser);
   const overview = useQuery(
@@ -61,6 +63,7 @@ export function DirectorHome() {
     api.purchaseOrders.overview,
     canSeePurchases ? { now: dayNow } : "skip"
   );
+  const tightWeek = useQuery(api.cashflow.alert, canSeeCash ? { today } : "skip");
   const money = useMemo(() => (medicoes ? sumMoney(medicoes) : undefined), [medicoes]);
 
   const kpis: Kpi[] = [];
@@ -111,6 +114,18 @@ export function DirectorHome() {
   }
 
   const waiting: AttentionItem[] = [];
+  if (tightWeek) {
+    waiting.push({
+      key: "cash",
+      value: cashDayLabel(tightWeek.status === "short" ? tightWeek.lowDay : tightWeek.start),
+      label:
+        tightWeek.status === "short"
+          ? "o caixa fica abaixo do mínimo"
+          : "a semana só fecha com as medições previstas",
+      urgent: tightWeek.status === "short",
+      to: "/financeiro/caixa",
+    });
+  }
   if (purchases && canAuthorize && purchases.awaitingAuthorization > 0) {
     waiting.push({
       key: "authorize",
@@ -159,7 +174,8 @@ export function DirectorHome() {
     (canSeeObras && !overview) ||
     (canSeePurchases && !purchases) ||
     (canSeeOrders && !pendingOrders) ||
-    (canSeeMoney && !medicoes);
+    (canSeeMoney && !medicoes) ||
+    (canSeeCash && tightWeek === undefined);
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-6">

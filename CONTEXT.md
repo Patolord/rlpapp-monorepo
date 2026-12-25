@@ -47,8 +47,10 @@ domain's model functions.
 | `contracts` | Clientes, empreiteiros, contratos, medições | engineering, notifications |
 | `procurement` | Compras: materiais, fornecedores, preços, takeoffs, App Takeoff | engineering, notifications |
 | `results` | Resultado das obras: custo orçado, despesas, imposto e lucro previsto | engineering |
+| `sales` | Orçamentos → Propostas: a proposta ao cliente e a aprovação que vira obra | engineering, contracts, procurement, results, fieldServices, notifications |
 | `inventory` | Estoque: locais, movimentações, saldos, reposição, pedidos de obra | engineering, procurement, notifications |
 | `hr` | RH: funcionários, folha de pagamento e a ligação do app com o ponto (componente `@upcraft/ponto`) | notifications |
+| `cashflow` | Financeiro → Caixa: saldo, contas a pagar e a receber e a previsão de 90 dias | contracts, engineering, hr, notifications |
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
@@ -499,6 +501,18 @@ makes it `paga`; undoing `paga` clears it. The status is computed from
 `approvedAt`, `paidAt` and the receipt (`medicaoRecords`).
 Avoid: measurement (in code); invoice for the medição itself.
 
+## Sales
+
+### Client proposal
+UI: "Proposta" (Orçamentos → "Propostas"). Code: `clientProposals`,
+`clientProposals:approve`; stages computed from the budget: `open`
+("Aguardando cliente"), `in_project` ("Já em obra"), `approved` ("Aprovada").
+What RLP offers a client from a published budget: the price per discipline with
+BDI plus the printed terms ("Condições"). Approving it ("Cliente aprovou")
+creates, in one step, the project (or uses an existing one), the contract, the
+discipline budget, the field disciplines and the shopping list.
+Avoid: quote proposal (a supplier's price), budget card (the kanban).
+
 ## Results
 
 ### Project result
@@ -517,6 +531,12 @@ UI: "Custo orçado". Code: `projectBudgets`.
 The cost a project was sold with, per line and without BDI, plus the tax rate
 on what RLP invoices. Typed in or copied from a published budget (`takeoffId`).
 A missing field means "not informed yet", which is different from zero.
+
+### Discipline budget
+UI: "Por disciplina" (project tab "Resultado"). Code: `projectDisciplineBudgets`.
+What each approved sheet of a client proposal sold for and costs, copied when the
+client approves. It stays as sold even if the budget is published again; the
+purchase orders of the same discipline are compared with it.
 
 ### Project expense
 UI: "Despesa". Code: `projectExpenses` (`category`: `labor` "Mão de obra
@@ -594,6 +614,14 @@ orders issued before that date load already authorized without it.
 Every Monday at 08:00 the weekly check ("Conferência das OCs", `purchaseOrders:reconciliation`) goes as a notification to whoever has `compras.write`, only when something needs action.
 Avoid: pedido (alone: a material request is "Pedido de material"), quote
 proposal (orders were stored as proposals before this table existed).
+
+### Shopping list
+UI: "Lista de compras" (project tab "Compras"). Code: `purchaseOrders:shoppingList`,
+`purchaseOrderLines` (what an order made from the list buys).
+What is still to be bought for a project: the materials of its approved budgets,
+added up per item and sheet, minus the lines of its live orders. Nothing about
+the balance is stored, so cancelling an order puts its items back on the list.
+Avoid: material request ("Pedido de material", from the site to the stock).
 
 ### Material import row
 UI: not shown. Code: `materialImportRows`.
@@ -1068,6 +1096,53 @@ record that they acknowledged it (one row per person and notice version, never
 deleted). It is evidence that the person was informed, not consent: the legal
 basis of the live location is the employer's legitimate interest. A change in
 the meaning of the text bumps the version and asks everyone again.
+
+## Cash flow
+
+Only the directors see it by default (`caixa.read`, `caixa.write`); the payroll
+appears as one total, without names.
+
+### Cash forecast
+UI: "Caixa" (Financeiro). Code: `cashflow.forecast`, `projectCash`
+(`@rlpapp/shared/financeiro/cashflow`).
+The bank balance of each of the next 90 days, computed on read and never
+stored: medições to receive, purchase orders, contractors, payroll, taxes and
+cash entries. What is still to be measured is an expected movement
+(`expected`, "previstas"), drawn apart from what is already owed.
+
+### Tight week
+UI: "Semana apertada", "Falta" (`short`), "Depende das medições" (`depends`).
+Code: `CashWeek.status`, `model/cashflow/weeklyCheck.ts`.
+A week whose worst day is below the minimum balance. `short` stays below it
+even with the expected medições; `depends` only closes with them. The directors
+are told on Mondays.
+
+### Bank balance
+UI: "Saldo". Code: `cashBalances`.
+The sum of every account at the end of a day, typed by a person. The newest one
+is where the forecast starts: what was paid up to that day is already in it.
+
+### Cash entry
+UI: "Lançamento", "Contas lançadas à mão". Code: `cashEntries`.
+Money in or out that has no record elsewhere in the app: rent, a loan, the
+monthly fee of a maintenance contract. Once or every month.
+
+### Payment plan
+UI: "Parcelas". Code: `cashPaymentPlans`.
+When a purchase order or a contractor's contract is paid, in one or more
+installments (`installments`). Without one, a purchase order is assumed to be
+paid `payableDays` after delivery, and a contractor waits in the review list.
+
+### Cash settings
+UI: "Ajustes". Code: `cashSettings`.
+The minimum balance, the payroll charges and revenue tax percentages, and the
+default terms. A blank one is unknown, not zero: the screen says it is missing.
+
+### Cash review
+UI: "Fora da conta, para conferir". Code: `review` in `cashflow.forecast`.
+Amounts owed but left out of the forecast until a person confirms: late
+receivables, purchase orders past the assumed date, contracts with no
+installments.
 
 ## Assistant
 

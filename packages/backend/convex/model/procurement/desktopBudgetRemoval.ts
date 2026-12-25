@@ -48,6 +48,12 @@ export async function deleteDesktopTakeoff(
   ctx: MutationCtx,
   takeoff: Doc<"takeoffs">
 ): Promise<RemoveDesktopBudgetResult> {
+  if (takeoff.status === "approved") {
+    throw budgetError(
+      "BUDGET_IN_USE",
+      "O cliente já aprovou este orçamento e ele deu origem à obra: não pode ser removido"
+    );
+  }
   const items = await ctx.db
     .query("takeoffItems")
     .withIndex("by_takeoff", (q) => q.eq("takeoffId", takeoff._id))
@@ -83,6 +89,11 @@ export async function deleteDesktopTakeoff(
   for (const item of items) {
     await ctx.db.delete("takeoffItems", item._id);
   }
+  const proposal = await ctx.db
+    .query("clientProposals")
+    .withIndex("by_takeoffId", (q) => q.eq("takeoffId", takeoff._id))
+    .unique();
+  if (proposal) await ctx.db.delete("clientProposals", proposal._id);
   await ctx.db.delete("takeoffs", takeoff._id);
 
   const project = takeoff.projectId

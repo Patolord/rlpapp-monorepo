@@ -549,8 +549,8 @@ async function saveIdentity(
   let sameBudget = false;
   if (asksSameBudget(project, kind)) {
     const choice = await chooseDialog(
-      `Este takeoff já foi enviado ao app como orçamento aprovado da obra ${project.sentToApp?.obraName}.\n\n` +
-        "Mesmo orçamento: a cópia continua ligada a ele (por exemplo, uma revisão do orçamento aprovado); um novo envio atualiza o orçamento no app.\n" +
+      `Este takeoff já foi enviado ao app como orçamento da obra ${project.sentToApp?.obraName}.\n\n` +
+        "Mesmo orçamento: a cópia continua ligada a ele (por exemplo, uma revisão); um novo envio atualiza o orçamento no app.\n" +
         "Outro orçamento: a cópia fica sem vínculo; um envio dela cria outro orçamento no app.",
       { yes: "Mesmo orçamento", no: "Outro orçamento", cancel: "Cancelar" },
     );

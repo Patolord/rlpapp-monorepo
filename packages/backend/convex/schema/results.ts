@@ -33,6 +33,23 @@ export const resultsTables = {
     updatedAt: v.number(),
     updatedByUserId: v.id("users"),
   }).index("by_project", ["projectId"]),
+  /**
+   * O custo orçado aberto por disciplina, copiado do orçamento quando o cliente
+   * aprova: uma linha por aba aprovada. Fica como foi vendido, mesmo que o
+   * orçamento seja publicado de novo.
+   */
+  projectDisciplineBudgets: defineTable({
+    projectId: v.id("projects"),
+    takeoffId: v.id("takeoffs"),
+    // Aba do orçamento, como o orçamentista a chamou.
+    sheet: v.string(),
+    // Chave de @rlpapp/shared/compras/disciplines; ausente se a aba não é nenhuma delas.
+    discipline: v.optional(v.string()),
+    saleCents: v.number(),
+    materialCents: v.number(),
+    laborCents: v.number(),
+    otherCents: v.number(),
+  }).index("by_projectId", ["projectId"]),
   projectExpenses: defineTable({
     projectId: v.id("projects"),
     category: projectExpenseCategory,

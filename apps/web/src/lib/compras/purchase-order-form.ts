@@ -108,6 +108,15 @@ export function centsToAmountInput(cents: number): string {
   return amountFormat.format(cents / 100);
 }
 
+/**
+ * "1.234,56" → 123456; `null` para o que não é um valor. Só o "R$" do começo e
+ * os espaços das pontas saem; um espaço no meio ("10 50") é recusado, não juntado.
+ */
+export function parseAmountInput(value: string): number | null {
+  const amount = value.trim().replace(/^R\$\s*/i, "");
+  return PT_BR_AMOUNT.test(amount) ? parseCurrencyToCents(amount) : null;
+}
+
 export function purchaseOrderFormFromOrder(
   order: PurchaseOrderFormSource
 ): PurchaseOrderFormValues {
@@ -151,17 +160,9 @@ export function parsePurchaseOrderForm(values: PurchaseOrderFormValues): ParseRe
     number = parsed.number;
   }
 
-  // Só o "R$" do começo e os espaços das pontas saem; um espaço no meio
-  // ("10 50") é recusado, não juntado.
-  const amount = values.amount.trim().replace(/^R\$\s*/i, "");
-  if (amount && !PT_BR_AMOUNT.test(amount)) {
+  const amountCents = values.amount.trim() ? parseAmountInput(values.amount) : 0;
+  if (amountCents === null) {
     return { ok: false, error: "Valor no formato 1.234,56 (vírgula para os centavos)" };
-  }
-  let amountCents: number;
-  try {
-    amountCents = amount ? parseCurrencyToCents(amount) : 0;
-  } catch {
-    amountCents = 0;
   }
   if (amountCents <= 0) return { ok: false, error: "Informe o valor da OC (maior que zero)" };
 

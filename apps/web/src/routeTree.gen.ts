@@ -20,6 +20,7 @@ import { Route as ConviteRouteImport } from './routes/convite'
 import { Route as EngenhariaRouteRouteImport } from './routes/engenharia/route'
 import { Route as EstoqueRouteRouteImport } from './routes/estoque/route'
 import { Route as ExcluirContaRouteImport } from './routes/excluir-conta'
+import { Route as FinanceiroRouteRouteImport } from './routes/financeiro/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MapaRouteRouteImport } from './routes/mapa/route'
 import { Route as McpRouteImport } from './routes/mcp'
@@ -57,6 +58,7 @@ import { Route as EngenhariaUsuariosRouteImport } from './routes/engenharia/usua
 import { Route as EstoqueIndexRouteImport } from './routes/estoque/index'
 import { Route as EstoqueEtiquetasRouteImport } from './routes/estoque/etiquetas'
 import { Route as EstoqueMovimentacaoRouteImport } from './routes/estoque/movimentacao'
+import { Route as FinanceiroCaixaRouteImport } from './routes/financeiro/caixa'
 import { Route as MapaIndexRouteImport } from './routes/mapa/index'
 import { Route as OrcamentoTokenRouteImport } from './routes/orcamento/$token'
 import { Route as OrcamentosIndexRouteImport } from './routes/orcamentos/index'
@@ -98,6 +100,8 @@ import { Route as EngenhariaPreventivasIndexRouteImport } from './routes/engenha
 import { Route as EngenhariaQrTokenRouteImport } from './routes/engenharia/qr/$token'
 import { Route as EngenhariaRelatoriosIndexRouteImport } from './routes/engenharia/relatorios/index'
 import { Route as EngenhariaRelatoriosProjectIdRouteImport } from './routes/engenharia/relatorios/$projectId'
+import { Route as OrcamentosPropostasIndexRouteImport } from './routes/orcamentos/propostas/index'
+import { Route as OrcamentosPropostasTakeoffIdRouteImport } from './routes/orcamentos/propostas/$takeoffId'
 import { Route as QrOperadorEstoqueIndexRouteImport } from './routes/qr-operador_.estoque.index'
 import { Route as QrOperadorEstoqueObraSlugRouteImport } from './routes/qr-operador_.estoque.$obraSlug'
 import { Route as QrOperadorObrasObraSlugRouteImport } from './routes/qr-operador_.obras.$obraSlug'
@@ -199,6 +203,11 @@ const EstoqueRouteRoute = EstoqueRouteRouteImport.update({
 const ExcluirContaRoute = ExcluirContaRouteImport.update({
   id: '/excluir-conta',
   path: '/excluir-conta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceiroRouteRoute = FinanceiroRouteRouteImport.update({
+  id: '/financeiro',
+  path: '/financeiro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -389,6 +398,11 @@ const EstoqueMovimentacaoRoute = EstoqueMovimentacaoRouteImport.update({
   id: '/movimentacao',
   path: '/movimentacao',
   getParentRoute: () => EstoqueRouteRoute,
+} as any)
+const FinanceiroCaixaRoute = FinanceiroCaixaRouteImport.update({
+  id: '/caixa',
+  path: '/caixa',
+  getParentRoute: () => FinanceiroRouteRoute,
 } as any)
 const MapaIndexRoute = MapaIndexRouteImport.update({
   id: '/',
@@ -608,6 +622,18 @@ const EngenhariaRelatoriosProjectIdRoute =
     id: '/$projectId',
     path: '/$projectId',
     getParentRoute: () => EngenhariaRelatoriosRouteRoute,
+  } as any)
+const OrcamentosPropostasIndexRoute =
+  OrcamentosPropostasIndexRouteImport.update({
+    id: '/propostas/',
+    path: '/propostas/',
+    getParentRoute: () => OrcamentosRouteRoute,
+  } as any)
+const OrcamentosPropostasTakeoffIdRoute =
+  OrcamentosPropostasTakeoffIdRouteImport.update({
+    id: '/propostas/$takeoffId',
+    path: '/propostas/$takeoffId',
+    getParentRoute: () => OrcamentosRouteRoute,
   } as any)
 const QrOperadorEstoqueIndexRoute = QrOperadorEstoqueIndexRouteImport.update({
   id: '/qr-operador_/estoque/',
@@ -886,6 +912,7 @@ export interface FileRoutesByFullPath {
   '/conta': typeof ContaRouteRouteWithChildren
   '/engenharia': typeof EngenhariaRouteRouteWithChildren
   '/estoque': typeof EstoqueRouteRouteWithChildren
+  '/financeiro': typeof FinanceiroRouteRouteWithChildren
   '/mapa': typeof MapaRouteRouteWithChildren
   '/orcamentos': typeof OrcamentosRouteRouteWithChildren
   '/rh': typeof RhRouteRouteWithChildren
@@ -918,6 +945,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
+  '/financeiro/caixa': typeof FinanceiroCaixaRoute
   '/orcamento/$token': typeof OrcamentoTokenRoute
   '/portal/$projectId': typeof PortalProjectIdRoute
   '/q/$token': typeof QTokenRoute
@@ -950,6 +978,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/ordens-servico/importar': typeof EngenhariaOrdensServicoImportarRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
   '/engenharia/relatorios/$projectId': typeof EngenhariaRelatoriosProjectIdRouteWithChildren
+  '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
   '/qr-operador/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
   '/qr-operador/obras/$obraSlug': typeof QrOperadorObrasObraSlugRouteWithChildren
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
@@ -979,6 +1008,7 @@ export interface FileRoutesByFullPath {
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
+  '/orcamentos/propostas/': typeof OrcamentosPropostasIndexRoute
   '/qr-operador/estoque/': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha/': typeof RhFolhaIndexRoute
   '/rh/funcionarios/': typeof RhFuncionariosIndexRoute
@@ -1016,6 +1046,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/financeiro': typeof FinanceiroRouteRouteWithChildren
   '/convite': typeof ConviteRoute
   '/excluir-conta': typeof ExcluirContaRoute
   '/login': typeof LoginRoute
@@ -1042,6 +1073,7 @@ export interface FileRoutesByTo {
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
+  '/financeiro/caixa': typeof FinanceiroCaixaRoute
   '/orcamento/$token': typeof OrcamentoTokenRoute
   '/portal/$projectId': typeof PortalProjectIdRoute
   '/q/$token': typeof QTokenRoute
@@ -1072,6 +1104,7 @@ export interface FileRoutesByTo {
   '/engenharia/ordens-servico/formularios': typeof EngenhariaOrdensServicoFormulariosRoute
   '/engenharia/ordens-servico/importar': typeof EngenhariaOrdensServicoImportarRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
+  '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
   '/qr-operador/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
   '/rh/ponto/dia': typeof RhPontoDiaRoute
@@ -1100,6 +1133,7 @@ export interface FileRoutesByTo {
   '/engenharia/pmoc': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios': typeof EngenhariaRelatoriosIndexRoute
+  '/orcamentos/propostas': typeof OrcamentosPropostasIndexRoute
   '/qr-operador/estoque': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha': typeof RhFolhaIndexRoute
   '/rh/funcionarios': typeof RhFuncionariosIndexRoute
@@ -1146,6 +1180,7 @@ export interface FileRoutesById {
   '/conta': typeof ContaRouteRouteWithChildren
   '/engenharia': typeof EngenhariaRouteRouteWithChildren
   '/estoque': typeof EstoqueRouteRouteWithChildren
+  '/financeiro': typeof FinanceiroRouteRouteWithChildren
   '/mapa': typeof MapaRouteRouteWithChildren
   '/orcamentos': typeof OrcamentosRouteRouteWithChildren
   '/rh': typeof RhRouteRouteWithChildren
@@ -1178,6 +1213,7 @@ export interface FileRoutesById {
   '/engenharia/usuarios': typeof EngenhariaUsuariosRoute
   '/estoque/etiquetas': typeof EstoqueEtiquetasRoute
   '/estoque/movimentacao': typeof EstoqueMovimentacaoRoute
+  '/financeiro/caixa': typeof FinanceiroCaixaRoute
   '/orcamento/$token': typeof OrcamentoTokenRoute
   '/portal/$projectId': typeof PortalProjectIdRoute
   '/q/$token': typeof QTokenRoute
@@ -1210,6 +1246,7 @@ export interface FileRoutesById {
   '/engenharia/ordens-servico/importar': typeof EngenhariaOrdensServicoImportarRoute
   '/engenharia/qr/$token': typeof EngenhariaQrTokenRoute
   '/engenharia/relatorios/$projectId': typeof EngenhariaRelatoriosProjectIdRouteWithChildren
+  '/orcamentos/propostas/$takeoffId': typeof OrcamentosPropostasTakeoffIdRoute
   '/qr-operador_/estoque/$obraSlug': typeof QrOperadorEstoqueObraSlugRoute
   '/qr-operador_/obras/$obraSlug': typeof QrOperadorObrasObraSlugRouteWithChildren
   '/rh/ponto/configuracoes': typeof RhPontoConfiguracoesRoute
@@ -1239,6 +1276,7 @@ export interface FileRoutesById {
   '/engenharia/pmoc/': typeof EngenhariaPmocIndexRoute
   '/engenharia/preventivas/': typeof EngenhariaPreventivasIndexRoute
   '/engenharia/relatorios/': typeof EngenhariaRelatoriosIndexRoute
+  '/orcamentos/propostas/': typeof OrcamentosPropostasIndexRoute
   '/qr-operador_/estoque/': typeof QrOperadorEstoqueIndexRoute
   '/rh/folha/': typeof RhFolhaIndexRoute
   '/rh/funcionarios/': typeof RhFuncionariosIndexRoute
@@ -1286,6 +1324,7 @@ export interface FileRouteTypes {
     | '/conta'
     | '/engenharia'
     | '/estoque'
+    | '/financeiro'
     | '/mapa'
     | '/orcamentos'
     | '/rh'
@@ -1318,6 +1357,7 @@ export interface FileRouteTypes {
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
+    | '/financeiro/caixa'
     | '/orcamento/$token'
     | '/portal/$projectId'
     | '/q/$token'
@@ -1350,6 +1390,7 @@ export interface FileRouteTypes {
     | '/engenharia/ordens-servico/importar'
     | '/engenharia/qr/$token'
     | '/engenharia/relatorios/$projectId'
+    | '/orcamentos/propostas/$takeoffId'
     | '/qr-operador/estoque/$obraSlug'
     | '/qr-operador/obras/$obraSlug'
     | '/rh/ponto/configuracoes'
@@ -1379,6 +1420,7 @@ export interface FileRouteTypes {
     | '/engenharia/pmoc/'
     | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
+    | '/orcamentos/propostas/'
     | '/qr-operador/estoque/'
     | '/rh/folha/'
     | '/rh/funcionarios/'
@@ -1416,6 +1458,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/financeiro'
     | '/convite'
     | '/excluir-conta'
     | '/login'
@@ -1442,6 +1485,7 @@ export interface FileRouteTypes {
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
+    | '/financeiro/caixa'
     | '/orcamento/$token'
     | '/portal/$projectId'
     | '/q/$token'
@@ -1472,6 +1516,7 @@ export interface FileRouteTypes {
     | '/engenharia/ordens-servico/formularios'
     | '/engenharia/ordens-servico/importar'
     | '/engenharia/qr/$token'
+    | '/orcamentos/propostas/$takeoffId'
     | '/qr-operador/estoque/$obraSlug'
     | '/rh/ponto/configuracoes'
     | '/rh/ponto/dia'
@@ -1500,6 +1545,7 @@ export interface FileRouteTypes {
     | '/engenharia/pmoc'
     | '/engenharia/preventivas'
     | '/engenharia/relatorios'
+    | '/orcamentos/propostas'
     | '/qr-operador/estoque'
     | '/rh/folha'
     | '/rh/funcionarios'
@@ -1545,6 +1591,7 @@ export interface FileRouteTypes {
     | '/conta'
     | '/engenharia'
     | '/estoque'
+    | '/financeiro'
     | '/mapa'
     | '/orcamentos'
     | '/rh'
@@ -1577,6 +1624,7 @@ export interface FileRouteTypes {
     | '/engenharia/usuarios'
     | '/estoque/etiquetas'
     | '/estoque/movimentacao'
+    | '/financeiro/caixa'
     | '/orcamento/$token'
     | '/portal/$projectId'
     | '/q/$token'
@@ -1609,6 +1657,7 @@ export interface FileRouteTypes {
     | '/engenharia/ordens-servico/importar'
     | '/engenharia/qr/$token'
     | '/engenharia/relatorios/$projectId'
+    | '/orcamentos/propostas/$takeoffId'
     | '/qr-operador_/estoque/$obraSlug'
     | '/qr-operador_/obras/$obraSlug'
     | '/rh/ponto/configuracoes'
@@ -1638,6 +1687,7 @@ export interface FileRouteTypes {
     | '/engenharia/pmoc/'
     | '/engenharia/preventivas/'
     | '/engenharia/relatorios/'
+    | '/orcamentos/propostas/'
     | '/qr-operador_/estoque/'
     | '/rh/folha/'
     | '/rh/funcionarios/'
@@ -1684,6 +1734,7 @@ export interface RootRouteChildren {
   ContaRouteRoute: typeof ContaRouteRouteWithChildren
   EngenhariaRouteRoute: typeof EngenhariaRouteRouteWithChildren
   EstoqueRouteRoute: typeof EstoqueRouteRouteWithChildren
+  FinanceiroRouteRoute: typeof FinanceiroRouteRouteWithChildren
   MapaRouteRoute: typeof MapaRouteRouteWithChildren
   OrcamentosRouteRoute: typeof OrcamentosRouteRouteWithChildren
   RhRouteRoute: typeof RhRouteRouteWithChildren
@@ -1791,6 +1842,13 @@ declare module '@tanstack/react-router' {
       path: '/excluir-conta'
       fullPath: '/excluir-conta'
       preLoaderRoute: typeof ExcluirContaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/financeiro': {
+      id: '/financeiro'
+      path: '/financeiro'
+      fullPath: '/financeiro'
+      preLoaderRoute: typeof FinanceiroRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -2051,6 +2109,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/estoque/movimentacao'
       preLoaderRoute: typeof EstoqueMovimentacaoRouteImport
       parentRoute: typeof EstoqueRouteRoute
+    }
+    '/financeiro/caixa': {
+      id: '/financeiro/caixa'
+      path: '/caixa'
+      fullPath: '/financeiro/caixa'
+      preLoaderRoute: typeof FinanceiroCaixaRouteImport
+      parentRoute: typeof FinanceiroRouteRoute
     }
     '/mapa/': {
       id: '/mapa/'
@@ -2338,6 +2403,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/engenharia/relatorios/$projectId'
       preLoaderRoute: typeof EngenhariaRelatoriosProjectIdRouteImport
       parentRoute: typeof EngenhariaRelatoriosRouteRoute
+    }
+    '/orcamentos/propostas/': {
+      id: '/orcamentos/propostas/'
+      path: '/propostas'
+      fullPath: '/orcamentos/propostas/'
+      preLoaderRoute: typeof OrcamentosPropostasIndexRouteImport
+      parentRoute: typeof OrcamentosRouteRoute
+    }
+    '/orcamentos/propostas/$takeoffId': {
+      id: '/orcamentos/propostas/$takeoffId'
+      path: '/propostas/$takeoffId'
+      fullPath: '/orcamentos/propostas/$takeoffId'
+      preLoaderRoute: typeof OrcamentosPropostasTakeoffIdRouteImport
+      parentRoute: typeof OrcamentosRouteRoute
     }
     '/qr-operador_/estoque/': {
       id: '/qr-operador_/estoque/'
@@ -2960,6 +3039,18 @@ const EstoqueRouteRouteWithChildren = EstoqueRouteRoute._addFileChildren(
   EstoqueRouteRouteChildren,
 )
 
+interface FinanceiroRouteRouteChildren {
+  FinanceiroCaixaRoute: typeof FinanceiroCaixaRoute
+}
+
+const FinanceiroRouteRouteChildren: FinanceiroRouteRouteChildren = {
+  FinanceiroCaixaRoute: FinanceiroCaixaRoute,
+}
+
+const FinanceiroRouteRouteWithChildren = FinanceiroRouteRoute._addFileChildren(
+  FinanceiroRouteRouteChildren,
+)
+
 interface MapaRouteRouteChildren {
   MapaIndexRoute: typeof MapaIndexRoute
 }
@@ -2974,10 +3065,14 @@ const MapaRouteRouteWithChildren = MapaRouteRoute._addFileChildren(
 
 interface OrcamentosRouteRouteChildren {
   OrcamentosIndexRoute: typeof OrcamentosIndexRoute
+  OrcamentosPropostasTakeoffIdRoute: typeof OrcamentosPropostasTakeoffIdRoute
+  OrcamentosPropostasIndexRoute: typeof OrcamentosPropostasIndexRoute
 }
 
 const OrcamentosRouteRouteChildren: OrcamentosRouteRouteChildren = {
   OrcamentosIndexRoute: OrcamentosIndexRoute,
+  OrcamentosPropostasTakeoffIdRoute: OrcamentosPropostasTakeoffIdRoute,
+  OrcamentosPropostasIndexRoute: OrcamentosPropostasIndexRoute,
 }
 
 const OrcamentosRouteRouteWithChildren = OrcamentosRouteRoute._addFileChildren(
@@ -3083,6 +3178,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContaRouteRoute: ContaRouteRouteWithChildren,
   EngenhariaRouteRoute: EngenhariaRouteRouteWithChildren,
   EstoqueRouteRoute: EstoqueRouteRouteWithChildren,
+  FinanceiroRouteRoute: FinanceiroRouteRouteWithChildren,
   MapaRouteRoute: MapaRouteRouteWithChildren,
   OrcamentosRouteRoute: OrcamentosRouteRouteWithChildren,
   RhRouteRoute: RhRouteRouteWithChildren,

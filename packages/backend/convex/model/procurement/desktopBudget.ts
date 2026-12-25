@@ -361,6 +361,12 @@ export async function publishDesktopBudget(
   let takeoffId: Id<"takeoffs">;
   let projectId: Id<"projects"> | undefined;
   if (existing) {
+    if (existing.status === "approved" && args.projectId && args.projectId !== existing.projectId) {
+      throw budgetError(
+        "BUDGET_IN_USE",
+        "O cliente já aprovou este orçamento e ele deu origem a uma obra: ele não muda de obra"
+      );
+    }
     takeoffId = existing._id;
     projectId = args.projectId ?? existing.projectId;
     await ctx.db.patch("takeoffs", takeoffId, {
@@ -527,7 +533,7 @@ export async function publishDesktopBudget(
  * da linha (uma cotação lançada de propósito em outra obra fica). Uma consulta
  * por takeoff, não por linha: as cotações ficam no limite de leituras.
  */
-async function moveLineQuotes(
+export async function moveLineQuotes(
   ctx: MutationCtx,
   takeoffId: Id<"takeoffs">,
   itemsBefore: Doc<"takeoffItems">[],

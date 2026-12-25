@@ -128,10 +128,13 @@ export function defaultObraId(project: Project, options: PublishOptions | null):
   return listed(project.sentToApp?.obraId) ?? listed(options.current?.projectId);
 }
 
-/** The payload for `project` (which must already have its id) going to `obra`. */
-export function publishArgs(project: Project, obra: PublishObra): PublishArgs {
+/**
+ * The payload for `project` (which must already have its id) going to `obra`, or to the proposals
+ * when the client has not approved it yet (`null`; a budget already in an obra stays there).
+ */
+export function publishArgs(project: Project, obra: PublishObra | null): PublishArgs {
   if (!project.id) throw new Error("O takeoff precisa de um id antes do envio");
-  return buildPublishBudget(project, { externalId: project.id, projectId: obra._id });
+  return buildPublishBudget(project, { externalId: project.id, projectId: obra?._id });
 }
 
 /** A budget the app cannot take as is (currency), before anything is sent. */
@@ -142,19 +145,20 @@ export function budgetProblem(project: Project): PublishError | null {
 
 export interface SentBudget {
   result: PublishResult;
-  /** What to record in the project file. */
-  sentToApp: SentToApp;
+  /** What to record in the project file; nothing while the budget is a proposal without an obra. */
+  sentToApp?: SentToApp;
 }
 
 /**
- * Send the approved budget. The caller has the user's confirmation that the client approved it
- * and has given the project its id; on success the returned `sentToApp` goes into the file.
+ * Send the budget: to an obra, when the caller has the user's confirmation that the client
+ * approved it, or as a proposal (`obra: null`), which becomes an obra in the app once approved.
+ * The caller has given the project its id; on success the returned `sentToApp` goes into the file.
  */
-export async function sendApprovedBudget(input: {
+export async function sendBudget(input: {
   client: PublishClient;
   signedIn: boolean;
   project: Project;
-  obra: PublishObra;
+  obra: PublishObra | null;
   /** The signed-in account's name, recorded as who sent it. */
   userName?: string;
   now?: () => number;
@@ -177,13 +181,15 @@ export async function sendApprovedBudget(input: {
       ok: true,
       value: {
         result,
-        sentToApp: {
-          obraId: obra._id,
-          obraName: obra.name,
-          obraSlug: obra.slug,
-          sentAt: (input.now ?? Date.now)(),
-          ...(input.userName ? { sentBy: input.userName } : {}),
-        },
+        ...(obra && {
+          sentToApp: {
+            obraId: obra._id,
+            obraName: obra.name,
+            obraSlug: obra.slug,
+            sentAt: (input.now ?? Date.now)(),
+            ...(input.userName ? { sentBy: input.userName } : {}),
+          },
+        }),
       },
     };
   } catch (e) {

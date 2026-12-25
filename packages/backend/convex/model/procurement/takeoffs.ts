@@ -251,10 +251,10 @@ export async function publishTakeoffFromDesktop(
 
   // N12: a Compras fica sabendo do orçamento novo (ou que mudou).
   const changed = result.inserted + result.updated + result.removed;
-  if (result.created || changed > 0) {
-    const takeoff = await ctx.db.get("takeoffs", result.takeoffId);
-    const projectId = takeoff?.projectId ?? input.projectId;
-    const project = projectId ? await ctx.db.get("projects", projectId) : null;
+  const takeoff = await ctx.db.get("takeoffs", result.takeoffId);
+  // Sem obra, o cliente ainda não aprovou: a Compras é avisada na aprovação.
+  if (takeoff?.projectId && (result.created || changed > 0)) {
+    const project = await ctx.db.get("projects", takeoff.projectId);
     const name = input.name.trim();
     const params: Record<string, string> = { takeoffId: result.takeoffId };
     if (project) params.projectId = project._id;
