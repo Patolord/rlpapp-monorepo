@@ -1,5 +1,5 @@
 import { formatCurrency, formatDate } from "@rlpapp/shared/formatters";
-import { formatRepairQuoteNumber } from "@rlpapp/shared/manutencao/repairQuotes";
+import { repairQuoteName } from "@rlpapp/shared/manutencao/repairQuotes";
 import { Link } from "@tanstack/react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,8 @@ import { QuoteBadge } from "./quote-badge";
 
 /** A data que interessa em cada fila. */
 function dateFor(queue: RepairQueue, quote: RepairQuoteRow): { label: string; at: number | null } {
+  if (queue === "para-aprovar") return { label: "Pedido em", at: quote.submittedAt };
+  if (queue === "para-enviar") return { label: "Liberado em", at: quote.clearedAt };
   if (queue === "aguardando") return { label: "Enviado em", at: quote.sentAt };
   if (queue === "aprovados") return { label: "Aprovado em", at: quote.decidedAt };
   return { label: "Aberto em", at: quote.createdAt };
@@ -38,7 +40,7 @@ export function RepairQuotesTable({
           <TableRow>
             <TableHead>Orçamento</TableHead>
             <TableHead>Cliente</TableHead>
-            <TableHead>Problema</TableHead>
+            <TableHead>Problema ou serviço</TableHead>
             <TableHead>{quotes[0] ? dateFor(queue, quotes[0]).label : null}</TableHead>
             <TableHead className="text-right">Total</TableHead>
             <TableHead>Situação</TableHead>
@@ -55,7 +57,7 @@ export function RepairQuotesTable({
                     params={{ quoteId: quote._id }}
                     className="font-medium tabular-nums text-primary hover:underline"
                   >
-                    {formatRepairQuoteNumber(quote.number)}
+                    {repairQuoteName(quote)}
                   </Link>
                 </TableCell>
                 <TableCell className="max-w-56">
@@ -65,7 +67,7 @@ export function RepairQuotesTable({
                   </span>
                 </TableCell>
                 <TableCell className="min-w-64 max-w-md">
-                  <span className="line-clamp-2">{quote.problem || "Sem descrição"}</span>
+                  <span className="line-clamp-2">{quote.problem || quote.service || "Sem descrição"}</span>
                 </TableCell>
                 <TableCell className="whitespace-nowrap tabular-nums">
                   {at ? formatDate(at) : "–"}
@@ -79,7 +81,7 @@ export function RepairQuotesTable({
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
-                    {quote.stopped && queue === "a-preparar" ? (
+                    {quote.stopped && ["a-preparar", "para-aprovar", "para-enviar"].includes(queue) ? (
                       <Badge variant="danger">Parado</Badge>
                     ) : null}
                     <QuoteBadge quote={quote} now={now} />

@@ -346,9 +346,13 @@ left undone (that is the pending note). Avoid: "pendência".
 
 ### Repair quote
 UI: "Orçamento de reparo" (number "OR 0001"), menu "Orçamentos de reparo".
-Code: `repairQuotes` (`token`, `sent`, `decision`, `repairOrderId`).
-The price of fixing what a visit found. A reported problem drafts one; the
-office prices it and a person sends the link. The client approves or declines on
+Code: `repairQuotes` (`submitted`, `cleared`, `token`, `sent`, `decision`, `repairOrderId`).
+The price of fixing what a visit found or a client asked for. A reported problem
+drafts one; the office writes the service, the terms and one closed price (or
+priced items, `pricing`). Diretoria or Engenharia must clear it
+(`ordens.orcamentos.aprovar`, `cleared`) before a person sends the link; any edit
+drops the clearance. `reference` is RLP's own proposal number. `costs` is
+internal and never reaches the client. The client approves or declines on
 a page without signing in, or the office records the answer. Approving opens the
 corrective service order (`serviceOrders.repairQuoteId`). Its status is computed
 (`repairQuoteStatus`), never stored.

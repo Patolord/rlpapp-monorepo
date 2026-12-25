@@ -1,9 +1,9 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatCurrency, formatDate } from "@rlpapp/shared/formatters";
 import {
-  formatRepairQuoteNumber,
   isQuoteExpired,
-  quoteTotalCents,
+  repairQuoteName,
+  repairQuotePriceCents,
 } from "@rlpapp/shared/manutencao/repairQuotes";
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
 import { useMutation, useQuery } from "convex/react";
@@ -59,7 +59,7 @@ export function PublicQuotePage({ token }: { token: string }) {
             <WhatsAppContactButton
               prefilledText={
                 quote
-                  ? `Olá! Tenho uma dúvida sobre o orçamento ${formatRepairQuoteNumber(quote.number)}.`
+                  ? `Olá! Tenho uma dúvida sobre o orçamento ${repairQuoteName(quote)}.`
                   : undefined
               }
             >
@@ -91,7 +91,7 @@ function Decided({
         <p className="text-muted-foreground">
           Respondido por {decision.name} em {formatDate(decision.at)}.{" "}
           {decision.approved
-            ? `Vamos falar com você para marcar o dia do reparo de ${formatCurrency(quoteTotalCents(quote.items))}.`
+            ? `Vamos falar com você para marcar o dia do reparo de ${formatCurrency(repairQuotePriceCents(quote))}.`
             : "Se mudar de ideia, fale com a gente."}
         </p>
       </div>
@@ -198,7 +198,7 @@ function Answer({ token, quote }: { token: string; quote: PublicRepairQuote }) {
             disabled={sending}
             onClick={() => void send(true)}
           >
-            Aprovar por {formatCurrency(quoteTotalCents(quote.items))}
+            Aprovar por {formatCurrency(repairQuotePriceCents(quote))}
           </Button>
           <Button
             variant="outline"

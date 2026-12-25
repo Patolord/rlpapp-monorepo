@@ -8,7 +8,7 @@ import { notFound, ruleViolation } from "../../lib/domainErrors";
 import { repairQuoteItem } from "../../schema/serviceOrders";
 import { cleanBlock, cleanLine } from "./input";
 import { createOrder } from "./office";
-import { loadOrder, photoLinks, photoValidator } from "./orders";
+import { photoLinks, photoValidator } from "./orders";
 import { isPublicToken } from "./publicToken";
 import { dateOf, startOfDay } from "./recurringVisits";
 import {
@@ -16,9 +16,12 @@ import {
   loadQuote,
   notifyQuote,
   quoteLabel,
+  requireCleared,
   requireReady,
+  visitOf,
   type RepairQuote,
 } from "./repairQuotes";
+import { shownContent, shownContentValidator } from "./repairQuoteContent";
 
 // A resposta do cliente ao orçamento de reparo: pelo link, sem entrar no app,
 // ou registrada pelo escritório quando ele respondeu por telefone ou WhatsApp.
@@ -35,11 +38,12 @@ export const publicQuoteValidator = v.object({
   revision: v.number(),
   customerName: v.string(),
   address: v.union(v.string(), v.null()),
-  visitAt: v.number(),
+  ...shownContentValidator.fields,
+  /** `null` quando o cliente pediu sem visita. */
+  visitAt: v.union(v.number(), v.null()),
   problem: v.string(),
   photos: v.array(photoValidator),
   items: v.array(repairQuoteItem),
-  terms: v.union(v.string(), v.null()),
   validUntil: v.union(v.number(), v.null()),
   decision: v.union(
     v.object({ at: v.number(), approved: v.boolean(), name: v.string() }),
@@ -53,7 +57,8 @@ async function quoteByToken(ctx: QueryCtx, token: string): Promise<RepairQuote |
     .query("repairQuotes")
     .withIndex("by_token", (q) => q.eq("token", token))
     .first();
-  return quote && quote.discardedAt === undefined ? quote : null;
+  // Alterado depois de o link sair: só volta a abrir quando for aprovado de novo.
+  return quote?.cleared && quote.discardedAt === undefined ? quote : null;
 }
 
 export async function openPublicQuote(
@@ -68,11 +73,12 @@ export async function openPublicQuote(
     revision: quote.updatedAt,
     customerName: quote.customerName,
     address: quote.address ?? null,
-    visitAt: (await loadOrder(ctx, quote.orderId)).date,
+    ...shownContent(quote),
+    visitAt: (await visitOf(ctx, quote))?.date ?? null,
     problem: quote.problem,
     photos: await photoLinks(ctx, quote.photoIds),
-    items: quote.items,
-    terms: quote.terms ?? null,
+    // Com preço fechado, o cliente não vê itens que ficaram de uma versão anterior.
+    items: quote.pricing === "closed" ? [] : quote.items,
     validUntil: quote.validUntil ?? null,
     decision: decision
       ? { at: decision.at, approved: decision.approved, name: decision.name }
@@ -89,23 +95,33 @@ function nextBusinessMorning(now: number): number {
 
 /** O que o técnico do reparo precisa saber, sem os preços. */
 function repairDescription(quote: RepairQuote, approvedBy: string): string {
-  const items = quote.items.map(
-    ({ quantity, unit, description }) =>
-      `- ${quantity.toLocaleString("pt-BR")} ${unit} ${description}`
-  );
-  return [`Reparo aprovado por ${approvedBy}.`, ...items, "", quote.problem]
-    .join("\n")
+  const items =
+    quote.pricing === "closed"
+      ? []
+      : quote.items.map(
+          ({ quantity, unit, description }) =>
+            `- ${quantity.toLocaleString("pt-BR")} ${unit} ${description}`
+        );
+  const parts = [
+    [`Reparo aprovado por ${approvedBy}.`, ...items].join("\n"),
+    quote.equipment ? `Equipamento: ${quote.equipment}` : "",
+    quote.service ?? "",
+    quote.problem,
+  ];
+  return parts
+    .filter(Boolean)
+    .join("\n\n")
     .slice(0, MAX_DESCRIPTION)
     .trim();
 }
 
-/** O local da visita, se ainda atende este cliente: um arquivado não pode impedir a aprovação. */
+/** O local do reparo, se ainda atende este cliente: um arquivado não pode impedir a aprovação. */
 async function repairSite(
   ctx: QueryCtx,
   quote: RepairQuote,
   customerId: Id<"customers">
 ): Promise<Id<"maintenanceSites"> | undefined> {
-  const { siteId } = await loadOrder(ctx, quote.orderId);
+  const siteId = (await visitOf(ctx, quote))?.siteId ?? quote.siteId;
   const site = siteId ? await ctx.db.get("maintenanceSites", siteId) : null;
   return site?.active && site.customerId === customerId ? site._id : undefined;
 }
@@ -125,6 +141,7 @@ async function recordDecision(
   const { approved } = answer;
   const reason = approved ? undefined : cleanBlock(answer.reason, 1000, "Motivo") || undefined;
   const { customerId } = quote;
+  requireCleared(quote);
   if (approved) requireReady(quote);
   const repairOrderId =
     approved && customerId

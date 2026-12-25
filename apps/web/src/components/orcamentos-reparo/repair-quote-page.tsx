@@ -2,7 +2,7 @@ import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatDate } from "@rlpapp/shared/formatters";
 import {
-  formatRepairQuoteNumber,
+  repairQuoteName,
   repairQuoteStatus,
 } from "@rlpapp/shared/manutencao/repairQuotes";
 import {
@@ -12,7 +12,7 @@ import {
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, PhoneCall, RotateCcw, Send } from "lucide-react";
+import { ArrowLeft, Pencil, PhoneCall, RotateCcw, Send } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -30,6 +30,7 @@ import {
 import { shortDateTime } from "@/lib/engenharia/service-orders";
 import { runWithToast } from "@/lib/errors";
 
+import { QuoteClearance, ReturnedNote } from "./quote-clearance";
 import { QuoteBadge } from "./quote-badge";
 import { QuoteDocument } from "./quote-document";
 import { QuoteEditor } from "./quote-editor";
@@ -81,6 +82,8 @@ export function RepairQuotePage({ quoteId }: { quoteId: string }) {
   const reopen = useMutation(api.repairQuotes.reopen);
   const discard = useMutation(api.repairQuotes.discard);
   const canWrite = useCan("ordens.write");
+  const canClear = useCan("ordens.orcamentos.aprovar");
+  const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState<"send" | "answer" | null>(null);
   const [now] = useState(() => Date.now());
 
@@ -89,6 +92,8 @@ export function RepairQuotePage({ quoteId }: { quoteId: string }) {
 
   const status = repairQuoteStatus(quote, now);
   const waiting = status === "sent" || status === "expired";
+  const unsent = status === "draft" || status === "review" || status === "ready";
+  const showEditor = canWrite && (status === "draft" || (unsent && editing));
   const closeDialog = () => setDialog(null);
 
   async function prepare() {
@@ -132,26 +137,40 @@ export function RepairQuotePage({ quoteId }: { quoteId: string }) {
           </Link>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold">{formatRepairQuoteNumber(quote.number)}</h1>
+              <h1 className="text-xl font-bold">{repairQuoteName(quote)}</h1>
               <QuoteBadge quote={quote} now={now} />
               {quote.stopped ? <Badge variant="danger">Equipamento parado</Badge> : null}
             </div>
             <p className="text-sm text-muted-foreground">
-              {quote.customerName} · da visita{" "}
-              <Link
-                to="/engenharia/ordens-servico/$orderId"
-                params={{ orderId: quote.orderId }}
-                className="text-primary hover:underline"
-              >
-                {formatServiceOrderNumber(quote.orderNumber)}
-              </Link>
-              {quote.technicianName ? `, de ${quote.technicianName}` : null}
+              {quote.customerName}
+              {quote.visit && quote.orderId ? (
+                <>
+                  {" "}
+                  · da visita{" "}
+                  <Link
+                    to="/engenharia/ordens-servico/$orderId"
+                    params={{ orderId: quote.orderId }}
+                    className="text-primary hover:underline"
+                  >
+                    {formatServiceOrderNumber(quote.visit.number)}
+                  </Link>
+                  {quote.visit.technicianName ? `, de ${quote.visit.technicianName}` : null}
+                </>
+              ) : (
+                " · pedido do cliente, sem visita"
+              )}
             </p>
           </div>
         </div>
         {canWrite ? (
           <div className="flex flex-wrap gap-2">
-            {status === "draft" ? (
+            {unsent && !showEditor ? (
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                <Pencil />
+                Alterar
+              </Button>
+            ) : null}
+            {unsent ? (
               <Button
                 variant="ghost"
                 onClick={() =>
@@ -195,14 +214,34 @@ export function RepairQuotePage({ quoteId }: { quoteId: string }) {
       )}
       <Outcome quote={quote} />
 
-      {status === "draft" && canWrite ? (
+      {status === "draft" ? <ReturnedNote returned={quote.returned} /> : null}
+
+      {showEditor ? (
         // Reabrir ou outra pessoa salvar troca o ponto de partida só quando a tela é refeita.
-        <QuoteEditor key={quote._id} quote={quote} onSend={() => setDialog("send")} />
+        <QuoteEditor
+          key={quote._id}
+          quote={quote}
+          canClear={canClear}
+          onSubmitted={() => setEditing(false)}
+          onCleared={() => {
+            setEditing(false);
+            setDialog("send");
+          }}
+        />
       ) : (
-        <div className="max-w-2xl">
+        <div className="max-w-2xl space-y-5">
+          {unsent ? (
+            <QuoteClearance
+              quote={quote}
+              canClear={canClear}
+              canSend={canWrite}
+              onSend={() => setDialog("send")}
+            />
+          ) : null}
           <QuoteDocument
             quote={{
               ...quote,
+              visitAt: quote.visit?.at ?? null,
               photos: quote.photos.filter((photo) => quote.photoIds.includes(photo._id)),
             }}
           />
@@ -212,7 +251,7 @@ export function RepairQuotePage({ quoteId }: { quoteId: string }) {
       {dialog === "send" ? (
         <SendToCustomerDialog
           title="Enviar o orçamento ao cliente"
-          subject={`Orçamento de reparo ${formatRepairQuoteNumber(quote.number)} · RLP Engenharia`}
+          subject={`Orçamento de reparo ${repairQuoteName(quote)} · RLP Engenharia`}
           delivery={quote}
           prepare={prepare}
           onSent={handleSent}

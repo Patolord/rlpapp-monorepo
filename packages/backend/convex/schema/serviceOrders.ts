@@ -84,7 +84,35 @@ export const repairQuoteItem = v.object({
   unit: v.string(),
   // Preço de venda; `null` enquanto o escritório não pôs preço.
   unitCents: v.union(v.number(), v.null()),
+  // Separa material de mão de obra para o cliente; ausente: sem separação.
+  kind: v.optional(v.union(v.literal("material"), v.literal("labor"), v.literal("other"))),
 });
+
+// O que a RLP espera gastar no reparo. Interno: nunca no link do cliente.
+export const repairQuoteCosts = v.object({
+  materialCents: v.number(),
+  laborCents: v.number(),
+  otherCents: v.number(),
+});
+
+// A proposta como a RLP a escreve, além do problema e dos itens.
+export const repairQuoteContent = {
+  // Número da proposta na RLP ("25.00000PRC"), digitado por quem a controla.
+  reference: v.optional(v.string()),
+  equipment: v.optional(v.string()),
+  // O que será feito, como o cliente lê.
+  service: v.optional(v.string()),
+  // Preço fechado (`closedCents`) ou por item. Ausente: por item.
+  pricing: v.optional(v.union(v.literal("closed"), v.literal("items"))),
+  closedCents: v.optional(v.number()),
+  payment: v.optional(v.string()),
+  leadTime: v.optional(v.string()),
+  warranty: v.optional(v.string()),
+  // O que fica por conta do cliente.
+  clientProvides: v.optional(v.string()),
+  // Outras condições.
+  terms: v.optional(v.string()),
+};
 
 export const reportChannel = v.union(v.literal("whatsapp"), v.literal("email"));
 
@@ -216,14 +244,17 @@ export const serviceOrdersTables = {
     .index("by_routineId_and_competence", ["routineId", "competence"])
     .index("by_reportToken", ["reportToken"]),
 
-  // Orçamento de reparo, sempre de uma visita: o técnico relata o problema, o
-  // escritório põe preço, o cliente aprova pelo link e a OS do reparo se abre.
+  // Orçamento de reparo: sai do problema relatado numa visita ou de um pedido do
+  // cliente. O escritório põe preço, o cliente aprova e a OS do reparo se abre.
   // A situação é calculada dos fatos (`repairQuoteStatus`), nunca gravada.
   repairQuotes: defineTable({
     number: v.number(),
-    orderId: v.id("serviceOrders"),
+    // A visita que achou o problema; ausente: o cliente pediu sem visita.
+    orderId: v.optional(v.id("serviceOrders")),
     customerId: v.optional(v.id("customers")),
     customerName: v.string(),
+    // Só no orçamento sem visita: nos outros, o local é o da visita.
+    siteId: v.optional(v.id("maintenanceSites")),
     address: v.optional(v.string()),
     // O que o cliente lê sobre o problema e as fotos que ele vê.
     problem: v.string(),
@@ -231,8 +262,15 @@ export const serviceOrdersTables = {
     // Copiado do problema: equipamento parado vai para o topo da fila.
     stopped: v.boolean(),
     items: v.array(repairQuoteItem),
-    // Prazo, garantia e pagamento, como o cliente lê.
-    terms: v.optional(v.string()),
+    ...repairQuoteContent,
+    costs: v.optional(repairQuoteCosts),
+    // Aprovação da diretoria ou da engenharia: sem `cleared`, nada vai ao cliente.
+    // Mudar o orçamento apaga os três.
+    submitted: v.optional(v.object({ at: v.number(), byUserId: v.id("users") })),
+    cleared: v.optional(v.object({ at: v.number(), byUserId: v.id("users") })),
+    returned: v.optional(
+      v.object({ at: v.number(), byUserId: v.id("users"), note: v.string() })
+    ),
     validDays: v.number(),
     // Quem do escritório responde pelo orçamento: o último que mexeu nele.
     ownerId: v.optional(v.id("users")),

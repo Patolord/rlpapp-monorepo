@@ -91,7 +91,7 @@ export async function listTechnicians(
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 
-async function requireCustomer(
+export async function requireCustomer(
   ctx: QueryCtx,
   customerId: Id<"customers">
 ): Promise<Doc<"customers">> {

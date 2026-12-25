@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { packable, packedArg, packedOr } from "./lib/packedResult";
-import { ordensMutation, ordensQuery } from "./lib/rbac";
+import { ordensMutation, ordensQuery, requirePermission } from "./lib/rbac";
 import {
   decideByLink,
   openPublicQuote,
@@ -9,8 +9,13 @@ import {
   recordAnswer,
 } from "./model/serviceOrders/repairQuoteApproval";
 import {
+  clearQuote,
+  returnQuote,
+  submitQuote,
+} from "./model/serviceOrders/repairQuoteClearance";
+import { createQuote, createQuoteForCustomer } from "./model/serviceOrders/repairQuoteDrafts";
+import {
   createApprovalLink,
-  createQuote,
   discardQuote,
   getQuoteDetail,
   listOrderQuotes,
@@ -23,10 +28,16 @@ import {
   saveQuote,
   usedItems,
 } from "./model/serviceOrders/repairQuotes";
-import { repairQuoteItem, reportChannel } from "./schema/serviceOrders";
+import {
+  repairQuoteContent,
+  repairQuoteCosts,
+  repairQuoteItem,
+  reportChannel,
+} from "./schema/serviceOrders";
 
-// Orçamentos de reparo: do problema achado na visita à OS aprovada. O sistema
-// não manda nada sozinho: a pessoa envia o link e marca como enviado.
+// Orçamentos de reparo: do problema achado na visita ou do pedido do cliente à
+// OS aprovada. A diretoria ou a engenharia aprova antes de sair, e o sistema não
+// manda nada sozinho: a pessoa envia o link e marca como enviado.
 
 // ---------------------------------------------------------------------------
 // Cliente, pelo link e sem entrar no app
@@ -90,18 +101,60 @@ export const create = ordensMutation({
   handler: async (ctx, args) => await createQuote(ctx, ctx.user, args.orderId),
 });
 
+/** Pedido que chegou sem visita, por e-mail, WhatsApp ou telefone. */
+export const createForCustomer = ordensMutation({
+  args: {
+    customerId: v.id("customers"),
+    siteId: v.optional(v.id("maintenanceSites")),
+    address: v.optional(v.string()),
+    problem: v.optional(v.string()),
+  },
+  returns: v.id("repairQuotes"),
+  handler: async (ctx, args) => await createQuoteForCustomer(ctx, ctx.user, args),
+});
+
 export const save = ordensMutation({
   args: {
     quoteId: v.id("repairQuotes"),
     problem: v.string(),
     items: v.array(repairQuoteItem),
     photoIds: v.array(v.id("_storage")),
-    terms: v.optional(v.string()),
     validDays: v.number(),
+    ...repairQuoteContent,
+    costs: v.optional(repairQuoteCosts),
   },
+  /** A versão gravada, para aprovar exatamente o que se salvou. */
+  returns: v.number(),
+  handler: async (ctx, args) => await saveQuote(ctx, ctx.user, args),
+});
+
+/** Pede a aprovação da diretoria ou da engenharia. */
+export const submit = ordensMutation({
+  args: { quoteId: v.id("repairQuotes") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await saveQuote(ctx, ctx.user, args);
+    await submitQuote(ctx, ctx.user, args.quoteId);
+    return null;
+  },
+});
+
+export const clear = ordensMutation({
+  args: { quoteId: v.id("repairQuotes"), revision: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    requirePermission(ctx.user, "ordens.orcamentos.aprovar");
+    await clearQuote(ctx, ctx.user, args);
+    return null;
+  },
+});
+
+/** Devolve a quem preparou, com o que precisa mudar. */
+export const sendBack = ordensMutation({
+  args: { quoteId: v.id("repairQuotes"), revision: v.number(), note: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    requirePermission(ctx.user, "ordens.orcamentos.aprovar");
+    await returnQuote(ctx, ctx.user, args);
     return null;
   },
 });

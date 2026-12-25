@@ -121,6 +121,7 @@ export const PERMISSIONS = [
   "servicos.write",
   "ordens.read",
   "ordens.write",
+  "ordens.orcamentos.aprovar",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",
@@ -199,6 +200,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "servicos.write": "Gerenciar serviços de campo",
   "ordens.read": "Ver ordens de serviço, locais, preventivas e PMOC",
   "ordens.write": "Gerenciar ordens de serviço, locais, preventivas e PMOC",
+  "ordens.orcamentos.aprovar": "Aprovar orçamentos de manutenção",
   "ordens.campo": "Atender ordens de serviço no app",
   "orcamentos.write": "Editar orçamentos (takeoffs)",
   "orcamentos.quadro.read": "Ver quadro de orçamentos",
@@ -269,7 +271,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "servicos.write": "Definir as disciplinas de cada obra e conferir as etapas registradas.",
   "ordens.read": "Ordens de serviço de manutenção, check-ins, rotinas de preventiva, orçamentos de reparo (com preços), planos de PMOC e os locais atendidos. Não mostra as obras.",
   "ordens.write":
-    "Abrir, agendar e cancelar ordens de serviço; pôr preço e enviar orçamentos de reparo; editar locais, formulários, rotinas de preventiva e planos de PMOC.",
+    "Abrir, agendar e cancelar ordens de serviço; pôr preço nos orçamentos de reparo e enviar os já aprovados; editar locais, formulários, rotinas de preventiva e planos de PMOC.",
+  "ordens.orcamentos.aprovar":
+    "Aprovar o preço e as condições de um orçamento de manutenção. Sem essa aprovação, ele não vai ao cliente.",
   "ordens.campo":
     "No app, abre e atende ordens de serviço: check-in, formulário, fotos, assinaturas e a lista de clientes (nome e endereço).",
   "orcamentos.write":
@@ -367,6 +371,7 @@ export const PERMISSION_GROUPS: readonly {
       "servicos.write",
       "ordens.read",
       "ordens.write",
+      "ordens.orcamentos.aprovar",
       "orcamentos.write",
       "orcamentos.quadro.read",
       "orcamentos.quadro.write",
@@ -479,6 +484,7 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "servicos.read": ["obras.read"],
   "servicos.write": ["servicos.read"],
   "ordens.write": ["ordens.read"],
+  "ordens.orcamentos.aprovar": ["ordens.write"],
   "orcamentos.write": ["obras.read", "suprimentos.read"],
   "orcamentos.quadro.write": ["orcamentos.quadro.read"],
   "assistente.use": ["obras.write"],
@@ -529,6 +535,7 @@ const ENGINEERING: readonly Permission[] = [
   "servicos.write",
   "ordens.read",
   "ordens.write",
+  "ordens.orcamentos.aprovar",
   "orcamentos.write",
   "orcamentos.quadro.read",
   "orcamentos.quadro.write",
@@ -575,9 +582,13 @@ export const DIRECTOR_ONLY_PERMISSIONS: readonly Permission[] = [
   "resultado.write",
 ];
 
-/** O que a administração recebe: o da diretoria menos as decisões da diretoria. */
+/**
+ * O que a administração recebe: o da diretoria menos as decisões da diretoria e
+ * a aprovação dos orçamentos de manutenção, que é da diretoria ou da engenharia.
+ */
 const ADMIN_ACCESS: readonly Permission[] = ALL_ACCESS.filter(
-  (permission) => !DIRECTOR_ONLY_PERMISSIONS.includes(permission)
+  (permission) =>
+    !DIRECTOR_ONLY_PERMISSIONS.includes(permission) && permission !== "ordens.orcamentos.aprovar"
 );
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
@@ -649,6 +660,8 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "servicos.write": "Seu usuário não pode gerenciar os serviços de campo",
   "ordens.read": "Seu usuário não tem acesso às ordens de serviço",
   "ordens.write": "Seu usuário não pode gerenciar as ordens de serviço",
+  "ordens.orcamentos.aprovar":
+    "Só a diretoria ou a engenharia aprova orçamentos de manutenção",
   "ordens.campo": "Seu usuário não atende ordens de serviço. Peça a um administrador para liberar.",
   "orcamentos.write": "Seu usuário não pode editar orçamentos",
   "orcamentos.quadro.read": "Seu usuário não tem acesso ao quadro de orçamentos",

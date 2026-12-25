@@ -30,7 +30,8 @@ import { nextOrderNumber, orderLabel, orderRowValidator, toOrderRows } from "./o
 import { rememberVisit, resolveSite, siteOptionValidator, toSiteOption } from "./sites";
 import { hasFixedTime, placeValidator, placesOf, rememberVisitPlace } from "./places";
 import { equipmentRowValidator, listPlanEquipment } from "./plans";
-import { draftQuoteFromVisit, finishRepair } from "./repairQuotes";
+import { draftQuoteFromVisit } from "./repairQuoteDrafts";
+import { finishRepair } from "./repairQuotes";
 import { routineVisitAt } from "./recurringVisits";
 
 // OS pelo app do técnico. O aparelho pode estar sem sinal: a visita chega
