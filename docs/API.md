@@ -409,4 +409,33 @@ em geral o `downloadUrl` de `read_sharepoint_file`). Com `externalSource` e `ext
 a chamada devolve o documento existente (`created: false`) sem baixar o arquivo de novo. A mesma
 função serve à API (`POST /api/v1/action`), no lugar dos três passos da receita acima.
 
+O levantamento de uma planta inteira também sai pela API (`POST /api/v1/action`, token
+`full_access`): `takeoffWorkspaces:create` (mutation), `takeoffWorkspaces:attachPdf`,
+`takeoffWorkspaces:submitQuantities`, `takeoffWorkspaces:getBudget` e
+`takeoffWorkspaces:exportXlsx`. Um corpo mínimo de envio, com uma linha de 5 m em 1:50:
+
+```json
+{
+  "path": "takeoffWorkspaces:submitQuantities",
+  "args": {
+    "workspaceId": "…",
+    "scales": [{ "drawing": "tipo.pdf", "page": 1, "ratio": 50 }],
+    "lines": [
+      {
+        "name": "Tubo de cobre 1/4\"",
+        "unit": "m",
+        "discipline": "Infra AC",
+        "marks": [
+          { "drawing": "tipo.pdf", "page": 1, "room": "Pavimento tipo", "repeat": 12, "points": [[100, 100], [383.5, 100]] }
+        ]
+      }
+    ],
+    "questions": [{ "text": "A cobertura entra no escopo?", "assumption": "não entra." }]
+  }
+}
+```
+
+Pontos são `[x, y]` em pontos do PDF (72 por polegada), do canto superior esquerdo da página como
+ela aparece; páginas contam de 1.
+
 Configuração e lista de ferramentas: [`README.md`](../README.md) (MCP).

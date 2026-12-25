@@ -39,7 +39,7 @@ test("não há arquivo genérico (utils, helpers, common, misc)", () => {
 const TEST_PATHS = [
   /^apps\/native\/lib\/.+\.test\.ts$/,
   /^apps\/(takeoff|web)\/src\/.+\.test\.ts$/,
-  /^packages\/(backend|shared|upcraft-ponto)\/tests\/.+\.test\.ts$/,
+  /^packages\/(backend|shared|takeoff-core|upcraft-ponto)\/tests\/.+\.test\.ts$/,
   /^apps\/web\/e2e\/.+\.spec\.ts$/,
 ];
 

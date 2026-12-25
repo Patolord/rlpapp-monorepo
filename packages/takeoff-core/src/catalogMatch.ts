@@ -5,8 +5,7 @@
  * catalog has "Ar Condicionado Hi-Wall — Midea 9.000 BTU/h"). Here each word that matches the
  * start of a word of the material counts, so the equivalents rank first by how much they share.
  */
-import type { CatalogEntry } from "../catalog";
-import { foldName } from "../text";
+import { foldName } from "./text";
 
 const STOP_WORDS = new Set([
   "a",
@@ -39,8 +38,8 @@ export function catalogWords(text: string): string[] {
     .map((w) => SYNONYMS[w] ?? w);
 }
 
-export interface RankedEntry {
-  entry: CatalogEntry;
+export interface RankedEntry<T> {
+  entry: T;
   /** Words of the query found in the material's name or group. */
   matched: number;
   /** Words in the query. */
@@ -51,14 +50,14 @@ export interface RankedEntry {
  * Catalog entries sharing at least one word with the query, the most shared first (then the
  * shorter name, the more generic material). Empty when the query has no usable word.
  */
-export function rankCatalog(
-  entries: readonly CatalogEntry[],
+export function rankCatalog<T extends { name: string; group: string }>(
+  entries: readonly T[],
   query: string,
   limit: number,
-): RankedEntry[] {
+): RankedEntry<T>[] {
   const words = [...new Set(catalogWords(query))];
   if (words.length === 0) return [];
-  const out: RankedEntry[] = [];
+  const out: RankedEntry<T>[] = [];
   for (const entry of entries) {
     const hay = ` ${catalogWords(`${entry.name} ${entry.group}`).join(" ")}`;
     const matched = words.filter((w) => hay.includes(` ${w}`)).length;

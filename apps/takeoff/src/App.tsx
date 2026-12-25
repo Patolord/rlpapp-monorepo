@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { AboutDialog } from "./components/AboutDialog";
 import { AgentDialog } from "./components/AgentDialog";
 import { AgentPanel } from "./components/AgentPanel";
+import { AgentQuestionsCard } from "./components/AgentQuestions";
 import { AiReviewBar } from "./components/AiReviewBar";
 import { AiReviewLessons } from "./components/AiReviewLessons";
 import { AiReviewPanel } from "./components/AiReviewPanel";
@@ -206,6 +207,7 @@ export default function App() {
             <AiReviewBar />
             <AiReviewLessons />
             <AiReviewPanel />
+            <AgentQuestionsCard />
             <KitPicker />
             <SelectionBar />
             <CalibrateDialog />

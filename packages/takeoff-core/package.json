@@ -1,0 +1,26 @@
+{
+  "name": "@rlpapp/takeoff-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "O levantamento como dado: tipos do arquivo .takeoff.json, quantidades, totais e a Planilha Orçamentária em Excel. Sem interface: usado pelo app Takeoff e pelo backend.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "lint": "biome check src tests",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@rlpapp/shared": "workspace:*",
+    "exceljs": "4.4.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.2",
+    "@rlpapp/config": "workspace:*",
+    "@types/node": "^25.6.2",
+    "typescript": "catalog:",
+    "vitest": "^4.1.8"
+  }
+}

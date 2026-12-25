@@ -250,6 +250,7 @@ import type * as model_procurement_takeoffPromotion from "../model/procurement/t
 import type * as model_procurement_takeoffProposals from "../model/procurement/takeoffProposals.js";
 import type * as model_procurement_takeoffSettings from "../model/procurement/takeoffSettings.js";
 import type * as model_procurement_takeoffValidators from "../model/procurement/takeoffValidators.js";
+import type * as model_procurement_takeoffWorkspaceAgent from "../model/procurement/takeoffWorkspaceAgent.js";
 import type * as model_procurement_takeoffWorkspacePdf from "../model/procurement/takeoffWorkspacePdf.js";
 import type * as model_procurement_takeoffWorkspaces from "../model/procurement/takeoffWorkspaces.js";
 import type * as model_procurement_takeoffs from "../model/procurement/takeoffs.js";
@@ -349,6 +350,7 @@ import type * as takeoffEstimates from "../takeoffEstimates.js";
 import type * as takeoffKits from "../takeoffKits.js";
 import type * as takeoffMaterials from "../takeoffMaterials.js";
 import type * as takeoffSettings from "../takeoffSettings.js";
+import type * as takeoffWorkspaceBudget from "../takeoffWorkspaceBudget.js";
 import type * as takeoffWorkspaceUploads from "../takeoffWorkspaceUploads.js";
 import type * as takeoffWorkspaces from "../takeoffWorkspaces.js";
 import type * as takeoffs from "../takeoffs.js";
@@ -624,6 +626,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffProposals": typeof model_procurement_takeoffProposals;
   "model/procurement/takeoffSettings": typeof model_procurement_takeoffSettings;
   "model/procurement/takeoffValidators": typeof model_procurement_takeoffValidators;
+  "model/procurement/takeoffWorkspaceAgent": typeof model_procurement_takeoffWorkspaceAgent;
   "model/procurement/takeoffWorkspacePdf": typeof model_procurement_takeoffWorkspacePdf;
   "model/procurement/takeoffWorkspaces": typeof model_procurement_takeoffWorkspaces;
   "model/procurement/takeoffs": typeof model_procurement_takeoffs;
@@ -723,6 +726,7 @@ declare const fullApi: ApiFromModules<{
   takeoffKits: typeof takeoffKits;
   takeoffMaterials: typeof takeoffMaterials;
   takeoffSettings: typeof takeoffSettings;
+  takeoffWorkspaceBudget: typeof takeoffWorkspaceBudget;
   takeoffWorkspaceUploads: typeof takeoffWorkspaceUploads;
   takeoffWorkspaces: typeof takeoffWorkspaces;
   takeoffs: typeof takeoffs;

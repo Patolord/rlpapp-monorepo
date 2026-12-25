@@ -2,7 +2,7 @@
 // Regenere com `pnpm --filter @rlpapp/backend generate:catalog`
 // (também roda antes de `convex dev` / `convex deploy`).
 //
-// 77 módulos, 625 funções públicas.
+// 77 módulos, 628 funções públicas.
 import * as m0 from "../agentTokens";
 import * as m1 from "../aiChat";
 import * as m2 from "../aiIntents";
@@ -657,8 +657,10 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "takeoffWorkspaces:archive": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:attachPdf": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:create": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:exportXlsx": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:generateUploadUrl": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:get": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:getBudget": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:getFileUrl": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:list": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:registerPdf": { kind: "permission", permission: "takeoff.use" },
@@ -666,6 +668,7 @@ export const ACCESS_HINTS: Record<string, AccessHint> = {
   "takeoffWorkspaces:restore": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:save": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:setArchived": { kind: "permission", permission: "takeoff.use" },
+  "takeoffWorkspaces:submitQuantities": { kind: "permission", permission: "takeoff.use" },
   "takeoffWorkspaces:update": { kind: "permission", permission: "takeoff.use" },
   "technicianActivity:listActivityUsers": { kind: "authenticated" },
   "technicianActivity:listMineForProject": { kind: "authenticated" },
