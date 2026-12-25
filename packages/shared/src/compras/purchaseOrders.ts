@@ -85,6 +85,20 @@ export function isPurchaseOrderDeliveryOverdue(
   );
 }
 
+/**
+ * As OCs que contam como compra da obra: emitidas (nem rascunho nem cancelada) e
+ * não reemitidas. A original sai do total quando a que a substitui é emitida:
+ * uma substituta em rascunho ou cancelada ainda não a tira.
+ */
+export function countedPurchaseOrders<
+  Id extends string,
+  Order extends { _id: Id; status: PurchaseOrderStatus; supersedesId?: Id },
+>(orders: readonly Order[]): Order[] {
+  const issued = orders.filter((o) => o.status !== "cancelled" && o.status !== "draft");
+  const superseded = new Set(issued.flatMap((o) => (o.supersedesId ? [o.supersedesId] : [])));
+  return issued.filter((o) => !superseded.has(o._id));
+}
+
 export const PURCHASE_ORDER_BILLINGS = ["direct", "rlp"] as const;
 export type PurchaseOrderBilling = (typeof PURCHASE_ORDER_BILLINGS)[number];
 

@@ -6,6 +6,8 @@ export type MoneyTotals = {
   toReceiveCents: number;
   /** Medições feitas que ninguém aprovou. */
   awaitingApprovalCents: number;
+  /** Material que o fornecedor faturou direto ao cliente: a RLP não mede. */
+  directBilledCents: number;
   /** O que falta medir dos contratos. */
   toMeasureCents: number;
 };
@@ -15,6 +17,7 @@ export function sumMoney(
   rows: readonly {
     contractTotalCents: number;
     medidoCents: number;
+    directBilledCents: number;
     aprovadoCents: number;
     pagoCents: number;
   }[]
@@ -24,6 +27,7 @@ export function sumMoney(
     receivedCents: 0,
     toReceiveCents: 0,
     awaitingApprovalCents: 0,
+    directBilledCents: 0,
     toMeasureCents: 0,
   };
   for (const row of rows) {
@@ -32,7 +36,10 @@ export function sumMoney(
     totals.toReceiveCents += row.aprovadoCents;
     // `medidoCents` soma todas as medições, com as aprovadas e as pagas.
     totals.awaitingApprovalCents += row.medidoCents - row.aprovadoCents - row.pagoCents;
-    totals.toMeasureCents += Math.max(0, row.contractTotalCents - row.medidoCents);
+    const unmeasured = Math.max(0, row.contractTotalCents - row.medidoCents);
+    const direct = Math.min(row.directBilledCents, unmeasured);
+    totals.directBilledCents += direct;
+    totals.toMeasureCents += unmeasured - direct;
   }
   return totals;
 }

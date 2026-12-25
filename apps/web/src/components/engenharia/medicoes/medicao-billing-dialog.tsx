@@ -68,7 +68,7 @@ const BRL_AMOUNT = /^(R\$\s*)?(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/;
  * Campo vazio limpa o valor; texto que não é dinheiro por inteiro ("12-34",
  * "1.5") é erro do usuário, e não o número que der para ler no começo dele.
  */
-function parseOptionalCents(value: string): number | null | "invalid" {
+export function parseOptionalCents(value: string): number | null | "invalid" {
   const text = value.trim();
   if (!text) return null;
   return BRL_AMOUNT.test(text) ? parseCurrencyToCents(text) : "invalid";

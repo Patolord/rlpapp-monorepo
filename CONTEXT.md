@@ -46,6 +46,7 @@ domain's model functions.
 | `engineering` | Engenharia: obras, estrutura do prédio, equipamentos, etiquetas QR, campo | notifications |
 | `contracts` | Clientes, empreiteiros, contratos, medições | engineering, notifications |
 | `procurement` | Compras: materiais, fornecedores, preços, takeoffs, App Takeoff | engineering, notifications |
+| `results` | Resultado das obras: custo orçado, despesas, imposto e lucro previsto | engineering |
 | `inventory` | Estoque: locais, movimentações, saldos, reposição, pedidos de obra | engineering, procurement, notifications |
 | `hr` | RH: funcionários, folha de pagamento e a ligação do app com o ponto (componente `@upcraft/ponto`) | notifications |
 | `ai` | Assistente da obra | engineering |
@@ -458,6 +459,31 @@ What came in (`receivedAt`, `receivedCents`) goes on an `aprovada` medição and
 makes it `paga`; undoing `paga` clears it. The status is computed from
 `approvedAt`, `paidAt` and the receipt (`medicaoRecords`).
 Avoid: measurement (in code); invoice for the medição itself.
+
+## Results
+
+### Project result
+UI: "Resultado". Code: `calculateProjectResult` (`model/results/calc.ts`),
+`projectResults:getProject`, `projectResults:ranking`.
+What a project is expected to earn: customer-sale contracts minus tax minus
+expected cost ("Lucro previsto"). Cost has three lines: material (purchase
+orders that count), labor (contractor-hire contracts plus own labor) and other
+expenses. *Committed* ("Comprometido") is what is already ordered, contracted or
+spent; *expected* ("Custo previsto") is the budget, or what engineering expects
+instead, and never less than committed. It is not cash: what was received lives
+in the Medição. Avoid: margin (that is `expectedMarginPercent`), BDI.
+
+### Project cost budget
+UI: "Custo orçado". Code: `projectBudgets`.
+The cost a project was sold with, per line and without BDI, plus the tax rate
+on what RLP invoices. Typed in or copied from a published budget (`takeoffId`).
+A missing field means "not informed yet", which is different from zero.
+
+### Project expense
+UI: "Despesa". Code: `projectExpenses` (`category`: `labor` "Mão de obra
+própria", `freight` "Frete", `rental` "Aluguel de equipamento", `travel`
+"Viagem e deslocamento", `meals` "Alimentação", `other` "Outras").
+A cost of the project that has neither a purchase order nor a contract.
 
 ## Procurement
 

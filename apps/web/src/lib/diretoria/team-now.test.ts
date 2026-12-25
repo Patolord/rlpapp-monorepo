@@ -28,15 +28,16 @@ test("obras da mais cheia para a mais vazia, depois quem não está em uma", () 
 test("soma as medições sem contar duas vezes as aprovadas e as pagas", () => {
   expect(
     sumMoney([
-      { contractTotalCents: 1000, medidoCents: 600, aprovadoCents: 200, pagoCents: 300 },
+      { contractTotalCents: 1000, medidoCents: 600, directBilledCents: 150, aprovadoCents: 200, pagoCents: 300 },
       // Medido acima do contrato: não falta nada, e não desconta das outras obras.
-      { contractTotalCents: 100, medidoCents: 150, aprovadoCents: 0, pagoCents: 150 },
+      { contractTotalCents: 100, medidoCents: 150, directBilledCents: 0, aprovadoCents: 0, pagoCents: 150 },
     ])
   ).toEqual({
     contractCents: 1100,
     receivedCents: 450,
     toReceiveCents: 200,
     awaitingApprovalCents: 100,
-    toMeasureCents: 400,
+    directBilledCents: 150,
+    toMeasureCents: 250,
   });
 });
