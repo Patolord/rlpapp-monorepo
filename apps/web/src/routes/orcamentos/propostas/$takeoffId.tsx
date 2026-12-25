@@ -1,14 +1,14 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
-import { formatDate } from "@rlpapp/shared";
 import { EmptyState } from "@rlpapp/ui/web";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { ArrowLeft, Building2, CircleCheck, FileText, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, CircleCheck, FileText, Pencil, Printer } from "lucide-react";
 import { useState } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
 import { ApproveDialog } from "@/components/comercial/approve-dialog";
+import { ApprovedNotice } from "@/components/comercial/approved-notice";
 import { PROPOSAL_STAGES, type Proposal } from "@/components/comercial/labels";
 import { ProposalDocument } from "@/components/comercial/proposal-document";
 import { ProposalTermsDialog } from "@/components/comercial/proposal-terms-dialog";
@@ -102,7 +102,9 @@ function PropostaContent({ proposal }: { proposal: Proposal }) {
         </div>
       </div>
 
-      {proposal.approval ? <ApprovedNotice proposal={proposal} approval={proposal.approval} /> : null}
+      {proposal.approval ? (
+        <ApprovedNotice proposal={proposal} approval={proposal.approval} canUndo={canApprove} />
+      ) : null}
       {proposal.termsSuggested && canEdit ? (
         <p className="text-sm text-muted-foreground">
           As condições vieram da última proposta salva. Abra “Condições” para conferir e salvar as
@@ -127,47 +129,6 @@ function PropostaContent({ proposal }: { proposal: Proposal }) {
       ) : null}
       {dialog === "approve" ? (
         <ApproveDialog proposal={proposal} onClose={() => setDialog(null)} />
-      ) : null}
-    </div>
-  );
-}
-
-function ApprovedNotice({
-  proposal,
-  approval,
-}: {
-  proposal: Proposal;
-  approval: NonNullable<Proposal["approval"]>;
-}) {
-  return (
-    <div className="space-y-2 rounded-lg border bg-card px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p>
-          Aprovada em {formatDate(approval.approvedAt)}
-          {approval.approvedByName ? ` por ${approval.approvedByName}` : ""}
-          {proposal.projectName ? `, na obra ${proposal.projectName}.` : "."}
-        </p>
-        {proposal.projectSlug ? (
-          <Button
-            size="sm"
-            variant="outline"
-            render={
-              <Link
-                to="/engenharia/obras/$obraSlug"
-                params={{ obraSlug: proposal.projectSlug }}
-              />
-            }
-          >
-            <Building2 />
-            Abrir obra
-          </Button>
-        ) : null}
-      </div>
-      {approval.budgetChanged ? (
-        <p className="text-amber-800">
-          O orçamento foi enviado de novo depois da aprovação. A lista de compras acompanhou; o
-          contrato e o custo orçado continuam como o cliente aprovou.
-        </p>
       ) : null}
     </div>
   );

@@ -263,6 +263,8 @@ import type * as model_results_expenses from "../model/results/expenses.js";
 import type * as model_results_projectResult from "../model/results/projectResult.js";
 import type * as model_sales_approval from "../model/sales/approval.js";
 import type * as model_sales_proposals from "../model/sales/proposals.js";
+import type * as model_sales_undoApproval from "../model/sales/undoApproval.js";
+import type * as model_sales_undoBlocker from "../model/sales/undoBlocker.js";
 import type * as model_serviceOrders_attention from "../model/serviceOrders/attention.js";
 import type * as model_serviceOrders_customerHistory from "../model/serviceOrders/customerHistory.js";
 import type * as model_serviceOrders_customerReport from "../model/serviceOrders/customerReport.js";
@@ -640,6 +642,8 @@ declare const fullApi: ApiFromModules<{
   "model/results/projectResult": typeof model_results_projectResult;
   "model/sales/approval": typeof model_sales_approval;
   "model/sales/proposals": typeof model_sales_proposals;
+  "model/sales/undoApproval": typeof model_sales_undoApproval;
+  "model/sales/undoBlocker": typeof model_sales_undoBlocker;
   "model/serviceOrders/attention": typeof model_serviceOrders_attention;
   "model/serviceOrders/customerHistory": typeof model_serviceOrders_customerHistory;
   "model/serviceOrders/customerReport": typeof model_serviceOrders_customerReport;

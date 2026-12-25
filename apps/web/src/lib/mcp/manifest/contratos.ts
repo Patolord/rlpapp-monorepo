@@ -174,7 +174,7 @@ export const CONTRATOS_TOOLS: readonly ToolSpec[] = [
     function: "clientProposals:approve",
     title: "Approve client proposal",
     description:
-      "Record that the client approved a proposal. Creates the project (or uses an existing one), the contract, the cost budget per discipline and the shopping list, and notifies purchasing. Cannot be undone: call it only after a person confirms the client approved, and with which prices.",
+      "Record that the client approved a proposal. Creates the project (or uses an existing one), the contract, the cost budget per discipline and the shopping list, and notifies purchasing. undo_client_proposal_approval reverses it only while nothing was ordered or billed: call it only after a person confirms the client approved, and with which prices.",
     destructive: true,
     fieldDescriptions: {
       sheets: "Only the approved sheets, by exact name, each with its closed price in BRL cents.",
@@ -183,6 +183,14 @@ export const CONTRATOS_TOOLS: readonly ToolSpec[] = [
       materialsValueCents:
         "Material part of the contract, the ceiling for purchase orders. Defaults to the share of material in the cost.",
     },
+  },
+  {
+    name: "undo_client_proposal_approval",
+    function: "clientProposals:undoApprove",
+    title: "Undo client proposal approval",
+    description:
+      "Reverse an approval made by mistake: deletes its contract, restores the cost budget and archives the project it created. Refused once there is a purchase order, material request, measurement or field work; get_client_proposal returns the reason in approval.undoBlocker. Call it only after a person asks.",
+    destructive: true,
   },
   {
     name: "rank_project_results",

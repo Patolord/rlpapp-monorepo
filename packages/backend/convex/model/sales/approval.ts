@@ -81,13 +81,13 @@ export async function approveProposal(
   const sheets = readSheets(takeoff, input.sheets);
   const project = await resolveProject(ctx, user, takeoff, input.target);
   const contractId = await writeContract(ctx, user, { takeoff, project, sheets, input });
-  await addApprovedBudget(ctx, user, {
+  const budget = await addApprovedBudget(ctx, user, {
     project,
     takeoffId: takeoff._id,
     sheets,
     isAddendum: input.contract.kind === "addendum",
   });
-  const disciplinesCreated = await openFieldDisciplines(ctx, user, project._id, sheets);
+  const disciplineIds = await openFieldDisciplines(ctx, user, project._id, sheets);
   await markTakeoffApproved(ctx, takeoff, project._id);
 
   const now = Date.now();
@@ -98,6 +98,14 @@ export async function approveProposal(
       projectId: project._id,
       contractId: contractId ?? undefined,
       sheets: sheets.map(({ sheet, saleCents }) => ({ name: sheet, saleCents })),
+      undo: {
+        createdProject: input.target.kind === "new",
+        takeoffProjectId: takeoff.projectId,
+        takeoffStatus: takeoff.status,
+        disciplineIds,
+        budgetBefore: budget.before,
+        budgetAfter: budget.after,
+      },
     },
     updatedAt: now,
     updatedByUserId: user._id,
@@ -138,7 +146,7 @@ export async function approveProposal(
     projectId: project._id,
     projectSlug: project.slug ?? project._id,
     contractId,
-    disciplinesCreated,
+    disciplinesCreated: disciplineIds.length,
     shoppingItems,
   };
 }
@@ -259,17 +267,18 @@ async function openFieldDisciplines(
   user: Doc<"users">,
   projectId: Id<"projects">,
   sheets: ApprovedSheet[]
-): Promise<number> {
+): Promise<Id<"projectDisciplines">[]> {
   const names = new Set(
     (await loadActiveDisciplines(ctx, projectId)).map((discipline) => discipline.name.toLowerCase())
   );
-  let created = 0;
+  const created: Id<"projectDisciplines">[] = [];
   for (const { sheet } of sheets) {
     const name = sheet.trim().replace(/\s+/g, " ").slice(0, MAX_DISCIPLINE_NAME).trim();
     if (!name || names.has(name.toLowerCase())) continue;
     names.add(name.toLowerCase());
-    await createDiscipline(ctx, user, { projectId, name, budgetSheet: sheet, fieldTeam: true });
-    created++;
+    created.push(
+      await createDiscipline(ctx, user, { projectId, name, budgetSheet: sheet, fieldTeam: true })
+    );
   }
   return created;
 }

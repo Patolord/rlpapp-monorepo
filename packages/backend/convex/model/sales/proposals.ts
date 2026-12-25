@@ -8,6 +8,7 @@ import { takeoffBudgetSheet } from "../../schema/procurement";
 import { proposalTerms } from "../../schema/sales";
 import { resolveContractDirection, resolveContractKind } from "../contracts/rules";
 import { normalizeText } from "../kernel/text";
+import { findUndoBlocker } from "./undoBlocker";
 
 /** Propostas ao cliente: cada orçamento publicado pelo takeoff é uma. */
 
@@ -58,6 +59,10 @@ export const proposalDetailValidator = v.object({
       sheets: v.array(v.object({ name: v.string(), saleCents: v.number() })),
       /** O orçamento foi publicado de novo depois: contrato e custo não acompanharam. */
       budgetChanged: v.boolean(),
+      /** A obra nasceu na aprovação: desfazer a arquiva. */
+      createdProject: v.boolean(),
+      /** Por que não dá mais para desfazer; null enquanto dá. */
+      undoBlocker: v.union(v.string(), v.null()),
     })
   ),
   /** O que a aprovação já pode sugerir. */
@@ -198,6 +203,8 @@ export async function getProposal(
           contractId: approval.contractId ?? null,
           sheets: approval.sheets,
           budgetChanged: (takeoff.publishedAt ?? 0) > approval.approvedAt,
+          createdProject: approval.undo.createdProject,
+          undoBlocker: await findUndoBlocker(ctx, takeoffId, approval),
         }
       : null,
     suggestion: {

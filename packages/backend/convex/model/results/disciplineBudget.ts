@@ -11,6 +11,9 @@ import { findProjectBudget } from "./projectResult";
 const MAX_ROWS = 500;
 const MAX_ORDERS = 2000;
 
+const TOTAL_FIELDS = ["materialCents", "laborCents", "otherCents"] as const;
+type BudgetTotals = Partial<Record<(typeof TOTAL_FIELDS)[number], number>>;
+
 export type ApprovedSheet = {
   sheet: string;
   saleCents: number;
@@ -32,7 +35,7 @@ export async function addApprovedBudget(
     sheets: readonly ApprovedSheet[];
     isAddendum: boolean;
   }
-): Promise<void> {
+): Promise<{ before: BudgetTotals | undefined; after: BudgetTotals }> {
   const { project, takeoffId, sheets } = input;
   for (const sheet of sheets) {
     await ctx.db.insert("projectDisciplineBudgets", {
@@ -44,7 +47,7 @@ export async function addApprovedBudget(
   }
 
   const existing = await findProjectBudget(ctx, project._id);
-  const total = (field: "materialCents" | "laborCents" | "otherCents") => {
+  const total = (field: (typeof TOTAL_FIELDS)[number]) => {
     const approved = sheets.reduce((sum, sheet) => sum + sheet[field], 0);
     const current = existing?.[field];
     if (current === undefined) return approved;
@@ -72,6 +75,71 @@ export async function addApprovedBudget(
     recordId: budgetId!,
     details: `Custo orçado da obra "${project.name}" trazido do orçamento aprovado`,
   });
+  const before = existing && {
+    materialCents: existing.materialCents,
+    laborCents: existing.laborCents,
+    otherCents: existing.otherCents,
+  };
+  return { before: before ?? undefined, after: totals };
+}
+
+/** O custo por disciplina de todas as aprovações da obra. */
+async function listProjectSheets(ctx: QueryCtx, projectId: Id<"projects">) {
+  return await ctx.db
+    .query("projectDisciplineBudgets")
+    .withIndex("by_projectId", (q) => q.eq("projectId", projectId))
+    .take(MAX_ROWS);
+}
+
+/** Outro orçamento foi aprovado nesta obra depois deste. */
+export async function hasLaterApproval(
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  takeoffId: Id<"takeoffs">
+): Promise<boolean> {
+  const rows = await listProjectSheets(ctx, projectId);
+  const last = Math.max(
+    ...rows.filter((row) => row.takeoffId === takeoffId).map((row) => row._creationTime)
+  );
+  return rows.some((row) => row.takeoffId !== takeoffId && row._creationTime > last);
+}
+
+/**
+ * Tira da obra o custo que a aprovação levou. O total que alguém corrigiu
+ * depois fica como a pessoa deixou.
+ */
+export async function revertApprovedBudget(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  input: {
+    projectId: Id<"projects">;
+    takeoffId: Id<"takeoffs">;
+    before: BudgetTotals | undefined;
+    after: BudgetTotals;
+  }
+): Promise<void> {
+  for (const row of await listProjectSheets(ctx, input.projectId)) {
+    if (row.takeoffId === input.takeoffId) await ctx.db.delete("projectDisciplineBudgets", row._id);
+  }
+  const budget = await findProjectBudget(ctx, input.projectId);
+  if (!budget) return;
+  const patch: BudgetTotals = {};
+  for (const field of TOTAL_FIELDS) {
+    if (budget[field] === input.after[field]) patch[field] = input.before?.[field];
+  }
+  await ctx.db.patch("projectBudgets", budget._id, {
+    ...patch,
+    ...(input.before ? {} : { takeoffId: undefined }),
+    updatedAt: Date.now(),
+    updatedByUserId: user._id,
+  });
+  await logAudit(ctx, user, {
+    action: "update",
+    tableName: "projectBudgets",
+    recordId: budget._id,
+    details: "Custo orçado devolvido ao que era antes da aprovação desfeita",
+    snapshotBefore: budget,
+  });
 }
 
 export const disciplineResultValidator = v.object({
@@ -93,10 +161,7 @@ export async function listDisciplineResults(
   ctx: QueryCtx,
   projectId: Id<"projects">
 ): Promise<DisciplineResult[]> {
-  const budgets = await ctx.db
-    .query("projectDisciplineBudgets")
-    .withIndex("by_projectId", (q) => q.eq("projectId", projectId))
-    .take(MAX_ROWS);
+  const budgets = await listProjectSheets(ctx, projectId);
   if (budgets.length === 0) return [];
   const orders = await ctx.db
     .query("purchaseOrders")

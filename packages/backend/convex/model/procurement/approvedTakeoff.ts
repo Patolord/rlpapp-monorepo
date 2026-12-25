@@ -11,11 +11,25 @@ export async function markTakeoffApproved(
   takeoff: Doc<"takeoffs">,
   projectId: Id<"projects">
 ): Promise<void> {
-  await ctx.db.patch("takeoffs", takeoff._id, {
-    projectId,
-    status: "approved",
-    updatedAt: Date.now(),
-  });
+  await placeTakeoff(ctx, takeoff, projectId, "approved");
+}
+
+/** A aprovação foi desfeita: o orçamento volta para onde estava antes dela. */
+export async function unmarkTakeoffApproved(
+  ctx: MutationCtx,
+  takeoff: Doc<"takeoffs">,
+  previous: { projectId: Id<"projects"> | undefined; status: Doc<"takeoffs">["status"] }
+): Promise<void> {
+  await placeTakeoff(ctx, takeoff, previous.projectId, previous.status);
+}
+
+async function placeTakeoff(
+  ctx: MutationCtx,
+  takeoff: Doc<"takeoffs">,
+  projectId: Id<"projects"> | undefined,
+  status: Doc<"takeoffs">["status"]
+): Promise<void> {
+  await ctx.db.patch("takeoffs", takeoff._id, { projectId, status, updatedAt: Date.now() });
   if (takeoff.projectId === projectId) return;
   const items = await ctx.db
     .query("takeoffItems")

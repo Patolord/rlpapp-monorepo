@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { takeoffStatus } from "./procurement";
 
 // Comercial: a proposta feita ao cliente a partir de um orçamento publicado e o
 // que ele aprovou dela.
@@ -14,6 +15,26 @@ export const proposalTerms = v.object({
   notes: v.optional(v.string()),
 });
 
+const budgetTotals = v.object({
+  materialCents: v.optional(v.number()),
+  laborCents: v.optional(v.number()),
+  otherCents: v.optional(v.number()),
+});
+
+/** O que a aprovação mudou, para "Desfazer aprovação" devolver exatamente isso. */
+const approvalUndo = v.object({
+  // A obra nasceu na aprovação (e não uma que já existia).
+  createdProject: v.boolean(),
+  // Onde e como o orçamento estava antes.
+  takeoffProjectId: v.optional(v.id("projects")),
+  takeoffStatus: v.optional(takeoffStatus),
+  // Serviços de campo abertos por ela.
+  disciplineIds: v.array(v.id("projectDisciplines")),
+  // Custo orçado da obra antes (ausente: ninguém tinha informado) e depois.
+  budgetBefore: v.optional(budgetTotals),
+  budgetAfter: budgetTotals,
+});
+
 export const proposalApproval = v.object({
   approvedAt: v.number(),
   approvedByUserId: v.id("users"),
@@ -22,6 +43,7 @@ export const proposalApproval = v.object({
   contractId: v.optional(v.id("contracts")),
   // As abas que o cliente aprovou e o valor fechado de cada uma.
   sheets: v.array(v.object({ name: v.string(), saleCents: v.number() })),
+  undo: approvalUndo,
 });
 
 export const salesTables = {

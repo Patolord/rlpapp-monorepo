@@ -284,6 +284,189 @@ describe("aprovação", () => {
   });
 });
 
+describe("desfazer aprovação", () => {
+  test("devolve tudo e deixa aprovar de novo com o mesmo número de obra", async () => {
+    const { t, director, takeoffId, approve } = await seed();
+    const before = await t.run((ctx) => ctx.db.get("takeoffs", takeoffId));
+    const { projectId } = await approve();
+    expect(await director.query(api.clientProposals.get, { takeoffId })).toMatchObject({
+      approval: { undoBlocker: null },
+    });
+    await director.mutation(api.clientProposals.undoApprove, { takeoffId });
+
+    const stored = await t.run(async (ctx) => ({
+      project: await ctx.db.get("projects", projectId),
+      contracts: await ctx.db.query("contracts").collect(),
+      services: await ctx.db.query("contractServiceItems").collect(),
+      sheets: await ctx.db.query("projectDisciplineBudgets").collect(),
+      budget: await ctx.db.query("projectBudgets").unique(),
+      takeoff: await ctx.db.get("takeoffs", takeoffId),
+      items: await ctx.db.query("takeoffItems").collect(),
+      notifications: await ctx.db.query("notifications").collect(),
+    }));
+    expect(stored.project).toMatchObject({ status: "archived" });
+    expect(stored).toMatchObject({ contracts: [], services: [], sheets: [] });
+    expect(stored.budget?.materialCents).toBeUndefined();
+    expect(stored.takeoff?.projectId).toBeUndefined();
+    expect(stored.takeoff?.status).toBe(before?.status);
+    expect(stored.items.some((item) => item.projectId)).toBe(false);
+    expect(stored.notifications).toHaveLength(2);
+    expect(await director.query(api.clientProposals.get, { takeoffId })).toMatchObject({
+      stage: "open",
+      approval: null,
+    });
+
+    const again = await approve();
+    expect(again.projectId).not.toBe(projectId);
+    expect(again).toMatchObject({ disciplinesCreated: 2, shoppingItems: 3 });
+  });
+
+  test("na obra que já existia, tira só o que o aditivo levou", async () => {
+    const { t, director, publish, approve } = await seed();
+    const first = await approve();
+    const { takeoffId } = await publish({ externalId: "desk-2" });
+    await approve({
+      takeoffId,
+      target: { kind: "existing", projectId: first.projectId },
+      contract: { kind: "addendum", parentContractId: first.contractId! },
+    });
+    // Alguém corrigiu a mão de obra depois: o número da pessoa fica.
+    await t.run(async (ctx) => {
+      const budget = (await ctx.db.query("projectBudgets").unique())!;
+      await ctx.db.patch("projectBudgets", budget._id, { laborCents: 77_000, taxPercent: 8 });
+    });
+    await director.mutation(api.clientProposals.undoApprove, { takeoffId });
+    const stored = await t.run(async (ctx) => ({
+      project: await ctx.db.get("projects", first.projectId),
+      contracts: await ctx.db.query("contracts").collect(),
+      sheets: await ctx.db.query("projectDisciplineBudgets").collect(),
+      budget: await ctx.db.query("projectBudgets").unique(),
+    }));
+    expect(stored.project).toMatchObject({ legacyNumber: 1800, status: "planning" });
+    expect(stored.contracts.map((contract) => contract._id)).toEqual([first.contractId]);
+    expect(stored.sheets).toHaveLength(2);
+    expect(stored.budget).toMatchObject({
+      materialCents: 90_000,
+      laborCents: 77_000,
+      taxPercent: 8,
+    });
+  });
+
+  test("a aprovação mais antiga da obra espera a mais nova ser desfeita", async () => {
+    const { director, takeoffId, publish, approve } = await seed();
+    const first = await approve();
+    const second = await publish({ externalId: "desk-2" });
+    await approve({
+      takeoffId: second.takeoffId,
+      target: { kind: "existing", projectId: first.projectId },
+      contract: { kind: "none" },
+    });
+    const undo = (id: Id<"takeoffs">) =>
+      director.mutation(api.clientProposals.undoApprove, { takeoffId: id });
+    await expect(undo(takeoffId)).rejects.toThrow("desfaça aquele primeiro");
+    await undo(second.takeoffId);
+    await undo(takeoffId);
+  });
+
+  test("OC impede; cancelada, não", async () => {
+    const { t, director, takeoffId, approve } = await seed();
+    const { projectId } = await approve();
+    const { purchaseOrderId } = await director.mutation(api.purchaseOrders.create, {
+      ...orderFields(projectId),
+      number: "26.40000CO",
+    });
+    const undo = () => director.mutation(api.clientProposals.undoApprove, { takeoffId });
+    await expect(undo()).rejects.toThrow("OC 26.40000CO");
+    expect(await director.query(api.clientProposals.get, { takeoffId })).toMatchObject({
+      approval: { undoBlocker: expect.stringContaining("26.40000CO") },
+    });
+    await t.run((ctx) => ctx.db.patch("purchaseOrders", purchaseOrderId, { status: "cancelled" }));
+    await undo();
+  });
+
+  test("medição, pedido de material, despesa e serviço de campo impedem", async () => {
+    const { t, director, takeoffId, approve } = await seed();
+    const { projectId, contractId } = await approve();
+    const userId = await t.run(async (ctx) => (await ctx.db.query("users").first())!._id);
+    const undo = () => director.mutation(api.clientProposals.undoApprove, { takeoffId });
+    const now = Date.now();
+
+    const measurement = await t.run((ctx) =>
+      ctx.db.insert("medicoes", {
+        projectId,
+        contractId: contractId!,
+        sequence: 1,
+        basis: "valor_fixo",
+        amountCents: 1,
+        status: "rascunho",
+        referenceDate: now,
+        createdBy: userId,
+        createdAt: now,
+      })
+    );
+    await expect(undo()).rejects.toThrow("medição");
+    await t.run((ctx) => ctx.db.delete("medicoes", measurement));
+
+    const request = await t.run((ctx) =>
+      ctx.db.insert("inventoryRequests", {
+        projectId,
+        status: "pending",
+        requestedByUserId: userId,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    await expect(undo()).rejects.toThrow("pedido de material");
+    await t.run((ctx) => ctx.db.delete("inventoryRequests", request));
+
+    const expense = await t.run((ctx) =>
+      ctx.db.insert("projectExpenses", {
+        projectId,
+        category: "freight",
+        description: "Frete",
+        amountCents: 1,
+        incurredAt: now,
+        createdAt: now,
+        createdByUserId: userId,
+      })
+    );
+    await expect(undo()).rejects.toThrow("despesa");
+    await t.run((ctx) => ctx.db.delete("projectExpenses", expense));
+
+    await t.run(async (ctx) => {
+      const discipline = (await ctx.db.query("projectDisciplines").first())!;
+      await ctx.db.insert("serviceStages", {
+        projectId,
+        disciplineId: discipline._id,
+        locationKey: "",
+        description: "Suportes",
+        outcome: "continues",
+        participantIds: [userId],
+        photoIds: [],
+        createdByUserId: userId,
+        createdAt: now,
+      });
+    });
+    await expect(undo()).rejects.toThrow("equipe de campo");
+  });
+
+  test("pede as mesmas permissões e uma proposta aprovada", async () => {
+    const { t, director, takeoffId, approve } = await seed();
+    await expect(
+      director.mutation(api.clientProposals.undoApprove, { takeoffId })
+    ).rejects.toThrow("não está aprovada");
+    await approve();
+    const contractsOnly = await withUser(t, {
+      clerkId: "contracts",
+      roles: [],
+      permissionGrants: ["contratos.read", "contratos.write"],
+    });
+    await expect(
+      contractsOnly.mutation(api.clientProposals.undoApprove, { takeoffId })
+    ).rejects.toThrow();
+  });
+});
+
 describe("lista de compras", () => {
   test("a OC baixa o saldo; cancelar ou excluir devolve", async () => {
     const { t, director, approve } = await seed();

@@ -12,6 +12,7 @@ import {
   proposalSummaryValidator,
   saveProposalTerms,
 } from "./model/sales/proposals";
+import { undoApproval } from "./model/sales/undoApproval";
 import { proposalTerms } from "./schema/sales";
 
 // Propostas ao cliente: o orçamento publicado pelo Takeoff vira proposta e,
@@ -50,4 +51,18 @@ export const approve = contratosMutation({
   args: approveProposalArgs,
   returns: approveProposalResult,
   handler: (ctx, args) => approveProposal(ctx, ctx.user, args),
+});
+
+/**
+ * Desfaz a aprovação feita por engano: exclui o contrato, devolve o custo orçado
+ * e arquiva a obra que ela criou. Recusado depois de OC, pedido de material,
+ * medição ou serviço de campo. Exige também `obras.gestao`.
+ */
+export const undoApprove = contratosMutation({
+  args: { takeoffId: v.id("takeoffs") },
+  returns: v.null(),
+  handler: async (ctx, { takeoffId }) => {
+    await undoApproval(ctx, ctx.user, takeoffId);
+    return null;
+  },
 });
