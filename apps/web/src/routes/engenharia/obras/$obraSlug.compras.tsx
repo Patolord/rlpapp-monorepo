@@ -5,6 +5,7 @@ import { Calculator, ExternalLink, Package, ReceiptText } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 import { ProjectPurchaseOrders } from "@/components/compras/project-purchase-orders";
 import { ProjectTakeoffsCard } from "@/components/compras/project-takeoffs-card";
+import { ShoppingListCard } from "@/components/compras/shopping-list-card";
 import { ProjectShell } from "@/components/engenharia/project-shell";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/hooks/use-can";
@@ -109,6 +110,7 @@ function ComprasContent({
         </div>
       </div>
 
+      {canTakeoffs ? <ShoppingListCard projectId={projectId} /> : null}
       {canOrders ? <ProjectPurchaseOrders projectId={projectId} /> : null}
       {canTakeoffs ? (
         <ProjectTakeoffsCard projectId={projectId} obraSlug={obraSlug} />

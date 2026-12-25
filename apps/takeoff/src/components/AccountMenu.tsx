@@ -115,7 +115,7 @@ export function AccountMenu() {
             className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-neutral-200 hover:bg-neutral-800"
           >
             <Send size={15} />
-            {sentToApp ? "Atualizar orçamento aprovado no app…" : "Enviar orçamento aprovado…"}
+            {sentToApp ? "Atualizar orçamento no app…" : "Enviar orçamento ao app…"}
           </button>
           {!isWebMode() && (
             <button

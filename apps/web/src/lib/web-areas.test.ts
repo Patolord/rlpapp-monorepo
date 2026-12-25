@@ -81,6 +81,7 @@ describe("webMenu", () => {
         "Resultado das obras",
         "Ordens de compra",
         "Quadro de orçamentos",
+        "Propostas",
         "Folha de pagamento",
       ],
       Administração: ["Usuários", "Telas e acessos"],
@@ -95,6 +96,7 @@ describe("webMenu", () => {
         "Contratos",
         "Medições",
         "Quadro de orçamentos",
+        "Propostas",
         "Ordens de compra",
       ],
       Apoio: [

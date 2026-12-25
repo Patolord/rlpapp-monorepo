@@ -31,7 +31,7 @@ import {
   removeSentBudget,
   resultCounts,
   type SentBudget,
-  sendApprovedBudget,
+  sendBudget,
 } from "../lib/account/publish";
 import { canSignIn, isSignedIn, SignedOutError } from "../lib/account/session";
 import {
@@ -39,7 +39,7 @@ import {
   centsLabel,
   newProjectUid,
   obraBudgetUrl,
-  obrasUrl,
+  proposalUrl,
   sentToAppLabel,
 } from "../lib/appLink";
 import { confirmDialog } from "../lib/dialogs";
@@ -67,10 +67,14 @@ function openExternal(url: string): void {
 const input =
   "h-8 w-full rounded bg-neutral-800 px-2 text-xs text-neutral-100 ring-1 ring-neutral-700 outline-none focus:ring-orange-400";
 
+/** Chosen instead of an obra: the budget goes as a proposal the client has not approved yet. */
+const PROPOSAL = "proposal";
+
 /**
- * "Enviar orçamento aprovado": once the client approves the proposal, its budget goes to the
- * company app, where purchasing works on it. An explicit, occasional action (never automatic):
- * choose the obra, confirm the approval, send; sending again updates the same budget there. A
+ * "Enviar orçamento ao app": the budget goes to the company app as a proposal, which becomes an
+ * obra there when the client approves it, or straight to an obra that already exists, where
+ * purchasing works on it. An explicit, occasional action (never automatic):
+ * choose where it goes, send; sending again updates the same budget there. A
  * budget already sent can also be removed from the app (undoing the send), while purchasing has
  * not worked on it yet.
  */
@@ -123,8 +127,10 @@ function SendBudgetPanel() {
     void loadPublishOptions(client, isSignedIn(), current.id).then(async (out) => {
       if (!live) return;
       setOptions(out);
-      if (out.ok) setObraId((id) => id ?? defaultObraId(current, out.value));
-      else if (out.error.revoked) await handleSignedOut(new SignedOutError(out.error.message));
+      if (out.ok) {
+        const known = current.sentToApp?.obraId ?? out.value.current?.projectId;
+        setObraId((id) => id ?? (known ? defaultObraId(current, out.value) : PROPOSAL));
+      } else if (out.error.revoked) await handleSignedOut(new SignedOutError(out.error.message));
     });
     return () => {
       live = false;
@@ -182,15 +188,16 @@ function SendBudgetPanel() {
 
   const send = async () => {
     if (!options?.ok) return;
-    const obra = options.value.projects.find((p) => p._id === obraId);
-    if (!obra) return;
+    const obra = options.value.projects.find((p) => p._id === obraId) ?? null;
+    if (!obra && obraId !== PROPOSAL) return;
+    const where = obra ? `obra ${obra.name}` : "proposta";
     setSending(true);
     setSendError(null);
     // the id goes into the file with the link, so the next send updates the same budget
     if (!useStore.getState().project.id) setIdentity({ id: newProjectUid() });
     const sentProject = useStore.getState().project;
     const sendingPath = useStore.getState().filePath;
-    const out = await sendApprovedBudget({
+    const out = await sendBudget({
       client,
       signedIn: isSignedIn(),
       project: sentProject,
@@ -209,7 +216,7 @@ function SendBudgetPanel() {
     const now = useStore.getState();
     if (now.project.id !== sentProject.id || now.filePath !== sendingPath) {
       setStatus(
-        `Orçamento aprovado ${verb} (obra ${obra.name}) · o takeoff enviado não está mais aberto: ` +
+        `Orçamento ${verb} (${where}) · o takeoff enviado não está mais aberto: ` +
           "abra-o e envie de novo para gravar o vínculo no arquivo",
       );
       return;
@@ -220,7 +227,7 @@ function SendBudgetPanel() {
     const unsavedNow = await saveLink();
     setUnsaved(unsavedNow);
     setStatus(
-      `Orçamento aprovado ${verb} (obra ${obra.name})${unsavedStatus(unsavedNow, "guardar o vínculo no arquivo")}`,
+      `Orçamento ${verb} (${where})${unsavedStatus(unsavedNow, "guardar o vínculo no arquivo")}`,
     );
   };
 
@@ -229,7 +236,7 @@ function SendBudgetPanel() {
     if (!options?.ok || removing || sending) return;
     const where = linkedObraName ? ` da obra ${linkedObraName}` : "";
     const confirmed = await confirmDialog(
-      `Remover o orçamento aprovado${where} do app da empresa?\n\n` +
+      `Remover o orçamento${where} do app da empresa?\n\n` +
         "O orçamento é apagado do app com todas as suas linhas, e este takeoff deixa de estar " +
         "vinculado a ele: um novo envio cria outro orçamento lá.\n\n" +
         "Se a Compras já trabalhou no orçamento (cotações, compras, linhas adicionadas no app), " +
@@ -261,7 +268,7 @@ function SendBudgetPanel() {
     if (now.project.id !== removingProject.id || now.filePath !== removingPath) {
       // the file still says "sent": the removal there finds nothing in the app and drops the link
       setStatus(
-        `Orçamento aprovado ${verb} · o takeoff não está mais aberto: abra-o e use Remover do app ` +
+        `Orçamento ${verb} · o takeoff não está mais aberto: abra-o e use Remover do app ` +
           "de novo para tirar o vínculo do arquivo",
       );
       return;
@@ -271,9 +278,7 @@ function SendBudgetPanel() {
     setRemoved(out.value);
     const unsavedNow = await saveLink();
     setUnsaved(unsavedNow);
-    setStatus(
-      `Orçamento aprovado ${verb}${unsavedStatus(unsavedNow, "tirar o vínculo do arquivo")}`,
-    );
+    setStatus(`Orçamento ${verb}${unsavedStatus(unsavedNow, "tirar o vínculo do arquivo")}`);
   };
 
   const body = (() => {
@@ -389,15 +394,29 @@ function SendBudgetPanel() {
             {previous
               ? sentToAppLabel(previous)
               : `Este takeoff já está no app${linkedObraName ? ` (obra ${linkedObraName})` : ""}`}
-            . Enviar de novo <strong>atualiza o orçamento aprovado</strong> que já está lá (por
-            exemplo, uma revisão); as linhas em que a Compras já trabalhou são mantidas.
+            . Enviar de novo <strong>atualiza o orçamento</strong> que já está lá (por exemplo, uma
+            revisão); as linhas em que a Compras já trabalhou são mantidas.
           </p>
         )}
 
         <section className="space-y-1">
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
-            Obra no app
+            Para onde vai
           </h3>
+          {linkedObraId === null && (
+            <button
+              type="button"
+              onClick={() => setObraId(PROPOSAL)}
+              className={`w-full rounded px-2 py-1.5 text-left ring-1 ring-neutral-800 hover:bg-neutral-800 ${
+                obraId === PROPOSAL ? "bg-orange-500/15 text-orange-200" : "text-neutral-200"
+              }`}
+            >
+              Proposta, ainda sem obra
+              <span className="block text-[11px] text-neutral-500">
+                Quando o cliente aprovar, o app cria a obra, o contrato e a lista de compras.
+              </span>
+            </button>
+          )}
           {obras.length === 0 ? (
             <p className="text-neutral-400">Nenhuma obra cadastrada no app.</p>
           ) : (
@@ -405,7 +424,7 @@ function SendBudgetPanel() {
               <input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filtrar por nome ou número da obra"
+                placeholder="Ou uma obra que já existe: nome ou número"
                 className={input}
               />
               <div className="max-h-44 overflow-y-auto rounded ring-1 ring-neutral-800">
@@ -436,23 +455,13 @@ function SendBudgetPanel() {
               </div>
             </>
           )}
-          <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-neutral-500">
-            A obra ainda não existe? Crie-a no app (Engenharia › Obras) e recarregue a lista.
-            <button
-              type="button"
-              onClick={() => openExternal(obrasUrl(getWebUrl()))}
-              className="inline-flex items-center gap-1 text-orange-300 hover:underline"
-            >
-              Abrir obras no app <ExternalLink size={11} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setReload((n) => n + 1)}
-              className="inline-flex items-center gap-1 text-orange-300 hover:underline"
-            >
-              <RefreshCw size={11} /> Recarregar
-            </button>
-          </p>
+          <button
+            type="button"
+            onClick={() => setReload((n) => n + 1)}
+            className="inline-flex items-center gap-1 text-[11px] text-orange-300 hover:underline"
+          >
+            <RefreshCw size={11} /> Recarregar obras
+          </button>
           {moving && (
             <p className="flex items-start gap-1.5 text-amber-300">
               <TriangleAlert size={14} className="mt-px shrink-0" />O orçamento está na obra{" "}
@@ -465,7 +474,7 @@ function SendBudgetPanel() {
         {summary && (
           <section className="space-y-1">
             <h3 className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
-              Proposta aprovada
+              Proposta
             </h3>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded bg-neutral-800/60 px-2 py-1.5">
               <dt className="text-neutral-500">Proposta nº</dt>
@@ -495,19 +504,21 @@ function SendBudgetPanel() {
 
         <AiPendingNotice />
 
-        <label className="flex items-start gap-2 text-neutral-200">
-          <input
-            type="checkbox"
-            checked={confirmed}
-            onChange={(e) => setConfirmed(e.target.checked)}
-            className="mt-0.5 accent-orange-500"
-          />
-          <span>
-            Confirmo que o cliente aprovou esta proposta
-            {project.proposalNumber.trim() ? ` (nº ${project.proposalNumber.trim()})` : ""}. Só
-            orçamentos aprovados vão para o app, onde a Compras trabalha neles.
-          </span>
-        </label>
+        {obraId !== PROPOSAL && (
+          <label className="flex items-start gap-2 text-neutral-200">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+              className="mt-0.5 accent-orange-500"
+            />
+            <span>
+              Confirmo que o cliente aprovou esta proposta
+              {project.proposalNumber.trim() ? ` (nº ${project.proposalNumber.trim()})` : ""}. A
+              Compras é avisada e começa a trabalhar nela.
+            </span>
+          </label>
+        )}
 
         {sendError && <ErrorBox error={sendError} />}
       </div>
@@ -522,7 +533,7 @@ function SendBudgetPanel() {
     !preview.problem &&
     (preview.summary?.lines ?? 0) > 0 &&
     obraId !== null &&
-    confirmed &&
+    (confirmed || obraId === PROPOSAL) &&
     !sending &&
     !removing;
   // the previous send can be undone while the obras loaded (the app is reachable and the user may
@@ -535,8 +546,8 @@ function SendBudgetPanel() {
         removed
           ? "Orçamento removido do app"
           : resend
-            ? "Atualizar orçamento aprovado no app"
-            : "Enviar orçamento aprovado ao app"
+            ? "Atualizar orçamento no app"
+            : "Enviar orçamento ao app"
       }
       onClose={close}
       className="max-h-[85vh] w-[32rem] text-xs"
@@ -567,7 +578,11 @@ function SendBudgetPanel() {
           <Button onClick={close}>Cancelar</Button>
           <Button variant="primary" disabled={!canSend} onClick={() => void send()}>
             {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-            {resend ? "Atualizar no app" : "Enviar orçamento aprovado"}
+            {resend
+              ? "Atualizar no app"
+              : obraId === PROPOSAL
+                ? "Enviar proposta"
+                : "Enviar à obra"}
           </Button>
         </div>
       )}
@@ -601,15 +616,17 @@ function SentResult({
   onClose: () => void;
 }) {
   const { result, sentToApp } = sent;
-  const url = sentToApp.obraSlug ? obraBudgetUrl(getWebUrl(), sentToApp.obraSlug) : null;
+  const url = sentToApp?.obraSlug
+    ? obraBudgetUrl(getWebUrl(), sentToApp.obraSlug)
+    : proposalUrl(getWebUrl(), result.takeoffId);
+  const where = sentToApp ? `na obra ${sentToApp.obraName}` : "nas propostas";
   return (
     <div className="space-y-3">
       <p className="flex items-start gap-2 text-emerald-300">
         <CheckCircle2 size={16} className="shrink-0" />
         <span>
-          {result.created
-            ? `Orçamento aprovado enviado à obra ${sentToApp.obraName}.`
-            : `Orçamento aprovado atualizado na obra ${sentToApp.obraName}.`}
+          {`Orçamento ${result.created ? "recebido" : "atualizado"} ${where} do app.`}
+          {sentToApp ? "" : " Quando o cliente aprovar, use “Cliente aprovou” na proposta."}
         </span>
       </p>
       {unsaved !== null && (
@@ -648,11 +665,9 @@ function SentResult({
         </p>
       )}
       <div className="flex items-center justify-end gap-2 pt-1">
-        {url && (
-          <Button onClick={() => openExternal(url)}>
-            <ExternalLink size={14} /> Abrir no app
-          </Button>
-        )}
+        <Button onClick={() => openExternal(url)}>
+          <ExternalLink size={14} /> {sentToApp ? "Abrir no app" : "Abrir proposta"}
+        </Button>
         <Button variant="primary" onClick={onClose}>
           Fechar
         </Button>
@@ -683,7 +698,7 @@ function RemovedResult({
         <CheckCircle2 size={16} className="shrink-0" />
         <span>
           {removed.removed
-            ? `Orçamento aprovado removido do app${name ? ` (obra ${name})` : ""}.`
+            ? `Orçamento removido do app${name ? ` (obra ${name})` : ""}.`
             : "Este orçamento já não estava no app: o vínculo foi tirado deste takeoff."}
         </span>
       </p>

@@ -8,6 +8,7 @@ import { AuthShell } from "@/components/auth-shell";
 import { ProjectShell } from "@/components/engenharia/project-shell";
 import { BudgetDialog } from "@/components/engenharia/resultado/budget-dialog";
 import { CostTable } from "@/components/engenharia/resultado/cost-table";
+import { DisciplineTable } from "@/components/engenharia/resultado/discipline-table";
 import { ExpensesCard } from "@/components/engenharia/resultado/expenses-card";
 import { GAP_DESCRIPTIONS } from "@/components/engenharia/resultado/labels";
 import { ResultSummary } from "@/components/engenharia/resultado/result-summary";
@@ -91,6 +92,7 @@ function ResultadoContent({
             </div>
           ) : null}
           <CostTable result={result} obraSlug={obraSlug} />
+          <DisciplineTable projectId={projectId} />
         </>
       )}
       <ExpensesCard projectId={projectId} />

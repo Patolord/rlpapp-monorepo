@@ -6,7 +6,7 @@ import {
   identityForSave,
   newProjectUid,
   obraBudgetUrl,
-  obrasUrl,
+  proposalUrl,
   sentToAppLabel,
   withIdentityOf,
   withProjectId,
@@ -116,8 +116,8 @@ describe("links and labels", () => {
     expect(obraBudgetUrl("http://localhost:3001", "a b")).toBe(
       "http://localhost:3001/engenharia/obras/a%20b/orcamento",
     );
-    expect(obrasUrl("https://app.rlpeng.com.br")).toBe(
-      "https://app.rlpeng.com.br/engenharia/obras",
+    expect(proposalUrl("https://app.rlpeng.com.br", "t1")).toBe(
+      "https://app.rlpeng.com.br/orcamentos/propostas/t1",
     );
   });
 

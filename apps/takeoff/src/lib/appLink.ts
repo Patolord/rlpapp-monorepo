@@ -2,13 +2,13 @@ import type { PublishDesktopBudgetArgs } from "@rlpapp/shared/takeoff/desktopBud
 import type { Project, SentToApp } from "./types";
 
 /**
- * The link between a takeoff file and its approved budget in the company app: the project's
- * stable `id` (the budget's `externalId` there) and where it was sent (`sentToApp`). Pure: no
- * store, no network.
+ * The link between a takeoff file and its budget in the company app: the project's stable `id`
+ * (the budget's `externalId` there) and the obra it was sent to (`sentToApp`). Pure: no store, no
+ * network.
  *
- * Only budgets the client approved go to the app, where purchasing works on them; sending again
- * (a revision of the approved budget) updates the same budget, so the id must survive saves,
- * undo and reopening, and a copy that becomes another budget must not keep it.
+ * A budget goes to the app as a proposal, before the client approves it, or straight to an obra
+ * once approved, where purchasing works on it. Sending again updates the same budget, so the id
+ * must survive saves, undo and reopening, and a copy that becomes another budget must not keep it.
  */
 
 /** A new project id: random, long enough never to collide across machines. */
@@ -76,8 +76,9 @@ export function identityForSave(
 // Dashboard links and labels
 // ---------------------------------------------------------------------------
 
-/** The obras list in the dashboard (where a new obra is created). */
-export const obrasUrl = (webUrl: string): string => `${webUrl}/engenharia/obras`;
+/** The budget's proposal in the dashboard, where "Cliente aprovou" turns it into an obra. */
+export const proposalUrl = (webUrl: string, takeoffId: string): string =>
+  `${webUrl}/orcamentos/propostas/${encodeURIComponent(takeoffId)}`;
 
 /** The obra's "Orçamento" page in the dashboard, where the sent budget shows. */
 export const obraBudgetUrl = (webUrl: string, obraSlug: string): string =>

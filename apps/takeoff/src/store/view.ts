@@ -105,7 +105,7 @@ export interface ViewSlice {
   catalogSettingsOpen: boolean;
   /** "Relatório de recortes (PDF)" dialog. */
   reportOpen: boolean;
-  /** "Enviar orçamento aprovado" dialog (approved budget → company app). */
+  /** "Enviar orçamento ao app" dialog (budget → company app). */
   sendBudgetOpen: boolean;
   /** The main area: the drawings, or the Planilha page (the budget workbook, edited and exported there). */
   workspace: Workspace;

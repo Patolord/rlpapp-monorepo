@@ -274,18 +274,21 @@ Addresses default to production (`https://rosy-crow-250.convex.cloud`, web
 `API_JWT_PRIVATE_KEY` (the same key as the `/api/v1` gateway); without it the exchange answers 503.
 Signing in only works in the native window (`pnpm dev:takeoff`), not in the browser-only dev mode.
 
-## Orçamento aprovado → app da empresa
+## Orçamento → app da empresa
 
-Only a budget the client **approved** goes to the company app, where purchasing (Compras) works
-on it; it is an explicit, occasional action, never an automatic sync. **Enviar orçamento
-aprovado…** sits in the **Takeoff** menu and in the account menu (it reads "Atualizar orçamento
-aprovado no app…" once sent). The dialog needs the company account (offers **Entrar**) and a
-takeoff saved in a file, lists the obras from `takeoffs.desktopPublishOptions` (an obra is created
-in the app first: Engenharia › Obras; the dialog links there), shows the proposal number, client,
-tabs, lines and totals, and asks the user to confirm the client approved it before calling
+A budget goes to the company app in one of two ways; both are explicit, occasional actions, never
+an automatic sync. **As a proposal, before it has an obra** (the default): it shows in Orçamentos ›
+Propostas, where **Cliente aprovou** creates the obra, the contract, the cost per discipline and
+the shopping list. **Straight to an obra that already exists**, once the client **approved** it:
+purchasing (Compras) is told and works on it. **Enviar orçamento ao app…** sits in the **Takeoff**
+menu and in the account menu (it reads "Atualizar orçamento no app…" once sent to an obra). The
+dialog needs the company account (offers **Entrar**) and a takeoff saved in a file, lists the obras
+from `takeoffs.desktopPublishOptions`, shows the proposal number, client, tabs, lines and totals,
+and, for an obra, asks the user to confirm the client approved it before calling
 `takeoffs.publishFromDesktop`. The result lists new, updated and removed lines, the lines
-purchasing had already worked on (kept as they are in the app) and a link to the obra's
-Orçamento page (`<web>/engenharia/obras/<slug>/orcamento`). Refusals show the backend's reason
+purchasing had already worked on (kept as they are in the app) and a link to the
+proposal (`<web>/orcamentos/propostas/<takeoffId>`) or to the obra's Orçamento page
+(`<web>/engenharia/obras/<slug>/orcamento`). Refusals show the backend's reason
 (`ConvexError` codes `INVALID_BUDGET`, `UNSUPPORTED_CURRENCY`, `PROJECT_NOT_FOUND`; a missing
 engineering permission comes back as `canPublish: false`). Code: `src/lib/account/publish.ts`
 (flow, error messages), `src/lib/appLink.ts` (identity rules, links) and
@@ -295,7 +298,8 @@ A send can be undone: once the takeoff is linked, the same dialog offers **Remov
 which (after a native confirmation) calls `takeoffs.removeFromDesktop` to delete the budget and
 its lines from the app and takes `sentToApp` out of the file (the `id` stays; the next send
 creates a new budget). The app refuses with `BUDGET_IN_USE` once purchasing has worked on the
-budget (a quoted or purchased line, a quote on the takeoff, a line added in the app): that removal
+budget (a quoted or purchased line, a quote on the takeoff, a line added in the app) or the client
+approved it in the app: that removal
 is settled with purchasing in the app. Engineering can also remove a desktop budget from the
 dashboard (`takeoffs.remove`, same rule); the file keeps its `sentToApp` until the dialog here
 finds the budget gone (`BUDGET_NOT_FOUND`) and drops the stale link, and a new send creates a new
@@ -303,7 +307,7 @@ budget.
 
 The project file carries the link: `id` (random, the budget's `externalId` in the app, written on
 the first save; files from older versions get one then) and `sentToApp` (obra, when, by whom),
-saved right after a successful send. Sending again updates the same budget, in the same obra by
+saved right after a successful send to an obra; a proposal is found again by its `id`. Sending again updates the same budget, in the same obra by
 default. Undo never undoes the link. **Salvar como…** of a takeoff already sent asks whether the
 copy is the same approved budget (keeps the link) or another one (new id, unlinked); an unsent
 copy and the conflict copy ("Salvar como cópia") always get a new id, so two files never

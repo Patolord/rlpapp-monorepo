@@ -20,6 +20,7 @@ export const DOMAIN_DEPENDENCIES = {
   contracts: ["engineering", "notifications"],
   procurement: ["engineering", "notifications"],
   results: ["engineering"],
+  sales: ["engineering", "contracts", "procurement", "results", "fieldServices", "notifications"],
   inventory: ["engineering", "procurement", "notifications"],
   hr: ["notifications"],
   ai: ["engineering"],
