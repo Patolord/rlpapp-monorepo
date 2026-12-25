@@ -100,6 +100,7 @@ describe("Rascunho de resposta", () => {
     expect(await renata.query(api.whatsappDrafts.list, {})).toEqual([]);
     await expect(renata.mutation(api.whatsappDrafts.discard, { draftId })).rejects.toThrow(/linha que você não atende/);
     expect(posts).toEqual([]);
+    vi.setSystemTime(NOW + 1000);
     await rodrigo.action(api.whatsapp.sendAccountMessage, { conversationId: 11, content: "Bom dia!" });
     expect(await rodrigo.query(api.whatsappDrafts.list, {})).toEqual([]);
   });
@@ -107,7 +108,6 @@ describe("Rascunho de resposta", () => {
   test("rascunho salvo durante o envio fica, com a mensagem que o agente leu", async () => {
     const { rodrigo, agent } = await team();
     duringSend = async () => {
-      vi.setSystemTime(NOW + 1000);
       await agent.action(api.whatsappDrafts.save, {
         chatwootConversationId: 11, content: "Nova", lastMessageId: 109,
       });

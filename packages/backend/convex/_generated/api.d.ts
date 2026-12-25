@@ -289,6 +289,7 @@ import type * as model_whatsapp_metrics from "../model/whatsapp/metrics.js";
 import type * as model_whatsapp_replyDrafts from "../model/whatsapp/replyDrafts.js";
 import type * as model_whatsapp_request from "../model/whatsapp/request.js";
 import type * as model_whatsapp_scope from "../model/whatsapp/scope.js";
+import type * as model_whatsapp_sent from "../model/whatsapp/sent.js";
 import type * as model_whatsapp_templates from "../model/whatsapp/templates.js";
 import type * as model_whatsapp_validators from "../model/whatsapp/validators.js";
 import type * as notificationDigest from "../notificationDigest.js";
@@ -655,6 +656,7 @@ declare const fullApi: ApiFromModules<{
   "model/whatsapp/replyDrafts": typeof model_whatsapp_replyDrafts;
   "model/whatsapp/request": typeof model_whatsapp_request;
   "model/whatsapp/scope": typeof model_whatsapp_scope;
+  "model/whatsapp/sent": typeof model_whatsapp_sent;
   "model/whatsapp/templates": typeof model_whatsapp_templates;
   "model/whatsapp/validators": typeof model_whatsapp_validators;
   notificationDigest: typeof notificationDigest;

@@ -63,6 +63,8 @@ function LineFollowUps({ onOpenConversation }: Props) {
       );
     } catch (caught) {
       toast.error(getErrorMessage(caught, "Não foi possível tirar a proposta da lista."));
+      // O vínculo pode ter mudado desde que a lista abriu.
+      await load({}).then(setResult, () => undefined);
     } finally {
       setDismissing(null);
     }

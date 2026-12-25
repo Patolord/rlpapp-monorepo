@@ -110,7 +110,7 @@ export async function removeAnsweredDraft(
   before: number
 ): Promise<void> {
   const row = await draftOf(ctx, conversationId);
-  if (row && row.createdAt <= before) await ctx.db.delete("whatsappReplyDrafts", row._id);
+  if (row && row.createdAt < before) await ctx.db.delete("whatsappReplyDrafts", row._id);
 }
 
 /** Pelo id: um rascunho mais novo na mesma conversa não é o que a pessoa viu. */
