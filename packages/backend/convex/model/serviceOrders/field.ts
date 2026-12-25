@@ -14,6 +14,7 @@ import {
   pmocActivity,
   pmocActivityResult,
   type signature,
+  type visitProblem,
 } from "../../schema/serviceOrders";
 import { formRowValidator, listActiveForms, toFormRow } from "./forms";
 import {
@@ -29,6 +30,7 @@ import { nextOrderNumber, orderLabel, orderRowValidator, toOrderRows } from "./o
 import { rememberVisit, resolveSite, siteOptionValidator, toSiteOption } from "./sites";
 import { hasFixedTime, placeValidator, placesOf, rememberVisitPlace } from "./places";
 import { equipmentRowValidator, listPlanEquipment } from "./plans";
+import { draftQuoteFromVisit, finishRepair } from "./repairQuotes";
 import { routineVisitAt } from "./recurringVisits";
 
 // OS pelo app do técnico. O aparelho pode estar sem sinal: a visita chega
@@ -40,6 +42,7 @@ const MAX_CUSTOMERS = 2000;
 const MAX_PHOTOS = 60;
 const MAX_CHECKS = 200;
 const MAX_ANSWERS = 80;
+const MAX_PROBLEMS = 20;
 
 export const pmocVisitValidator = v.object({
   unitName: v.string(),
@@ -257,6 +260,7 @@ async function resolveVisitOrder(
     routineId: scheduled?.routineId,
     competence: scheduled?.competence,
     formId: scheduled?.formId,
+    repairQuoteId: scheduled?.repairQuoteId,
     pendingOpen: false,
     createdByUserId: user._id,
     createdAt: now,
@@ -290,6 +294,7 @@ export type CompleteVisitInput = VisitIdentity & {
   formId?: Id<"serviceOrderForms">;
   answers: Infer<typeof formAnswer>[];
   equipmentChecks: Infer<typeof equipmentCheckInput>[];
+  problems?: Infer<typeof visitProblem>[];
   report?: string;
   outcome: ServiceOrderOutcome;
   pendingNote?: string;
@@ -319,6 +324,20 @@ async function cleanAnswers(
   );
   if (missing.length > 0) throw ruleViolation(`Falta responder: ${missing[0].label}`);
   return answers;
+}
+
+function cleanProblems(problems: CompleteVisitInput["problems"] = []): Infer<typeof visitProblem>[] {
+  if (problems.length > MAX_PROBLEMS) throw ruleViolation("Problemas demais nesta visita");
+  return problems.map((problem) => {
+    const description = cleanBlock(problem.description, 1000, "Problema");
+    if (!description) throw ruleViolation("Descreva o problema encontrado");
+    return {
+      description,
+      equipment: clipLine(problem.equipment, 120) || undefined,
+      stopped: problem.stopped,
+      photoIds: problem.photoIds,
+    };
+  });
 }
 
 async function saveEquipmentChecks(
@@ -362,9 +381,11 @@ export async function completeVisit(
   const order = await resolveVisitOrder(ctx, user, input, checkIn);
   if (order.status === "completed") return order._id;
 
+  const problems = cleanProblems(input.problems);
   const photoCount =
     input.answers.reduce((sum, answer) => sum + (answer.photoIds?.length ?? 0), 0) +
-    input.equipmentChecks.reduce((sum, check) => sum + check.photoIds.length, 0);
+    input.equipmentChecks.reduce((sum, check) => sum + check.photoIds.length, 0) +
+    problems.reduce((sum, problem) => sum + problem.photoIds.length, 0);
   if (photoCount > MAX_PHOTOS) throw ruleViolation(`Use até ${MAX_PHOTOS} fotos por visita`);
 
   // O formulário escolhido pelo escritório vale mais que o do aparelho.
@@ -400,6 +421,7 @@ export async function completeVisit(
     answers,
     report: report || undefined,
     outcome: input.outcome,
+    problems: problems.length > 0 ? problems : undefined,
     pendingNote: pending ? pendingNote : undefined,
     pendingOpen: pending,
     technicianSignature: cleanSignature(input.technicianSignature),
@@ -418,6 +440,8 @@ export async function completeVisit(
     entityLabel: orderLabel(order),
     source: "campo",
   });
+  if (problems.length > 0) await draftQuoteFromVisit(ctx, user, order._id);
+  if (!pending && order.repairQuoteId) await finishRepair(ctx, user, order.repairQuoteId);
   if (pending) {
     await notifyOrder(
       ctx,
