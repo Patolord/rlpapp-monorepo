@@ -110,8 +110,8 @@ export function TopBar() {
           aria-label={sentToApp ? "Atualizar o orçamento no app" : "Enviar o orçamento ao app"}
           title={
             sentToApp
-              ? `${sentToAppLabel(sentToApp)}. Clique para atualizar o orçamento aprovado no app`
-              : "Enviar o orçamento aprovado ao app da empresa"
+              ? `${sentToAppLabel(sentToApp)}. Clique para atualizar o orçamento no app`
+              : "Enviar o orçamento ao app da empresa"
           }
         >
           <Send size={16} />{" "}

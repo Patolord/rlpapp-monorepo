@@ -47,6 +47,7 @@ domain's model functions.
 | `contracts` | Clientes, empreiteiros, contratos, medições | engineering, notifications |
 | `procurement` | Compras: materiais, fornecedores, preços, takeoffs, App Takeoff | engineering, notifications |
 | `results` | Resultado das obras: custo orçado, despesas, imposto e lucro previsto | engineering |
+| `sales` | Orçamentos → Propostas: a proposta ao cliente e a aprovação que vira obra | engineering, contracts, procurement, results, fieldServices, notifications |
 | `inventory` | Estoque: locais, movimentações, saldos, reposição, pedidos de obra | engineering, procurement, notifications |
 | `hr` | RH: funcionários, folha de pagamento e a ligação do app com o ponto (componente `@upcraft/ponto`) | notifications |
 | `ai` | Assistente da obra | engineering |
@@ -446,6 +447,18 @@ makes it `paga`; undoing `paga` clears it. The status is computed from
 `approvedAt`, `paidAt` and the receipt (`medicaoRecords`).
 Avoid: measurement (in code); invoice for the medição itself.
 
+## Sales
+
+### Client proposal
+UI: "Proposta" (Orçamentos → "Propostas"). Code: `clientProposals`,
+`clientProposals:approve`; stages computed from the budget: `open`
+("Aguardando cliente"), `in_project` ("Já em obra"), `approved` ("Aprovada").
+What RLP offers a client from a published budget: the price per discipline with
+BDI plus the printed terms ("Condições"). Approving it ("Cliente aprovou")
+creates, in one step, the project (or uses an existing one), the contract, the
+discipline budget, the field disciplines and the shopping list.
+Avoid: quote proposal (a supplier's price), budget card (the kanban).
+
 ## Results
 
 ### Project result
@@ -464,6 +477,12 @@ UI: "Custo orçado". Code: `projectBudgets`.
 The cost a project was sold with, per line and without BDI, plus the tax rate
 on what RLP invoices. Typed in or copied from a published budget (`takeoffId`).
 A missing field means "not informed yet", which is different from zero.
+
+### Discipline budget
+UI: "Por disciplina" (project tab "Resultado"). Code: `projectDisciplineBudgets`.
+What each approved sheet of a client proposal sold for and costs, copied when the
+client approves. It stays as sold even if the budget is published again; the
+purchase orders of the same discipline are compared with it.
 
 ### Project expense
 UI: "Despesa". Code: `projectExpenses` (`category`: `labor` "Mão de obra
@@ -541,6 +560,14 @@ orders issued before that date load already authorized without it.
 Every Monday at 08:00 the weekly check ("Conferência das OCs", `purchaseOrders:reconciliation`) goes as a notification to whoever has `compras.write`, only when something needs action.
 Avoid: pedido (alone: a material request is "Pedido de material"), quote
 proposal (orders were stored as proposals before this table existed).
+
+### Shopping list
+UI: "Lista de compras" (project tab "Compras"). Code: `purchaseOrders:shoppingList`,
+`purchaseOrderLines` (what an order made from the list buys).
+What is still to be bought for a project: the materials of its approved budgets,
+added up per item and sheet, minus the lines of its live orders. Nothing about
+the balance is stored, so cancelling an order puts its items back on the list.
+Avoid: material request ("Pedido de material", from the site to the stock).
 
 ### Material import row
 UI: not shown. Code: `materialImportRows`.

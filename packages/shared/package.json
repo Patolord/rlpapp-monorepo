@@ -10,6 +10,8 @@
     "./usernames": "./src/usernames.ts",
     "./clerkErrors": "./src/clerkErrors.ts",
     "./compactRow": "./src/compactRow.ts",
+    "./comercial/proposalValues": "./src/comercial/proposalValues.ts",
+    "./compras/disciplines": "./src/compras/disciplines.ts",
     "./compras/priceEventRows": "./src/compras/priceEventRows.ts",
     "./compras/priceFreshness": "./src/compras/priceFreshness.ts",
     "./compras/purchaseOrderRows": "./src/compras/purchaseOrderRows.ts",

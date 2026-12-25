@@ -141,6 +141,50 @@ export const CONTRATOS_TOOLS: readonly ToolSpec[] = [
       "Contracts, tax, budgeted/committed/expected cost per line and expected profit of a project (BRL cents). `gaps` lists what is missing when profit is null.",
   },
   {
+    name: "get_project_discipline_budget",
+    function: "projectResults:byDiscipline",
+    title: "Project budget by discipline",
+    description:
+      "Sold price, budgeted cost and purchase orders per discipline (BRL cents) of a project that came from an approved proposal; empty otherwise.",
+  },
+  {
+    name: "list_client_proposals",
+    function: "clientProposals:list",
+    title: "List client proposals",
+    description:
+      "Budgets published by the Takeoff app and the stage of each proposal: open (waiting for the client), in_project or approved.",
+  },
+  {
+    name: "get_client_proposal",
+    function: "clientProposals:get",
+    title: "Get client proposal",
+    description:
+      "One proposal: price and cost per sheet (BRL cents), printed terms, approval, and the project number and customer the approval would suggest.",
+  },
+  {
+    name: "save_client_proposal_terms",
+    function: "clientProposals:saveTerms",
+    title: "Save proposal terms",
+    description:
+      "Replace the terms printed on a proposal (payment, deadline, validity, included, excluded, notes). Omitted fields are cleared.",
+    idempotent: true,
+  },
+  {
+    name: "approve_client_proposal",
+    function: "clientProposals:approve",
+    title: "Approve client proposal",
+    description:
+      "Record that the client approved a proposal. Creates the project (or uses an existing one), the contract, the cost budget per discipline and the shopping list, and notifies purchasing. Cannot be undone: call it only after a person confirms the client approved, and with which prices.",
+    destructive: true,
+    fieldDescriptions: {
+      sheets: "Only the approved sheets, by exact name, each with its closed price in BRL cents.",
+      contract:
+        "base for a project without a sales contract, addendum for one that has it, none when the sale is already in a contract.",
+      materialsValueCents:
+        "Material part of the contract, the ceiling for purchase orders. Defaults to the share of material in the cost.",
+    },
+  },
+  {
     name: "rank_project_results",
     function: "projectResults:ranking",
     title: "Rank projects by profit variance",

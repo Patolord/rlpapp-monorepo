@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import { ordensCompraMutation, ordensCompraQuery } from "./lib/rbac";
+import { engineeringOrPurchasingQuery, ordensCompraMutation, ordensCompraQuery } from "./lib/rbac";
 import {
   purchaseOrderBilling,
   purchaseOrderDeliveryLocation,
@@ -32,6 +32,12 @@ import {
   purchaseOrderReconciliation,
   purchaseOrderReconciliationValidator,
 } from "./model/procurement/purchaseOrderQueries";
+import {
+  getShoppingList,
+  insertPurchaseOrderLines,
+  purchaseOrderLineInput,
+  shoppingListValidator,
+} from "./model/procurement/shoppingList";
 import {
   listPurchaseOrderRows,
   purchaseOrderCompactListValidator,
@@ -98,14 +104,21 @@ const keyedOrderArgs = {
  * autorizada exige `compras.autorizar`.
  */
 export const create = ordensCompraMutation({
-  args: { ...orderFieldArgs, number: v.optional(v.string()) },
+  args: {
+    ...orderFieldArgs,
+    number: v.optional(v.string()),
+    /** O que a OC compra da lista de compras da obra (`shoppingList`). */
+    lines: v.optional(v.array(purchaseOrderLineInput)),
+  },
   returns: v.object({
     purchaseOrderId: v.id("purchaseOrders"),
     number: v.string(),
     warnings: v.array(v.string()),
   }),
-  handler: async (ctx, args) => {
-    return await createPurchaseOrder(ctx, ctx.user, args);
+  handler: async (ctx, { lines, ...args }) => {
+    const result = await createPurchaseOrder(ctx, ctx.user, args);
+    await insertPurchaseOrderLines(ctx, result.purchaseOrderId, lines ?? []);
+    return result;
   },
 });
 
@@ -316,6 +329,16 @@ export const projectOptions = ordensCompraQuery({
   handler: async (ctx) => {
     return await listPurchaseOrderProjectOptions(ctx);
   },
+});
+
+/**
+ * O que falta comprar da obra: os materiais dos orçamentos aprovados menos o
+ * que já está em OC feita por esta lista (`create` com `lines`).
+ */
+export const shoppingList = engineeringOrPurchasingQuery({
+  args: { projectId: v.id("projects") },
+  returns: shoppingListValidator,
+  handler: (ctx, { projectId }) => getShoppingList(ctx, projectId),
 });
 
 /** Contagens das filas da tela de Compras. */
