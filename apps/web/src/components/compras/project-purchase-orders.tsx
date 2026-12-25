@@ -27,14 +27,6 @@ export function ProjectPurchaseOrders({ projectId }: { projectId: Id<"projects">
   const [selectedId, setSelectedId] = useState<Id<"purchaseOrders"> | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const disciplines = useMemo(
-    () =>
-      [...new Set((orders ?? []).flatMap((o) => (o.discipline ? [o.discipline] : [])))].sort(
-        (a, b) => a.localeCompare(b, "pt-BR")
-      ),
-    [orders]
-  );
-
   return (
     <section className="space-y-4" aria-labelledby="obra-ocs-title">
       <ProjectPurchaseSummary projectId={projectId} />
@@ -79,14 +71,12 @@ export function ProjectPurchaseOrders({ projectId }: { projectId: Id<"projects">
           if (!open) setSelectedId(null);
         }}
         onSelect={setSelectedId}
-        disciplineSuggestions={disciplines}
       />
       {canWrite ? (
         <PurchaseOrderFormDialog
           open={creating}
           onOpenChange={setCreating}
           projectId={projectId}
-          disciplineSuggestions={disciplines}
           onCreated={setSelectedId}
         />
       ) : null}

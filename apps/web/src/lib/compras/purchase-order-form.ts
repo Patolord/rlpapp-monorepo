@@ -1,5 +1,6 @@
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { parseCurrencyToCents } from "@rlpapp/shared";
+import { type Discipline, disciplineOf } from "@rlpapp/shared/compras/disciplines";
 import {
   brasiliaYearOf,
   parsePurchaseOrderNumber,
@@ -27,7 +28,7 @@ export type PurchaseOrderFormValues = {
   number: string;
   supplierId: string;
   supplierNameRaw: string;
-  discipline: string;
+  discipline: "" | Discipline;
   description: string;
   /** Em reais, como digitado ("1.234,56"). */
   amount: string;
@@ -45,7 +46,7 @@ export type ParsedPurchaseOrderForm = {
   number: string | null;
   supplierId: Id<"suppliers"> | null;
   supplierNameRaw: string | null;
-  discipline: string | null;
+  discipline: Discipline | null;
   description: string | null;
   amountCents: number;
   billing: PurchaseOrderBilling | null;
@@ -114,7 +115,8 @@ export function purchaseOrderFormFromOrder(
     number: order.number,
     supplierId: order.supplierId ?? "",
     supplierNameRaw: order.supplierId ? "" : (order.supplierNameRaw ?? ""),
-    discipline: order.discipline ?? "",
+    // O texto da planilha fora da lista não tem opção: sem escolha, fica como está.
+    discipline: disciplineOf(order.discipline) ?? "",
     description: order.description ?? "",
     amount: centsToAmountInput(order.amountCents),
     billing: order.billing ?? "",
@@ -191,7 +193,7 @@ export function parsePurchaseOrderForm(values: PurchaseOrderFormValues): ParseRe
       number,
       supplierId,
       supplierNameRaw: supplierId ? null : text(values.supplierNameRaw),
-      discipline: text(values.discipline),
+      discipline: values.discipline || null,
       description: text(values.description),
       amountCents,
       billing: values.billing || null,
@@ -228,7 +230,7 @@ export type PurchaseOrderUpdatePatch = {
   number?: string;
   supplierId?: Id<"suppliers"> | null;
   supplierNameRaw?: string | null;
-  discipline?: string | null;
+  discipline?: Discipline | null;
   description?: string | null;
   amountCents?: number;
   billing?: PurchaseOrderBilling | null;

@@ -60,6 +60,7 @@ const orderFieldArgs = {
   /** Fornecedor do cadastro, ou o nome como está na OC (ligado ao cadastro se for idêntico). */
   supplierId: v.optional(v.id("suppliers")),
   supplierNameRaw: v.optional(v.string()),
+  /** Uma da lista (`DISCIPLINES`), pela chave ou pelo nome; exigida nas OCs a partir de 01/01/2027. */
   discipline: v.optional(v.string()),
   description: v.optional(v.string()),
   /** Valor total da OC em centavos (inteiro > 0). */

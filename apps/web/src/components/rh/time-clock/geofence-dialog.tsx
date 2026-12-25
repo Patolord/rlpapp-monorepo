@@ -1,7 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
-import type { FunctionReturnType } from "convex/server";
 import { useMutation } from "convex/react";
-import { MapPin } from "lucide-react";
+import { MapPin, TriangleAlert } from "lucide-react";
 import { lazy, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -18,10 +17,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
+import { geofenceNotes, type Worksite } from "@/lib/rh/geofence-review";
 
 const TimeClockMap = lazy(() => import("./time-clock-map"));
-
-export type Worksite = FunctionReturnType<typeof api.timeClock.listWorksites>[number];
 
 /** Raio inicial de uma cerca nova (metros). */
 const DEFAULT_RADIUS_METERS = 200;
@@ -38,16 +36,23 @@ function parseCoordinate(text: string, limit: number): number | null {
 export function GeofenceDialog({
   worksite,
   onClose,
+  review,
 }: {
   worksite: Worksite;
   onClose: () => void;
+  /** Conferindo as sugestões em sequência: salvar ou pular abre a próxima obra. */
+  review?: { position: number; total: number; onNext: () => void };
 }) {
   const setGeofence = useMutation(api.timeClock.setProjectGeofence);
-  const [draft, setDraft] = useState<GeofenceDraft>(() => ({
-    latitude: worksite.geofence ? String(worksite.geofence.latitude) : "",
-    longitude: worksite.geofence ? String(worksite.geofence.longitude) : "",
-    radius: String(worksite.geofence?.radiusMeters ?? DEFAULT_RADIUS_METERS),
-  }));
+  const [draft, setDraft] = useState<GeofenceDraft>(() => {
+    const start = worksite.geofence ?? worksite.suggestion;
+    return {
+      latitude: start ? String(start.latitude) : "",
+      longitude: start ? String(start.longitude) : "",
+      radius: String(start?.radiusMeters ?? DEFAULT_RADIUS_METERS),
+    };
+  });
+  const notes = geofenceNotes(worksite);
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
   // Muda quando o centro vem de fora do mapa (digitado ou "minha localização"):
@@ -94,7 +99,8 @@ export function GeofenceDialog({
         geofence: remove || !valid ? null : { latitude, longitude, radiusMeters: radius },
       });
       toast.success(remove ? "Cerca removida" : "Cerca salva");
-      onClose();
+      if (review) review.onNext();
+      else onClose();
     } catch (error) {
       toast.error(getErrorMessage(error, "Erro ao salvar a cerca"));
     } finally {
@@ -108,9 +114,21 @@ export function GeofenceDialog({
         <DialogHeader>
           <DialogTitle>Cerca do ponto · {worksite.name}</DialogTitle>
           <DialogDescription>
+            {review ? `Sugestão ${review.position} de ${review.total}. ` : null}
+            {worksite.address ? `${worksite.address}. ` : null}
             Clique no mapa para escolher o centro da obra, ou informe as coordenadas.
           </DialogDescription>
         </DialogHeader>
+        {notes.length > 0 ? (
+          <ul className="space-y-1 text-sm">
+            {notes.map((note) => (
+              <li key={note} className="flex gap-2">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                {note}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <GeofenceMap
           latitude={latitude}
           longitude={longitude}
@@ -185,10 +203,15 @@ export function GeofenceDialog({
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>
-              Cancelar
+              {review ? "Parar" : "Cancelar"}
             </Button>
+            {review ? (
+              <Button variant="outline" size="sm" onClick={review.onNext} disabled={saving}>
+                Pular
+              </Button>
+            ) : null}
             <Button size="sm" onClick={() => void save(false)} disabled={!valid || saving}>
-              Salvar
+              {review ? "Confirmar cerca" : "Salvar"}
             </Button>
           </div>
         </DialogFooter>

@@ -1037,7 +1037,8 @@ export const procurementTables = {
     supplierId: v.optional(v.id("suppliers")),
     // Fornecedor como está no documento, quando ainda não está no cadastro.
     supplierNameRaw: v.optional(v.string()),
-    // Disciplina como a planilha registra ("Dutos", "Elétrica", "VRF"...).
+    // Chave de @rlpapp/shared/compras/disciplines; nas OCs da planilha pode
+    // ser um texto fora da lista.
     discipline: v.optional(v.string()),
     description: v.optional(v.string()),
     amountCents: v.number(),
