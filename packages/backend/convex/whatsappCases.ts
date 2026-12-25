@@ -393,6 +393,7 @@ const orderFields = {
   caseId,
   type: serviceOrderType,
   customerId: v.id("customers"),
+  siteId: v.optional(v.id("maintenanceSites")),
   address: v.optional(v.string()),
   description: v.optional(v.string()),
   technicianId: v.optional(v.id("users")),

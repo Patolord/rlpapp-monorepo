@@ -5,6 +5,7 @@ import {
   SERVICE_ORDER_TYPE_LABELS,
 } from "@rlpapp/shared/manutencao/serviceOrders";
 import { competenceLabel, PMOC_RESULT_LABELS } from "@rlpapp/shared/manutencao/pmoc";
+import { distinctSiteName } from "@rlpapp/shared/manutencao/sites";
 import type { ReactNode } from "react";
 
 import {
@@ -89,6 +90,7 @@ function SignatureBox({
 /** O relatório da visita, igual na tela e na impressão (ou PDF) para o cliente. */
 export function ServiceOrderReport({ order }: { order: VisitReport }) {
   const answers = new Map(order.answers.map((answer) => [answer.questionId, answer]));
+  const siteName = distinctSiteName(order);
   const photoUrls = new Map(order.photos.map((photo) => [photo._id as string, photo]));
   return (
     <article className="space-y-4 rounded-xl border bg-white p-6 text-sm text-neutral-900 print:rounded-none print:border-0 print:p-0">
@@ -108,6 +110,7 @@ export function ServiceOrderReport({ order }: { order: VisitReport }) {
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 print:grid-cols-3">
         <Fact label="Cliente">{order.customerName}</Fact>
+        {siteName ? <Fact label="Local">{siteName}</Fact> : null}
         {order.planName ? (
           <Fact label="Plano de PMOC">
             {order.planName}
@@ -200,6 +203,26 @@ export function ServiceOrderReport({ order }: { order: VisitReport }) {
       {order.report ? (
         <Section title="Relatório">
           <p className="whitespace-pre-wrap">{order.report}</p>
+        </Section>
+      ) : null}
+
+      {order.problems.length > 0 ? (
+        <Section title="Problemas encontrados">
+          <div className="space-y-4">
+            {order.problems.map((problem, index) => (
+              <div key={index} className="break-inside-avoid space-y-1.5">
+                {problem.equipment || problem.stopped ? (
+                  <p className="font-semibold">
+                    {[problem.equipment, problem.stopped ? "Equipamento parado" : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                ) : null}
+                <p className="whitespace-pre-wrap">{problem.description}</p>
+                <Photos photos={problem.photos} />
+              </div>
+            ))}
+          </div>
         </Section>
       ) : null}
 

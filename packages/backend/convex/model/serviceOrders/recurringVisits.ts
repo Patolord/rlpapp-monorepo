@@ -97,6 +97,7 @@ async function createMissingVisits(
     if (existing.some((order) => order.cancelReason !== OUT_OF_TERM_REASON[kind])) continue;
     const customer = await ctx.db.get("customers", doc.customerId);
     if (kind === "routine" && !customer?.active) continue;
+    const site = doc.siteId ? await ctx.db.get("maintenanceSites", doc.siteId) : null;
     const scheduledFor = Math.max(agreed, now);
     const orderId = await ctx.db.insert("serviceOrders", {
       number: await nextOrderNumber(ctx),
@@ -104,6 +105,8 @@ async function createMissingVisits(
       status: "scheduled",
       customerId: doc.customerId,
       customerName: customer?.name ?? doc.name ?? "Cliente removido",
+      siteId: site?._id,
+      siteName: site?.name,
       address: doc.address,
       description: description(agreement),
       technicianId: doc.technicianId,
@@ -190,6 +193,7 @@ export async function moveVisits(
   actorId?: Id<"users">
 ): Promise<void> {
   const { doc } = after;
+  const site = doc.siteId ? await ctx.db.get("maintenanceSites", doc.siteId) : null;
   await cancelVisits(
     ctx,
     after,
@@ -210,6 +214,8 @@ export async function moveVisits(
       order.technicianId === before.technicianId ? doc.technicianId : order.technicianId;
     await ctx.db.patch("serviceOrders", order._id, {
       technicianId,
+      siteId: site?._id,
+      siteName: site?.name,
       address: doc.address,
       description: description(after),
       scheduledFor,
@@ -277,13 +283,14 @@ const LATE_MS = 60 * 24 * 60 * 60 * 1000;
  * A visita agendada que um técnico está fazendo ao abrir uma preventiva no
  * local: sem isso o cliente ficaria com a visita feita e outra em atraso. Vale
  * também a de um colega, porque a preventiva do mês foi feita. Com mais de uma
- * rotina possível no cliente, não adivinha.
+ * rotina possível no cliente (ou no local, se ele foi escolhido), não adivinha.
  */
 export async function routineVisitAt(
   ctx: QueryCtx,
   customerId: Id<"customers">,
   technicianId: Id<"users">,
-  at: number
+  at: number,
+  siteId?: Id<"maintenanceSites">
 ): Promise<Doc<"serviceOrders"> | null> {
   const nearby = await ctx.db
     .query("serviceOrders")
@@ -294,7 +301,12 @@ export async function routineVisitAt(
         .lt("date", at + EARLY_VISIT_MS)
     )
     .take(50);
-  const open = nearby.filter((order) => order.routineId && order.status === "scheduled");
+  const open = nearby.filter(
+    (order) =>
+      order.routineId &&
+      order.status === "scheduled" &&
+      (!siteId || !order.siteId || order.siteId === siteId)
+  );
   const mine = open.filter((order) => order.technicianId === technicianId);
   const candidates = mine.length > 0 ? mine : open;
   if (new Set(candidates.map((order) => order.routineId)).size !== 1) return null;

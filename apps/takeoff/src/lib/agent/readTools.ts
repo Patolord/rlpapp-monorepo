@@ -6,6 +6,7 @@
  */
 
 import { errorMessage } from "@rlpapp/shared/errors";
+import { rankCatalog } from "@rlpapp/takeoff-core/catalogMatch";
 import { describeAiProposal, pendingProposalTargets, projectSystems } from "../aiProposals";
 import { aiStats } from "../aiReview";
 import { type CatalogEntry, kindForUnit, mergeCatalog, searchCatalog } from "../catalog";
@@ -37,7 +38,6 @@ import {
   RECT_SCHEMA,
   rect,
 } from "./args";
-import { rankCatalog } from "./catalogMatch";
 import { reviewTakeoff } from "./reviewTool";
 import { resolvePage } from "./target";
 import { type AgentTool, json, r1, ToolError, type ToolResult } from "./toolTypes";

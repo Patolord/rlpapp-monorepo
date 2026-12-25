@@ -3,6 +3,7 @@ import {
   SERVICE_ORDER_STATUS_LABELS,
   SERVICE_ORDER_TYPE_LABELS,
 } from "@rlpapp/shared/manutencao/serviceOrders";
+import { distinctSiteName } from "@rlpapp/shared/manutencao/sites";
 import { Link } from "@tanstack/react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -59,9 +60,9 @@ export function ServiceOrdersTable({
                 <span className="block truncate font-medium">{order.customerName}</span>
                 {order.customerId === null ? (
                   <span className="block text-xs text-amber-700">Cliente sem cadastro</span>
-                ) : order.address ? (
+                ) : order.address || distinctSiteName(order) ? (
                   <span className="block truncate text-xs text-muted-foreground">
-                    {order.address}
+                    {[distinctSiteName(order), order.address].filter(Boolean).join(" · ")}
                   </span>
                 ) : null}
               </TableCell>

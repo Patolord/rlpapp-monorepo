@@ -5,11 +5,13 @@ import {
   SERVICE_ORDER_TYPE_LABELS,
   type ServiceOrderType,
 } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { SiteField, useSiteChoice } from "@/components/locais/site-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -60,14 +62,23 @@ export function ServiceOrderFormDialog({
 }: {
   order?: ServiceOrderRow;
   /** Campos já preenchidos de uma OS nova (ex.: vinda de um atendimento). */
-  initial?: { type: ServiceOrderType; customer: PickedCustomer | null; description: string };
+  initial?: {
+    type: ServiceOrderType;
+    customer: PickedCustomer | null;
+    siteId?: Id<"maintenanceSites">;
+    description: string;
+  };
   /** Quem abre a OS, no lugar de `serviceOrders.create`. */
   onCreate?: (fields: FunctionArgs<typeof api.serviceOrders.create>) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [type, setType] = useState<ServiceOrderType>(order?.type ?? initial?.type ?? "preventive");
-  const [customer, setCustomer] = useState<PickedCustomer | null>(initial?.customer ?? null);
-  const [address, setAddress] = useState(order?.address ?? initial?.customer?.address ?? "");
+  const [customer, setCustomer] = useState<PickedCustomer | null>(
+    order?.customerId
+      ? { _id: order.customerId, name: order.customerName }
+      : (initial?.customer ?? null)
+  );
+  const place = useSiteChoice(customer, { saved: order, initialSiteId: initial?.siteId });
   const [technicianId, setTechnicianId] = useState<Id<"users"> | null>(order?.technicianId ?? null);
   const [when, setWhen] = useState(() => toDateTimeInput(order?.scheduledFor ?? nextHour()));
   const [formId, setFormId] = useState<string>(AUTO_FORM);
@@ -79,19 +90,28 @@ export function ServiceOrderFormDialog({
   const update = useMutation(api.serviceOrders.updateScheduled);
 
   const scheduledFor = fromDateTimeInput(when);
-  const ready = scheduledFor !== null && (order !== undefined || customer !== null);
+  const ready = scheduledFor !== null && (order !== undefined || (customer !== null && place.settled));
 
   async function handleSave() {
     if (scheduledFor === null) return;
+    const { siteId, address } = place;
     setSaving(true);
     const ok = await runWithToast(
       async () => {
         if (order) {
-          await update({ orderId: order._id, address, description, technicianId, scheduledFor });
+          await update({
+            orderId: order._id,
+            siteId,
+            address,
+            description,
+            technicianId,
+            scheduledFor,
+          });
         } else if (customer) {
           await (onCreate ?? create)({
             type,
             customerId: customer._id,
+            siteId,
             address,
             description,
             technicianId: technicianId ?? undefined,
@@ -114,7 +134,7 @@ export function ServiceOrderFormDialog({
           <DialogTitle>{order ? "Alterar ordem de serviço" : "Nova ordem de serviço"}</DialogTitle>
           <DialogDescription>
             {order
-              ? order.customerName
+              ? visitTitle(order)
               : "O técnico recebe um aviso no celular e a OS entra na agenda dele."}
           </DialogDescription>
         </DialogHeader>
@@ -134,10 +154,11 @@ export function ServiceOrderFormDialog({
                   value={customer}
                   onChange={(next) => {
                     setCustomer(next);
-                    setAddress(next?.address ?? "");
+                    place.typeAddress(null);
                   }}
                 />
               </div>
+              {customer ? <SiteField id="os-site" customer={customer} choice={place} /> : null}
               <div className="space-y-2">
                 <Label htmlFor="os-type">Tipo</Label>
                 <Select value={type} onValueChange={(value) => setType(value as ServiceOrderType)}>
@@ -155,6 +176,14 @@ export function ServiceOrderFormDialog({
               </div>
             </>
           )}
+          {order && customer && order.planId === null ? (
+            <SiteField
+              id="os-site"
+              customer={customer}
+              choice={place}
+              emptyLabel="Sem local definido"
+            />
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="os-when">Data e hora</Label>
@@ -179,9 +208,9 @@ export function ServiceOrderFormDialog({
             <Label htmlFor="os-address">Endereço</Label>
             <Input
               id="os-address"
-              value={address}
+              value={place.address}
               maxLength={200}
-              onChange={(event) => setAddress(event.target.value)}
+              onChange={(event) => place.typeAddress(event.target.value)}
             />
           </div>
           <div className="space-y-2">

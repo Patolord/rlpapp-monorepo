@@ -5,6 +5,9 @@ import {
   type Permission,
   type Role,
 } from "./permissions";
+import type { Screen, ScreenAccess, ScreenAudience, ScreenPlatform } from "./screenAccess";
+
+export * from "./screenAccess";
 
 /**
  * Mapa de telas: a lista única das telas do web e do app do celular, com quem
@@ -19,81 +22,6 @@ import {
  * `apps/native/lib/screen-routes.test.ts`) falham se um arquivo de rota não
  * estiver na lista, ou se a lista citar uma rota que não existe.
  */
-
-/** Seções do mapa, na ordem em que aparecem nos menus. */
-export const SCREEN_AREAS = [
-  { key: "diretoria", label: "Diretoria" },
-  { key: "engenharia", label: "Engenharia" },
-  { key: "obra", label: "Dentro da obra" },
-  { key: "atendimentos", label: "WhatsApp" },
-  { key: "orcamentos", label: "Orçamentos" },
-  { key: "compras", label: "Compras" },
-  { key: "estoque", label: "Estoque" },
-  { key: "financeiro", label: "Financeiro" },
-  { key: "rh", label: "Recursos Humanos" },
-  { key: "backoffice", label: "Backoffice" },
-  { key: "takeoff", label: "App Takeoff" },
-  { key: "campo", label: "Campo" },
-  { key: "portal", label: "Portal do cliente" },
-  { key: "configuracoes", label: "Configurações" },
-  { key: "conta", label: "Minha conta" },
-] as const;
-
-export type ScreenArea = (typeof SCREEN_AREAS)[number]["key"];
-
-export type ScreenPlatform = "web" | "native";
-
-export const SCREEN_PLATFORM_LABELS: Record<ScreenPlatform, string> = {
-  web: "Web",
-  native: "Celular",
-};
-
-/** Telas que não dependem de permissão, e sim de quem é a pessoa. */
-export type ScreenAudience =
-  | "todos"
-  | "equipe"
-  | "funcionarios"
-  | "campo"
-  | "diretoria"
-  | "engenheiro"
-  | "portal";
-
-export const SCREEN_AUDIENCE_LABELS: Record<ScreenAudience, string> = {
-  todos: "Todos os usuários",
-  equipe: "Equipe interna",
-  funcionarios: "Todos, menos clientes",
-  campo: "Técnicos de campo",
-  diretoria: "Diretoria",
-  engenheiro: "Engenheiros, nas obras em que são responsáveis",
-  portal: "Clientes, diretoria e administração",
-};
-
-/** Quem abre: qualquer uma das permissões, ou um público. */
-export type ScreenAccess = readonly Permission[] | ScreenAudience;
-
-type ScreenPlace = {
-  /** Rota da tela, como no nome do arquivo (`$obraSlug`, `[projectId]`). */
-  path: string;
-  /** Rotas de detalhe que fazem parte da mesma tela. */
-  details?: readonly string[];
-  /** Só quando esta plataforma pede algo diferente de `access`. */
-  access?: ScreenAccess;
-  /** Exigido além do acesso, quando a página só carrega com isto também. */
-  also?: ScreenAccess;
-  /** Tem de estar no menu lateral de alguma área do web (`lib/web-areas.ts`). */
-  menu?: boolean;
-  /** Ativo no menu só no endereço exato, e não nas páginas abaixo dele. */
-  exact?: boolean;
-};
-
-export type Screen = {
-  key: string;
-  label: string;
-  area: ScreenArea;
-  access: ScreenAccess;
-  web?: ScreenPlace;
-  native?: ScreenPlace;
-};
 
 const OBRA = "/engenharia/obras/$obraSlug";
 const CAMPO = "/qr-operador/obras/$obraSlug";
@@ -182,11 +110,33 @@ export const SCREENS = [
     web: { path: "/engenharia/ordens-servico/formularios" },
   },
   {
+    key: "engenharia.locais",
+    label: "Locais",
+    area: "engenharia",
+    access: ["ordens.read"],
+    web: {
+      path: "/engenharia/locais",
+      details: ["/engenharia/locais/$siteId"],
+      menu: true,
+    },
+  },
+  {
     key: "engenharia.preventivas",
     label: "Preventivas",
     area: "engenharia",
     access: ["ordens.read"],
     web: { path: "/engenharia/preventivas", menu: true },
+  },
+  {
+    key: "engenharia.orcamentosReparo",
+    label: "Orçamentos de reparo",
+    area: "engenharia",
+    access: ["ordens.read"],
+    web: {
+      path: "/engenharia/orcamentos-reparo",
+      details: ["/engenharia/orcamentos-reparo/$quoteId"],
+      menu: true,
+    },
   },
   {
     key: "engenharia.pmoc",
@@ -620,6 +570,7 @@ export const SCREENS = [
         "/os/[orderId]/conversa",
         "/os/visita/[clientId]",
         "/os/visita/[clientId]/equipamento/[equipmentId]",
+        "/os/visita/[clientId]/problema/[problemId]",
       ],
     },
   },

@@ -11,6 +11,7 @@ import { isValidTimestamp } from "../kernel/timestamp";
 import { cleanBlock, cleanLine } from "./input";
 import { notifyAssigned, notifyCanceled } from "./notices";
 import { wantPlace } from "./places";
+import { rememberVisit, resolveSite, siteAfterEdit } from "./sites";
 import {
   loadOrder,
   nextOrderNumber,
@@ -26,6 +27,7 @@ import {
 const PERIOD_LIMIT = 1000;
 const PENDING_LIMIT = 300;
 const MAX_ACTIVE_USERS = 1000;
+const MAX_QUOTES_PER_ORDER = 20;
 
 export type OrderFilters = {
   from: number;
@@ -114,11 +116,14 @@ export async function createOrder(
   input: {
     type: ServiceOrderType;
     customerId: Id<"customers">;
+    siteId?: Id<"maintenanceSites">;
     address?: string;
     description?: string;
     technicianId?: Id<"users">;
     scheduledFor: number;
     formId?: Id<"serviceOrderForms">;
+    /** OS do reparo que o cliente aprovou. */
+    repairQuoteId?: Id<"repairQuotes">;
   }
 ): Promise<Id<"serviceOrders">> {
   if (input.type === "pmoc") throw ruleViolation("A OS de PMOC sai do plano do cliente");
@@ -126,6 +131,8 @@ export async function createOrder(
   if (input.technicianId) await requireTechnician(ctx, input.technicianId);
   if (input.formId) await requireActiveForm(ctx, input.formId);
   const scheduledFor = requireSchedule(input.scheduledFor);
+  const address = cleanLine(input.address, 200, "Endereço");
+  const site = await resolveSite(ctx, user, customer, { siteId: input.siteId, address });
   const now = Date.now();
   const orderId = await ctx.db.insert("serviceOrders", {
     number: await nextOrderNumber(ctx),
@@ -133,12 +140,15 @@ export async function createOrder(
     status: "scheduled",
     customerId: customer._id,
     customerName: customer.name,
-    address: cleanLine(input.address, 200, "Endereço") || customer.address,
+    siteId: site?._id,
+    siteName: site?.name,
+    address: address || site?.address || customer.address,
     description: cleanBlock(input.description, 2000, "Descrição") || undefined,
     technicianId: input.technicianId,
     scheduledFor,
     date: scheduledFor,
     formId: input.formId,
+    repairQuoteId: input.repairQuoteId,
     pendingOpen: false,
     createdByUserId: user._id,
     createdAt: now,
@@ -162,6 +172,8 @@ export async function updateScheduledOrder(
   user: Doc<"users">,
   input: {
     orderId: Id<"serviceOrders">;
+    /** Ausente: continua no mesmo local. */
+    siteId?: Id<"maintenanceSites">;
     address?: string;
     description?: string;
     technicianId: Id<"users"> | null;
@@ -174,8 +186,16 @@ export async function updateScheduledOrder(
   }
   if (input.technicianId) await requireTechnician(ctx, input.technicianId);
   const scheduledFor = requireSchedule(input.scheduledFor);
+  if (input.siteId && !order.customerId) throw ruleViolation("Vincule antes o cliente desta OS");
+  if (input.siteId && input.siteId !== order.siteId && (order.planId || order.routineId)) {
+    throw ruleViolation("O local desta OS vem do plano ou da rotina");
+  }
+  const site = await siteAfterEdit(ctx, order, input.siteId);
+  const address = cleanLine(input.address, 200, "Endereço") || site?.address;
   await ctx.db.patch("serviceOrders", order._id, {
-    address: cleanLine(input.address, 200, "Endereço") || undefined,
+    siteId: site?._id,
+    siteName: site?.name,
+    address,
     description: cleanBlock(input.description, 2000, "Descrição") || undefined,
     technicianId: input.technicianId ?? undefined,
     scheduledFor,
@@ -188,7 +208,7 @@ export async function updateScheduledOrder(
     recordId: order._id,
     entityLabel: orderLabel(order),
   });
-  await wantPlace(ctx, input.address);
+  await wantPlace(ctx, address);
   const moved = order.scheduledFor !== scheduledFor;
   if (moved || order.technicianId !== (input.technicianId ?? undefined)) {
     await notifyAssigned(ctx, await loadOrder(ctx, order._id), user._id);
@@ -248,17 +268,39 @@ export async function resolvePending(
 export async function linkCustomer(
   ctx: MutationCtx,
   user: Doc<"users">,
-  input: { orderId: Id<"serviceOrders">; customerId: Id<"customers"> }
+  input: {
+    orderId: Id<"serviceOrders">;
+    customerId: Id<"customers">;
+    siteId?: Id<"maintenanceSites">;
+  }
 ): Promise<void> {
   const order = await loadOrder(ctx, input.orderId);
   if (order.planId) throw ruleViolation("O cliente desta OS vem do plano de PMOC");
   const customer = await requireCustomer(ctx, input.customerId);
+  const site = await resolveSite(ctx, user, customer, {
+    siteId: input.siteId,
+    address: order.address,
+  });
+  if (site && order.status === "completed") await rememberVisit(ctx, site._id, order.date);
   await ctx.db.patch("serviceOrders", order._id, {
     customerId: customer._id,
     customerName: customer.name,
-    address: order.address ?? customer.address,
+    siteId: site?._id,
+    siteName: site?.name,
+    address: order.address ?? site?.address ?? customer.address,
     updatedAt: Date.now(),
   });
+  const quotes = await ctx.db
+    .query("repairQuotes")
+    .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+    .take(MAX_QUOTES_PER_ORDER);
+  for (const quote of quotes) {
+    await ctx.db.patch("repairQuotes", quote._id, {
+      customerId: customer._id,
+      customerName: customer.name,
+      address: quote.address ?? customer.address,
+    });
+  }
   await logAudit(ctx, user, {
     action: "service_order.link_customer",
     tableName: "serviceOrders",

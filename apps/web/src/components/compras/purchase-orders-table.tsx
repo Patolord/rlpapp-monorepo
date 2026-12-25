@@ -1,5 +1,6 @@
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency, formatDate } from "@rlpapp/shared";
+import { disciplineLabel } from "@rlpapp/shared/compras/disciplines";
 import type { expandPurchaseOrderRows } from "@rlpapp/shared/compras/purchaseOrderRows";
 import { isPurchaseOrderDeliveryOverdue } from "@rlpapp/shared/compras/purchaseOrders";
 import { Link } from "@tanstack/react-router";
@@ -115,7 +116,7 @@ export function PurchaseOrdersTable({
                 <div className="truncate text-xs text-muted-foreground">{order.description}</div>
               ) : null}
             </TableCell>
-            <TableCell>{order.discipline ?? "—"}</TableCell>
+            <TableCell>{order.discipline ? disciplineLabel(order.discipline) : "—"}</TableCell>
             <TableCell className="text-right tabular-nums">
               {formatCurrency(order.amountCents)}
             </TableCell>

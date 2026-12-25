@@ -1,5 +1,6 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
 import { formatServiceOrderNumber, SERVICE_ORDER_TYPE_LABELS } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import type { FunctionReturnType } from "convex/server";
 import { Stack, useFocusEffect, useRouter, type Href } from "expo-router";
 import { useCallback, useState } from "react";
@@ -11,6 +12,7 @@ import { BigAction, DeepCard, DeepProgress, FootBar } from "@/components/campo/f
 import { OfflineBanner } from "@/components/campo/offline-banner";
 import { BackButton } from "@/components/navigation/field-header";
 import { EquipmentList } from "@/components/ordens-servico/equipment-list";
+import { FoundProblemList } from "@/components/ordens-servico/found-problem-list";
 import { QuestionField } from "@/components/ordens-servico/question-field";
 import { VisitCheckout } from "@/components/ordens-servico/visit-checkout";
 import { AppButton, ConfirmDialog, Field, PickerField, Surface, useToast } from "@/components/ui";
@@ -57,7 +59,7 @@ export function VisitForm({ visit, forms }: { visit: ServiceVisit; forms: readon
     <View style={styles.screen}>
       <Stack.Screen
         options={{
-          title: checkout ? "Finalizar" : visit.customerName,
+          title: checkout ? "Finalizar" : visitTitle(visit),
           headerLeft: checkout ? () => <BackButton onPress={backToWork} /> : undefined,
           gestureEnabled: !checkout,
         }}
@@ -161,6 +163,8 @@ function VisitWork({
             error={shown?.report}
           />
         ) : null}
+
+        <FoundProblemList visit={visit} error={shown?.found} />
 
         {visit.checkInSent ? null : (
           <AppButton label="Descartar esta visita" variant="ghost" block onPress={() => setDiscarding(true)} />

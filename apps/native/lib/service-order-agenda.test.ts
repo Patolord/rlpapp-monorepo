@@ -82,6 +82,12 @@ describe("clientes da nova visita", () => {
     expect(findCustomers(customers, "")).toHaveLength(3);
   });
 
+  test("a busca acha o cliente pelo nome de um local dele", () => {
+    const chain = { _id: "rede", name: "Rede Aurora", address: null, sites: [{ name: "Loja Centro", address: "Rua Sete" }] };
+    expect(ids(findCustomers([...customers, chain], "loja centro"))).toEqual(["rede"]);
+    expect(ids(findCustomers([...customers, chain], "aurora sete"))).toEqual(["rede"]);
+  });
+
   test("os últimos atendidos não se repetem, e quem não tem cadastro fica de fora", () => {
     const recent = ["c3", null, "c3", "c1", "arquivado"].map((customerId) => ({ customerId }));
     expect(ids(lastCustomers(recent, customers))).toEqual(["c3", "c1"]);

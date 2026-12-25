@@ -32,6 +32,14 @@ export type VisitEquipmentCheck = {
   note?: string;
   photos: VisitPhoto[];
 };
+/** Algo a reparar, achado na visita: vira orçamento no escritório. */
+export type VisitFoundProblem = {
+  id: string;
+  equipment?: string;
+  description: string;
+  stopped: boolean;
+  photos: VisitPhoto[];
+};
 export type VisitForm = { _id: Id<"serviceOrderForms">; name: string; questions: FormQuestion[] };
 
 export interface ServiceVisit {
@@ -43,6 +51,9 @@ export interface ServiceVisit {
   type: ServiceOrderType;
   customerId?: Id<"customers">;
   customerName: string;
+  /** Local do cliente; ausente quando ninguém sabe qual é. */
+  siteId?: Id<"maintenanceSites">;
+  siteName?: string;
   address?: string;
   description?: string;
   checkIn: VisitPoint;
@@ -56,6 +67,8 @@ export interface ServiceVisit {
   /** O que conferir numa visita de PMOC. */
   pmoc?: NonNullable<OpenServiceOrder["pmoc"]>;
   equipment: Record<string, VisitEquipmentCheck>;
+  /** Ausente nas visitas começadas numa versão antiga do app. */
+  foundProblems?: VisitFoundProblem[];
   report?: string;
   outcome?: ServiceOrderOutcome;
   pendingNote?: string;
@@ -225,6 +238,7 @@ export function visitPhotos(visit: ServiceVisit): VisitPhoto[] {
   return [
     ...Object.values(visit.answers).flatMap((answer) => answer.photos ?? []),
     ...Object.values(visit.equipment).flatMap((check) => check.photos),
+    ...(visit.foundProblems ?? []).flatMap((problem) => problem.photos),
   ];
 }
 

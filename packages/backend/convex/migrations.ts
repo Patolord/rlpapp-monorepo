@@ -23,6 +23,7 @@ import { slotDisagreesWithEquipment } from "./model/engineering/equipmentSlots";
 import { employeeRecords } from "./model/hr/employeeRecord";
 import { materialRecords } from "./model/procurement/materialRecord";
 import { priceEventRecords } from "./model/procurement/priceEventRecord";
+import { linkSitesPage, siteLinksValidator } from "./model/serviceOrders/siteBackfill";
 
 /**
  * Backfill idempotente: cria, para cada obra que ainda não tem torres, uma
@@ -1092,4 +1093,19 @@ export const findContradictions = internalQuery({
     });
     return { found: page.filter(({ fields }) => fields.length > 0), continueCursor, isDone };
   },
+});
+
+/**
+ * Liga aos locais o que é de antes deles: planos de PMOC, rotinas e OS. O cliente
+ * que não tem local ganha o primeiro, com o nome e o endereço do cadastro; quando
+ * não dá para saber qual é, o registro fica como está e entra em `unknown`.
+ *
+ * Por padrão só conta (`apply: false`). Uma página por chamada: repita com o
+ * `cursor` devolvido até `isDone`. Rodar de novo não duplica.
+ */
+export const linkMaintenanceSites = internalMutation({
+  args: { apply: v.optional(v.boolean()), cursor: v.optional(v.string()) },
+  returns: siteLinksValidator,
+  handler: async (ctx, args) =>
+    await linkSitesPage(ctx, { apply: args.apply ?? false, cursor: args.cursor ?? null }),
 });

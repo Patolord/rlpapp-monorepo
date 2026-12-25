@@ -1,3 +1,4 @@
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { useAuth } from "@clerk/expo";
 import { Stack, useRouter, type Href } from "expo-router";
 import { useEffect, useState } from "react";
@@ -55,7 +56,7 @@ export function VisitView({ clientId }: { clientId: string }) {
   return (
     <View style={styles.content}>
       {/* O preenchimento troca o topo no check-out; aqui ele volta ao normal. */}
-      <Stack.Screen options={{ title: visit.customerName, headerLeft: undefined, gestureEnabled: true }} />
+      <Stack.Screen options={{ title: visitTitle(visit), headerLeft: undefined, gestureEnabled: true }} />
       <Banner
         tone={visit.error ? "danger" : online ? "info" : "warning"}
         icon={<CloudArrowUpIcon size={26} color={visit.error ? colors.danger : online ? colors.primary : colors.warning} weight="fill" />}

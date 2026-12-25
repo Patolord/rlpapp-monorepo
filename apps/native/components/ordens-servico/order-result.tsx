@@ -59,6 +59,23 @@ export function OrderResult({ order }: { order: OrderDetail }) {
       ) : null}
       {order.report ? <KeyValueList items={[{ label: "Relatório", value: order.report }]} /> : null}
 
+      {order.problems.length > 0 ? (
+        <View style={styles.group}>
+          <SectionTitle title="Problemas encontrados" style={styles.title} />
+          {order.problems.map((problem, index) => (
+            <Surface key={index} style={styles.check}>
+              <Text style={[type.bodyStrong, { color: colors.text }]}>{problem.description}</Text>
+              {problem.equipment || problem.stopped ? (
+                <Text style={styles.meta}>
+                  {[problem.equipment, problem.stopped ? "Parado" : null].filter(Boolean).join(" · ")}
+                </Text>
+              ) : null}
+              <Photos photos={problem.photos} />
+            </Surface>
+          ))}
+        </View>
+      ) : null}
+
       {order.photos.length > 0 ? (
         <View style={styles.group}>
           <SectionTitle title="Fotos" style={styles.title} />

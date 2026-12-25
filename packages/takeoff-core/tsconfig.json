@@ -1,0 +1,10 @@
+{
+  "extends": "@rlpapp/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node"],
+    // Mesmas opções do apps/takeoff, de onde este código saiu.
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["src", "tests"]
+}

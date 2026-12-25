@@ -1,5 +1,6 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import { addMonths, competenceLabel } from "@rlpapp/shared/manutencao/pmoc";
+import { distinctSiteName } from "@rlpapp/shared/manutencao/sites";
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
@@ -92,7 +93,9 @@ export function PmocPage() {
                     >
                       {plan.customerName}
                     </Link>
-                    <span className="block text-xs text-muted-foreground">{plan.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {[distinctSiteName(plan), plan.name].filter(Boolean).join(" · ")}
+                    </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap tabular-nums">
                     {competenceLabel(plan.startCompetence)} a {competenceLabel(plan.endCompetence)}

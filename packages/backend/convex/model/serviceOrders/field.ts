@@ -14,6 +14,7 @@ import {
   pmocActivity,
   pmocActivityResult,
   type signature,
+  type visitProblem,
 } from "../../schema/serviceOrders";
 import { formRowValidator, listActiveForms, toFormRow } from "./forms";
 import {
@@ -26,8 +27,10 @@ import {
 } from "./input";
 import { notifyOrder, officeContacts } from "./notices";
 import { nextOrderNumber, orderLabel, orderRowValidator, toOrderRows } from "./orders";
+import { rememberVisit, resolveSite, siteOptionValidator, toSiteOption } from "./sites";
 import { hasFixedTime, placeValidator, placesOf, rememberVisitPlace } from "./places";
 import { equipmentRowValidator, listPlanEquipment } from "./plans";
+import { draftQuoteFromVisit, finishRepair } from "./repairQuotes";
 import { routineVisitAt } from "./recurringVisits";
 
 // OS pelo app do técnico. O aparelho pode estar sem sinal: a visita chega
@@ -39,6 +42,7 @@ const MAX_CUSTOMERS = 2000;
 const MAX_PHOTOS = 60;
 const MAX_CHECKS = 200;
 const MAX_ANSWERS = 80;
+const MAX_PROBLEMS = 20;
 
 export const pmocVisitValidator = v.object({
   unitName: v.string(),
@@ -55,6 +59,7 @@ export const openOrderValidator = v.object({
   clientId: v.union(v.string(), v.null()),
   // O que conferir numa visita de PMOC; vem junto para abrir sem sinal.
   pmoc: v.union(pmocVisitValidator, v.null()),
+  siteNotes: v.union(v.string(), v.null()),
   // Para ordenar o dia pela rota no aparelho, mesmo sem sinal.
   position: v.union(placeValidator, v.null()),
   fixedTime: v.boolean(),
@@ -99,11 +104,13 @@ export async function myAgenda(ctx: QueryCtx, user: Doc<"users">) {
   for (const [index, row] of rows.entries()) {
     const order = openOrders[index];
     const form = order.formId ? await ctx.db.get("serviceOrderForms", order.formId) : null;
+    const site = order.siteId ? await ctx.db.get("maintenanceSites", order.siteId) : null;
     open.push({
       ...row,
       form: form ? toFormRow(form) : null,
       clientId: order.clientId ?? null,
       pmoc: await pmocVisit(ctx, order),
+      siteNotes: site?.notes ?? null,
       position: places[index],
       fixedTime: hasFixedTime(order),
     });
@@ -112,18 +119,36 @@ export async function myAgenda(ctx: QueryCtx, user: Doc<"users">) {
   return { open, recent: await toOrderRows(ctx, recent) };
 }
 
-/** Clientes e formulários para abrir uma OS no local, guardados no aparelho. */
+export const fieldCustomerValidator = v.object({
+  _id: v.id("customers"),
+  name: v.string(),
+  address: v.union(v.string(), v.null()),
+  sites: v.array(siteOptionValidator),
+});
+
+/** Clientes, com os locais deles, e formulários para abrir uma OS em campo, guardados no aparelho. */
 export async function fieldCatalog(ctx: QueryCtx) {
   const customers = await ctx.db
     .query("customers")
     .withIndex("by_active", (q) => q.eq("active", true))
     .take(MAX_CUSTOMERS);
+  const sites = await ctx.db
+    .query("maintenanceSites")
+    .withIndex("by_active", (q) => q.eq("active", true))
+    .take(MAX_CUSTOMERS);
+  const byCustomer = new Map<Id<"customers">, Doc<"maintenanceSites">[]>();
+  for (const site of sites) {
+    byCustomer.set(site.customerId, [...(byCustomer.get(site.customerId) ?? []), site]);
+  }
   return {
     customers: customers
       .map((customer) => ({
         _id: customer._id,
         name: customer.name,
         address: customer.address ?? null,
+        sites: (byCustomer.get(customer._id) ?? [])
+          .map(toSiteOption)
+          .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { numeric: true })),
       }))
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
     forms: await listActiveForms(ctx),
@@ -137,6 +162,7 @@ export type VisitIdentity = {
   type: ServiceOrderType;
   customerId?: Id<"customers">;
   customerName?: string;
+  siteId?: Id<"maintenanceSites">;
   address?: string;
 };
 
@@ -144,6 +170,27 @@ export type VisitIdentity = {
 function acceptsVisit(order: Doc<"serviceOrders">, user: Doc<"users">): boolean {
   if (order.technicianId && order.technicianId !== user._id) return false;
   return order.status !== "completed" && order.clientId === undefined;
+}
+
+/**
+ * O local da visita. A que veio do aparelho não é recusada por causa dele: se
+ * o local foi arquivado ou não é do cliente, o app decide como se ninguém tivesse
+ * escolhido, e o escritório corrige depois.
+ */
+async function visitSite(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  customer: Doc<"customers"> | null,
+  scheduled: Doc<"serviceOrders"> | null,
+  visit: VisitIdentity
+): Promise<Doc<"maintenanceSites"> | null> {
+  if (!customer) return null;
+  const chosen = scheduled?.siteId ?? visit.siteId;
+  const site = chosen ? await ctx.db.get("maintenanceSites", chosen) : null;
+  if (site?.active && site.customerId === customer._id) return site;
+  return await resolveSite(ctx, user, customer, {
+    address: clipLine(visit.address, 200) || scheduled?.address,
+  });
 }
 
 /**
@@ -171,7 +218,7 @@ async function resolveVisitOrder(
   // Preventiva aberta no local: se a rotina já tinha agendado, é aquela.
   const routineVisit =
     !visit.orderId && visit.customerId && visit.type === "preventive"
-      ? await routineVisitAt(ctx, visit.customerId, user._id, checkIn.at)
+      ? await routineVisitAt(ctx, visit.customerId, user._id, checkIn.at, visit.siteId)
       : null;
   const accepted = scheduled && acceptsVisit(scheduled, user) ? scheduled : routineVisit;
   if (accepted) {
@@ -194,6 +241,7 @@ async function resolveVisitOrder(
   if (!customerName) throw ruleViolation("Informe o cliente");
   const type = scheduled?.type ?? visit.type;
   if (type === "pmoc" && !scheduled) throw ruleViolation("A OS de PMOC sai do plano do cliente");
+  const site = await visitSite(ctx, user, customer, scheduled, visit);
   const orderId = await ctx.db.insert("serviceOrders", {
     number: await nextOrderNumber(ctx),
     clientId: visit.clientId,
@@ -201,8 +249,10 @@ async function resolveVisitOrder(
     status: "in_progress",
     customerId: customer?._id,
     customerName,
+    siteId: site?._id,
+    siteName: site?.name,
     address:
-      clipLine(visit.address, 200) || scheduled?.address || customer?.address,
+      clipLine(visit.address, 200) || scheduled?.address || site?.address || customer?.address,
     technicianId: user._id,
     date: checkIn.at,
     checkIn,
@@ -210,6 +260,7 @@ async function resolveVisitOrder(
     routineId: scheduled?.routineId,
     competence: scheduled?.competence,
     formId: scheduled?.formId,
+    repairQuoteId: scheduled?.repairQuoteId,
     pendingOpen: false,
     createdByUserId: user._id,
     createdAt: now,
@@ -243,6 +294,7 @@ export type CompleteVisitInput = VisitIdentity & {
   formId?: Id<"serviceOrderForms">;
   answers: Infer<typeof formAnswer>[];
   equipmentChecks: Infer<typeof equipmentCheckInput>[];
+  problems?: Infer<typeof visitProblem>[];
   report?: string;
   outcome: ServiceOrderOutcome;
   pendingNote?: string;
@@ -272,6 +324,20 @@ async function cleanAnswers(
   );
   if (missing.length > 0) throw ruleViolation(`Falta responder: ${missing[0].label}`);
   return answers;
+}
+
+function cleanProblems(problems: CompleteVisitInput["problems"] = []): Infer<typeof visitProblem>[] {
+  if (problems.length > MAX_PROBLEMS) throw ruleViolation("Problemas demais nesta visita");
+  return problems.map((problem) => {
+    const description = cleanBlock(problem.description, 1000, "Problema");
+    if (!description) throw ruleViolation("Descreva o problema encontrado");
+    return {
+      description,
+      equipment: clipLine(problem.equipment, 120) || undefined,
+      stopped: problem.stopped,
+      photoIds: problem.photoIds,
+    };
+  });
 }
 
 async function saveEquipmentChecks(
@@ -315,9 +381,11 @@ export async function completeVisit(
   const order = await resolveVisitOrder(ctx, user, input, checkIn);
   if (order.status === "completed") return order._id;
 
+  const problems = cleanProblems(input.problems);
   const photoCount =
     input.answers.reduce((sum, answer) => sum + (answer.photoIds?.length ?? 0), 0) +
-    input.equipmentChecks.reduce((sum, check) => sum + check.photoIds.length, 0);
+    input.equipmentChecks.reduce((sum, check) => sum + check.photoIds.length, 0) +
+    problems.reduce((sum, problem) => sum + problem.photoIds.length, 0);
   if (photoCount > MAX_PHOTOS) throw ruleViolation(`Use até ${MAX_PHOTOS} fotos por visita`);
 
   // O formulário escolhido pelo escritório vale mais que o do aparelho.
@@ -353,6 +421,7 @@ export async function completeVisit(
     answers,
     report: report || undefined,
     outcome: input.outcome,
+    problems: problems.length > 0 ? problems : undefined,
     pendingNote: pending ? pendingNote : undefined,
     pendingOpen: pending,
     technicianSignature: cleanSignature(input.technicianSignature),
@@ -360,6 +429,7 @@ export async function completeVisit(
     updatedAt: now,
   });
   await rememberVisitPlace(ctx, order.address, checkIn);
+  if (order.siteId) await rememberVisit(ctx, order.siteId, checkIn.at);
   if (order.routineId) {
     await ctx.db.patch("maintenanceRoutines", order.routineId, { lastVisitAt: checkIn.at });
   }
@@ -370,6 +440,8 @@ export async function completeVisit(
     entityLabel: orderLabel(order),
     source: "campo",
   });
+  if (problems.length > 0) await draftQuoteFromVisit(ctx, user, order._id);
+  if (!pending && order.repairQuoteId) await finishRepair(ctx, user, order.repairQuoteId);
   if (pending) {
     await notifyOrder(
       ctx,

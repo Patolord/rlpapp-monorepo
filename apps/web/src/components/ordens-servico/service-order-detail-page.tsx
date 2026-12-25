@@ -4,6 +4,7 @@ import {
   formatServiceOrderNumber,
   SERVICE_ORDER_STATUS_LABELS,
 } from "@rlpapp/shared/manutencao/serviceOrders";
+import { visitTitle } from "@rlpapp/shared/manutencao/sites";
 import { EmptyState, LoadingState } from "@rlpapp/ui/web";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
@@ -21,6 +22,8 @@ import {
   type ServiceOrderDetail,
 } from "@/lib/engenharia/service-orders";
 import { runWithToast } from "@/lib/errors";
+
+import { OrderRepairQuotes } from "@/components/orcamentos-reparo/order-repair-quotes";
 
 import { CustomerReportDialog } from "./customer-report-dialog";
 import { ServiceOrderChat } from "./service-order-chat";
@@ -105,7 +108,18 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
               {order.reportSentAt ? <Badge variant="muted">Relatório enviado</Badge> : null}
             </div>
             <p className="truncate text-sm text-muted-foreground">
-              {order.customerName} · aberta por {order.createdByName} em{" "}
+              {order.siteId ? (
+                <Link
+                  to="/engenharia/locais/$siteId"
+                  params={{ siteId: order.siteId }}
+                  className="text-primary hover:underline"
+                >
+                  {visitTitle(order)}
+                </Link>
+              ) : (
+                order.customerName
+              )}{" "}
+              · aberta por {order.createdByName} em{" "}
               {shortDateTime(order.createdAt)}
             </p>
           </div>
@@ -171,6 +185,13 @@ export function ServiceOrderDetailPage({ orderId }: { orderId: string }) {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] print:block">
         <ServiceOrderReport order={order} />
         <div className="space-y-5 print:hidden">
+          {order.siteNotes ? (
+            <section className="space-y-1 rounded-xl border bg-card p-4">
+              <h2 className="text-base font-semibold">Orientações do local</h2>
+              <p className="text-sm whitespace-pre-line">{order.siteNotes}</p>
+            </section>
+          ) : null}
+          <OrderRepairQuotes orderId={id} canCreate={canWrite && order.status === "completed"} />
           <ServiceOrderChat orderId={id} canWrite={canWrite} />
           <VisitLocation order={order} />
         </div>

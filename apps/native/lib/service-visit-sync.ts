@@ -55,6 +55,7 @@ function patchPhoto(visit: ServiceVisit, file: string, storageId: string): Servi
     equipment: Object.fromEntries(
       Object.entries(visit.equipment).map(([id, check]) => [id, { ...check, photos: patch(check.photos) }])
     ),
+    foundProblems: visit.foundProblems?.map((problem) => ({ ...problem, photos: patch(problem.photos) })),
   };
 }
 

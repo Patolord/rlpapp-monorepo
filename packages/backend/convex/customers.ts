@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { packable, packedArg, packedOr } from "./lib/packedResult";
-import { cadastrosLookupQuery, cadastrosMutation } from "./lib/rbac";
+import { cadastrosMutation, clientesLookupQuery } from "./lib/rbac";
 import {
   addCustomerContact,
   archiveCustomerContact,
@@ -25,7 +25,7 @@ import {
 } from "./model/contracts/customerValidators";
 import { bulkImportResultValidator } from "./model/kernel/bulkImport";
 
-export const list = cadastrosLookupQuery({
+export const list = clientesLookupQuery({
   args: {
     search: v.optional(v.string()),
     activeOnly: v.optional(v.boolean()),
@@ -41,13 +41,13 @@ export const list = cadastrosLookupQuery({
 });
 
 /** Clientes ativos, só com os nomes, para campos de escolha. */
-export const listOptions = cadastrosLookupQuery({
+export const listOptions = clientesLookupQuery({
   args: packedArg,
   returns: packable(v.array(customerOptionValidator)),
   handler: async (ctx, { packed }) => packedOr(packed, await listCustomerOptions(ctx)),
 });
 
-export const get = cadastrosLookupQuery({
+export const get = clientesLookupQuery({
   args: {
     customerId: v.id("customers"),
     includeInactiveContacts: v.optional(v.boolean()),

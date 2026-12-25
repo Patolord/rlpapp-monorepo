@@ -13,14 +13,20 @@ import {
 } from "../../schema/serviceOrders";
 import { formRowValidator } from "./forms";
 import { cleanLine } from "./input";
-import { equipmentCheckValidator, loadOrder, orderLabel, toOrderDetail, userName } from "./orders";
+import {
+  equipmentCheckValidator,
+  loadOrder,
+  orderLabel,
+  problemValidator,
+  toOrderDetail,
+  userName,
+} from "./orders";
+import { isPublicToken, newPublicToken } from "./publicToken";
+import { customerRecipients, recipientsValidator } from "./recipients";
 
 // O relatório da visita para o cliente: um link que abre sem entrar no app. O
 // sistema prepara o texto e o link; quem manda é sempre uma pessoa, que depois
 // marca como enviado.
-
-const MAX_CONTACTS = 50;
-const TOKEN = /^[0-9a-f]{64}$/;
 
 /** O que o cliente vê: a visita, sem a conversa interna, o GPS nem quem abriu a OS. */
 export const customerReportValidator = v.object({
@@ -28,6 +34,7 @@ export const customerReportValidator = v.object({
   type: serviceOrderType,
   status: serviceOrderStatus,
   customerName: v.string(),
+  siteName: v.union(v.string(), v.null()),
   address: v.union(v.string(), v.null()),
   technicianName: v.union(v.string(), v.null()),
   checkIn: v.union(v.object({ at: v.number() }), v.null()),
@@ -37,6 +44,7 @@ export const customerReportValidator = v.object({
   answers: v.array(formAnswer),
   photos: v.array(v.object({ _id: v.id("_storage"), url: v.string() })),
   report: v.union(v.string(), v.null()),
+  problems: v.array(problemValidator),
   pendingNote: v.union(v.string(), v.null()),
   pendingResolvedAt: v.union(v.number(), v.null()),
   technicianSignature: v.union(signature, v.null()),
@@ -50,7 +58,7 @@ export async function openCustomerReport(
   ctx: QueryCtx,
   token: string
 ): Promise<Infer<typeof customerReportValidator> | null> {
-  if (!TOKEN.test(token)) return null;
+  if (!isPublicToken(token)) return null;
   const order = await ctx.db
     .query("serviceOrders")
     .withIndex("by_reportToken", (q) => q.eq("reportToken", token))
@@ -62,6 +70,7 @@ export async function openCustomerReport(
     type: detail.type,
     status: detail.status,
     customerName: detail.customerName,
+    siteName: detail.siteName,
     address: detail.address,
     technicianName: detail.technicianName,
     checkIn: detail.checkIn && { at: detail.checkIn.at },
@@ -71,6 +80,7 @@ export async function openCustomerReport(
     answers: detail.answers,
     photos: detail.photos,
     report: detail.report,
+    problems: detail.problems,
     pendingNote: detail.pendingNote,
     pendingResolvedAt: detail.pendingResolvedAt,
     technicianSignature: detail.technicianSignature,
@@ -92,15 +102,7 @@ export const reportDeliveryValidator = v.object({
     }),
     v.null()
   ),
-  /** O cadastro do cliente e os contatos dele que têm telefone ou e-mail. */
-  recipients: v.array(
-    v.object({
-      name: v.string(),
-      role: v.union(v.string(), v.null()),
-      phone: v.union(v.string(), v.null()),
-      email: v.union(v.string(), v.null()),
-    })
-  ),
+  recipients: recipientsValidator,
 });
 
 export async function reportDelivery(
@@ -108,22 +110,7 @@ export async function reportDelivery(
   orderId: Id<"serviceOrders">
 ): Promise<Infer<typeof reportDeliveryValidator>> {
   const order = await loadOrder(ctx, orderId);
-  const { customerId, reportSent: sent } = order;
-  const customer = customerId ? await ctx.db.get("customers", customerId) : null;
-  const contacts = customerId
-    ? await ctx.db
-        .query("customerContacts")
-        .withIndex("by_customer", (q) => q.eq("customerId", customerId))
-        .take(MAX_CONTACTS)
-    : [];
-  const people = [
-    ...contacts
-      .filter((contact) => contact.active !== false)
-      .map(({ name, role, phone, email }) => ({ name, role, phone, email })),
-    ...(customer
-      ? [{ name: customer.name, role: "Cadastro do cliente", phone: customer.phone, email: customer.email }]
-      : []),
-  ];
+  const { reportSent: sent } = order;
   return {
     hasLink: order.reportToken !== undefined,
     sent: sent
@@ -134,20 +121,8 @@ export async function reportDelivery(
           to: sent.to ?? null,
         }
       : null,
-    recipients: people
-      .filter((person) => person.phone || person.email)
-      .map((person) => ({
-        name: person.name,
-        role: person.role ?? null,
-        phone: person.phone ?? null,
-        email: person.email ?? null,
-      })),
+    recipients: await customerRecipients(ctx, order.customerId),
   };
-}
-
-function newReportToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function loadCompleted(
@@ -169,7 +144,7 @@ export async function createReportLink(
 ): Promise<string> {
   const order = await loadCompleted(ctx, orderId);
   if (order.reportToken) return order.reportToken;
-  const reportToken = newReportToken();
+  const reportToken = newPublicToken();
   await ctx.db.patch("serviceOrders", orderId, { reportToken });
   await logAudit(ctx, user, {
     action: "service_order.report_link",
