@@ -15,4 +15,11 @@ config.resolver.extraNodeModules = {
   "react-native": path.resolve(__dirname, "node_modules/react-native"),
 };
 
+// O expo-symbols (que vem com o expo-router) embute as 7 fontes do Material Symbols, cerca de 7 MB
+// no Android, para as abas nativas. O app não usa essas abas: os ícones são do lucide e do phosphor.
+config.resolver.resolveRequest = (context, moduleName, platform) =>
+  /\/MaterialSymbols_\w+\.ttf$/.test(moduleName)
+    ? { type: "empty" }
+    : context.resolveRequest(context, moduleName, platform);
+
 module.exports = config;
