@@ -43,6 +43,7 @@ import {
   requireOpenProject,
   resolvePurchaseOrderProject,
 } from "./purchaseOrderRules";
+import { deletePurchaseOrderLines } from "./shoppingList";
 import { releasePurchaseOrderPdf } from "./purchaseOrderPdf";
 import {
   datesOfStep,
@@ -653,6 +654,7 @@ export async function deleteDraftPurchaseOrder(
     throw ruleViolation(`A OC ${replacement.number} substitui esta; não é possível excluí-la`);
   }
   await ctx.db.delete("purchaseOrders", order._id);
+  await deletePurchaseOrderLines(ctx, order._id);
   await releasePurchaseOrderPdf(ctx, order.pdfFileId);
   await logAudit(ctx, user, {
     action: "delete",

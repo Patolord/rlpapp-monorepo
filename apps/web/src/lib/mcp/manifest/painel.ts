@@ -17,6 +17,13 @@ export const PAINEL_TOOLS: readonly ToolSpec[] = [
     serverArgs: nowArg,
   },
   {
+    name: "get_cash_forecast",
+    function: "cashflow:forecast",
+    title: "90-day cash forecast",
+    description:
+      "Expected bank balance per day and week for the next 90 days (BRL cents), from measurements, purchase orders, contractors, payroll totals, taxes and fixed bills. Week status: short (below the minimum even with expected measurements), depends (only closes with them), ok. `review` lists what is owed but left out for lack of a date or confirmation; `gaps` lists missing settings. today is YYYY-MM-DD in Brasília.",
+  },
+  {
     name: "list_project_documents",
     function: "projectDocuments:listByProject",
     title: "List project documents",

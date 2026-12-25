@@ -454,4 +454,11 @@ export const COMPRAS_EXTRA_TOOLS: readonly ToolSpec[] = [
     description: "Set the estimated unit price (BRL cents) of a takeoff line, usually from get_latest_material_prices.",
     idempotent: true,
   },
+  {
+    name: "get_project_shopping_list",
+    function: "purchaseOrders:shoppingList",
+    title: "Project shopping list",
+    description:
+      "Materials of a project's approved budgets with planned and already ordered quantities, per sheet. To order some, pass them as `lines` to purchaseOrders:create.",
+  },
 ];

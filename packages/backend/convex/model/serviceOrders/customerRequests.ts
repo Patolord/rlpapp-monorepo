@@ -76,7 +76,7 @@ export async function sendRequest(
     createdAt: now,
   });
   await notify(ctx, await activeUsersWithPermission(ctx, "ordens.write"), {
-    kind: "N28",
+    kind: "N29",
     category: "ordens_servico",
     title: "Pedido de cliente",
     body: `${site?.name ?? customer.name}: ${text}`,

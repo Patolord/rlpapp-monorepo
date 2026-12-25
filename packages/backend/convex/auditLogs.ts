@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { listAuditLogsByRecord, listAuditLogsByTable } from "./lib/audit";
 import { adminQuery } from "./lib/rbac";
+import { assertCanAudit } from "./model/identity/auditAccess";
 
 export const auditLogValidator = v.object({
   _id: v.id("auditLogs"),
@@ -42,7 +43,10 @@ export const listByRecord = adminQuery({
     continueCursor: v.string(),
     pageStatus: v.optional(v.union(v.string(), v.null())),
   }),
-  handler: async (ctx, args) => await listAuditLogsByRecord(ctx, args),
+  handler: async (ctx, args) => {
+    assertCanAudit(ctx.user, args.tableName);
+    return await listAuditLogsByRecord(ctx, args);
+  },
 });
 
 export const listByTable = adminQuery({
@@ -56,5 +60,8 @@ export const listByTable = adminQuery({
     continueCursor: v.string(),
     pageStatus: v.optional(v.union(v.string(), v.null())),
   }),
-  handler: async (ctx, args) => await listAuditLogsByTable(ctx, args),
+  handler: async (ctx, args) => {
+    assertCanAudit(ctx.user, args.tableName);
+    return await listAuditLogsByTable(ctx, args);
+  },
 });

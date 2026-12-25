@@ -14,7 +14,8 @@ export const notificationCategory = v.union(
   v.literal("medicoes"),
   v.literal("andamento"),
   v.literal("ordens_servico"),
-  v.literal("atendimentos")
+  v.literal("atendimentos"),
+  v.literal("financeiro")
 );
 
 export const pushStatus = v.union(

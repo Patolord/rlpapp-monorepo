@@ -11,6 +11,37 @@ import { visitDay, visitsByYear, type CustomerPage } from "@/lib/engenharia/cust
 const dayMonth = (timestamp: number) =>
   new Date(timestamp).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
+function VisitSummary({
+  visit,
+  showPlace,
+}: {
+  visit: CustomerPage["visits"][number];
+  showPlace: boolean;
+}) {
+  return (
+    <>
+      <span className="w-12 shrink-0 self-start font-semibold tabular-nums">
+        {dayMonth(visit.date)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{SERVICE_ORDER_TYPE_LABELS[visit.type]}</span>
+        <span className="block text-muted-foreground">
+          {[
+            showPlace ? visit.place : null,
+            visit.technicianName,
+            formatServiceOrderNumber(visit.number),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+        {visit.pendingNote ? (
+          <span className="mt-1 block text-amber-800">Pendente: {visit.pendingNote}</span>
+        ) : null}
+      </span>
+    </>
+  );
+}
+
 export function VisitsTab({ token, page }: { token: string; page: CustomerPage }) {
   const { upcoming, visits, sites } = page;
   // Com um local só, o nome dele já está no título da página.
@@ -51,36 +82,21 @@ export function VisitsTab({ token, page }: { token: string; page: CustomerPage }
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {inYear.map((visit) => (
               <li key={visit._id}>
-                <Link
-                  to="/cliente/$token/visita/$orderId"
-                  params={{ token, orderId: visit._id }}
-                  className="flex items-center gap-4 px-4 py-3 text-sm outline-none hover:bg-muted focus-visible:bg-muted"
-                >
-                  <span className="w-12 shrink-0 self-start font-semibold tabular-nums">
-                    {dayMonth(visit.date)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">
-                      {SERVICE_ORDER_TYPE_LABELS[visit.type]}
-                    </span>
-                    <span className="block text-muted-foreground">
-                      {[
-                        showPlace ? visit.place : null,
-                        visit.technicianName,
-                        formatServiceOrderNumber(visit.number),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    {visit.pendingNote ? (
-                      <span className="mt-1 block text-amber-800">
-                        Pendente: {visit.pendingNote}
-                      </span>
-                    ) : null}
-                  </span>
-                  <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="sr-only">Abrir o relatório</span>
-                </Link>
+                {visit.hasReport ? (
+                  <Link
+                    to="/cliente/$token/visita/$orderId"
+                    params={{ token, orderId: visit._id }}
+                    className="flex items-center gap-4 px-4 py-3 text-sm outline-none hover:bg-muted focus-visible:bg-muted"
+                  >
+                    <VisitSummary visit={visit} showPlace={showPlace} />
+                    <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="sr-only">Abrir o relatório</span>
+                  </Link>
+                ) : (
+                  <div className="flex items-center gap-4 px-4 py-3 text-sm">
+                    <VisitSummary visit={visit} showPlace={showPlace} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

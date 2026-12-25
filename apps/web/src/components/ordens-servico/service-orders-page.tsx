@@ -70,7 +70,10 @@ export function ServiceOrdersPage() {
     view === "pending"
       ? pending
       : view === "reports"
-        ? period?.orders.filter((order) => order.reportSentAt === null)
+        ? period?.orders.filter(
+            // O relatório de uma visita importada já foi enviado pelo Auvo.
+            (order) => order.reportSentAt === null && order.externalSource === null
+          )
         : period?.orders;
   const orders = source ? searchServiceOrders(source, search) : undefined;
   const filtered = search.trim() !== "" || technicianId !== null || type !== ALL || status !== ALL;
@@ -99,6 +102,14 @@ export function ServiceOrdersPage() {
           >
             Formulários
           </Link>
+          {canWrite ? (
+            <Link
+              to="/engenharia/ordens-servico/importar"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Importar do Auvo
+            </Link>
+          ) : null}
           {canWrite ? (
             <Button onClick={() => setCreating(true)}>
               <Plus />

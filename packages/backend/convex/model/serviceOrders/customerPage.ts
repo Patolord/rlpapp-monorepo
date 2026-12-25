@@ -4,7 +4,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { pmocActivity, serviceOrderOutcome, serviceOrderType } from "../../schema/serviceOrders";
 import { openLink, type OpenedLink } from "./customerLinks";
 import { customerReportValidator, toCustomerReport } from "./customerReport";
-import { equipmentCheckValidator, loadEquipmentChecks } from "./orders";
+import { equipmentCheckValidator, loadEquipmentChecks, technicianNameOf, type UserNames } from "./orders";
 import { hasFixedTime } from "./places";
 import { listPlanEquipment, planReport } from "./plans";
 import { startOfDay } from "./recurringVisits";
@@ -43,6 +43,8 @@ const visitValidator = v.object({
   outcome: v.union(serviceOrderOutcome, v.null()),
   // O que ficou por resolver; `null` quando nada ficou ou já se resolveu.
   pendingNote: nullable.text,
+  /** Há relatório para abrir; a visita importada só mostra a data, o tipo e quem foi. */
+  hasReport: v.boolean(),
 });
 
 const equipmentValidator = v.object({
@@ -150,6 +152,12 @@ export async function openScope(
   if (!site?.active || site.customerId !== opened.customer._id) return null;
   return { ...opened, site, siteId: site._id };
 }
+
+/**
+ * O texto de uma visita importada traz todas as colunas da planilha, que podem
+ * ter anotação interna: o cliente vê que ela aconteceu, não o que está escrito.
+ */
+const isImported = (order: Doc<"serviceOrders">) => order.externalSource !== undefined;
 
 /** O registro é deste cliente e, no link de um local só, deste local? */
 function inScope(
@@ -370,19 +378,21 @@ export async function openCustomerPage(
   const past = await scopeOrders(ctx, scope, { from: 0, to: now }, "desc");
   const next = await scopeOrders(ctx, scope, { from: today, to: now + UPCOMING_MS }, "asc");
 
+  const names: UserNames = new Map();
   const visits: CustomerPage["visits"] = [];
   for (const order of past) {
     if (order.status !== "completed" || visits.length >= SHOWN_VISITS) continue;
-    const technician = order.technicianId ? await ctx.db.get("users", order.technicianId) : null;
+    const imported = isImported(order);
     visits.push({
       _id: order._id,
       number: order.number,
       type: order.type,
       date: order.date,
       place: placeOf(order),
-      technicianName: technician?.name ?? null,
+      technicianName: await technicianNameOf(ctx, names, order),
       outcome: order.outcome ?? null,
-      pendingNote: order.pendingOpen ? (order.pendingNote ?? null) : null,
+      pendingNote: order.pendingOpen && !imported ? (order.pendingNote ?? null) : null,
+      hasReport: !imported,
     });
   }
 
@@ -436,6 +446,7 @@ export async function openCustomerVisit(
   const orderId = ctx.db.normalizeId("serviceOrders", input.orderId);
   const order = orderId && (await ctx.db.get("serviceOrders", orderId));
   if (!scope || !order || !inScope(scope, order) || order.status !== "completed") return null;
+  if (isImported(order)) return null;
   return await toCustomerReport(ctx, order);
 }
 

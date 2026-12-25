@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { externalRefFields } from "./externalRef";
 
 // Ordens de serviço (OS) de manutenção: a visita ao cliente, os formulários que
 // o técnico preenche, a conversa com o escritório e os planos de PMOC.
@@ -171,6 +172,8 @@ export const serviceOrdersTables = {
     address: v.optional(v.string()),
     description: v.optional(v.string()),
     technicianId: v.optional(v.id("users")),
+    // Quem atendeu, numa visita trazida de outro sistema por alguém sem usuário aqui.
+    importedTechnician: v.optional(v.string()),
     scheduledFor: v.optional(v.number()),
     // Data que ordena as listas: a do check-in ou, antes dele, a agendada.
     date: v.number(),
@@ -204,8 +207,11 @@ export const serviceOrdersTables = {
     createdByUserId: v.id("users"),
     createdAt: v.number(),
     updatedAt: v.number(),
+    // Visita do histórico do Auvo: o número da tarefa lá.
+    ...externalRefFields,
   })
     .index("by_number", ["number"])
+    .index("by_externalSource_and_externalId", ["externalSource", "externalId"])
     .index("by_clientId", ["clientId"])
     .index("by_date", ["date"])
     .index("by_technicianId_and_status_and_date", ["technicianId", "status", "date"])

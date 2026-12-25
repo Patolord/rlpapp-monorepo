@@ -19,7 +19,7 @@ import {
   publishArgs,
   removeSentBudget,
   resultCounts,
-  sendApprovedBudget,
+  sendBudget,
 } from "./publish";
 import { SignedOutError } from "./session";
 
@@ -127,10 +127,10 @@ describe("payload", () => {
   });
 });
 
-describe("sendApprovedBudget", () => {
+describe("sendBudget", () => {
   it("publishes and returns what to record in the file", async () => {
     const { client, sent } = fakeClient({});
-    const out = await sendApprovedBudget({
+    const out = await sendBudget({
       client,
       signedIn: true,
       project: project(),
@@ -155,9 +155,17 @@ describe("sendApprovedBudget", () => {
     });
   });
 
+  it("sends a proposal without an obra and leaves the file unlinked", async () => {
+    const { client, sent } = fakeClient({});
+    const out = await sendBudget({ client, signedIn: true, project: project(), obra: null });
+    expect(sent[0]).toMatchObject({ externalId: "desk-1" });
+    expect(sent[0]?.projectId).toBeUndefined();
+    expect(out).toEqual({ ok: true, value: { result: okResult() } });
+  });
+
   it("does not call the app when signed out", async () => {
     const { client, sent } = fakeClient({});
-    const out = await sendApprovedBudget({
+    const out = await sendBudget({
       client,
       signedIn: false,
       project: project(),
@@ -169,7 +177,7 @@ describe("sendApprovedBudget", () => {
 
   it("stops a budget in another currency before sending", async () => {
     const { client, sent } = fakeClient({});
-    const out = await sendApprovedBudget({
+    const out = await sendBudget({
       client,
       signedIn: true,
       project: project({ currency: "USD" }),
@@ -187,7 +195,7 @@ describe("sendApprovedBudget", () => {
           new ConvexError({ code: "PROJECT_NOT_FOUND", message: "Obra não encontrada no app" }),
         ),
     });
-    const out = await sendApprovedBudget({
+    const out = await sendBudget({
       client,
       signedIn: true,
       project: project(),
@@ -201,7 +209,7 @@ describe("sendApprovedBudget", () => {
 
   it("flags a revoked session so the app can drop it", async () => {
     const { client } = fakeClient({ publish: () => Promise.reject(new SignedOutError()) });
-    const out = await sendApprovedBudget({
+    const out = await sendBudget({
       client,
       signedIn: true,
       project: project(),

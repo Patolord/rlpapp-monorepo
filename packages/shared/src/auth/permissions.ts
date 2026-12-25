@@ -152,6 +152,9 @@ export const PERMISSIONS = [
   "estoque.obras.write",
   "estoque.solicitacoes",
   "estoque.rules",
+  // Financeiro
+  "caixa.read",
+  "caixa.write",
   // Recursos humanos
   "rh.funcionarios.read",
   "rh.funcionarios.write",
@@ -223,6 +226,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "estoque.obras.write": "Movimentar estoque das obras",
   "estoque.solicitacoes": "Validar pedidos de material",
   "estoque.rules": "Regras de compatibilidade",
+  "caixa.read": "Ver o caixa",
+  "caixa.write": "Editar o caixa",
   "rh.funcionarios.read": "Ver funcionários",
   "rh.funcionarios.write": "Editar funcionários",
   "rh.funcionarios.login": "Login de funcionários",
@@ -306,6 +311,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "estoque.obras.write": "Consumo e devolução de material nas obras.",
   "estoque.solicitacoes": "Aprovar ou recusar pedidos de material dos técnicos.",
   "estoque.rules": "Configurar as regras de compatibilidade de materiais.",
+  "caixa.read":
+    "Saldo, contas a pagar e a receber e a previsão de 90 dias. Mostra o total da folha, sem nomes.",
+  "caixa.write": "Informar o saldo, lançar contas e marcar pagamentos.",
   "rh.funcionarios.read": "Cadastro de funcionários.",
   "rh.funcionarios.write": "Criar, editar e arquivar funcionários.",
   "rh.funcionarios.login":
@@ -418,6 +426,11 @@ export const PERMISSION_GROUPS: readonly {
     ],
   },
   {
+    key: "financeiro",
+    label: "Financeiro",
+    permissions: ["caixa.read", "caixa.write"],
+  },
+  {
     key: "rh",
     label: "Recursos Humanos",
     permissions: [
@@ -487,6 +500,7 @@ export const PERMISSION_DEPENDENCIES: Partial<
   "estoque.obras.write": ["estoque.read"],
   "estoque.solicitacoes": ["estoque.read"],
   "estoque.rules": ["estoque.read"],
+  "caixa.write": ["caixa.read"],
   "rh.funcionarios.write": ["rh.funcionarios.read"],
   "rh.funcionarios.login": ["rh.funcionarios.write"],
   "rh.folha.read": ["rh.funcionarios.read"],
@@ -550,10 +564,13 @@ const ALL_ACCESS: readonly Permission[] = PERMISSIONS.filter(
 
 /**
  * O que é só da diretoria: a administração cuida do sistema, mas não aprova
- * compra nem vê o lucro das obras. Outro usuário só recebe por ajuste individual.
+ * compra nem vê o caixa e o lucro das obras. Outro usuário só recebe por ajuste
+ * individual.
  */
 export const DIRECTOR_ONLY_PERMISSIONS: readonly Permission[] = [
   "compras.autorizar",
+  "caixa.read",
+  "caixa.write",
   "resultado.read",
   "resultado.write",
 ];
@@ -659,6 +676,8 @@ export const PERMISSION_DENIED_MESSAGES: Record<Permission, string> = {
   "estoque.obras.write": "Seu usuário não pode movimentar o estoque das obras",
   "estoque.solicitacoes": "Seu usuário não pode validar pedidos de material",
   "estoque.rules": "Apenas administradores podem configurar regras de estoque",
+  "caixa.read": "Seu usuário não tem acesso ao caixa",
+  "caixa.write": "Seu usuário não pode editar o caixa",
   "rh.funcionarios.read": "Acesso restrito à área de recursos humanos",
   "rh.funcionarios.write": "Seu usuário não pode editar funcionários",
   "rh.funcionarios.login": "Seu usuário não pode criar nem vincular o login de funcionários",

@@ -11,6 +11,7 @@ export const SCREEN_AREAS = [
   { key: "orcamentos", label: "Orçamentos" },
   { key: "compras", label: "Compras" },
   { key: "estoque", label: "Estoque" },
+  { key: "financeiro", label: "Financeiro" },
   { key: "rh", label: "Recursos Humanos" },
   { key: "backoffice", label: "Backoffice" },
   { key: "takeoff", label: "App Takeoff" },

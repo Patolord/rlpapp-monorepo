@@ -110,6 +110,13 @@ export const SCREENS = [
     web: { path: "/engenharia/ordens-servico/formularios" },
   },
   {
+    key: "engenharia.importar_auvo",
+    label: "Importar visitas do Auvo",
+    area: "engenharia",
+    access: ["ordens.write"],
+    web: { path: "/engenharia/ordens-servico/importar" },
+  },
+  {
     key: "engenharia.locais",
     label: "Locais",
     area: "engenharia",
@@ -300,7 +307,18 @@ export const SCREENS = [
     label: "Quadro de orçamentos",
     area: "orcamentos",
     access: ["orcamentos.quadro.read"],
-    web: { path: "/orcamentos", menu: true },
+    web: { path: "/orcamentos", menu: true, exact: true },
+  },
+  {
+    key: "orcamentos.propostas",
+    label: "Propostas",
+    area: "orcamentos",
+    access: ["contratos.read"],
+    web: {
+      path: "/orcamentos/propostas",
+      menu: true,
+      details: ["/orcamentos/propostas/$takeoffId"],
+    },
   },
 
   // Compras. No celular, quem lê o catálogo (engenharia) consulta materiais,
@@ -410,6 +428,15 @@ export const SCREENS = [
     area: "estoque",
     access: ["estoque.central.read"],
     web: { path: "/estoque/etiquetas", menu: true },
+  },
+
+  // Financeiro
+  {
+    key: "financeiro.caixa",
+    label: "Caixa",
+    area: "financeiro",
+    access: ["caixa.read"],
+    web: { path: "/financeiro/caixa", menu: true },
   },
 
   // Recursos Humanos

@@ -120,6 +120,16 @@ crons.cron(
   {},
 );
 
+// Segunda 11:30 UTC = 08:30 America/Sao_Paulo: conferência semanal do caixa
+// (aviso N28 para quem tem caixa.read): a primeira semana apertada dos próximos
+// 90 dias ou o saldo desatualizado. Só avisa quando há algo a dizer.
+crons.cron(
+  "caixa: conferencia semanal",
+  "30 11 * * 1",
+  internal.cashflow.weeklyCheck,
+  {},
+);
+
 // Atendimentos com protocolo: avisa o responsável quando o prazo vence.
 crons.interval(
   "atendimentos: prazos vencidos",

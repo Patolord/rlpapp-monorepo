@@ -186,6 +186,31 @@ describe("o que um link mostra", () => {
     }
   });
 
+  test("a visita importada do Auvo aparece sem o texto da planilha", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await s.asEng.mutation(api.serviceOrderImport.run, {
+      visits: [
+        {
+          taskId: "101",
+          type: "preventive",
+          date: NOW - 10 * DAY,
+          customerId: s.customerId,
+          customerName: "Administradora Inventada",
+          technicianName: "Bruno Lima",
+          report: "Custo interno: 350",
+          pendingNote: "Síndico difícil",
+        },
+      ],
+    });
+    const { token } = await linkFor(s);
+    const page = (await t.query(api.customerPages.open, { token }))!;
+    const imported = page.visits.find((visit) => !visit.hasReport)!;
+    expect(imported).toMatchObject({ technicianName: "Bruno Lima", pendingNote: null });
+    expect(page.visits.filter((visit) => visit.hasReport)).toHaveLength(2);
+    expect(await t.query(api.customerPages.visit, { token, orderId: imported._id })).toBeNull();
+  });
+
   test("não alcança visita, plano nem local de outro cliente, mesmo com o id certo", async () => {
     const t = setup();
     const s = await seed(t);
@@ -353,7 +378,7 @@ describe("pedidos do cliente", () => {
       equipmentKey: s.planNorte.equipmentId,
     });
     const notices = await t.run((ctx) => ctx.db.query("notifications").take(50));
-    expect(notices.filter((notice) => notice.kind === "N28")).toMatchObject([
+    expect(notices.filter((notice) => notice.kind === "N29")).toMatchObject([
       { target: "pedidos_clientes", body: "Torre Norte: O split da recepção parou" },
     ]);
     const [request] = (await s.asEng.query(api.customerLinks.requests, {})).open;
