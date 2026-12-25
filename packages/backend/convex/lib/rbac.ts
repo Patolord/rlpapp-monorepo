@@ -390,6 +390,8 @@ export const takeoffAppQuery = permissionQuery("takeoff.use");
 export const takeoffAppMutation = permissionMutation("takeoff.use");
 /** Actions do Takeoff Web que gravam (anexar PDF no storage, sem URL de upload). */
 export const takeoffAppAction = permissionAction("takeoff.use", { writes: true });
+/** Actions do Takeoff Web que só leem o levantamento (orçamento e Excel). */
+export const takeoffAppReadAction = permissionAction("takeoff.use", { writes: false });
 /** Uso do agente de IA integrado no app desktop RLP Takeoff. */
 export const takeoffAgentQuery = permissionQuery("takeoff.agente");
 export const takeoffAgentMutation = permissionMutation("takeoff.agente");

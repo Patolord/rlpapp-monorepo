@@ -139,6 +139,7 @@ import type * as model_hr_employeeLogin from "../model/hr/employeeLogin.js";
 import type * as model_hr_employeePonto from "../model/hr/employeePonto.js";
 import type * as model_hr_employeeRecord from "../model/hr/employeeRecord.js";
 import type * as model_hr_employees from "../model/hr/employees.js";
+import type * as model_hr_geofenceSuggestions from "../model/hr/geofenceSuggestions.js";
 import type * as model_hr_inService from "../model/hr/inService.js";
 import type * as model_hr_payroll from "../model/hr/payroll.js";
 import type * as model_hr_payrollLines from "../model/hr/payrollLines.js";
@@ -249,6 +250,7 @@ import type * as model_procurement_takeoffPromotion from "../model/procurement/t
 import type * as model_procurement_takeoffProposals from "../model/procurement/takeoffProposals.js";
 import type * as model_procurement_takeoffSettings from "../model/procurement/takeoffSettings.js";
 import type * as model_procurement_takeoffValidators from "../model/procurement/takeoffValidators.js";
+import type * as model_procurement_takeoffWorkspaceAgent from "../model/procurement/takeoffWorkspaceAgent.js";
 import type * as model_procurement_takeoffWorkspacePdf from "../model/procurement/takeoffWorkspacePdf.js";
 import type * as model_procurement_takeoffWorkspaces from "../model/procurement/takeoffWorkspaces.js";
 import type * as model_procurement_takeoffs from "../model/procurement/takeoffs.js";
@@ -350,6 +352,7 @@ import type * as takeoffEstimates from "../takeoffEstimates.js";
 import type * as takeoffKits from "../takeoffKits.js";
 import type * as takeoffMaterials from "../takeoffMaterials.js";
 import type * as takeoffSettings from "../takeoffSettings.js";
+import type * as takeoffWorkspaceBudget from "../takeoffWorkspaceBudget.js";
 import type * as takeoffWorkspaceUploads from "../takeoffWorkspaceUploads.js";
 import type * as takeoffWorkspaces from "../takeoffWorkspaces.js";
 import type * as takeoffs from "../takeoffs.js";
@@ -514,6 +517,7 @@ declare const fullApi: ApiFromModules<{
   "model/hr/employeePonto": typeof model_hr_employeePonto;
   "model/hr/employeeRecord": typeof model_hr_employeeRecord;
   "model/hr/employees": typeof model_hr_employees;
+  "model/hr/geofenceSuggestions": typeof model_hr_geofenceSuggestions;
   "model/hr/inService": typeof model_hr_inService;
   "model/hr/payroll": typeof model_hr_payroll;
   "model/hr/payrollLines": typeof model_hr_payrollLines;
@@ -624,6 +628,7 @@ declare const fullApi: ApiFromModules<{
   "model/procurement/takeoffProposals": typeof model_procurement_takeoffProposals;
   "model/procurement/takeoffSettings": typeof model_procurement_takeoffSettings;
   "model/procurement/takeoffValidators": typeof model_procurement_takeoffValidators;
+  "model/procurement/takeoffWorkspaceAgent": typeof model_procurement_takeoffWorkspaceAgent;
   "model/procurement/takeoffWorkspacePdf": typeof model_procurement_takeoffWorkspacePdf;
   "model/procurement/takeoffWorkspaces": typeof model_procurement_takeoffWorkspaces;
   "model/procurement/takeoffs": typeof model_procurement_takeoffs;
@@ -725,6 +730,7 @@ declare const fullApi: ApiFromModules<{
   takeoffKits: typeof takeoffKits;
   takeoffMaterials: typeof takeoffMaterials;
   takeoffSettings: typeof takeoffSettings;
+  takeoffWorkspaceBudget: typeof takeoffWorkspaceBudget;
   takeoffWorkspaceUploads: typeof takeoffWorkspaceUploads;
   takeoffWorkspaces: typeof takeoffWorkspaces;
   takeoffs: typeof takeoffs;

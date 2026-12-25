@@ -242,7 +242,7 @@ call mutation '{
   "path": "purchaseOrders:upsert",
   "args": {
     "number": "26.37838CO", "projectLegacyNumber": 1779,
-    "supplierNameRaw": "Dufrio", "discipline": "VRF",
+    "supplierNameRaw": "Dufrio", "discipline": "ac",
     "description": "Condensadoras e evaporadoras",
     "amountCents": 12500000, "billing": "direct", "deliveryLocation": "obra",
     "issuedAt": 1773154800000, "authorizedAt": 1773241200000, "authorizedBy": "Rodrigo",
@@ -251,6 +251,11 @@ call mutation '{
   }
 }'
 ```
+
+`discipline` é uma da lista: `ac`, `ac_infra`, `exhaust`, `pressurization`, `outside_air`,
+`fire_detection`, `electrical` ou `general` (o nome em português ou o da aba do orçamento também
+serve). A OC emitida a partir de 01/01/2027 só sai do rascunho com ela; a carga da planilha guarda o
+texto que não estiver na lista.
 
 `warnings` avisa sem impedir: o mesmo número em outra obra, entrega antes da emissão. A carga da
 planilha vai em lotes de até 100 com `purchaseOrders:bulkUpsert` (`{ "items": [...] }`, os mesmos
@@ -403,5 +408,34 @@ chamada só: recebe o PDF em `contentBase64` (até 3,5 MiB) ou por `sourceUrl` h
 em geral o `downloadUrl` de `read_sharepoint_file`). Com `externalSource` e `externalId`, repetir
 a chamada devolve o documento existente (`created: false`) sem baixar o arquivo de novo. A mesma
 função serve à API (`POST /api/v1/action`), no lugar dos três passos da receita acima.
+
+O levantamento de uma planta inteira também sai pela API (`POST /api/v1/action`, token
+`full_access`): `takeoffWorkspaces:create` (mutation), `takeoffWorkspaces:attachPdf`,
+`takeoffWorkspaces:submitQuantities`, `takeoffWorkspaces:getBudget` e
+`takeoffWorkspaces:exportXlsx`. Um corpo mínimo de envio, com uma linha de 5 m em 1:50:
+
+```json
+{
+  "path": "takeoffWorkspaces:submitQuantities",
+  "args": {
+    "workspaceId": "…",
+    "scales": [{ "drawing": "tipo.pdf", "page": 1, "ratio": 50 }],
+    "lines": [
+      {
+        "name": "Tubo de cobre 1/4\"",
+        "unit": "m",
+        "discipline": "Infra AC",
+        "marks": [
+          { "drawing": "tipo.pdf", "page": 1, "room": "Pavimento tipo", "repeat": 12, "points": [[100, 100], [383.5, 100]] }
+        ]
+      }
+    ],
+    "questions": [{ "text": "A cobertura entra no escopo?", "assumption": "não entra." }]
+  }
+}
+```
+
+Pontos são `[x, y]` em pontos do PDF (72 por polegada), do canto superior esquerdo da página como
+ela aparece; páginas contam de 1.
 
 Configuração e lista de ferramentas: [`README.md`](../README.md) (MCP).

@@ -22,6 +22,7 @@ import {
 import { itemSheets } from "../lib/quantities";
 import { DISCIPLINE_SUGGESTIONS } from "../lib/types";
 import { useStore } from "../store";
+import { AgentQuestions } from "./AgentQuestions";
 import { focusAiTarget } from "./AiReviewFocus";
 import { AiReviewJustified } from "./AiReviewJustified";
 import { AiReviewPartCard } from "./AiReviewPartCard";
@@ -341,6 +342,7 @@ export function AiReviewPanel() {
         )}
       </div>
 
+      <AgentQuestions />
       <AiReviewJustified project={project} catalog={catalog} />
 
       {/* Footer: local stepper + global fallback actions */}

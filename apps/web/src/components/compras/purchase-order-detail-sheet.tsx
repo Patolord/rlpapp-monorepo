@@ -1,6 +1,7 @@
 import { api } from "@rlpapp/backend/convex/_generated/api";
 import type { Id } from "@rlpapp/backend/convex/_generated/dataModel";
 import { formatCurrency, formatDate, formatDateTime } from "@rlpapp/shared";
+import { disciplineLabel } from "@rlpapp/shared/compras/disciplines";
 import {
   PURCHASE_ORDER_BILLING_LABELS,
   PURCHASE_ORDER_DELIVERY_LOCATION_LABELS,
@@ -43,12 +44,10 @@ export function PurchaseOrderDetailSheet({
   purchaseOrderId,
   onOpenChange,
   onSelect,
-  disciplineSuggestions,
 }: {
   purchaseOrderId: Id<"purchaseOrders"> | null;
   onOpenChange: (open: boolean) => void;
   onSelect: (purchaseOrderId: Id<"purchaseOrders">) => void;
-  disciplineSuggestions?: string[];
 }) {
   const order = useQuery(
     api.purchaseOrders.get,
@@ -71,7 +70,6 @@ export function PurchaseOrderDetailSheet({
             order={order}
             onSelect={onSelect}
             onDeleted={() => onOpenChange(false)}
-            disciplineSuggestions={disciplineSuggestions}
           />
         )}
       </SheetContent>
@@ -83,12 +81,10 @@ function DetailBody({
   order,
   onSelect,
   onDeleted,
-  disciplineSuggestions,
 }: {
   order: PurchaseOrderDetail;
   onSelect: (purchaseOrderId: Id<"purchaseOrders">) => void;
   onDeleted: () => void;
-  disciplineSuggestions?: string[];
 }) {
   const canWrite = useCan("compras.write");
   const canAuthorize = useCan("compras.autorizar");
@@ -231,7 +227,9 @@ function DetailBody({
               </Link>
             </DetailItem>
             <DetailItem label="Fornecedor">{order.supplierName}</DetailItem>
-            <DetailItem label="Disciplina">{order.discipline}</DetailItem>
+            <DetailItem label="Disciplina">
+              {order.discipline ? disciplineLabel(order.discipline) : null}
+            </DetailItem>
             <DetailItem label="Descrição">{order.description}</DetailItem>
             <DetailItem label="Valor">
               <span className="tabular-nums">{formatCurrency(order.amountCents)}</span>
@@ -306,7 +304,6 @@ function DetailBody({
             open={editing}
             onOpenChange={setEditing}
             order={order}
-            disciplineSuggestions={disciplineSuggestions}
           />
         </>
       ) : null}

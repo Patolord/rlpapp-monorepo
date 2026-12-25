@@ -17,7 +17,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { GeofenceDialog, type Worksite } from "./geofence-dialog";
+import {
+  geofenceReviewQueue,
+  missingGeofenceReason,
+  type Worksite,
+} from "@/lib/rh/geofence-review";
+
+import { GeofenceDialog } from "./geofence-dialog";
 
 // ---------------------------------------------------------------------------
 // Cercas das obras
@@ -28,6 +34,14 @@ export function WorksitesCard({ canWrite }: { canWrite: boolean }) {
   const [search, setSearch] = useState("");
   const [onlyWithFence, setOnlyWithFence] = useState(false);
   const [editing, setEditing] = useState<Worksite | null>(null);
+  // A fila é a de quando a conferência começou: salvar ou pular só avança nela.
+  const [review, setReview] = useState<{ ids: Worksite["projectId"][]; index: number } | null>(
+    null
+  );
+  const suggested = useMemo(() => geofenceReviewQueue(worksites ?? []), [worksites]);
+  const reviewing = review
+    ? (worksites?.find((worksite) => worksite.projectId === review.ids[review.index]) ?? null)
+    : null;
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -55,6 +69,24 @@ export function WorksitesCard({ canWrite }: { canWrite: boolean }) {
           As obras são as cadastradas no sistema. A marcação feita dentro da cerca de uma obra conta
           para ela; fora de todas, fica como “fora de cerca” com a obra mais próxima como referência.
         </p>
+        {canWrite && suggested.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3">
+            <p className="text-sm">
+              {suggested.length === 1
+                ? "1 obra tem uma cerca sugerida pelo endereço."
+                : `${suggested.length} obras têm uma cerca sugerida pelo endereço.`}{" "}
+              Nenhuma vale antes de alguém confirmar.
+            </p>
+            <Button
+              size="sm"
+              onClick={() =>
+                setReview({ ids: suggested.map((worksite) => worksite.projectId), index: 0 })
+              }
+            >
+              Conferir sugestões
+            </Button>
+          </div>
+        ) : null}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative max-w-sm flex-1">
             <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -113,10 +145,18 @@ export function WorksitesCard({ canWrite }: { canWrite: boolean }) {
                         raio {worksite.geofence.radiusMeters} m
                       </a>
                     ) : (
-                      <Badge variant="outline" className="text-muted-foreground">
-                        <MapPinOff className="mr-1 size-3" />
-                        sem cerca
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className="text-muted-foreground">
+                          <MapPinOff className="mr-1 size-3" />
+                          sem cerca
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {missingGeofenceReason(worksite) ??
+                            (worksite.suggestion?.approximate
+                              ? "sugestão só pela rua"
+                              : "sugestão pronta")}
+                        </span>
+                      </div>
                     )}
                   </TableCell>
                   <TableCell className="text-right">
@@ -132,6 +172,23 @@ export function WorksitesCard({ canWrite }: { canWrite: boolean }) {
           </Table>
         )}
       </CardContent>
+      {review && reviewing ? (
+        <GeofenceDialog
+          key={`review:${reviewing.projectId}`}
+          worksite={reviewing}
+          onClose={() => setReview(null)}
+          review={{
+            position: review.index + 1,
+            total: review.ids.length,
+            onNext: () =>
+              setReview(
+                review.index + 1 < review.ids.length
+                  ? { ...review, index: review.index + 1 }
+                  : null
+              ),
+          }}
+        />
+      ) : null}
       {editing ? (
         <GeofenceDialog
           key={editing.projectId}

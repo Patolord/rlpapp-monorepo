@@ -17,6 +17,7 @@ import {
   type VrfRole,
 } from "@rlpapp/shared/takeoff/vrfBrands";
 import type { Pt } from "./geom";
+import type { VrfSettings, VrfSpec } from "./types";
 import { buildVrfTree, type VrfTree } from "./vrfTree";
 
 export {
@@ -31,6 +32,8 @@ export {
   type YkitRow,
 } from "@rlpapp/shared/takeoff/vrfBrands";
 
+export type { VrfSettings, VrfSpec };
+
 export const ROLE_LABELS: Record<VrfRole, string> = {
   main: "Saída da condensadora",
   trunk: "Trecho intermediário",
@@ -41,22 +44,6 @@ export const ROLE_SHORT: Record<VrfRole, string> = {
   trunk: "Interm.",
   branch: "Evap.",
 };
-
-export interface VrfSpec {
-  role: VrfRole;
-  /**
-   * Capacity, HP, that sizes the run: the evaporator's (branch), the sum of the evaporators
-   * downstream (trunk). Main runs take the system's HP; the value here is ignored for them.
-   */
-  hp: number;
-  /** Elbows (curvas) on the run; each one is an elbow on the gas and on the liquid tube. */
-  curves: number;
-  /**
-   * Id of the run this one continues, when the drawing cannot tell (a riser to another page, a
-   * run drawn apart). Unset: the run joins whatever shares its endpoint on the page.
-   */
-  parent?: string;
-}
 
 export const DEFAULT_VRF_SPEC: VrfSpec = { role: "branch", hp: 1.5, curves: 0 };
 
@@ -92,20 +79,6 @@ export function sizeRun(brand: VrfBrand, role: VrfRole, hp: number): TubePair {
 
 export const ykitModel = (brand: VrfBrand, hp: number): string =>
   lookupRow(brand.ykit, hp)?.model ?? "";
-
-export interface VrfSettings {
-  /** Allowance added to tube lengths and elbow counts, % (the workbook's 10 %). */
-  slackPct: number;
-  /** Smallest diameter that gets elbows; thinner tubes are bent on site (workbook: 3/8"). */
-  elbowsFrom: Diameter;
-  /** Insulation thickness used on every tube, mm (13 mm for VRF). */
-  insulationMm: number;
-  /**
-   * Installation labour per evaporator set for this takeoff; unset = the company's price
-   * (`laborPerEvap` of vrfBill), else DEFAULT_LABOR_PER_EVAP.
-   */
-  laborPerEvap?: number;
-}
 
 export const DEFAULT_VRF_SETTINGS: VrfSettings = {
   slackPct: 10,

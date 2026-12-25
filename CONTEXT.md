@@ -281,6 +281,15 @@ there). It may be executed by another team, whose work the field technician
 only follows. Not the takeoff desktop's Discipline tab itself, though one can
 be linked to it.
 
+### Budget discipline
+UI: "Disciplina" of a purchase order. Code: `DISCIPLINES`, `disciplineOf`
+(`@rlpapp/shared/compras/disciplines`).
+The fixed list RLP splits budgets and purchases by, following the tabs of the
+budget workbook, so what was bought can be compared with what was budgeted. A
+material or a service ("Dutos", "Cobre") is not one: it serves several. An
+order issued from 01/01/2027 needs one to leave draft.
+Avoid: confusing it with a Project discipline, whose name is free on each project.
+
 ### Service stage
 UI: "Etapa" ("Etapas registradas"). Code: `serviceStages` (`outcome`:
 `continues` / `concluded`).
@@ -605,6 +614,11 @@ Code: `takeoffWorkspaces` (the project file in storage), `takeoffWorkspaceFiles`
 (its PDF drawings).
 The same project the desktop saves as a `.takeoff.json` file, kept in the
 backend instead, with `externalId` equal to the project id.
+An outside agent works on it without the editor: it sends marks, lines and
+questions ("Perguntas do agente", `agentQuestions` in the project file), which
+wait as suggestions for the review. An open decision ("O que falta decidir",
+`openDecisions` in `@rlpapp/takeoff-core`) is derived from the project, never
+stored: an unpriced line, a page with no scale, an unanswered question.
 
 ### Takeoff AI agent
 UI: "Agente de IA" (in the takeoff app; App Takeoff → IA on the dashboard),
