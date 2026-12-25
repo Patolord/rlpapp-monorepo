@@ -30,11 +30,14 @@ type Template = TemplateList["templates"][number];
 export function TemplateDialog({
   conversationId,
   contactName,
+  initial,
   onClose,
   onSent,
 }: {
   conversationId: number;
   contactName: string | null;
+  /** Modelo e campos do rascunho de um agente; a pessoa confere e envia. */
+  initial?: { name: string; language: string; values: Record<string, string> };
   onClose: () => void;
   onSent: (message: Message) => void;
 }) {
@@ -50,7 +53,15 @@ export function TemplateDialog({
     let cancelled = false;
     listTemplates({ conversationId })
       .then((result) => {
-        if (!cancelled) setList(result);
+        if (cancelled) return;
+        setList(result);
+        const drafted = result.templates.find(
+          (row) => row.name === initial?.name && row.language === initial.language
+        );
+        if (drafted) {
+          setSelected(drafted);
+          setValues({ ...initial?.values });
+        }
       })
       .catch((caught: unknown) => {
         if (!cancelled) setError(getErrorMessage(caught, "Não foi possível carregar os modelos."));
@@ -58,7 +69,7 @@ export function TemplateDialog({
     return () => {
       cancelled = true;
     };
-  }, [conversationId, listTemplates]);
+  }, [conversationId, initial, listTemplates]);
 
   const variables = selected ? templateVariables(selected.body) : [];
   const complete = variables.every((variable) => values[variable]?.trim());

@@ -5,6 +5,7 @@ import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { type ActionCtx, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { requirePersonInAction } from "./lib/agentTokens";
 import { ruleViolation } from "./lib/domainErrors";
 import {
   atendimentosQuery,
@@ -43,6 +44,7 @@ import {
   listContactConversations,
   sendMessage,
 } from "./model/whatsapp/client";
+import { AGENT_CANNOT_SEND_MESSAGE } from "./model/whatsapp/replyDrafts";
 import { chatwootConfig } from "./model/whatsapp/request";
 import { scopeAllowsInbox, scopedConversation, scopeOf } from "./model/whatsapp/scope";
 import { serviceOrderType } from "./schema/serviceOrders";
@@ -246,6 +248,7 @@ export const open = atendimentosWriteAction({
     ctx,
     { notifyCustomer, ...args }
   ): Promise<Infer<typeof openedValidator> & { warning: string | null }> => {
+    if (notifyCustomer) await requirePersonInAction(ctx, AGENT_CANNOT_SEND_MESSAGE);
     const conversation = await scopedConversation(await scopeOf(ctx), args.chatwootConversationId);
     if (notifyCustomer) requireCanMessage(conversation);
     const opened = await ctx.runMutation(internal.whatsappCases.saveOpen, {
@@ -330,6 +333,7 @@ export const close = atendimentosWriteAction({
   args: { caseId, resolution: v.string(), notifyCustomer: v.boolean() },
   returns: v.object({ warning }),
   handler: async (ctx, args): Promise<{ warning: string | null }> => {
+    if (args.notifyCustomer) await requirePersonInAction(ctx, AGENT_CANNOT_SEND_MESSAGE);
     const { lineAllowed, thread } = await lineOf(ctx, args.caseId);
     let conversation: ChatwootConversation | undefined;
     if (args.notifyCustomer && thread) {
@@ -424,6 +428,7 @@ export const emailConversation = atendimentosWriteAction({
   args: { caseId, recipientId: v.id("users") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
+    await requirePersonInAction(ctx, AGENT_CANNOT_SEND_MESSAGE);
     const { lineAllowed, thread } = await lineOf(ctx, args.caseId);
     if (!lineAllowed || !thread) {
       throw ruleViolation("Só quem atende a linha pode enviar a conversa por email.");

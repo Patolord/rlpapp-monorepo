@@ -22,6 +22,7 @@
  */
 
 import { ARQUIVOS_TOOLS } from "./manifest/arquivos";
+import { ATENDIMENTOS_TOOLS } from "./manifest/atendimentos";
 import { CLIENTES_TOOLS } from "./manifest/clientes";
 import { COMPRAS_EXTRA_TOOLS, COMPRAS_TOOLS } from "./manifest/compras";
 import { CONTRATOS_TOOLS } from "./manifest/contratos";
@@ -76,6 +77,7 @@ export const TOOLS: readonly ToolSpec[] = [
   ...COMPRAS_EXTRA_TOOLS,
   ...OBRAS_EXTRA_TOOLS,
   ...ARQUIVOS_TOOLS,
+  ...ATENDIMENTOS_TOOLS,
   ...AGENT_TOKEN_TOOLS,
 ];
 

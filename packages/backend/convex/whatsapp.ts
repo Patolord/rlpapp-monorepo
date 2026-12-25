@@ -3,6 +3,7 @@ import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { type ActionCtx, internalMutation, internalQuery } from "./_generated/server";
 import { logAudit } from "./lib/audit";
+import { requirePersonInAction } from "./lib/agentTokens";
 import { ruleViolation } from "./lib/domainErrors";
 import {
   adminReadAction,
@@ -26,6 +27,7 @@ import {
 } from "./model/whatsapp/client";
 import { chatwootConfig } from "./model/whatsapp/request";
 import { getConversationContext, searchProjects } from "./model/whatsapp/context";
+import { AGENT_CANNOT_SEND_MESSAGE, removeDraft } from "./model/whatsapp/replyDrafts";
 import { linkConversation, registerContact, unlinkConversation } from "./model/whatsapp/links";
 import {
   listDirectContactIds,
@@ -267,6 +269,7 @@ export const sendAccountMessage = atendimentosWriteAction({
   args: { conversationId: v.number(), content: v.string() },
   returns: chatwootMessageValidator,
   handler: async (ctx, args) => {
+    await requirePersonInAction(ctx, AGENT_CANNOT_SEND_MESSAGE);
     const content = args.content.trim();
     if (!content) {
       throw ruleViolation("Escreva a mensagem antes de enviar.");
@@ -306,6 +309,7 @@ export const sendTemplateMessage = atendimentosWriteAction({
   },
   returns: chatwootMessageValidator,
   handler: async (ctx, args) => {
+    await requirePersonInAction(ctx, AGENT_CANNOT_SEND_MESSAGE);
     const sent = await sendTemplate({
       ...args,
       inboxId: await templateInbox(ctx, args.conversationId),
@@ -344,6 +348,8 @@ export const recordSent = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    // Respondida a conversa, o rascunho do agente já não serve.
+    await removeDraft(ctx, args.conversationId);
     await logAudit(ctx, user, {
       action: "create",
       tableName: "whatsappMessages",
