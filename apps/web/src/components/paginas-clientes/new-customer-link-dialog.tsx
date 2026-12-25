@@ -89,8 +89,8 @@ export function NewCustomerLinkDialog({
         <DialogHeader>
           <DialogTitle>Novo link</DialogTitle>
           <DialogDescription>
-            Quem tiver o link vê a página. Crie um para cada pessoa: assim dá para desativar só o
-            dela, por exemplo quando o síndico muda.
+            Quem tiver o link vê a página e pode aprovar os orçamentos enviados. Crie um para cada
+            pessoa: assim dá para desativar só o dela, por exemplo quando o síndico muda.
           </DialogDescription>
         </DialogHeader>
         <form

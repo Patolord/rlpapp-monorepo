@@ -52,7 +52,7 @@ domain's model functions.
 | `ai` | Assistente da obra | engineering |
 | `budgetBoard` | Engenharia → Orçamentos: quadro de orçamentos (kanban) | — |
 | `fieldServices` | Serviços de campo: disciplinas da obra e etapas registradas pela equipe | engineering |
-| `serviceOrders` | Ordens de serviço (OS) de manutenção, formulários, check-ins, rotinas de preventiva, PMOC, rota do dia e relatório ao cliente | engineering, notifications |
+| `serviceOrders` | Ordens de serviço (OS) de manutenção, formulários, check-ins, rotinas de preventiva, PMOC, rota do dia, relatório ao cliente e orçamentos de reparo | engineering, notifications |
 | `sharepoint` | Arquivos: bibliotecas do SharePoint (Microsoft Graph), a TRELLO de orçamentos | — |
 | `whatsapp` | WhatsApp / Atendimentos: conversas do Chatwoot, o vínculo com cliente e obra e os atendimentos com protocolo | engineering, contracts, procurement, inventory, serviceOrders, notifications |
 
@@ -335,6 +335,22 @@ its time in the route; one that was scheduled by itself goes where it fits best.
 UI: "Relatório para o cliente". Code: `serviceOrders.reportToken`, `reportSent`.
 The finished visit as a page the customer opens from a link, without signing in.
 The system only prepares the message: a person sends it and marks it as sent.
+
+### Visit problem
+UI: "Problema encontrado". Code: `serviceOrders.problems`.
+Something the technician found broken on a visit, with photos and the machine it
+is on. The visit may still end as done: the problem is work to sell, not work
+left undone (that is the pending note). Avoid: "pendência".
+
+### Repair quote
+UI: "Orçamento de reparo" (number "OR 0001"), menu "Orçamentos de reparo".
+Code: `repairQuotes` (`token`, `sent`, `decision`, `repairOrderId`).
+The price of fixing what a visit found. A reported problem drafts one; the
+office prices it and a person sends the link. The client approves or declines on
+a page without signing in, or the office records the answer. Approving opens the
+corrective service order (`serviceOrders.repairQuoteId`). Its status is computed
+(`repairQuoteStatus`), never stored.
+Avoid: quote proposal (supplier prices), budget card (a new project's quote).
 
 ### Maintenance site
 UI: "Local", menu "Locais". Code: `maintenanceSites` (`siteId`).

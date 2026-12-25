@@ -49,7 +49,9 @@ export type NotificationKind =
   // Manutenção: conferência semanal (atrasadas, sem técnico, contratos a renovar).
   | "N27"
   // Manutenção: pedido feito pelo cliente na página dele.
-  | "N28";
+  | "N28"
+  // Orçamento de reparo: a preparar, aprovado ou recusado pelo cliente.
+  | "N30";
 
 /** Destinos que o app sabe abrir (A3 §5). */
 export type NotificationTarget =
@@ -74,7 +76,9 @@ export type NotificationTarget =
   // Só no web: Manutenção → Preventivas (`params.fila` = a aba da tela).
   | "preventivas"
   // Só no web: Manutenção → Páginas dos clientes, na aba de pedidos.
-  | "pedidos_clientes";
+  | "pedidos_clientes"
+  // Só no web: Manutenção → Orçamentos de reparo, aberto em `params.quoteId`.
+  | "orcamento_reparo";
 
 export type NotificationInput = {
   kind: NotificationKind;

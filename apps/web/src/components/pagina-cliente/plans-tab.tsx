@@ -17,10 +17,10 @@ export function PlansTab({ token, plans }: { token: string; plans: CustomerPage[
         {plans.map((plan) => (
           <li key={plan._id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
             <div className="min-w-0 text-sm">
-              <p className="flex flex-wrap items-center gap-2 font-medium">
+              <div className="flex flex-wrap items-center gap-2 font-medium">
                 {plan.name}
                 {plan.active ? null : <Badge variant="muted">Encerrado</Badge>}
-              </p>
+              </div>
               <p className="text-muted-foreground">
                 {plan.equipmentCount === 1 ? "1 equipamento" : `${plan.equipmentCount} equipamentos`}
                 {" · "}vigência de {competenceLabel(plan.startCompetence)} a{" "}

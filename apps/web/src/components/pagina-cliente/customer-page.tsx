@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  quotesToAnswer,
   visitDay,
   type CustomerPage as CustomerPageData,
   type CustomerPageSearch,
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { CustomerPageClosed, CustomerPageShell } from "./customer-page-shell";
 import { EquipmentTab } from "./equipment-tab";
 import { PlansTab } from "./plans-tab";
+import { QuotesTab } from "./quotes-tab";
 import { RequestDialog } from "./request-dialog";
 import { RequestsTab } from "./requests-tab";
 import { VisitsTab } from "./visits-tab";
@@ -116,9 +118,13 @@ export function CustomerPage({
   }
 
   const [onlySite] = page.sites.length === 1 ? page.sites : [];
+  const toAnswer = quotesToAnswer(page.quotes, Date.now());
   const tabs: Array<{ value: CustomerPageTab; label: string }> = [
     { value: "visitas", label: "Visitas" },
     ...(page.plans.length > 0 ? [{ value: "pmoc" as const, label: "PMOC" }] : []),
+    ...(page.quotes.length > 0
+      ? [{ value: "orcamentos" as const, label: toAnswer ? `Orçamentos (${toAnswer})` : "Orçamentos" }]
+      : []),
     { value: "equipamentos", label: "Equipamentos" },
     { value: "pedidos", label: "Pedidos" },
   ];
@@ -186,6 +192,7 @@ export function CustomerPage({
         </nav>
         {tab === "visitas" ? <VisitsTab token={token} page={page} /> : null}
         {tab === "pmoc" ? <PlansTab token={token} plans={page.plans} /> : null}
+        {tab === "orcamentos" ? <QuotesTab page={page} /> : null}
         {tab === "equipamentos" ? <EquipmentTab token={token} siteId={siteId} /> : null}
         {tab === "pedidos" ? <RequestsTab requests={page.requests} /> : null}
       </div>

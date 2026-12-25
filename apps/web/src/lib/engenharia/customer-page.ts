@@ -1,4 +1,5 @@
 import type { api } from "@rlpapp/backend/convex/_generated/api";
+import { repairQuoteStatus, type RepairQuoteStatus } from "@rlpapp/shared/manutencao/repairQuotes";
 import type { FunctionReturnType } from "convex/server";
 
 import { clockTime, matchesSearch } from "./service-orders";
@@ -8,13 +9,20 @@ import { clockTime, matchesSearch } from "./service-orders";
 export type CustomerPage = NonNullable<FunctionReturnType<typeof api.customerPages.open>>;
 export type CustomerPageVisit = CustomerPage["visits"][number];
 export type CustomerPageRequest = CustomerPage["requests"][number];
+export type CustomerPageQuote = CustomerPage["quotes"][number];
 export type CustomerLinkRow = FunctionReturnType<typeof api.customerLinks.list>[number];
 export type CustomerRequestRow = FunctionReturnType<
   typeof api.customerLinks.requests
 >["open"][number];
 
 /** Abas da página do cliente, como aparecem em `?aba=`. */
-export const CUSTOMER_PAGE_TABS = ["visitas", "pmoc", "equipamentos", "pedidos"] as const;
+export const CUSTOMER_PAGE_TABS = [
+  "visitas",
+  "pmoc",
+  "orcamentos",
+  "equipamentos",
+  "pedidos",
+] as const;
 export type CustomerPageTab = (typeof CUSTOMER_PAGE_TABS)[number];
 export type CustomerPageSearch = { aba?: CustomerPageTab; local?: string };
 
@@ -65,6 +73,15 @@ export function visitsByYear(
     years.set(year, [...(years.get(year) ?? []), visit]);
   }
   return [...years].map(([year, inYear]) => ({ year, visits: inYear }));
+}
+
+/** A situação de um orçamento que já chegou ao cliente. */
+export function customerQuoteStatus(quote: CustomerPageQuote, now: number): RepairQuoteStatus {
+  return repairQuoteStatus({ ...quote, discardedAt: null }, now);
+}
+
+export function quotesToAnswer(quotes: CustomerPageQuote[], now: number): number {
+  return quotes.filter((quote) => customerQuoteStatus(quote, now) === "sent").length;
 }
 
 export const REQUEST_PROGRESS_LABELS: Record<CustomerPageRequest["progress"], string> = {

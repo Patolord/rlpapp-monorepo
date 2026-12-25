@@ -4,9 +4,11 @@ import {
   customerPageMessage,
   customerPageUrl,
   parseCustomerPageSearch,
+  quotesToAnswer,
   requestDescription,
   visitDay,
   visitsByYear,
+  type CustomerPageQuote,
   type CustomerPageVisit,
   type CustomerRequestRow,
 } from "./customer-page";
@@ -44,6 +46,15 @@ describe("página do cliente", () => {
   test("o endereço aceita só abas que existem", () => {
     expect(parseCustomerPageSearch({ aba: "pmoc", local: "x" })).toEqual({ aba: "pmoc", local: "x" });
     expect(parseCustomerPageSearch({ aba: "outra", local: 1 })).toEqual({});
+  });
+
+  test("só conta os orçamentos que ainda esperam resposta dentro do prazo", () => {
+    const now = at(2027, 1, 10);
+    const quote = (over: Partial<CustomerPageQuote>) =>
+      ({ sentAt: at(2027, 1, 5), validUntil: at(2027, 1, 20), approved: null, ...over }) as CustomerPageQuote;
+    expect(
+      quotesToAnswer([quote({}), quote({ approved: true }), quote({ validUntil: at(2027, 1, 9) })], now)
+    ).toBe(1);
   });
 
   test("a OS do pedido diz quem pediu e qual equipamento", () => {

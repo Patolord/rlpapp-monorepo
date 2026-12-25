@@ -437,3 +437,55 @@ describe("pedidos do cliente", () => {
     await refused({ equipmentKey: s.planAlheio.equipmentId }).toThrow(/Equipamento/);
   });
 });
+
+describe("orçamentos de reparo", () => {
+  test("mostra os enviados, cada um só no link do prédio e do cliente dele", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const quoteOf = async (orderId: Id<"serviceOrders">, problem: string) => {
+      const quoteId = await s.asEng.mutation(api.repairQuotes.create, { orderId });
+      await s.asEng.mutation(api.repairQuotes.save, {
+        quoteId,
+        problem,
+        items: [{ description: "Peça", quantity: 2, unit: "un", unitCents: 10_000 }],
+        photoIds: [],
+        validDays: 10,
+      });
+      const token = await s.asEng.mutation(api.repairQuotes.createLink, { quoteId });
+      return { quoteId, token };
+    };
+    const norte = await quoteOf(s.visitaNorte, "Reparo norte");
+    const sul = await quoteOf(s.visitaSul, "Reparo sul");
+    const alheio = await quoteOf(s.visitaAlheia, "Reparo alheio");
+    const seen = async (siteId?: Id<"maintenanceSites">) => {
+      const { token } = await linkFor(s, siteId);
+      const page = await t.query(api.customerPages.open, { token });
+      return page!.quotes;
+    };
+    // Com link criado, mas ainda não enviado: o cliente não vê.
+    expect(await seen()).toEqual([]);
+
+    for (const { quoteId } of [norte, sul, alheio]) {
+      await s.asEng.mutation(api.repairQuotes.markSent, { quoteId, channel: "whatsapp" });
+    }
+    expect((await seen()).map((quote) => quote.problem).sort()).toEqual([
+      "Reparo norte",
+      "Reparo sul",
+    ]);
+    expect(await seen(s.norte)).toMatchObject([
+      { problem: "Reparo norte", place: "Torre Norte", totalCents: 20_000, approved: null, token: norte.token },
+    ]);
+
+    const quote = await t.query(api.repairQuotes.open, { token: norte.token });
+    await t.mutation(api.repairQuotes.decide, {
+      token: norte.token,
+      revision: quote!.revision,
+      approved: true,
+      name: "Carlos",
+    });
+    expect(await seen(s.norte)).toMatchObject([{ approved: true }]);
+    await s.asEng.mutation(api.repairQuotes.discard, { quoteId: sul.quoteId });
+    expect(await seen(s.sul)).toEqual([]);
+    await settle(t);
+  });
+});

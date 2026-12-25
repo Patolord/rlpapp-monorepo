@@ -82,6 +82,7 @@ const MAINTENANCE_SCREENS = [
   "engenharia.ordens",
   "engenharia.locais",
   "engenharia.preventivas",
+  "engenharia.orcamentosReparo",
   "engenharia.pmoc",
   "engenharia.paginas_clientes",
 ] as const satisfies readonly ScreenKey[];

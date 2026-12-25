@@ -280,6 +280,8 @@ import type * as model_serviceOrders_plans from "../model/serviceOrders/plans.js
 import type * as model_serviceOrders_publicToken from "../model/serviceOrders/publicToken.js";
 import type * as model_serviceOrders_recipients from "../model/serviceOrders/recipients.js";
 import type * as model_serviceOrders_recurringVisits from "../model/serviceOrders/recurringVisits.js";
+import type * as model_serviceOrders_repairQuotes from "../model/serviceOrders/repairQuotes.js";
+import type * as model_serviceOrders_repairQuoteApproval from "../model/serviceOrders/repairQuoteApproval.js";
 import type * as model_serviceOrders_requestOrder from "../model/serviceOrders/requestOrder.js";
 import type * as model_serviceOrders_routines from "../model/serviceOrders/routines.js";
 import type * as model_serviceOrders_siteBackfill from "../model/serviceOrders/siteBackfill.js";
@@ -325,6 +327,7 @@ import type * as purchaseOrders from "../purchaseOrders.js";
 import type * as push from "../push.js";
 import type * as qrCodes from "../qrCodes.js";
 import type * as quoteProposals from "../quoteProposals.js";
+import type * as repairQuotes from "../repairQuotes.js";
 import type * as reports from "../reports.js";
 import type * as schema_ai from "../schema/ai.js";
 import type * as schema_budgetBoard from "../schema/budgetBoard.js";
@@ -664,6 +667,8 @@ declare const fullApi: ApiFromModules<{
   "model/serviceOrders/publicToken": typeof model_serviceOrders_publicToken;
   "model/serviceOrders/recipients": typeof model_serviceOrders_recipients;
   "model/serviceOrders/recurringVisits": typeof model_serviceOrders_recurringVisits;
+  "model/serviceOrders/repairQuotes": typeof model_serviceOrders_repairQuotes;
+  "model/serviceOrders/repairQuoteApproval": typeof model_serviceOrders_repairQuoteApproval;
   "model/serviceOrders/requestOrder": typeof model_serviceOrders_requestOrder;
   "model/serviceOrders/routines": typeof model_serviceOrders_routines;
   "model/serviceOrders/siteBackfill": typeof model_serviceOrders_siteBackfill;
@@ -709,6 +714,7 @@ declare const fullApi: ApiFromModules<{
   push: typeof push;
   qrCodes: typeof qrCodes;
   quoteProposals: typeof quoteProposals;
+  repairQuotes: typeof repairQuotes;
   reports: typeof reports;
   "schema/ai": typeof schema_ai;
   "schema/budgetBoard": typeof schema_budgetBoard;

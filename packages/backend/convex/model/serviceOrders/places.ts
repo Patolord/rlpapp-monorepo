@@ -69,7 +69,7 @@ export async function placesOf(
 export function hasFixedTime(order: Doc<"serviceOrders">): boolean {
   const { scheduledFor, createdAt } = order;
   if (scheduledFor === undefined) return false;
-  if (!order.planId && !order.routineId) return true;
+  if (!order.planId && !order.routineId && !order.repairQuoteId) return true;
   return scheduledFor !== createdAt && scheduledFor - startOfDay(scheduledFor) !== 9 * 60 * 60 * 1000;
 }
 

@@ -8,6 +8,7 @@ import { equipmentCheckValidator, loadEquipmentChecks } from "./orders";
 import { hasFixedTime } from "./places";
 import { listPlanEquipment, planReport } from "./plans";
 import { startOfDay } from "./recurringVisits";
+import { sentQuotesOfCustomer } from "./repairQuotes";
 import { siteEquipment } from "./siteEquipment";
 import { siteOptionValidator, sitesOfCustomer, toSiteOption } from "./sites";
 
@@ -23,6 +24,7 @@ const UPCOMING_MS = 366 * 24 * 60 * 60 * 1000;
 const MAX_PLANS = 50;
 const SEARCHED_REQUESTS = 200;
 const SHOWN_REQUESTS = 20;
+const SHOWN_QUOTES = 30;
 /** Acima disto, os equipamentos só saem depois de escolher um local. */
 const SITES_AT_ONCE = 5;
 
@@ -99,6 +101,19 @@ export const customerPageValidator = v.object({
       active: v.boolean(),
       equipmentCount: v.number(),
       lastVisitAt: nullable.time,
+    })
+  ),
+  quotes: v.array(
+    v.object({
+      number: v.number(),
+      problem: v.string(),
+      place: nullable.text,
+      totalCents: v.number(),
+      sentAt: nullable.time,
+      validUntil: nullable.time,
+      approved: v.union(v.boolean(), v.null()),
+      // Abre o orçamento, onde o cliente aprova ou recusa.
+      token: v.string(),
     })
   ),
   requests: v.array(
@@ -270,6 +285,28 @@ export async function openCustomerEquipment(
   return scope && (await scopeEquipment(ctx, scope));
 }
 
+/** Os orçamentos de reparo que já foram enviados. Sem local, só no link do cliente inteiro. */
+async function pageQuotes(ctx: QueryCtx, scope: Scope): Promise<CustomerPage["quotes"]> {
+  const { customer, siteId } = scope;
+  const sent = await sentQuotesOfCustomer(ctx, customer._id);
+  const rows: CustomerPage["quotes"] = [];
+  for (const quote of sent.filter((row) => siteId === null || row.siteId === siteId)) {
+    if (rows.length >= SHOWN_QUOTES) break;
+    const site = quote.siteId ? await ctx.db.get("maintenanceSites", quote.siteId) : null;
+    rows.push({
+      number: quote.number,
+      problem: quote.problem,
+      place: site?.name ?? null,
+      totalCents: quote.totalCents,
+      sentAt: quote.sentAt,
+      validUntil: quote.validUntil,
+      approved: quote.approved,
+      token: quote.token,
+    });
+  }
+  return rows;
+}
+
 async function pageRequests(
   ctx: QueryCtx,
   scope: Scope
@@ -385,6 +422,7 @@ export async function openCustomerPage(
       })),
     visits,
     plans: planRows,
+    quotes: await pageQuotes(ctx, scope),
     requests: await pageRequests(ctx, scope),
   };
 }

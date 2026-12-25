@@ -13,7 +13,14 @@ import {
 } from "../../schema/serviceOrders";
 import { formRowValidator } from "./forms";
 import { cleanLine } from "./input";
-import { equipmentCheckValidator, loadOrder, orderLabel, toOrderDetail, userName } from "./orders";
+import {
+  equipmentCheckValidator,
+  loadOrder,
+  orderLabel,
+  problemValidator,
+  toOrderDetail,
+  userName,
+} from "./orders";
 import { isPublicToken, newPublicToken } from "./publicToken";
 import { customerRecipients, recipientsValidator } from "./recipients";
 
@@ -37,6 +44,7 @@ export const customerReportValidator = v.object({
   answers: v.array(formAnswer),
   photos: v.array(v.object({ _id: v.id("_storage"), url: v.string() })),
   report: v.union(v.string(), v.null()),
+  problems: v.array(problemValidator),
   pendingNote: v.union(v.string(), v.null()),
   pendingResolvedAt: v.union(v.number(), v.null()),
   technicianSignature: v.union(signature, v.null()),
@@ -80,6 +88,7 @@ export async function toCustomerReport(
     answers: detail.answers,
     photos: detail.photos,
     report: detail.report,
+    problems: detail.problems,
     pendingNote: detail.pendingNote,
     pendingResolvedAt: detail.pendingResolvedAt,
     technicianSignature: detail.technicianSignature,
@@ -109,7 +118,7 @@ export async function reportDelivery(
   orderId: Id<"serviceOrders">
 ): Promise<Infer<typeof reportDeliveryValidator>> {
   const order = await loadOrder(ctx, orderId);
-  const { customerId, reportSent: sent } = order;
+  const { reportSent: sent } = order;
   return {
     hasLink: order.reportToken !== undefined,
     sent: sent
@@ -120,7 +129,7 @@ export async function reportDelivery(
           to: sent.to ?? null,
         }
       : null,
-    recipients: await customerRecipients(ctx, customerId),
+    recipients: await customerRecipients(ctx, order.customerId),
   };
 }
 

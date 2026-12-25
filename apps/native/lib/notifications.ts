@@ -44,7 +44,7 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
   compras_estoque: { label: "Compras e estoque", description: "Fila de revisão, orçamento do Takeoff, estoque baixo e conferência das OCs", icon: ShoppingCart },
   ponto: { label: "Ponto", description: "Lembrete de marcar a entrada e a saída", icon: Clock },
   medicoes: { label: "Medições", description: "Medição aprovada ou paga (só na central)", icon: Ruler },
-  ordens_servico: { label: "Ordens de serviço", description: "OS designada, mensagem na conversa e pendência deixada na visita", icon: Wrench },
+  ordens_servico: { label: "Ordens de serviço", description: "OS designada, mensagem na conversa, pendência deixada na visita e orçamento de reparo", icon: Wrench },
   atendimentos: { label: "Atendimentos", description: "Atendimento com protocolo recebido, com prazo vencido ou encerrado", icon: MessagesSquare },
   andamento: { label: "Andamento da obra", description: "Resumo semanal", icon: Bell },
 };
@@ -99,6 +99,8 @@ export function webUrlForNotification(target: string, params: Record<string, str
       return `${WEB_URL}/engenharia/preventivas${params?.fila ? `?fila=${encodeURIComponent(params.fila)}` : ""}`;
     case "pedidos_clientes":
       return `${WEB_URL}/engenharia/paginas-clientes?aba=pedidos`;
+    case "orcamento_reparo":
+      return `${WEB_URL}/engenharia/orcamentos-reparo${params?.quoteId ? `/${encodeURIComponent(params.quoteId)}` : ""}`;
     default:
       return null;
   }
@@ -181,6 +183,7 @@ export function hrefForNotification(
     case "atendimento":
     case "preventivas":
     case "pedidos_clientes":
+    case "orcamento_reparo":
       // Só no web (webUrlForNotification).
       return null;
     default:
