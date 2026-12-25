@@ -64,6 +64,14 @@ export async function openCustomerReport(
     .withIndex("by_reportToken", (q) => q.eq("reportToken", token))
     .first();
   if (!order || order.status !== "completed") return null;
+  return await toCustomerReport(ctx, order);
+}
+
+/** A visita concluída com o que o cliente pode ver; quem chama já conferiu o link. */
+export async function toCustomerReport(
+  ctx: QueryCtx,
+  order: Doc<"serviceOrders">
+): Promise<Infer<typeof customerReportValidator>> {
   const detail = await toOrderDetail(ctx, order);
   return {
     number: detail.number,

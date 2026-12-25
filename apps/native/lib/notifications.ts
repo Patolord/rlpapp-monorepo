@@ -102,6 +102,8 @@ export function webUrlForNotification(target: string, params: Record<string, str
       return `${WEB_URL}/atendimentos${params?.caseId ? `?atendimento=${encodeURIComponent(params.caseId)}` : ""}`;
     case "preventivas":
       return `${WEB_URL}/engenharia/preventivas${params?.fila ? `?fila=${encodeURIComponent(params.fila)}` : ""}`;
+    case "pedidos_clientes":
+      return `${WEB_URL}/engenharia/paginas-clientes?aba=pedidos`;
     case "caixa":
       return `${WEB_URL}/financeiro/caixa`;
     case "orcamento_reparo":
@@ -187,6 +189,7 @@ export function hrefForNotification(
     case "ordens_compra":
     case "atendimento":
     case "preventivas":
+    case "pedidos_clientes":
     case "caixa":
     case "orcamento_reparo":
       // Só no web (webUrlForNotification).

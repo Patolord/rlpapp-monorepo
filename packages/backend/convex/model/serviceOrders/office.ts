@@ -12,6 +12,7 @@ import { cleanBlock, cleanLine } from "./input";
 import { notifyAssigned, notifyCanceled } from "./notices";
 import { wantPlace } from "./places";
 import { rememberVisit, resolveSite, siteAfterEdit } from "./sites";
+import { reopenRequestOf } from "./requestOrder";
 import {
   loadOrder,
   nextOrderNumber,
@@ -239,6 +240,7 @@ export async function cancelOrder(
     entityLabel: orderLabel(order),
     details: reason,
   });
+  await reopenRequestOf(ctx, order._id);
   await notifyCanceled(ctx, order, reason, user._id);
 }
 

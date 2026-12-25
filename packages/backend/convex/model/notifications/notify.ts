@@ -50,6 +50,8 @@ export type NotificationKind =
   | "N27"
   // Caixa: conferência semanal (semana apertada, saldo desatualizado).
   | "N28"
+  // Manutenção: pedido feito pelo cliente na página dele.
+  | "N29"
   // Orçamento de reparo: a preparar, aprovado ou recusado pelo cliente.
   | "N30";
 
@@ -75,6 +77,8 @@ export type NotificationTarget =
   | "atendimento"
   // Só no web: Manutenção → Preventivas (`params.fila` = a aba da tela).
   | "preventivas"
+  // Só no web: Manutenção → Páginas dos clientes, na aba de pedidos.
+  | "pedidos_clientes"
   // Só no web: Financeiro → Caixa.
   | "caixa"
   // Só no web: Manutenção → Orçamentos de reparo, aberto em `params.quoteId`.

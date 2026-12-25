@@ -157,6 +157,13 @@ export const SCREENS = [
     },
   },
   {
+    key: "engenharia.paginas_clientes",
+    label: "Páginas dos clientes",
+    area: "engenharia",
+    access: ["ordens.read"],
+    web: { path: "/engenharia/paginas-clientes", menu: true },
+  },
+  {
     key: "engenharia.equipamentos",
     label: "Equipamentos",
     area: "engenharia",

@@ -116,6 +116,12 @@ export const pmocActivityResult = v.object({
   result: v.union(v.literal("yes"), v.literal("no"), v.literal("na")),
 });
 
+export const customerRequestStatus = v.union(
+  v.literal("open"),
+  v.literal("scheduled"),
+  v.literal("closed")
+);
+
 export const serviceOrdersTables = {
   // Formulário da visita. As perguntas não mudam depois de criadas: editar cria
   // outra linha e arquiva esta, então a OS que aponta para cá guarda exatamente
@@ -371,4 +377,45 @@ export const serviceOrdersTables = {
     .index("by_active", ["active"])
     .index("by_customerId", ["customerId"])
     .index("by_siteId", ["siteId"]),
+
+  // Página do cliente: o link que abre, sem login, as visitas, o PMOC e os
+  // pedidos de um cliente. Um por pessoa que recebe, para desativar só o dela.
+  customerLinks: defineTable({
+    customerId: v.id("customers"),
+    // O link só mostra este local; ausente: todos os do cliente.
+    siteId: v.optional(v.id("maintenanceSites")),
+    // Para quem foi ("Carlos, síndico").
+    label: v.string(),
+    token: v.string(),
+    expiresAt: v.number(),
+    revokedAt: v.optional(v.number()),
+    lastOpenedAt: v.optional(v.number()),
+    createdByUserId: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_token", ["token"])
+    .index("by_customerId", ["customerId"]),
+
+  // Pedido que o cliente fez pela página dele. O escritório abre uma OS ou
+  // encerra com uma resposta, que o cliente lê na mesma página.
+  customerRequests: defineTable({
+    linkId: v.id("customerLinks"),
+    customerId: v.id("customers"),
+    siteId: v.optional(v.id("maintenanceSites")),
+    contactName: v.string(),
+    contactPhone: v.string(),
+    text: v.string(),
+    // O equipamento escolhido na lista, com o nome como estava no dia.
+    equipmentLabel: v.optional(v.string()),
+    status: customerRequestStatus,
+    serviceOrderId: v.optional(v.id("serviceOrders")),
+    reply: v.optional(v.string()),
+    handledByUserId: v.optional(v.id("users")),
+    handledAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_status_and_createdAt", ["status", "createdAt"])
+    .index("by_customerId_and_createdAt", ["customerId", "createdAt"])
+    .index("by_linkId_and_createdAt", ["linkId", "createdAt"])
+    .index("by_serviceOrderId", ["serviceOrderId"]),
 };

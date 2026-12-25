@@ -106,6 +106,9 @@ export const SKIPPED_TABLES = {
   agentTokens: "credencial",
   takeoffAuthCodes: "credencial",
   agentTokenCalls: "registro de uso de credencial",
+  // o link abre sem login: copiado, valeria também no staging
+  customerLinks: "credencial",
+  customerRequests: "pedido de cliente com o telefone de quem escreveu",
   // aparelhos: com os tokens de push, os lembretes do staging chegariam no celular das pessoas
   pushTokens: "aparelho de uma pessoa",
   pushTickets: "aparelho de uma pessoa",

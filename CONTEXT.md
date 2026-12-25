@@ -368,6 +368,23 @@ customer's first site is created by itself, from the customer record. `notes`
 Avoid: "obra" (a construction project), "unidade"; `visitPlaces` is only where an
 address is on the map, and "Local de estoque" is a stock location.
 
+### Customer page
+UI: "Página do cliente", menu "Páginas dos clientes". Code: `customerLinks`,
+`customerPages`.
+What one customer follows from a private link, without signing in: visits, PMOC
+reports, equipment and requests. The link belongs to one person, can be limited
+to one maintenance site, expires, and staff can turn it off. It never shows
+internal notes, GPS or contacts.
+Avoid: "portal do cliente" (Portal user), which has a login and shows projects.
+
+### Customer request
+UI: "Pedido" of a customer page. Code: `customerRequests` (`status`: `open` /
+`scheduled` / `closed`).
+What the customer wrote on their page. A person opens a service order for it or
+closes it with a reply the customer reads. If that order is canceled, the
+request is open again.
+Avoid: "pedido de obra" (Material request).
+
 ### Maintenance routine
 UI: "Rotina de preventiva", menu "Preventivas". Code: `maintenanceRoutines`.
 How often one site gets a preventive visit outside PMOC: interval, day of
